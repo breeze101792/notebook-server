@@ -2699,6 +2699,10 @@ ACP_LABEL = "ACP"
 # route) and single-user, but still bounded.
 AI_FETCH_MAX_BYTES = 512 * 1024      # 512 KiB of body
 AI_FETCH_TIMEOUT = 15                # seconds
+# Socket read timeout for one OpenAI-compatible chat stream. Not a total
+# deadline: it only fires when the upstream goes silent this long, so a long
+# streaming reply is allowed to finish as long as tokens keep arriving.
+AI_CHAT_TIMEOUT = 300                # seconds
 AI_SEARXNG_TIMEOUT = 15              # seconds
 AI_SEARXNG_MAX_RESULTS = 10          # cap for both search providers
 AI_PROBE_TIMEOUT = 8                 # seconds for the /api/ai/probe ping
@@ -4029,7 +4033,7 @@ def ai_chat():
 
     def relay():
         try:
-            with urllib.request.urlopen(req, timeout=120) as resp:
+            with urllib.request.urlopen(req, timeout=AI_CHAT_TIMEOUT) as resp:
                 # Relay raw bytes as they arrive; no buffering, no parsing.
                 while True:
                     chunk = resp.read(1024)

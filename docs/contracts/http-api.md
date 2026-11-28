@@ -476,7 +476,8 @@ is attached server-side. The upstream request always sets `stream: true`. The
 response body is the upstream byte stream relayed unmodified as
 `text/event-stream` with `Cache-Control: no-store`. Upstream HTTP errors and
 connection failures are re-emitted in-band as `event: error` frames whose data
-is `{"error": true, "status", "message"}`. The upstream read timeout is 120 s.
+is `{"error": true, "status", "message"}`. The upstream read timeout is
+`AI_CHAT_TIMEOUT` = 300 seconds.
 
 When the posted `server` is not an OpenAI profile but matches an ACP profile
 name (`_acp_profile`, `app.py`), `POST /api/ai/chat` drives that ACP agent
