@@ -109,6 +109,14 @@
   --diff-add-bg: rgba(95, 212, 154, .10);
   --diff-del-bg: rgba(255, 107, 107, .10);
 
+  /* ---- tag palette (dark): marks, never text (foundations.md §3.7) ---- */
+  --tag-red: #ff8589;     /* 6.00:1 on --bg-elev */
+  --tag-amber: #e9b96a;   /* 7.77:1 */
+  --tag-green: #74cf9f;   /* 7.48:1 */
+  --tag-blue: #6fb9e0;    /* 6.49:1 */
+  --tag-purple: #b394ee;  /* 5.62:1 */
+  --tag-slate: #a3b0c4;   /* 6.40:1 */
+
   /* ---- design system: elevation (dark) ---- */
   --shadow-pop: 0 6px 24px rgba(0, 0, 0, .35);
   --shadow-float: 0 8px 24px rgba(0, 0, 0, .35);
@@ -180,6 +188,14 @@ body[data-theme="light"] {
   --selection: rgba(47, 95, 208, .16);
   --diff-add-bg: rgba(22, 112, 63, .10);
   --diff-del-bg: rgba(192, 57, 43, .10);
+
+  /* ---- tag palette (light): marks, never text (foundations.md §3.7) ---- */
+  --tag-red: #a9433a;     /* 5.09:1 on --bg-elev */
+  --tag-amber: #7f5a12;   /* 5.36:1 */
+  --tag-green: #1d6b45;   /* 5.58:1 */
+  --tag-blue: #1f5f7f;    /* 6.02:1 */
+  --tag-purple: #5b46a8;  /* 6.26:1 */
+  --tag-slate: #4a5568;   /* 6.48:1 */
 
   /* ---- design system: elevation (light) ---- */
   --shadow-pop: 0 6px 24px rgba(0, 0, 0, .16);
@@ -303,6 +319,19 @@ body[data-theme="light"] {
   --focus-offset: 2px;
   --focus-offset-inset: -2px;
 }
+
+/* ------------------------------------------------------------------ */
+/* Tag palette: id to mark colour                                      */
+/* ------------------------------------------------------------------ */
+/* One unscoped map: the alias is substituted where the attribute sits, so the
+ * element inherits the per-theme --tag-* from body and no value is repeated
+ * (foundations.md §3.7). The three mark rules live with their surfaces. */
+[data-tag-color="red"]    { --tag-color: var(--tag-red); }
+[data-tag-color="amber"]  { --tag-color: var(--tag-amber); }
+[data-tag-color="green"]  { --tag-color: var(--tag-green); }
+[data-tag-color="blue"]   { --tag-color: var(--tag-blue); }
+[data-tag-color="purple"] { --tag-color: var(--tag-purple); }
+[data-tag-color="slate"]  { --tag-color: var(--tag-slate); }
 
 * { box-sizing: border-box; }
 
@@ -1555,6 +1584,24 @@ body > #nb-menu kbd.context-menu-kbd {
 }
 :where(#tab-bar) .tab .tab-close:hover { color: var(--danger); background: var(--accent-soft); }
 :where(#tab-bar) .tab:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset-inset); }
+
+/* The tag mark (tab-bar.md §12): a 2 px cap inside the tab's top edge, 8 px in
+ * from each inner edge so it clears the top corner radius. A pseudo-element,
+ * so it is out of the flex row: no slot, no gap, no width delta, and no min-
+ * content contribution to the frozen widths. --tag-color comes from
+ * data-tag-color (foundations.md §3.7); an untagged tab keeps every
+ * declaration above unchanged. */
+:where(#tab-bar) .tab[data-tag-color] { position: relative; }
+:where(#tab-bar) .tab[data-tag-color]::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: var(--space-2);
+  right: var(--space-2);
+  height: var(--stroke-2);
+  border-radius: var(--radius-pill);
+  background: var(--tag-color);
+}
 
 /* Pinned tabs: marked with a pin glyph, no close button. They stay grouped
  * on the left and are skipped by the bulk-close actions. Width follows the
@@ -3619,6 +3666,18 @@ body > #nb-menu button:focus-visible {
   outline-offset: var(--focus-offset-inset);
 }
 body > #nb-menu button.danger { color: var(--danger); }
+/* The tag swatch (context-menus.md §2.2.1): an 8 px inline dot before the
+ * label, in the item's palette colour. The span is empty and aria-hidden, so
+ * the row is still named by its label. */
+body > #nb-menu button .menu-swatch {
+  display: inline-block;
+  width: var(--space-2);
+  height: var(--space-2);
+  margin-right: var(--space-2);
+  border-radius: var(--radius-circle);
+  background: var(--tag-color);
+  vertical-align: middle;
+}
 body > #nb-menu hr {
   border: none;
   border-top: 1px solid var(--border);
@@ -3660,7 +3719,6 @@ body > #nb-menu .submenu:hover,
 body > #nb-menu .submenu.open {
   background: var(--accent-soft);
 }
-
 /* ------------------------------------------------------------------ */
 /* Outline minimap                                                     */
 /* ------------------------------------------------------------------ */
@@ -10168,7 +10226,9 @@ body.topbar-hidden #workspace-rail-btn { display: flex; }
  * it to its longest name and clip at 260 px (about 30 characters) rather
  * than wrap. Applies to every submenu; the existing labels are short. */
 body > #nb-menu .submenu > .context-menu { width: max-content; max-width: 260px; }
-body > #nb-menu .submenu > .context-menu button {
+/* Leaf items only: a nested submenu is itself the button that carries its
+ * flyout, so overflow:hidden on it would clip that flyout away. */
+body > #nb-menu .submenu > .context-menu button:not(.submenu) {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -10309,6 +10369,19 @@ body > #nb-menu button.danger:hover {
 }
 .tab-item:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset-inset); }
 
+/* The tag column (tabs-view.md §4.1): the dot is the box, and an untagged row
+ * reserves its 8 px with visibility, never with display. --tag-color is
+ * inherited from the row's data-tag-color (foundations.md §3.7). */
+.tab-item-tag {
+  flex: 0 0 var(--space-2);
+  width: var(--space-2);
+  height: var(--space-2);
+  margin-right: var(--space-1);
+  border-radius: var(--radius-circle);
+  background: var(--tag-color);
+}
+.tab-item-tag.is-empty { visibility: hidden; }
+
 /* Reserved columns (4.1): the mark, the dot and the close keep their boxes on
  * every row, so one label edge and one close edge hold across the list. An
  * idle mark hides but keeps its box -- never display:none, never omitted. */
@@ -10412,6 +10485,187 @@ body > #nb-menu button.danger:hover {
   .tab-item-gap { flex: 0 0 var(--m-hit); width: var(--m-hit); height: var(--m-hit); }
   .tabs-list { padding: var(--space-2) var(--space-2) var(--space-3); margin-right: 0; }
   .tabs-empty { padding: 16px 12px; }
+}
+
+/* ------------------------------------------------------------------ */
+/* Tags view (docs/ui/tags-view.md §10)                                */
+/* ------------------------------------------------------------------ */
+/* The manager for the tag set: the tag row is the Tabs view's row with the
+ * mark column leading and no pin, state or close column, so no box is
+ * re-declared and the two lists cannot drift. Every value below is either a
+ * shipped class or a token; the swatch is painted by the row's
+ * data-tag-color through --tag-color (foundations.md §3.7). */
+
+/* The scroller: .tabs-list's values, named per view. */
+.tags-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-hair);
+  margin-right: var(--space-2);
+  padding: 6px 6px 10px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+}
+/* The empty state hides the scroller; its display:flex must not beat [hidden]. */
+.tags-list[hidden] { display: none; }
+/* The focus fallback of the restore chain: programmatic, never a Tab stop. */
+.tags-list:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset-inset); }
+
+.tag-group { flex: 0 0 auto; min-width: 0; }
+
+/* Hover, the Tabs view's rule scoped to this view, plus the note rows, which
+ * sit outside a .tab-item-wrap. */
+.side-panel-view[data-view="tags"] .tab-item-wrap:hover .tag-row,
+.tags-list .tag-note:hover {
+  background: var(--surface-raised);
+}
+
+/* The header +: a 24 px box, the .session-add geometry. */
+.tags-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-xs);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.tags-add:hover { color: var(--text-primary); background: var(--accent-soft); }
+.tags-add:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset-inset); }
+
+/* The trailing meta cell (guidelines.md §2.1). */
+.tag-count {
+  flex: 0 0 auto;
+  min-width: 2ch;
+  margin-left: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* The disclosure glyph: a 14 px box on every row, so no name edge moves. */
+.tag-chevron {
+  flex: 0 0 var(--icon-sm);
+  display: grid;
+  place-items: center;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  margin-left: var(--space-1);
+  color: var(--text-muted);
+  transition: transform var(--dur-1) var(--ease-out);
+}
+.tag-chevron svg { display: block; width: var(--icon-sm); height: var(--icon-sm); }
+.tag-row[aria-expanded="true"] .tag-chevron { transform: rotate(90deg); }
+
+/* The expanded list: indented by the swatch column and its two 2 px gaps, so
+ * a note's name lands on the tag name's left edge. */
+.tag-notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-hair);
+  margin: 0;
+  padding: 0 0 var(--space-1) calc(var(--space-2) + var(--space-1));
+  list-style: none;
+}
+.tag-notes[hidden] { display: none; }
+.tag-note-empty {
+  padding: 3px 6px 3px 10px;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-style: italic;
+}
+
+/* The row menu's control: present in the DOM, desktop-hidden, so a mode flip
+ * needs no re-render and a desktop shell has no dead control in its tab
+ * order. --m-hit is declared inside the phone query, so the desktop rule
+ * carries the 44 px fallback (guidelines.md §3 rule 5). */
+.tag-more {
+  display: none;
+  flex: 0 0 var(--m-hit, 44px);
+  width: var(--m-hit, 44px);
+  height: var(--m-hit, 44px);
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+}
+.tag-more:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset-inset); }
+
+/* A sibling of the scroller, never a child: a status is not a permitted
+ * child of a list (side-panel-views.md §1.5). */
+.tags-empty {
+  padding: var(--space-6) var(--space-4);
+  max-width: calc(60 * var(--space-2));
+  color: var(--text-muted);
+  font-size: var(--text-ui);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tag-chevron { transition: none; }
+}
+
+/* The tag dialog's swatch group (tag-dialog.md §3.1). The frame, the field,
+ * the label column, the error line and the footer are the shared dialog
+ * classes; only the radiogroup is local. */
+#tag-dialog .tag-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  flex: 1 1 auto;
+  gap: var(--space-2);
+}
+#tag-dialog .tag-swatch {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-circle);
+  cursor: pointer;
+}
+#tag-dialog .tag-swatch input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+#tag-dialog .tag-swatch-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: var(--radius-circle);
+  background: var(--tag-color);
+}
+#tag-dialog .tag-swatch input:checked + .tag-swatch-dot {
+  outline: var(--stroke-2) solid var(--tag-color);
+  outline-offset: 2px;
+}
+#tag-dialog .tag-swatch input:focus-visible + .tag-swatch-dot {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+@media (max-width: 860px) {
+  #tag-dialog .tag-swatch { width: var(--m-hit); height: var(--m-hit); }
+}
+
+/* phone: the drawer is the host; every target reaches the 44 px floor */
+@media (max-width: 860px), ((pointer: coarse) and (max-width: 1023px)) {
+  .tag-more { display: flex; }
+  .tag-notes { padding-bottom: 0; }
+  .tags-list { padding: var(--space-2) var(--space-2) var(--space-3); margin-right: 0; }
+  #tags-view .panel-header-actions button { width: var(--m-hit); height: var(--m-hit); }
 }
 
 /* ------------------------------------------------------------------ */

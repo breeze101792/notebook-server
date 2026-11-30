@@ -17,6 +17,10 @@
  *     posted and stored, a script-free load paints the server's frame with
  *     the strip already hidden, the rail's outline twin appears and toggles
  *     the pane, and showing it again restores both;
+ *   - the Tag submenu on a real tab: apply a tag, paint both surfaces, then
+ *     open the second flyout level (Tag > Delete tag) and delete from it, so
+ *     the nested flyout's box and hit-testing are measured for real -- jsdom
+ *     has no layout, so a rule that clipped a nested flyout would pass there;
  *   - 390: the view opens in the drawer from the More sheet, rows and the
  *     close reach 44 px, and a tap opens the note and closes the drawer.
  *
@@ -186,8 +190,9 @@ async function main() {
         })(),
         railViews: window.NB.activity.railViews().map((v) => v.id),
       }));
-      check("1280: the Tabs view is the eighth rail icon",
-        rail.views.length === 8 && rail.views[7] === "tabs" &&
+      check("1280: the Tabs view is the ninth rail icon",
+        rail.views.length === 9 && rail.views[7] === "tabs" &&
+        rail.views[8] === "tags" &&
         rail.railViews.join(",") === rail.views.join(","),
         rail.views.join(","));
       check("1280: the Tabs icon uses the new #nb-icon-tabs sprite",
@@ -609,6 +614,284 @@ async function main() {
         clampModel.open.join(",") === "Welcome.md,notes/b.md,notes/a.md" &&
         clampModel.pinned,
         clampModel.open.join(","));
+
+      // --- the Tag submenu on a real tab (tab-tags.md §9, §7) ---------
+      // The whole path runs here as a pointer would: the context menu, the
+      // nested flyout, the platform prompt for the name, the colour step, and
+      // the mark painted from the model on the next render.
+      await page.evaluate(async () => {
+        const T = window.NB.tabs;
+        T.clearAll();
+        await T.open("notes/a.md");
+        await T.open("notes/b.md");
+        await T.activate("notes/b.md");
+      });
+      await page.waitForTimeout(250);
+      const tagWrap = page.locator('#nb-menu > button.submenu')
+        .filter({ hasText: /^Tag/ }).first();
+      await page.locator('#tab-bar .tab[data-path="notes/a.md"]')
+        .click({ button: "right" });
+      await page.waitForSelector("#nb-menu:not([hidden])", { timeout: 4000 });
+      await tagWrap.click();
+      const tagFlyoutOpen = await page.evaluate(() => {
+        const wrap = Array.from(
+          document.querySelectorAll("#nb-menu > button.submenu"))
+          .find((b) => b.firstChild && b.firstChild.textContent === "Tag");
+        return !!wrap && wrap.classList.contains("open");
+      });
+      check("1280 tag: the Tag submenu opens on a real tab",
+        tagFlyoutOpen === true, String(tagFlyoutOpen));
+
+      await page.locator("#nb-menu button")
+        .filter({ hasText: /^New tag/ }).first().click();
+      await page.waitForSelector("#tag-dialog:not([hidden])", { timeout: 4000 });
+      await page.fill("#tag-name", "finance");
+      await page.evaluate(() => {
+        document.querySelector('#tag-form input[value="green"]').checked = true;
+      });
+      await page.click("#tag-submit");
+      await page.waitForTimeout(800);       // render + the debounced write
+
+      const painted = await page.evaluate(() => {
+        const tab = document.querySelector(
+          '#tab-bar .tab[data-path="notes/a.md"]');
+        const wrap = document.querySelector(
+          '#tabs-view .tab-item-wrap[data-path="notes/a.md"]');
+        const row = wrap && wrap.querySelector(".tab-item");
+        const dot = wrap && wrap.querySelector(".tab-item-tag");
+        const rect = dot && dot.getBoundingClientRect();
+        return {
+          tabColor: tab && tab.dataset.tagColor,
+          tabTag: tab && tab.dataset.tag,
+          rowColor: row && row.dataset.tagColor,
+          label: row && row.getAttribute("aria-label"),
+          empty: dot ? dot.classList.contains("is-empty") : null,
+          dotW: rect ? rect.width : 0,
+        };
+      });
+      check("1280 tag: the applied tag paints the tab",
+        painted.tabColor === "green" && painted.tabTag === "finance",
+        JSON.stringify(painted));
+      check("1280 tag: the dot appears in the Tabs view",
+        painted.rowColor === "green" && painted.empty === false &&
+        painted.dotW >= 7.5,
+        JSON.stringify(painted));
+      check("1280 tag: the row's accessible name carries the tag name",
+        /, tag finance$/.test(painted.label || ""), String(painted.label));
+
+      // The maps are workspace state, so a second device gets them on its
+      // next poll.
+      const storedTag = await page.evaluate(async () => {
+        const id = window.NB.workspaceId();
+        const r = await fetch(
+          "/api/workspace-state?id=" + encodeURIComponent(id),
+          { headers: { "X-Notebook-Workspace": id } });
+        const body = await r.json();
+        return body.state || {};
+      });
+      check("1280 tag: the tag and its colour reach workspace state",
+        !!storedTag.tabTags && storedTag.tabTags["notes/a.md"] === "finance" &&
+        !!storedTag.tagColors && storedTag.tagColors.finance === "green",
+        JSON.stringify([storedTag.tabTags, storedTag.tagColors]));
+
+      // --- the nested Delete tag flyout (tab-tags.md §9, D7) ----------
+      // The second flyout level is the layout case jsdom cannot see: a rule
+      // that clipped a nested flyout left the box measurable only here. A
+      // second tag makes the delete list non-trivial. Opened as a pointer
+      // would: the tab's menu, Tag ▸, then Delete tag ▸.
+      await page.evaluate(() => { window.NB.tags.create("someday", "purple"); });
+      await page.waitForTimeout(200);
+      await page.locator('#tab-bar .tab[data-path="notes/a.md"]')
+        .click({ button: "right" });
+      await page.waitForSelector("#nb-menu:not([hidden])", { timeout: 4000 });
+      await tagWrap.click();
+      const deleteWrap = page.locator(
+        "#nb-menu > button.submenu > .context-menu > button.submenu")
+        .filter({ hasText: /^Delete tag/ }).first();
+      await deleteWrap.hover();
+      await deleteWrap.click();
+      await page.waitForTimeout(150);
+      const nested = await page.evaluate(() => {
+        const top = Array.from(
+          document.querySelectorAll("#nb-menu > button.submenu"))
+          .find((b) => b.firstChild && b.firstChild.textContent === "Tag");
+        const tagPanel = top && top.querySelector(":scope > .context-menu");
+        const delWrap = tagPanel && Array.from(
+          tagPanel.querySelectorAll(":scope > button.submenu"))
+          .find((b) => b.firstChild &&
+            b.firstChild.textContent === "Delete tag");
+        const panel = delWrap && delWrap.querySelector(":scope > .context-menu");
+        if (!panel) return null;
+        const box = panel.getBoundingClientRect();
+        const rows = Array.from(panel.querySelectorAll(":scope > button"));
+        const someday = rows.find((b) => Array.from(b.childNodes)
+          .filter((n) => n.nodeType === 3)
+          .map((n) => n.textContent).join("") === "someday");
+        const rowBox = someday && someday.getBoundingClientRect();
+        // A clip does not change a box, so hit-test the row as well: a row
+        // clipped by an ancestor's overflow is not the element under its own
+        // centre, and no box measurement would say so.
+        const under = rowBox && document.elementFromPoint(
+          rowBox.left + rowBox.width / 2, rowBox.top + rowBox.height / 2);
+        return {
+          open: delWrap.classList.contains("open"),
+          display: getComputedStyle(panel).display,
+          width: +box.width.toFixed(2),
+          height: +box.height.toFixed(2),
+          parentLeft: +tagPanel.getBoundingClientRect().left.toFixed(2),
+          parentRight: +tagPanel.getBoundingClientRect().right.toFixed(2),
+          left: +box.left.toFixed(2),
+          rows: rows.map((b) => Array.from(b.childNodes)
+            .filter((n) => n.nodeType === 3)
+            .map((n) => n.textContent).join("")),
+          hit: !!under && panel.contains(under),
+          under: under ? under.tagName + "." + under.className : "none",
+        };
+      });
+      check("1280 tag: the Delete tag flyout nested two levels deep is visible",
+        !!nested && nested.open === true && nested.display !== "none" &&
+        nested.width > 0 && nested.height > 0 && nested.hit === true,
+        JSON.stringify(nested));
+      check("1280 tag: the nested flyout sits beside its parent and lists both tags",
+        !!nested && nested.left > nested.parentLeft &&
+        nested.left < nested.parentRight &&
+        nested.rows.join(",") === "finance,someday",
+        nested ? nested.left + "/" + nested.parentRight + " " +
+          nested.rows.join(",") : "missing");
+
+      await page.locator(
+        "#nb-menu > button.submenu > .context-menu > button.submenu" +
+        " > .context-menu > button")
+        .filter({ hasText: /^someday$/ }).first().click();
+      await page.waitForTimeout(400);
+      const deleted = await page.evaluate(() => ({
+        colors: Object.keys(window.NB.tags.get().tagColors),
+        tag: window.NB.tags.tagOf("notes/a.md"),
+      }));
+      check("1280 tag: a tag is deletable from the nested flyout",
+        deleted.colors.join(",") === "finance" &&
+        deleted.tag === "finance",
+        JSON.stringify(deleted));
+
+      // --- the Tags view: the manager (docs/ui/tags-view.md) ----------
+      {
+        await page.evaluate(() => {
+          window.NB.tags.create("finance", "green");
+          window.NB.tags.create("someday", "purple");
+          window.NB.tags.assign("notes/a.md", "finance");
+          window.NB.tags.assign("notes/b.md", "finance");
+        });
+        await page.click('#activity-bar .activity-btn[data-view="tags"]');
+        await page.waitForTimeout(200);
+        const manager = await page.evaluate(() => {
+          const el = document.getElementById("tags-view");
+          const rows = Array.from(el.querySelectorAll(".tag-row"));
+          const swatch = rows[0].querySelector(".tab-item-tag");
+          return {
+            visible: !el.hidden,
+            names: Array.from(el.querySelectorAll(".tag-group"))
+              .map((g) => g.dataset.tag),
+            counts: Array.from(el.querySelectorAll(".tag-count"))
+              .map((c) => c.firstChild.textContent),
+            rowH: Math.round(rows[0].getBoundingClientRect().height),
+            swatch: Math.round(swatch.getBoundingClientRect().width),
+            colour: rows[0].dataset.tagColor,
+            chevron: Math.round(
+              rows[0].querySelector(".tag-chevron")
+                .getBoundingClientRect().width),
+          };
+        });
+        check("1280 tags: the rail icon opens the manager, one row per tag",
+          manager.visible && manager.names.join(",") === "finance,someday",
+          JSON.stringify(manager));
+        check("1280 tags: the count, the 30 px row, the 8 px swatch, the 14 px chevron",
+          manager.counts.join(",") === "2,0" && manager.rowH === 30 &&
+          manager.swatch === 8 && manager.chevron === 14 &&
+          manager.colour === "green",
+          JSON.stringify(manager));
+
+        await page.click(
+          '#tags-view .tag-group[data-tag="finance"] .tag-row');
+        await page.waitForTimeout(120);
+        const expanded = await page.evaluate(() => {
+          const row = document.querySelector(
+            '#tags-view .tag-group[data-tag="finance"] .tag-row');
+          const notes = document.querySelector(
+            '#tags-view .tag-group[data-tag="finance"] .tag-notes');
+          return {
+            expanded: row.getAttribute("aria-expanded"),
+            hidden: notes.hidden,
+            notes: Array.from(notes.querySelectorAll(".tag-note"))
+              .map((n) => n.textContent),
+            title: notes.querySelector(".tag-note").title,
+          };
+        });
+        check("1280 tags: a row expands, notes sorted, full path in the title",
+          expanded.expanded === "true" && expanded.hidden === false &&
+          expanded.notes.join(",") === "a.md,b.md" &&
+          expanded.title === "notes/a.md",
+          JSON.stringify(expanded));
+
+        await page.click('#tags-view .tag-group[data-tag="someday"] .tag-row',
+          { button: "right" });
+        await page.waitForTimeout(150);
+        await page.click('#nb-menu button:has-text("Rename")');
+        await page.waitForTimeout(200);
+        const renameDialog = await page.evaluate(() => ({
+          open: !document.getElementById("tag-dialog").hidden,
+          title: document.getElementById("tag-dialog-title").textContent,
+          submit: document.getElementById("tag-submit").textContent,
+          name: document.getElementById("tag-name").value,
+        }));
+        check("1280 tags: Rename… opens the dialog in edit mode",
+          renameDialog.open && renameDialog.title === "Edit tag" &&
+          renameDialog.submit === "Save" && renameDialog.name === "someday",
+          JSON.stringify(renameDialog));
+        await page.fill("#tag-name", "later");
+        await page.click("#tag-submit");
+        await page.waitForTimeout(300);
+        check("1280 tags: the dialog saves the rename and moves every assignment",
+          await page.evaluate(() => {
+            const c = window.NB.tags.get().tagColors;
+            return c.later === "purple" && c.someday === undefined &&
+              document.getElementById("tag-dialog").hidden;
+          }));
+
+        await page.click("#tags-add");
+        await page.waitForTimeout(200);
+        await page.fill("#tag-name", "inbox");
+        await page.evaluate(() => {
+          document.querySelector('#tag-form input[value="green"]').checked = true;
+        });
+        await page.click("#tag-submit");
+        await page.waitForTimeout(300);
+        check("1280 tags: + opens the dialog and creates a definition, no note",
+          await page.evaluate(() => {
+            const s = window.NB.tags.get();
+            return s.tagColors.inbox === "green" &&
+              document.getElementById("tag-dialog").hidden &&
+              Object.keys(s.tabTags).every((p) => s.tabTags[p] !== "inbox");
+          }));
+
+        await page.click('#tags-view .tag-group[data-tag="inbox"] .tag-row',
+          { button: "right" });
+        await page.waitForTimeout(150);
+        await page.click('#nb-menu button:has-text("Delete")');
+        await page.waitForTimeout(200);
+        check("1280 tags: Delete removes the definition from the view",
+          await page.evaluate(() =>
+            !document.querySelector(
+              '#tags-view .tag-group[data-tag="inbox"]') &&
+            window.NB.tags.get().tagColors.inbox === undefined));
+
+      }
+
+      // Leave the shared workspace uncoloured for the phone context below.
+      await page.evaluate(() => {
+        window.NB.tags.deleteTag("finance");
+        window.NB.tags.deleteTag("later");
+      });
+      await page.waitForTimeout(500);
 
       check("1280: no uncaught page errors", pageErrors.length === 0,
         pageErrors.join(" | "));

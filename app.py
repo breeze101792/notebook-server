@@ -145,14 +145,29 @@ WORKSPACES_MAX_BYTES = 64 * 1024
 # carrying one of these headers is treated as remote by the auth-off
 # workspace gate.
 PROXY_FORWARD_HEADERS = ("X-Forwarded-For", "X-Real-IP")
+# The two tag maps of one workspace state
+# (docs/architecture/tab-tags.md §2): `tabTags` is a note path -> tag name,
+# `tagColors` a tag name -> palette colour. They merge per path instead of
+# last-writer-wins, so an old client that does not send the key at all cannot
+# delete a peer's tags.
+TAG_TAGS_KEY = "tabTags"
+TAG_COLORS_KEY = "tagColors"
+TAG_STATE_KEYS = (TAG_TAGS_KEY, TAG_COLORS_KEY)
+# The fixed tag palette. A definition outside it is dropped when the state is
+# reconciled, because the client has no token to paint it with.
+TAG_COLOR_IDS = ("red", "amber", "green", "blue", "purple", "slate")
+# Three-way merge marker, distinct from every JSON value including null.
+_ABSENT = object()
 # Content keys that used to sit at the top level of config.json and now live
 # under a workspace entry in state.json. Kept as a tuple so the one-shot
 # startup fold, the split and the GET strip agree on exactly which keys are
-# scoped.
+# scoped. The tag maps were never top-level, but they are scoped, so the
+# whole-blob POST strips them too.
 _WORKSPACE_SCOPED_CONFIG_KEYS = (
     "lastFile", "openFiles", "activeFile", "pinnedFiles",
     "recentFiles", "bookmarks", "pinnedFolders",
     "sessions", "activeSessionId",
+    TAG_TAGS_KEY, TAG_COLORS_KEY,
 )
 # The two keys that used to hold the state maps inside config.json. They are
 # now the response fields GET /api/config splices in from state.json, and are
@@ -1413,7 +1428,7 @@ _WALLPAPER_INTENSITIES = ("subtle", "medium", "bold")
 # ships; tests/test_app.py enforces that. "graph" is an overlay, not a
 # view, so it is deliberately absent.
 _ACTIVE_VIEWS = ("explorer", "sessions", "pinned", "bookmarks", "recent",
-                 "search", "ai", "tabs", "outline")
+                 "search", "ai", "tabs", "tags", "outline")
 # Default rail home per view. Must equal the `side:` value each view passes
 # to activity.js register(); tests/test_app.py keeps the two in sync. Only
 # the outline defaults right -- every other view starts on the left rail.
@@ -1772,9 +1787,12 @@ def _usable(session):
 def _session_key(session):
     """What counts as "changed" for the merge: the name and the open files.
 
-    A per-session `activeFile` is deliberately excluded. It tracks which tab
-    a device has open, so counting it would let one peer's tab click discard
-    a tab another peer added to the same session.
+    A per-session `activeFile` is a hint, not shared state, and is
+    deliberately excluded. It tracks which tab one device has open, so
+    counting it would let one peer's tab click discard a tab another peer
+    added to the same session. Excluding it also keeps a click from
+    travelling between devices: an idle peer's next write leaves the owner's
+    click where it is (docs/architecture/frontend.md, Hints).
     """
     files = session.get("openFiles")
     if not isinstance(files, list):
@@ -1827,25 +1845,127 @@ def _merge_sessions(current, base, incoming):
     return out
 
 
+def _string_map(value):
+    """`value` as a dict of string keys to string values, or {} otherwise.
+
+    The tag maps are client data and hand-editable, so a POST can carry any
+    JSON type there. A non-dict reads as empty and a non-string entry is
+    dropped, so neither a TypeError nor a junk value reaches a client.
+    """
+    if not isinstance(value, dict):
+        return {}
+    return {key: item for key, item in value.items()
+            if isinstance(key, str) and isinstance(item, str)}
+
+
+def _merge_map(current, base, incoming):
+    """Three-way merge of one path-keyed tag map.
+
+    `incoming` is the client's copy, or `_ABSENT` when the client did not
+    send the key at all: that is an old writer, so the server's copy is
+    kept whole. A non-dict `incoming` is malformed or from a third-party
+    writer, not a client that deleted every tag, so it reads the same way
+    and keeps `current` whole. A base without the map is an upgrade or a
+    client whose provenance is unknown, so every incoming entry is added and
+    none is deleted. Otherwise each path takes the client's value when it
+    differs from the client's base, and a path the client dropped is
+    deleted. Only string keys with string values survive. Order is
+    `current`, then the incoming keys it does not hold, so the stored order
+    survives a merge.
+    """
+    cur = _string_map(current)
+    bas = _string_map(base)
+    if incoming is _ABSENT or not isinstance(incoming, dict):
+        return dict(cur)
+    inc = _string_map(incoming)
+    out = {}
+    for path in list(cur) + [path for path in inc if path not in cur]:
+        held = cur.get(path, _ABSENT)
+        was = bas.get(path, _ABSENT)
+        sent = inc.get(path, _ABSENT)
+        if sent == was:
+            if held is not _ABSENT:
+                out[path] = held
+        elif sent is not _ABSENT:
+            out[path] = sent
+    return out
+
+
 def _merge_workspace_state(current, base, incoming):
     """Three-way merge of one workspace's UI state against the client's base.
 
     `base` is the state the client started from. Scalars and the device
-    hints take the client's copy, the session list is merged per session,
-    and a list field the client did not touch keeps the server's copy. Pure
-    and deterministic: the response of a write is this function's result, so
-    a stale client converges instead of overwriting the server.
+    hints take the client's copy, the session list is merged per session, a
+    list field the client did not touch keeps the server's copy, and the two
+    tag maps merge per path. Pure and deterministic: the response of a write
+    is this function's result, so a stale client converges instead of
+    overwriting the server. A dangling tag assignment can still come out of
+    the independent map merges; `_reconcile_tags` removes it.
     """
     current = current if isinstance(current, dict) else {}
     base = base if isinstance(base, dict) else {}
     incoming = incoming if isinstance(incoming, dict) else {}
     out = dict(current)
     out.update(incoming)                # scalars and hints: last writer wins
-    out["sessions"] = _merge_sessions(current, base, incoming)
+    # A key that neither side holds is not created: an entry written before
+    # the key existed does not gain it, so a write leaves the stored entry
+    # alone apart from what the client sent.
+    if "sessions" in current or "sessions" in incoming:
+        out["sessions"] = _merge_sessions(current, base, incoming)
     for key in ("pinnedFiles", "bookmarks", "recentFiles", "pinnedFolders"):
-        out[key] = (current.get(key) if incoming.get(key) == base.get(key)
-                    else incoming.get(key))
+        if key in current or key in incoming:
+            out[key] = (current.get(key) if incoming.get(key) == base.get(key)
+                        else incoming.get(key))
+    for key in TAG_STATE_KEYS:
+        sent = incoming[key] if key in incoming else _ABSENT
+        merged = _merge_map(current.get(key), base.get(key), sent)
+        if merged or key in current or key in incoming:
+            out[key] = merged
     return out
+
+
+def _tag_name_key(name):
+    """The identity of a tag name: case-folded, the client's `resolve()`."""
+    return name.lower()
+
+
+def _reconcile_tags(state):
+    """Drop the tag entries the other map cannot justify, in place.
+
+    Runs once after both maps merge: a delete on one device and an
+    assignment on another would otherwise leave an assignment whose name has
+    no definition, or a definition whose colour is outside TAG_COLOR_IDS.
+    Either would be dropped on the client's read anyway, so removing it here
+    keeps the stored state and the client's copy identical.
+
+    A tag name is unique case-insensitively (tab-tags.md §2), but the maps
+    merge per path, so two devices can define `finance` and `Finance`. The
+    client only ever resolves the first, and the second cannot be deleted, so
+    one definition survives: the first spelling in stored order. Every
+    assignment is retargeted onto it and the other spellings are dropped. A
+    map the state does not carry stays absent; a map it does carry is
+    rewritten as a plain string map, so a hand-edited non-object cannot
+    reach a client.
+    """
+    colors = _string_map(state.get(TAG_COLORS_KEY))
+    tags = _string_map(state.get(TAG_TAGS_KEY))
+    kept = {}
+    spelling = {}
+    for name, color in colors.items():
+        key = _tag_name_key(name)
+        if color not in TAG_COLOR_IDS or key in spelling:
+            continue
+        spelling[key] = name
+        kept[name] = color
+    for key, value in (
+        (TAG_TAGS_KEY, {path: spelling[_tag_name_key(name)]
+                        for path, name in tags.items()
+                        if _tag_name_key(name) in spelling}),
+        (TAG_COLORS_KEY, kept),
+    ):
+        if key in state:
+            state[key] = value
+    return state
 
 
 def _newer_state(states, revs, other_states, other_revs):
@@ -2227,11 +2347,13 @@ def get_workspace_state():
 def set_workspace_state():
     """Merge per-workspace UI state into config.json and bump its revision.
 
-    Body: {"id": "...", "state": {...}, "base": {...}}. `state` replaces the
-    stored entry only when `base` matches it; otherwise the two are merged
-    three ways, so a client that started from an older state cannot drop a
-    session a peer added in between. `base` is required: a page that cannot
-    say what it started from is refused instead of overwriting newer data.
+    Body: {"id": "...", "state": {...}, "base": {...}}. The body is always
+    merged three ways against the stored entry, so a client that started
+    from an older state cannot drop a session or a tag a peer added in
+    between, and a key the client omitted keeps the server's copy. There is
+    no verbatim store: `base == stored` only makes the merge an identity for
+    the keys the client did send. `base` is required: a page that cannot say
+    what it started from is refused instead of overwriting newer data.
     There is no conflict status, because the merged result is the response.
 
     Stored in state.json: states -> <id>, with the new revision in
@@ -2282,8 +2404,7 @@ def set_workspace_state():
         stored = workspace_state.get(wid)
         if not isinstance(stored, dict):
             stored = {}
-        merged = state if base == stored else _merge_workspace_state(
-            stored, base, state)
+        merged = _reconcile_tags(_merge_workspace_state(stored, base, state))
         if _json_size(merged) > WORKSPACE_STATE_MAX_BYTES:
             return too_large
         rev = _workspace_state_rev(revs, wid) + 1

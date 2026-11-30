@@ -136,6 +136,10 @@
       <symbol id="nb-icon-bookmark" viewBox="0 0 16 16">
         <path d="M4 2.8h8v10.4l-4-2.6-4 2.6z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
       </symbol>
+      <symbol id="nb-icon-tag" viewBox="0 0 16 16">
+        <path d="M2.5 2.5h5.2l5.8 5.8-5.2 5.2-5.8-5.8z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+        <circle cx="5.4" cy="5.4" r="1" fill="currentColor"/>
+      </symbol>
       <symbol id="nb-icon-clock" viewBox="0 0 16 16">
         <circle cx="8" cy="8" r="5.6" fill="none" stroke="currentColor" stroke-width="1.5"/>
         <path d="M8 4.8V8l2.2 1.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
@@ -874,6 +878,52 @@
     </div>
   </div>
   {% endif %}
+
+  <!-- New / edit tag dialog. Body-level like #session-dialog so NB.dialog's
+       "inert every other body child" rule contains it. Unconditional: tags
+       exist on a page with no workspace id too. One dialog serves both modes;
+       the title, help line and primary label change, the fields do not.
+       docs/ui/tag-dialog.md is the spec. -->
+  <div id="tag-dialog" class="settings-overlay" hidden>
+    <div class="settings-modal auth-modal" role="dialog" aria-modal="true"
+         aria-labelledby="tag-dialog-title" aria-describedby="tag-dialog-help" tabindex="-1">
+      <div class="settings-header">
+        <h2 id="tag-dialog-title">New tag</h2>
+        <div class="settings-header-actions">
+          <button id="tag-dialog-close" class="icon-btn" type="button" title="Close" aria-label="Close">×</button>
+        </div>
+      </div>
+      <form class="settings-body auth-form" id="tag-form" novalidate>
+        <p class="auth-help" id="tag-dialog-help">A tag is a name and a colour. Every note that carries it shows the colour.</p>
+
+        <div class="settings-row">
+          <label class="settings-label" for="tag-name">Name</label>
+          <input id="tag-name" class="settings-text-input" type="text" maxlength="24"
+                 autocomplete="off" spellcheck="false" placeholder="finance"
+                 aria-describedby="tag-error">
+        </div>
+
+        <div class="settings-row">
+          <span class="settings-label" id="tag-color-label">Colour</span>
+          <div class="tag-swatches" role="radiogroup" aria-labelledby="tag-color-label">
+            <label class="tag-swatch" data-tag-color="red"><input type="radio" name="tag-color" value="red"><span class="tag-swatch-dot"></span><span class="sr-only">Red</span></label>
+            <label class="tag-swatch" data-tag-color="amber"><input type="radio" name="tag-color" value="amber"><span class="tag-swatch-dot"></span><span class="sr-only">Amber</span></label>
+            <label class="tag-swatch" data-tag-color="green"><input type="radio" name="tag-color" value="green"><span class="tag-swatch-dot"></span><span class="sr-only">Green</span></label>
+            <label class="tag-swatch" data-tag-color="blue"><input type="radio" name="tag-color" value="blue" checked><span class="tag-swatch-dot"></span><span class="sr-only">Blue</span></label>
+            <label class="tag-swatch" data-tag-color="purple"><input type="radio" name="tag-color" value="purple"><span class="tag-swatch-dot"></span><span class="sr-only">Purple</span></label>
+            <label class="tag-swatch" data-tag-color="slate"><input type="radio" name="tag-color" value="slate"><span class="tag-swatch-dot"></span><span class="sr-only">Slate</span></label>
+          </div>
+        </div>
+
+        <div class="auth-error" id="tag-error" role="alert"></div>
+
+        <div class="settings-form-actions">
+          <button class="settings-action" type="button" id="tag-cancel">Cancel</button>
+          <button class="settings-action settings-action--primary" type="submit" id="tag-submit">Create</button>
+        </div>
+      </form>
+    </div>
+  </div>
 
   <!-- Auth gate loads FIRST, before the heavy vendor bundles. api.js is a
        tiny fetch wrapper; auth.js checks /api/auth and shows the login
@@ -2197,6 +2247,8 @@
   <script src="/static/js/graph-2d.js?v={{ asset_v }}" defer></script>
   <script src="/static/js/graph-3d.js?v={{ asset_v }}" defer></script>
   <script src="/static/js/graph.js?v={{ asset_v }}" defer></script>
+  <script src="/static/js/tags.js?v={{ asset_v }}" defer></script>
+  <script src="/static/js/tag-dialog.js?v={{ asset_v }}" defer></script>
   <script src="/static/js/tabs.js?v={{ asset_v }}" defer></script>
   <script src="/static/js/windows.js?v={{ asset_v }}" defer></script>
   <script src="/static/js/settings.js?v={{ asset_v }}" defer></script>
@@ -2210,6 +2262,7 @@
   <script src="/static/js/activity.js?v={{ asset_v }}" defer></script>
   <script src="/static/js/bookmarks.js?v={{ asset_v }}" defer></script>
   <script src="/static/js/sessions.js?v={{ asset_v }}" defer></script>
+  <script src="/static/js/tags-view.js?v={{ asset_v }}" defer></script>
   <script src="/static/js/tabs-view.js?v={{ asset_v }}" defer></script>
   <script src="/static/js/sessions-page.js?v={{ asset_v }}" defer></script>
   <script src="/static/js/shortcuts.js?v={{ asset_v }}" defer></script>

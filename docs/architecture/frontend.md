@@ -14,7 +14,7 @@ documented in [`../operations/build.md`](../operations/build.md). For
 every other module, the served file is the source file.
 
 Every app module is an IIFE that extends the shared `window.NB` namespace.
-`templates/index.html` is 1953 lines; the 45 modules (three eager, 42
+`templates/index.html` is 1953 lines; the 53 modules (three eager, 50
 deferred) live under `static/js/`.
 Siblings: [backend.md](backend.md) for the server side,
 [markdown.md](markdown.md) for the render pipeline, and
@@ -44,9 +44,9 @@ cm-bridge → lightbox → blocks → menu → spellcheck → mermaid → wavedr
 viz → htmlpreview → svg → copy-image → viewer → editbar → hybrid → table-edit →
 list-edit → table-view → table-select → edit-window → table-editor → list-editor →
 watcher → outline → sidebar →
-graph-2d → graph-3d → graph → tabs → windows → settings → export → mermaid-designer →
+graph-2d → graph-3d → graph → tags → tabs → windows → settings → export → mermaid-designer →
 designer-shell → dot-designer → wavedrom-designer → vimnav → ai → activity →
-bookmarks → sessions → shortcuts → mobile → workspaces → app
+bookmarks → sessions → tags-view → tab-dialog → tabs-view → sessions-page → shortcuts → mobile → workspaces → app
 ```
 
 Renderer registration order (mermaid, wavedrom, katex, viz, htmlpreview,
@@ -120,7 +120,7 @@ only control `/static/`, so it could never serve the app shell offline
 
 ## 3. Module inventory
 
-All 47 modules, in script load order. Namespace and purpose are as
+All 53 modules, in script load order. Namespace and purpose are as
 implemented today.
 
 | File | Lines | Namespace | Purpose |
@@ -159,7 +159,9 @@ implemented today.
 | `tabs.js` | 2283 | `NB.tabs` | Top-bar file tabs, drag-reorder, pinning, bulk close, special-tab registry, and the **session model** (named tab groups sharing the workspace's pins). A dirty switch stashes the buffer instead of prompting. Owns the two-region split (`#tab-pinned` + `#tab-list`) and the width-freeze / release / ghost-close machinery (see [design/tab-equalization.md](../archive/architecture-design/tab-equalization.md), [design/tab-close-animation.md](../archive/architecture-design/tab-close-animation.md), and [sessions.md](sessions.md)). |
 | `sessions.js` | 1258 | `NB.sessions` | Sessions side-panel view: header, row list, row menu, New/Rename dialog, the `Move to session` submenu's handlers, and the `#sessions-page-btn` that opens the `§sessions` page. No tab data: reads `NB.tabs.getSessionList()` and writes only through `NB.tabs.*` (see [sessions.md](sessions.md) §12 and [ui/sessions.md](../archive/ui/sessions.md)). |
 | `sessions-page.js` | 940 | `§sessions` | The `§sessions` content page: one card per session with its tabs, the multi-select, the drag and the row menu that move tabs between sessions (`NB.tabs.moveSessionTabs`), and the jump that switches session and opens a tab. Builds `#sessions-page` at load; see [ui/sessions-page.md](../ui/sessions-page.md). |
-| `tabs-view.js` | 654 | `NB` (no global) | The Tabs side-panel view: the active session's open files as rows, row state, drag-reorder into the strip's order, and the phone drawer's close-on-activate. Reads `NB.tabs.getOpen()`; see [ui/tabs-view.md](../ui/tabs-view.md). |
+| `tabs-view.js` | 654 | `NB` (no global) | The Tabs side-panel view: the active session's open files as rows with their tag dot, row state, drag-reorder into the strip's order, and the phone drawer's close-on-activate. Reads `NB.tabs.getOpen()`; see [ui/tabs-view.md](../ui/tabs-view.md). |
+| `tag-dialog.js` | 137 | `NB.tagDialog` | The one create/edit tag form: `#tag-dialog` with a name field, six colour radios and an inline error; opened by the tab menu's `New tag…`, the Tags view's `+` and its `Rename…`. See [ui/tag-dialog.md](../ui/tag-dialog.md). |
+| `tags-view.js` | new | `NB` (no global) | The Tags side-panel view: header `+`, one row per tag with its swatch, name and note count, single-row expansion to the tagged notes, and the `Rename…` / `Colour ▸` / `Delete` row menu. Reads `NB.tags.entries(known)`, writes only through `NB.tags`. See [ui/tags-view.md](../ui/tags-view.md). |
 | `windows.js` | 284 | `NB.windows` | Makes each settings modal a draggable/resizable floating window with a shared maximize/restore control (double-click the header, or the injected `.win-max` button; see [window-maximize.md](window-maximize.md)). Geometry in `localStorage` under `nb:windowGeometry`; the maximized state is a transient class, never persisted. |
 | `settings.js` | 1760 | `NB.settings` | Settings modal with seven tabs: General, Workspaces (rendered only when `boot.workspace_id` is set), Appearance, Shortcuts, Security, AI, About. Draft-then-commit for live fields. |
 | `export.js` | 1086 | `NB.export` | Export modal. PDF via vendored Paged.js in a hidden same-origin iframe plus `window.print()`; HTML via `Blob`. Options: format, width (fit/80%/full), colors (light/dark), table of contents, scope (current file / section). Reachable from the file-tree, bookmark, and tab right-click menus. There is no top-bar Export button. |
@@ -171,6 +173,7 @@ implemented today.
 | `ai.js` | 4246 | `NB.ai` | Agentic assistant. SSE chat; six tools (`list`/`read`/`write`/`patch`/`fetch`/`search`) as ` ```nb-tool ` JSON blocks; legacy ` ```nb-edit ` cards; per-file chats in a versioned store at `localStorage["nb:aiChats"]` with a bar and a manager in the panel; `MAX_TOOL_ROUNDS = 5`. See [ai-assistant.md](ai-assistant.md). |
 | `activity.js` | 1371 | `NB.activity` | Two activity rails and their panels: registers nine views (Explorer, Sessions, Pinned, Bookmarks, Recent, Search, AI, Tabs, Outline), routes each activation to the view's side, and moves a view's host when its side changes. The Search view has a clear × inside the query field (hidden for an empty/whitespace query); match case, target, grouping, and sort live in the Advanced disclosure. `openSearch()` activates Search on its home side, expands that panel or phone drawer, and focuses the query. Boots each side into whichever `.side-panel-view` host the server rendered visible (`adoptShellView`). |
 | `bookmarks.js` | 453 | `NB.bookmarks` | Bookmarks side-panel view: ordered list, star toggle, drag reorder, context menu, auto-prune, rename re-key. |
+| `tags.js` | new | `NB.tags` | Tab tags: the two shared maps (`tabTags`, `tagColors`), the six-colour palette, the caps, sanitise/set, boot prune, rename re-key. Persists through `NB.app.setTabTags`; loaded before `tabs.js`, which paints the mark. See [tab-tags.md](tab-tags.md). |
 | `shortcuts.js` | 411 | `NB.shortcuts` | Configurable non-vim keymap. Defaults include save `Mod+S`, openSearch `/`, tabPrev `Alt+H`, tabNext `Alt+L`, toggleEdit `Mod+Shift+E`, toggleHybrid `Mod+E`, windowCycle `Mod+W`, toggleTopbar `Mod+Shift+T`, openSettings `Mod+comma`. |
 | `mobile.js` | 1253 | `NB.mobile` | Phone shell: mode mirror, drawer, Home list, quick capture, mobile settings sheet. |
 | `workspaces.js` | 1111 | `NB.workspaces` | Workspace picker (topbar chip and activity-bar glyph, one shared popover), the add/rename workspace dialog (`#workspace-dialog`), and the Settings → Workspaces list. Rows come from `GET /api/workspaces`; the active row is `aria-current="page"`. |
@@ -317,7 +320,7 @@ only at boot. The split is:
 
 | Set | Keys | Read back by a poll |
 | --- | --- | --- |
-| Shared | `sessions` (ids, names, order, `openFiles`), `pinnedFiles`, `bookmarks`, `recentFiles`, `pinnedFolders` | yes |
+| Shared | `sessions` (ids, names, order, `openFiles`), `pinnedFiles`, `bookmarks`, `recentFiles`, `pinnedFolders`, `tabTags`, `tagColors` | yes |
 | Hints | `activeFile`, `openFiles`, `lastFile`, `activeSessionId`, `sessions[].activeFile` | never — written for the ACP preamble and for a first load |
 | Device-local | the active session and active tab | held in `localStorage` (§ below) |
 
@@ -391,9 +394,9 @@ strategies:
 
 `install` precaches the list and calls `skipWaiting`; `activate` deletes
 every cache whose name differs from the current one. The precache list has
-58 entries: `/`, the manifest, the favicon, the three-icon set, both
+66 entries: `/`, the manifest, the favicon, the three-icon set, both
 stylesheets, the five vendored base libraries (marked, highlight, purify,
-turndown, turndown-plugin-gfm), and all 45 app modules.
+turndown, turndown-plugin-gfm), and all 53 app modules.
 
 The heavy renderer bundles (mermaid, graphviz, CodeMirror, KaTeX,
 WaveDrom, Paged.js) are deliberately **not** precached. Precaching them

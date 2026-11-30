@@ -1,7 +1,7 @@
 # Dialogs — the shared frame, auth, workspaces, sessions and export
 
 Status: Current spec — pre-implementation (codifies the shipped dialogs).
-Scope: `#auth-overlay`, `#workspace-dialog`, `#session-dialog`, `#export-overlay`, the
+Scope: `#auth-overlay`, `#workspace-dialog`, `#session-dialog`, `#export-overlay`, `#tag-dialog`, the
 shared `.settings-overlay > .settings-modal` frame they all use, the `.auth-error` slot,
 the toast, and the four `window.confirm` prompts that stand where a dialog would.
 Out of scope: Settings (`#settings-overlay`), the lightboxes, the edit windows
@@ -48,7 +48,7 @@ about current code cites `file:line`.
 ## 1. Shared frame
 
 Every dialog is one component: a scrim, a floating box, a header, a body slot and a footer.
-Four surfaces fill it. Nothing about the frame is per-dialog except the width, the body's
+Five surfaces fill it. Nothing about the frame is per-dialog except the width, the body's
 internal layout, and the four booleans in §1.10.
 
 ### 1.1 DOM order
@@ -62,6 +62,7 @@ body
 ├── #auth-overlay            .settings-overlay
 ├── #workspace-dialog        .settings-overlay   (rendered only when boot.workspace_id)
 ├── #session-dialog          .settings-overlay   (rendered only when boot.workspace_id)
+├── #tag-dialog              .settings-overlay   (always: tags exist without a workspace id)
 ├── #settings-overlay        .settings-overlay   (out of scope)
 ├── #export-overlay          .settings-overlay
 └── … edit windows, lightboxes
@@ -153,6 +154,7 @@ only footer with three is Export, and all three are secondary (§5.1).
 | Auth | `min(420px, 92vw)` | `auto`, capped `92vh` | `.auth-modal`, `:2272-2280` |
 | Workspace | same `.auth-modal` | same | `index.html:627` |
 | Session | same `.auth-modal` | same | `index.html:671` |
+| Tag | same `.auth-modal` | same | `tag-dialog.md` §2 |
 | Export | `min(520px, 92vw)` | `auto`, capped `92vh` | `.export-modal`, `:5755-5759` |
 | Settings (chrome owned by `edit-window.md`; out of this scope) | `min(--settings-modal-width, 96vw)` default `75vw` | `min(--settings-modal-height, 92vh)` default `85vh` | `:1824-1825` |
 
@@ -178,7 +180,7 @@ These four dialogs are free-floating windows because they are `.settings-modal` 
 | Resize | one 18 × 18 grip, bottom-right, `z-index: 5`, L bracket in `--text-muted` at `.55`; minimum 320 × 240 | `style.css:1846-1867`; `windows.js:21-22`, `:196-227` |
 | Maximize | `.settings-modal--max`: full viewport, radius 0, `!important`; the grip is hidden and drag/resize are ignored | `style.css:1877-1887`; `windows.js:87-99`, `:144-146`, `:198-201` |
 | Maximize reset | any `hidden` change on the overlay clears it | `windows.js:244-256` |
-| Persistence | `localStorage["nb:windowGeometry"]`, keyed `auth-overlay` / `workspace-dialog` / `session-dialog` / `export-overlay` | `windows.js:20`, `:55-58` |
+| Persistence | `localStorage["nb:windowGeometry"]`, keyed `auth-overlay` / `workspace-dialog` / `session-dialog` / `tag-dialog` / `export-overlay` | `windows.js:20`, `:55-58` |
 | Grip keyboard | none: a `div` with a `title`, no `tabindex`, no role | `windows.js:79-83` |
 
 The grip is pointer-only. That is a known gap shared with the edit windows (§12 P14).
@@ -210,6 +212,7 @@ re-establishes Settings' containment on **every** close path (`workspaces.js:609
 | Auth | `#auth-password` | none | `auth.js:102` |
 | Workspace | `#ws-name` | `visibleTrigger()` | `workspaces.js:594-599` |
 | Session | `#session-name` | the opener passed in (the `+`, the row's `⋯`, or the tab strip) | `sessions.js:858-861`, `:1017-1020` |
+| Tag | `#tag-name` | the `+`, the row's `Rename…` opener, or the note's tab (the menu item is hidden before the dialog opens) | `tag-dialog.md` §2.1 |
 | Export | none → the dialog container | `#activity-bar .activity-btn[data-view="explorer"]` | `export.js:50-51`, `:369-373` |
 
 Export focusing its container is deliberate and tested: `Shift+Tab` from it must wrap to the
@@ -221,7 +224,7 @@ One slot, one element, one shape, in all four dialogs:
 
 | Property | Value | Source |
 |---|---|---|
-| Element | `<div class="auth-error" role="alert">` — `#auth-error`, `#ws-error`, `#session-error`, `#export-error` | `index.html:613`, `:654`, `:687`, `:1305` |
+| Element | `<div class="auth-error" role="alert">` — `#auth-error`, `#ws-error`, `#session-error`, `#tag-error`, `#export-error` | `index.html:613`, `:654`, `:687`, `:1305` |
 | Type | `--danger`, `.89rem` | `:2315-2320` |
 | Reserved height | `min-height: 18px` so the footer does not jump when a message appears | `:2318` |
 | Margin | `2px 0 4px` | `:2319` |
@@ -238,6 +241,7 @@ prefix except the fallback wording in §3.4.
 | Auth | **no** — the gate cannot be dismissed | **no** | **no** | **no** |
 | Workspace | yes, `stopPropagation()` so one press does not also close Settings | yes | yes | yes |
 | Session | yes, `stopPropagation()` | yes | yes | yes |
+| Tag | yes, `stopPropagation()` | yes | yes | yes |
 | Export | yes, on `document` (no stopPropagation needed: nothing sits underneath) | yes | yes | yes |
 
 Sources: `workspaces.js:1080-1094`, `sessions.js:1024-1035`, `export.js:1076-1083`,
@@ -257,6 +261,7 @@ and `×` cannot leave a request without a surface to report into.
 | Auth | the submit is `disabled`; nothing else changes. No `aria-busy`. |
 | Workspace | `<form aria-busy="true">`, submit disabled, label `Adding…` / `Saving…` |
 | Session | `<form aria-busy="true">`, submit disabled, label `Creating…` / `Saving…` |
+| Tag | **nothing.** No request: the model call is synchronous |
 | Export | **nothing.** No busy state, no progress, no disabled control |
 
 Sources: `auth.js:124-137`; `workspaces.js:642-647`; `sessions.js:895-903`;

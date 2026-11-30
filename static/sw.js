@@ -77,7 +77,13 @@
  * workers must refresh hybrid.js. */
 /* Bumped v37 -> v38: the Explorer's top section gained a splitter, so the
  * shell, style.css, app.js and vimnav.js must refresh together. */
-const CACHE = "notebook-v38";
+/* Bumped v38 -> v39: the new tags.js joins the precache, so already installed
+ * workers re-run install and refresh the shell that loads it. */
+/* Bumped v39 -> v40: the Tags view (tags-view.js) joins the precache, so the
+ * shell that registers the view and the module itself refresh together. */
+/* Bumped v41 -> v42: the tag dialog joins the precache, so an installed
+ * worker refreshes the shell that opens it. */
+const CACHE = "notebook-v42";
 // Only the assets needed to boot are precached. The heavy on-demand
 // renderer bundles (mermaid, graphviz, CodeMirror, KaTeX, WaveDrom) are
 // deliberately NOT listed: precaching 6.8MB at install would make the
@@ -126,6 +132,10 @@ const PRECACHE = [
   "/static/js/watcher.js",
   "/static/js/outline.js",
   "/static/js/sidebar.js",
+  "/static/js/tags.js",
+  "/static/js/tag-dialog.js",
+  "/static/js/tabs-view.js",
+  "/static/js/tags-view.js",
   "/static/js/tabs.js",
   "/static/js/windows.js",
   "/static/js/settings.js",

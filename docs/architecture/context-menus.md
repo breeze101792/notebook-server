@@ -6,7 +6,8 @@ the tree. §1 is the pre-migration record — its file:line anchors are the
 design-time snapshot and are not re-anchored — and §2 onward is the
 shipped contract, amended where the build differed (the `onClose`
 callback; see §2.2 and §3.3). §4.5 is a later, unbuilt amendment: the hybrid
-prose menu.
+prose menu. §2.2.1 and §5.2 are a later, unbuilt amendment: the optional
+`swatch` item field, added for tab tags.
 
 Three independent right-click menus existed before the migration: the
 sidebar's (`sidebar.js`, serving tree rows, bookmark rows, and the tree
@@ -172,9 +173,34 @@ today.
   disabled: true,             // btn.disabled + aria-disabled + title, no click listener
   title: "No visual editor…", // tooltip / disabled reason
   kbd: "Alt+Up",              // right-aligned <kbd class="context-menu-kbd"> hint
+  swatch: "green",            // palette id; an 8 px dot before the label (§2.2.1)
   submenu: [ …descriptors ] } // one flyout level; items recurse
 { separator: true }
 ```
+
+Every field, as a reference:
+
+| Field | Renders as | Keyboard meaning |
+|---|---|---|
+| `label` | the button's text | the accessible name, read together with any `kbd` text |
+| `handler` | called after the menu closes | `Enter` / `Space` on the row |
+| `danger` | `.danger`, red text | none |
+| `disabled` | `disabled` + `aria-disabled` + `title`, no listener attached | removed from the arrow walk |
+| `title` | the `title` attribute | the disabled reason; a tooltip, not a name |
+| `kbd` | a `<kbd class="context-menu-kbd">` **inside the button**, right-aligned | binds nothing, but it **is** part of the computed name |
+| `submenu` | `button.submenu` wrapping a nested `.context-menu` | `ArrowRight` and a click open it; `ArrowLeft` closes it |
+| `swatch` | `<span class="menu-swatch" data-tag-color="<id>">` before the label | **none** |
+| `separator` | `<hr>` | skipped by the arrow walk |
+
+**The accessible name is the button's text content, not `label` alone.** `appendKbd` inserts the
+`<kbd>` as a child of the button (`menu.js:269-275`), so a row with a hint computes to
+`"label hint"`; no row sets `aria-label`, so nothing overrides it. Two consequences:
+
+- A keyboard hint is announced with the row. That is acceptable — "Copy link Alt+C" reads fine — and
+  a surface must not put text in `kbd` that it would not want read aloud.
+- A surface that needs a state word in the name can put it there. The tab menu does exactly that:
+  its current tag carries `kbd: "Current"`, so the row's computed name is `finance Current`, and a
+  DOM test asserts it (`../ui/tab-bar.md` §5.5.1, AC34).
 
 - `icon` is **not** in the schema: no current menu uses icons. Add the
   key when one does; unknown keys are ignored, so the schema extends
@@ -189,6 +215,21 @@ today.
   **no click listener attached**. The designer test at
   `tests/dom/test_dom.js` asserts all three attributes —
   this contract is load-bearing.
+
+### 2.2.1 The `swatch` field (amendment, 2026-11-29)
+
+Added for tab tags: the tab menu's `Tag ▸` flyout and its six-swatch step put a colour dot before
+the name ([`../ui/tab-bar.md`](../ui/tab-bar.md) §5.5). Status: **unbuilt**.
+
+| Concern | Contract |
+|---|---|
+| Value | A palette id from `TAG_COLOR_IDS` (`static/js/tags.js`): `red`, `amber`, `green`, `blue`, `purple`, `slate`. No surface accepts a hex ([tab-tags.md](tab-tags.md) D4) |
+| Markup | `buildButton` (`menu.js:192-207`) clears the button, appends `<span class="menu-swatch" data-tag-color="<id>" aria-hidden="true">`, then appends the label as a text node. `button.textContent` is still exactly the label, which keeps the existing `textContent` assertions readable |
+| Order | The dot is the first child, so it sits at the row's left edge before the label. `kbd` stays last (`appendKbd`, `menu.js:269-275`) |
+| Accessible name | The span is empty and `aria-hidden="true"`, so it contributes nothing; the item's name is its label and the colour id is never read aloud |
+| Keyboard | **None.** The field adds no stop, no key, no focus target and no `aria-checked`; the row behaves as any other button. It states a colour, it does not report a selection — the current tag is marked with `kbd: "Current"` instead (`../ui/tab-bar.md` §5.5.1) |
+| Unknown id | An id with no `--tag-*` token paints nothing; the label and the click still work. Same rule as `icon`: unknown keys are ignored, never thrown on |
+| Scope | Presentation only. Never on a `submenu` parent, and never the sole carrier of a fact the label does not also state |
 
 ### 2.3 Rendering rules (DOM contract preserved)
 
@@ -208,6 +249,10 @@ The module produces byte-identical DOM to today's menus so the CSS block
 - `kbd` → `<kbd class="context-menu-kbd">` appended inside the button —
   styled by `style.css`, available at top level and in
   submenus alike (the rule is class-based).
+- `swatch` → an empty `<span class="menu-swatch" data-tag-color="<id>" aria-hidden="true">`
+  before the label, so `textContent` is unchanged. It is not an `icon`:
+  it carries a palette id, not a glyph, and it has no keyboard meaning
+  (§2.2.1).
 - `role="menu"` is set on the host at every open (today only hybrid
   does, `hybrid.js`). Aria-only; invisible to behavior; sidebar and
   tabs gain it for free.
@@ -648,6 +693,68 @@ flip or repositioning.
   edit-bar flyout to Rule 1's geometry; [`../ui/controls-mockup.html`](../ui/controls-mockup.html)
   §9 states it.
 
+### 5.2 Amendment — the swatch rule (2026-11-29)
+
+Status: **unbuilt.** Two CSS rules and one optional field, for tab tags (§2.2.1). Nothing else in
+the menu changes: the item is still a block-level `<button>` (`style.css:3602-3613`), so the dot is
+`inline-block` and the label stays one text run on the same line.
+
+```css
+/* The menu swatch (context-menus.md §2.2.1): an inline dot before the label.
+ * --tag-color comes from data-tag-color (foundations.md §3.7). */
+body > #nb-menu button .menu-swatch {
+  display: inline-block;
+  width: var(--space-2);
+  height: var(--space-2);
+  margin-right: var(--space-2);
+  border-radius: var(--radius-circle);
+  background: var(--tag-color);
+  vertical-align: middle;
+}
+```
+
+| Concern | Rule |
+|---|---|
+| Size and colour | 8 × 8, `--radius-circle`, `--tag-color` — the same dot as the Tabs row (`../ui/tabs-view.md` §9.2) |
+| Gap | `--space-2` to the label, the same gap the row uses before a trailing count |
+| Theme | No override: `--tag-color` is inherited from the element the attribute sits on, so both themes work from one rule |
+| Disabled row | Inherits the button's `color`/opacity treatment where a surface sets one; the dot's background is not dimmed by `button:disabled`, which is deliberate — the colour is the fact being shown |
+| Submenu parent | Not applicable. A `.submenu` parent is `display:flex` (`style.css:3635-3640`), so a swatch on one would become a flex item and fight the `▸` marker; §2.2.1 refuses the field there |
+| Phone | `#nb-menu button { min-height: 48px }` (`style.css:9425`) already covers the row; the dot stays 8 px |
+
+Verification: in the `== menu module ==` block, open a menu whose single item carries
+`swatch: "green"`, then assert the span is the button's first child, carries
+`data-tag-color="green"`, has `aria-hidden="true"` and an empty `textContent`, that
+`button.textContent` is still the label, and that the arrow walk visits the same stops as the same
+menu without the swatch.
+
+**The flyout's height, same amendment.**
+
+No flyout scrolls, and that is now a stated limit. `NB.menu` measures the panel and clamps its
+**position** (`menu.js:54-57`, `VIEWPORT_EDGE` 10 at `menu.js:15`), so a tall panel is pushed up
+until its top edge is 10 px from the viewport top — and its bottom then leaves the viewport.
+`max-height`/`overflow-y` cannot fix that: a flyout is positioned outside its parent's box
+(`left: calc(100% - var(--space-1))`) yet nested inside it (`menu.js:215-222`), and any non-visible
+`overflow` makes the element a scroll container that clips its own child flyout. That would
+silently break `Tag ▸ › Delete tag ▸` and the shipped `Insert ▸ › Mermaid ▸ example`
+(`hybrid.js:9953`).
+
+| Concern | Rule |
+| --- | --- |
+| Bound | none. A flyout longer than the window runs past the bottom; the top stays clamped |
+| Largest case | `Delete tag ▸`, and the `Tag ▸` list, up to 24 rows at 32 px (`../ui/tab-bar.md` §5.5.1). The shipped `Move to session` flyout already reaches 19 rows, so this is an existing limit, not a new one |
+| Why not scroll | any scroll container clips a nested flyout; see above |
+| Mitigation | the 24-tag cap (`../architecture/tab-tags.md` §2) bounds the worst case, and deleting tags shortens the list |
+
+Verification: in a browser on a workspace with 24 tags, open `Tag ▸` and then `Delete tag ▸`; the
+nested flyout must be visible, not clipped, and the list's first rows must stay reachable. jsdom
+cannot see this; it is a browser-sized check.
+
+Verification, in the browser suite's menu block (the same synthetic fixture §5.1 uses): build a
+30-row flyout, open it at a viewport 500 px tall, then assert the flyout's
+`getBoundingClientRect().bottom <= innerHeight` and `scrollHeight > clientHeight`; scrolling it to
+the end leaves the last row visible, and the parent menu's own box is unchanged.
+
 ---
 
 ## 6. Test impact
@@ -694,6 +801,8 @@ directly:
 - submenu: `button.submenu > div.context-menu` shape, click **opens** `.open` (it does not
   toggle, §5.1 invariant 3) and closes siblings in the same panel, flyout item click closes
   the whole menu.
+- `swatch`: the span is the button's first child, empty, `aria-hidden`, and
+  `button.textContent` is still the label (§5.2).
 - focusFirst: first non-disabled button focused when `true`, untouched
   when absent.
 
@@ -747,7 +856,8 @@ step interferes with its neighbors.
   popovers stay as-is (§2.6).
 - No icons, checked/radio items, or a third flyout level. Two levels ship today
   (`Insert › Mermaid › …`, `hybrid.js:9822-9831`, `:10340`); Rule 2's grace must stay
-  per-level for both.
+  per-level for both. `swatch` (§2.2.1) is neither an icon nor a checked item: it is a palette
+  id painted as a dot, and it reports nothing.
 - No focus trap; `focusFirst` stays opt-in (§8).
 - No flyout viewport flipping (§8).
 - No server, `agent.md`, or config changes — menus are pure UI;

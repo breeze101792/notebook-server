@@ -21,14 +21,22 @@
   // workspace page these live under `workspaceState.<id>` in /api/config and
   // are written through POST /api/workspace-state; the top-level copies are
   // the pre-workspace format and the fallback for a page without one.
+  //
+  // Two of these keys are maps rather than lists (`tabTags`, `tagColors`), so
+  // the adopt copy and the loaded-config overlay take a plain-object guard for
+  // them. Both sit last in the two lists below, which fixes their order in
+  // `stateKey`.
+  const WORKSPACE_MAP_KEYS = ["tabTags", "tagColors"];
   const WORKSPACE_STATE_KEYS = [
     "lastFile", "openFiles", "activeFile", "pinnedFiles", "sessions",
     "activeSessionId", "recentFiles", "bookmarks", "pinnedFolders",
+    ...WORKSPACE_MAP_KEYS,
   ];
   // The keys a poll may copy onto `cfg`. The rest of WORKSPACE_STATE_KEYS are
   // this device's hints and are never applied from a remote state.
   const WORKSPACE_SHARED_KEYS = [
     "sessions", "pinnedFiles", "bookmarks", "recentFiles", "pinnedFolders",
+    ...WORKSPACE_MAP_KEYS,
   ];
   // Views that exist only in the desktop shell. A saved active view naming
   // one of them must fall back on a phone, or the drawer would open onto a
@@ -153,6 +161,12 @@
     // sidebar reorders them via drag-and-drop. Folders that vanish from
     // the tree (e.g. after a delete) are pruned on the next refresh.
     pinnedFolders: [],
+    // Tab tags, the two shared maps beside bookmarks: `tabTags` is
+    // path -> tag name, `tagColors` is name -> one of six palette ids
+    // (static/js/tags.js). A tag is created once and reused, so the colour
+    // lives on the name and a re-colour repaints every note that carries it.
+    tabTags: {},
+    tagColors: {},
     // Which section fills the Explorer view's top slot: "pinned" for the
     // pinned-folder list, "bookmarks" for an inline copy of the bookmark
     // list, or "none". The header toggle cycles all three.
@@ -367,6 +381,27 @@
     const out = {};
     for (const key of WORKSPACE_STATE_KEYS) out[key] = cfg[key];
     return out;
+  }
+
+  /* A workspace-state map: a copy of the plain object, or {} for anything else
+   * (a hand-edited array or string). A copy, so `cfg`, `lastServerState` and
+   * the model never share one object. */
+  function plainMap(value) {
+    return (value && typeof value === "object" && !Array.isArray(value))
+      ? { ...value } : {};
+  }
+
+  function isMapKey(key) {
+    return WORKSPACE_MAP_KEYS.indexOf(key) >= 0;
+  }
+
+  /* The value a missing key takes in `stateKey`, so a stored state written
+   * before a key existed compares equal to the live snapshot it would produce.
+   * Lists and maps come from DEFAULTS; a scalar hint absent from DEFAULTS is
+   * null. */
+  function workspaceKeyDefault(key) {
+    const value = DEFAULTS[key];
+    return (value === undefined) ? null : value;
   }
 
   // Phone mode is decided by CSS (--ui-mode) and mirrored by mobile.js.
@@ -632,7 +667,10 @@
       const state = c.workspaceState[wsId];
       if (state && typeof state === "object") {
         for (const key of WORKSPACE_STATE_KEYS) {
-          if (state[key] !== undefined) cfg[key] = state[key];
+          if (state[key] === undefined) continue;
+          // A hand-edited non-object map must never reach `cfg` and then the
+          // wire; the list keys take their own array guard in the adopt path.
+          cfg[key] = isMapKey(key) ? plainMap(state[key]) : state[key];
         }
       }
     }
@@ -704,6 +742,11 @@
     // tests) goes through the same path.
     if (NB.bookmarks && NB.bookmarks.set) {
       NB.bookmarks.set(cfg.bookmarks || []);
+    }
+    // Same for tab tags: the two maps reach the model here, so the strip and
+    // the Tabs view paint the stored colours before the first poll arrives.
+    if (NB.tags && NB.tags.set) {
+      NB.tags.set({ tabTags: cfg.tabTags, tagColors: cfg.tagColors });
     }
     // Same for pinned folders: hand the loaded list to the sidebar so the
     // Pinned section renders before the first tree refresh arrives.
@@ -1026,16 +1069,21 @@
    * slow response never stacks requests. */
 
   /* The dirty check: the whole state, in a fixed key order, so key order and
-   * absent keys cannot produce a false diff. */
+   * absent keys cannot produce a false diff. A key the stored state predates
+   * takes its default, so the first boot after an upgrade writes nothing. */
   function stateKey(s) {
     const out = {};
-    for (const k of WORKSPACE_STATE_KEYS) out[k] = (s || {})[k];
+    const src = s || {};
+    for (const k of WORKSPACE_STATE_KEYS) {
+      out[k] = (src[k] === undefined) ? workspaceKeyDefault(k) : src[k];
+    }
     return JSON.stringify(out);
   }
 
   /* The narrower fingerprint: the keys a peer's write changes on screen. It
    * drops the device-local hints and the per-session `activeFile`, so a peer
-   * clicking a tab does no work here. */
+   * clicking a tab does no work here. The tag maps are order-sensitive, so
+   * their stored order is part of the fingerprint. */
   function syncProjection(s) {
     const src = (s && Array.isArray(s.sessions)) ? s.sessions : [];
     const list = (v) => (Array.isArray(v) ? v : []);
@@ -1044,6 +1092,8 @@
       bookmarks: list(s && s.bookmarks),
       recentFiles: list(s && s.recentFiles),
       pinnedFolders: list(s && s.pinnedFolders),
+      tabTags: plainMap(s && s.tabTags),
+      tagColors: plainMap(s && s.tagColors),
       sessions: src.map(x => [x && x.id, x && x.name, (x && x.openFiles) || []]),
     });
   }
@@ -1070,9 +1120,18 @@
       return;
     }
     for (const key of WORKSPACE_SHARED_KEYS) {
-      cfg[key] = Array.isArray(next[key]) ? next[key] : [];
+      // Lists and maps are copied by kind: a map that fell through the list
+      // rule would become [], wipe the model and republish the wipe.
+      cfg[key] = isMapKey(key) ? plainMap(next[key])
+        : (Array.isArray(next[key]) ? next[key] : []);
     }
     lastServerState = next;
+    // Install the server's order unchanged, before the model rebuild; the
+    // rebuild below must not rewrite the maps from NB.tags, or stateKey would
+    // report a diff on every adopt.
+    if (NB.tags && NB.tags.set) {
+      NB.tags.set({ tabTags: cfg.tabTags, tagColors: cfg.tagColors });
+    }
     // The key of the state as just adopted, before the model is rebuilt: a
     // rebuild that could not take the server's copy verbatim rewrites it and
     // schedules exactly one republish below.
@@ -1913,6 +1972,10 @@
     // used only on the first boot after the upgrade: afterwards an empty
     // session stays empty.
     const known = (p) => isSpecialTab(p) || treeHas(tree, p);
+    // The same predicate prunes the tag map, and only against a tree that
+    // loaded: an empty tree means "not loaded", so pruning against it would
+    // delete every tag and publish the erasure. No refresh prunes it (D5).
+    if (NB.tags && NB.tags.prune && tree.length) NB.tags.prune(known);
     // Both shells restore the same session model, so the list and its tabs
     // are shared. The phone still shows one note at a time (no tab strip),
     // but it no longer starts from a private "Main" that would overwrite the
@@ -2293,6 +2356,15 @@
     // can react.
     setBookmarks: (list) => {
       cfg.bookmarks = Array.isArray(list) ? list.slice() : [];
+      persistConfig();
+    },
+    // Replace both tag maps. tags.js is the only caller on the user-mutation
+    // path; the config load path goes via NB.tags.set directly (applyConfig).
+    // Persists + emits config:changed so any listener can react.
+    setTabTags: (state) => {
+      const maps = (state && typeof state === "object") ? state : {};
+      cfg.tabTags = plainMap(maps.tabTags);
+      cfg.tagColors = plainMap(maps.tagColors);
       persistConfig();
     },
     // Replace the full pinned-folder list. The sidebar is the only

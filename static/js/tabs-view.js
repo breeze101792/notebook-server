@@ -43,6 +43,7 @@
   const LABEL_PINNED = ", pinned";
   const LABEL_DIRTY = ", unsaved changes";
   const LABEL_CONFLICT = ", changed on disk";
+  const LABEL_TAG = ", tag ";
   const CLOSE_PREFIX = "Close ";
 
   // Signature separators: control characters, so no path or label can join
@@ -181,6 +182,16 @@
       NB.tabs.isConflicted(path));
   }
 
+  // Tags are optional: a stale precached shell without tags.js draws no dot
+  // and omits the phrase, never throws (tab-tags.md §8).
+  function tagColorOf(path) {
+    return (NB.tags && NB.tags.colorOf) ? NB.tags.colorOf(path) : "";
+  }
+
+  function tagNameOf(path) {
+    return (NB.tags && NB.tags.tagOf) ? NB.tags.tagOf(path) : "";
+  }
+
   function currentPath() {
     return NB.tabs && typeof NB.tabs.getActive === "function"
       ? NB.tabs.getActive() : null;
@@ -209,6 +220,8 @@
         isPinnedPath(path) ? 1 : 0,
         isDirty,
         isConflict,
+        tagColorOf(path),
+        tagNameOf(path),
         special && spec && spec.label ? spec.label : "",
         special && spec && spec.icon ? spec.icon : "",
       ].join(SIG_FIELD);
@@ -263,6 +276,7 @@
     const dirty = isDirtyPath(path, special);
     const conflicted = isConflictedPath(path, special);
     const active = currentPath() === path;
+    const tag = tagNameOf(path);
 
     // A button cannot contain a button, so the wrapper groups the row and
     // its close (the sessions row's shape).
@@ -277,14 +291,18 @@
     row.type = "button";
     row.className = ROW_CLASS;
     row.dataset.path = path;
+    // The tag mark is the row's attribute, and the dot inherits --tag-color
+    // from it, so one attribute marks one row (tabs-view.md §4.1).
+    if (!special && tag) row.dataset.tagColor = tagColorOf(path);
     row.title = special ? name : path;
-    row.setAttribute("aria-label", accessibleName(name, pinned, dirty, conflicted));
+    row.setAttribute("aria-label", accessibleName(name, pinned, dirty, conflicted, tag));
     row.setAttribute("aria-haspopup", "menu");
     // The menu outlives a re-render triggered while it is open, so the flag
     // is re-applied here and cleared by the menu's own onClose.
     if (menuPath === path) row.setAttribute("aria-expanded", "true");
     if (active) row.setAttribute("aria-current", "true");
 
+    row.appendChild(buildTag(tag));
     row.appendChild(buildMark(special ? spec : null, pinned));
     const label = document.createElement("span");
     label.className = "tab-item-name";
@@ -336,6 +354,17 @@
     return wrap;
   }
 
+  /* The tag column: the dot is the box, and an untagged row keeps its 8 px
+   * reserved with visibility (4.1). The colour is never announced; the name
+   * reaches the reader through the row's accessible name. */
+  function buildTag(tag) {
+    const dot = document.createElement("span");
+    dot.className = "tab-item-tag";
+    dot.setAttribute("aria-hidden", "true");
+    if (!tag) dot.classList.add("is-empty");
+    return dot;
+  }
+
   /* The mark column: the pin on a pinned row, else a special tab's module
    * sprite, else an empty box that keeps its width (visibility: hidden). */
   function buildMark(spec, pinned) {
@@ -381,11 +410,12 @@
     return state;
   }
 
-  function accessibleName(name, pinned, dirty, conflicted) {
+  function accessibleName(name, pinned, dirty, conflicted, tag) {
     let text = name;
     if (pinned) text += LABEL_PINNED;
     if (dirty) text += LABEL_DIRTY;
     if (conflicted) text += LABEL_CONFLICT;
+    if (tag) text += LABEL_TAG + tag;
     return text;
   }
 
@@ -651,4 +681,7 @@
     if (unchanged(shownConflict, evt, "conflict")) return;
     refresh();
   });
+  // A tag change repaints the dots and the rows' accessible names; the
+  // signature above drops the pass when nothing a row shows moved.
+  NB.evt.on("tags:changed", () => { refresh(); });
 })();

@@ -1970,6 +1970,12 @@
   // needed. Registered before the Outline so the phone rail keeps its six
   // slots and Tabs stays a More row until the user promotes it.
   register({ id: "tabs", icon: "nb-icon-tabs", label: "Tabs" });
+  // Tags: the manager for the tag set (docs/ui/tags-view.md). The host
+  // (#tags-view) ships empty; tags-view.js builds it at load, so mount is not
+  // needed. Registered after Tabs and before the Outline, the same slot as
+  // app.py's _ACTIVE_VIEWS, so it is the tenth view and a More row on the
+  // phone until the user promotes it.
+  register({ id: "tags", icon: "nb-icon-tag", label: "Tags" });
   // Outline: the only view whose registration default is the right rail
   // (app.py's _VIEW_SIDES holds the same table). Its host ships populated by
   // the template -- #outline is resolved once by outline.js -- so mount is a

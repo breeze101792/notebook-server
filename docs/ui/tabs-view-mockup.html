@@ -14,6 +14,7 @@
   --surface-page:var(--bg);--surface-panel:var(--bg-panel);--surface-raised:var(--bg-elev);
   --text-primary:var(--fg);--text-muted:var(--fg-muted);--text-on-accent:var(--accent-fg);
   --warn:#f3b454;--danger:#ff6b6b;
+  --tag-red:#ff8589;--tag-amber:#e9b96a;--tag-green:#74cf9f;--tag-blue:#6fb9e0;--tag-purple:#b394ee;--tag-slate:#a3b0c4;
   --page-bg:#0b0c10;--page-card:#121319;--page-fg:#e6e6ea;--page-muted:#9aa0ad;--page-line:#2f313b;
   --font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
   --font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
@@ -37,6 +38,7 @@ html:has(#t-light:checked){
   --accent:#2f5fd0;--accent-soft:rgba(47,95,208,.12);--accent-fg:#ffffff;
   --border:#d8dde4;--border-strong:#78828f;--surface-well:#f0f2f5;--code-bg:#f0f2f5;
   --warn:#8a5a0b;--danger:#c0392b;--border-strong:#78828f;--shadow-pop:0 6px 24px rgba(0,0,0,.16);
+  --tag-red:#a9433a;--tag-amber:#7f5a12;--tag-green:#1d6b45;--tag-blue:#1f5f7f;--tag-purple:#5b46a8;--tag-slate:#4a5568;
   --page-bg:#eef1f6;--page-card:#ffffff;--page-fg:#1f2330;--page-muted:#4a5261;--page-line:#cdd3dc;
 }
 .theme-light{
@@ -44,6 +46,7 @@ html:has(#t-light:checked){
   --accent:#2f5fd0;--accent-soft:rgba(47,95,208,.12);--accent-fg:#ffffff;
   --border:#d8dde4;--border-strong:#78828f;--surface-well:#f0f2f5;--code-bg:#f0f2f5;
   --warn:#8a5a0b;--danger:#c0392b;--shadow-pop:0 6px 24px rgba(0,0,0,.16);
+  --tag-red:#a9433a;--tag-amber:#7f5a12;--tag-green:#1d6b45;--tag-blue:#1f5f7f;--tag-purple:#5b46a8;--tag-slate:#4a5568;
 }
 *{box-sizing:border-box}html{font-size:14px}
 body{margin:0;background:var(--page-bg);color:var(--page-fg);font:400 .86rem/1.5 var(--font-ui);padding:28px}
@@ -90,8 +93,16 @@ html:has(#t-dark:checked) label[for="t-dark"]{background:var(--accent-soft);colo
 .tab-item-wrap.drop-after .tab-item{box-shadow:0 var(--stroke-2) 0 0 var(--accent)}
 .tabs-list.drop-empty{outline:1px dashed var(--accent);outline-offset:-3px}
 
-/* Four fixed boxes: mark 14 | label flex | state 14 | close 24. Hidden boxes
-   keep their space, so both edges hold on every row. */
+/* Five fixed boxes: tag 8 | mark 14 | label flex | state 14 | close 24. Hidden
+   boxes keep their space, so both edges hold on every row. */
+[data-tag-color="red"]{--tag-color:var(--tag-red)}
+[data-tag-color="amber"]{--tag-color:var(--tag-amber)}
+[data-tag-color="green"]{--tag-color:var(--tag-green)}
+[data-tag-color="blue"]{--tag-color:var(--tag-blue)}
+[data-tag-color="purple"]{--tag-color:var(--tag-purple)}
+[data-tag-color="slate"]{--tag-color:var(--tag-slate)}
+.tab-item-tag{flex:0 0 var(--space-2);width:var(--space-2);height:var(--space-2);margin-right:var(--space-hair);border-radius:var(--radius-circle);background:var(--tag-color)}
+.tab-item-tag.is-empty{visibility:hidden}
 .tab-item-mark{flex:0 0 var(--icon-sm);display:grid;place-items:center;width:var(--icon-sm);height:var(--icon-sm);color:var(--text-muted)}
 .tab-item-mark.is-empty{visibility:hidden}
 .tab-item-name{flex:1;min-width:0;margin-left:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -116,6 +127,7 @@ html:has(#t-dark:checked) label[for="t-dark"]{background:var(--accent-soft);colo
 /* ---- column guide -------------------------------------------------- */
 .colguide{display:flex;align-items:center;gap:2px;padding:0 16px 0 10px;font-size:10px;color:var(--page-muted)}
 .colguide span{border-left:1px dashed var(--border-strong);padding-left:4px;height:14px;line-height:14px;white-space:nowrap;overflow:hidden}
+.colguide .g-tag{flex:0 0 calc(var(--space-2) + var(--space-hair))}
 .colguide .g-mark{flex:0 0 var(--icon-sm)}
 .colguide .g-name{flex:1}
 .colguide .g-state{flex:0 0 var(--icon-sm)}
@@ -200,8 +212,8 @@ html:has(#t-dark:checked) label[for="t-dark"]{background:var(--accent-soft);colo
   <h1>Tabs view</h1>
   <p class="lede">Static reference for <b>tabs-view.md</b>. The open files of the active session as a
     side-panel list. 240 default, 140 floor, 34 header, 30 rows, 24 actions; phone rows 44. Every row
-    has the same four boxes: mark 14 (pin or module), label flex, state 14 (dirty or conflict), close
-    24 — the first, third and fourth reserved even when empty, so both edges hold.</p>
+    has the same five boxes: tag 8 (a colour dot), mark 14 (pin or module), label flex, state 14 (dirty
+    or conflict), close 24 — all but the label reserved even when empty, so both edges hold.</p>
 
   <div class="switch" role="group" aria-label="Page theme">
     <input type="radio" name="theme" id="t-light" checked><label for="t-light">Light</label>
@@ -220,43 +232,43 @@ html:has(#t-dark:checked) label[for="t-dark"]{background:var(--accent-soft);colo
           <div class="tabs-list">
             <div class="tab-item-wrap">
               <button class="tab-item" aria-current="true" aria-label="driver-bringup.md, pinned">
-                <span class="tab-item-mark" aria-hidden="true"><svg class="i"><use href="#i-pin"/></svg></span><span class="tab-item-name">driver-bringup.md</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
+                <span class="tab-item-tag is-empty" aria-hidden="true"></span><span class="tab-item-mark" aria-hidden="true"><svg class="i"><use href="#i-pin"/></svg></span><span class="tab-item-name">driver-bringup.md</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
               </button>
               <span class="tab-item-gap" aria-hidden="true"></span>
             </div>
             <div class="tab-item-wrap">
               <button class="tab-item" aria-label="Inbox.md, pinned">
-                <span class="tab-item-mark" aria-hidden="true"><svg class="i"><use href="#i-pin"/></svg></span><span class="tab-item-name">Inbox.md</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
+                <span class="tab-item-tag is-empty" aria-hidden="true"></span><span class="tab-item-mark" aria-hidden="true"><svg class="i"><use href="#i-pin"/></svg></span><span class="tab-item-name">Inbox.md</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
               </button>
               <span class="tab-item-gap" aria-hidden="true"></span>
             </div>
             <div class="tab-item-wrap">
               <button class="tab-item" aria-label="adc-cal.md, unsaved changes">
-                <span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">adc-cal.md</span><span class="tab-item-state"><span class="tab-item-dot"></span></span>
+                <span class="tab-item-tag is-empty" aria-hidden="true"></span><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">adc-cal.md</span><span class="tab-item-state"><span class="tab-item-dot"></span></span>
               </button>
               <button class="tab-item-close" aria-label="Close adc-cal.md"><svg class="i"><use href="#i-close"/></svg></button>
             </div>
             <div class="tab-item-wrap">
               <button class="tab-item" aria-label="bench-log.md, unsaved changes, changed on disk">
-                <span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">bench-log.md</span><span class="tab-item-state"><svg class="i"><use href="#i-conflict"/></svg></span>
+                <span class="tab-item-tag is-empty" aria-hidden="true"></span><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">bench-log.md</span><span class="tab-item-state"><svg class="i"><use href="#i-conflict"/></svg></span>
               </button>
               <button class="tab-item-close" aria-label="Close bench-log.md"><svg class="i"><use href="#i-close"/></svg></button>
             </div>
             <div class="tab-item-wrap">
               <button class="tab-item" aria-label="Graph">
-                <span class="tab-item-mark" aria-hidden="true"><svg class="i"><use href="#i-graph"/></svg></span><span class="tab-item-name is-special">Graph</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
+                <span class="tab-item-tag is-empty" aria-hidden="true"></span><span class="tab-item-mark" aria-hidden="true"><svg class="i"><use href="#i-graph"/></svg></span><span class="tab-item-name is-special">Graph</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
               </button>
               <button class="tab-item-close" aria-label="Close Graph"><svg class="i"><use href="#i-close"/></svg></button>
             </div>
             <div class="tab-item-wrap">
               <button class="tab-item" aria-label="Datasheet notes.md">
-                <span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">Datasheet notes.md</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
+                <span class="tab-item-tag is-empty" aria-hidden="true"></span><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">Datasheet notes.md</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
               </button>
               <button class="tab-item-close" aria-label="Close Datasheet notes.md"><svg class="i"><use href="#i-close"/></svg></button>
             </div>
             <div class="tab-item-wrap">
               <button class="tab-item" aria-label="a-very-long-file-name-that-truncates.md">
-                <span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">a-very-long-file-name-that-truncates.md</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
+                <span class="tab-item-tag is-empty" aria-hidden="true"></span><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">a-very-long-file-name-that-truncates.md</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
               </button>
               <button class="tab-item-close" aria-label="Close a-very-long-file-name-that-truncates.md"><svg class="i"><use href="#i-close"/></svg></button>
             </div>
@@ -274,43 +286,43 @@ html:has(#t-dark:checked) label[for="t-dark"]{background:var(--accent-soft);colo
           <div class="tabs-list">
             <div class="tab-item-wrap">
               <button class="tab-item" aria-current="true" aria-label="driver-bringup.md, pinned">
-                <span class="tab-item-mark" aria-hidden="true"><svg class="i"><use href="#i-pin"/></svg></span><span class="tab-item-name">driver-bringup.md</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
+                <span class="tab-item-tag is-empty" aria-hidden="true"></span><span class="tab-item-mark" aria-hidden="true"><svg class="i"><use href="#i-pin"/></svg></span><span class="tab-item-name">driver-bringup.md</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
               </button>
               <span class="tab-item-gap" aria-hidden="true"></span>
             </div>
             <div class="tab-item-wrap">
               <button class="tab-item" aria-label="Inbox.md, pinned">
-                <span class="tab-item-mark" aria-hidden="true"><svg class="i"><use href="#i-pin"/></svg></span><span class="tab-item-name">Inbox.md</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
+                <span class="tab-item-tag is-empty" aria-hidden="true"></span><span class="tab-item-mark" aria-hidden="true"><svg class="i"><use href="#i-pin"/></svg></span><span class="tab-item-name">Inbox.md</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
               </button>
               <span class="tab-item-gap" aria-hidden="true"></span>
             </div>
             <div class="tab-item-wrap">
               <button class="tab-item" aria-label="adc-cal.md, unsaved changes">
-                <span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">adc-cal.md</span><span class="tab-item-state"><span class="tab-item-dot"></span></span>
+                <span class="tab-item-tag is-empty" aria-hidden="true"></span><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">adc-cal.md</span><span class="tab-item-state"><span class="tab-item-dot"></span></span>
               </button>
               <button class="tab-item-close" aria-label="Close adc-cal.md"><svg class="i"><use href="#i-close"/></svg></button>
             </div>
             <div class="tab-item-wrap">
               <button class="tab-item" aria-label="bench-log.md, unsaved changes, changed on disk">
-                <span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">bench-log.md</span><span class="tab-item-state"><svg class="i"><use href="#i-conflict"/></svg></span>
+                <span class="tab-item-tag is-empty" aria-hidden="true"></span><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">bench-log.md</span><span class="tab-item-state"><svg class="i"><use href="#i-conflict"/></svg></span>
               </button>
               <button class="tab-item-close" aria-label="Close bench-log.md"><svg class="i"><use href="#i-close"/></svg></button>
             </div>
             <div class="tab-item-wrap">
               <button class="tab-item" aria-label="Graph">
-                <span class="tab-item-mark" aria-hidden="true"><svg class="i"><use href="#i-graph"/></svg></span><span class="tab-item-name is-special">Graph</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
+                <span class="tab-item-tag is-empty" aria-hidden="true"></span><span class="tab-item-mark" aria-hidden="true"><svg class="i"><use href="#i-graph"/></svg></span><span class="tab-item-name is-special">Graph</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
               </button>
               <button class="tab-item-close" aria-label="Close Graph"><svg class="i"><use href="#i-close"/></svg></button>
             </div>
             <div class="tab-item-wrap">
               <button class="tab-item" aria-label="Datasheet notes.md">
-                <span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">Datasheet notes.md</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
+                <span class="tab-item-tag is-empty" aria-hidden="true"></span><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">Datasheet notes.md</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
               </button>
               <button class="tab-item-close" aria-label="Close Datasheet notes.md"><svg class="i"><use href="#i-close"/></svg></button>
             </div>
             <div class="tab-item-wrap">
               <button class="tab-item" aria-label="a-very-long-file-name-that-truncates.md">
-                <span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">a-very-long-file-name-that-truncates.md</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
+                <span class="tab-item-tag is-empty" aria-hidden="true"></span><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">a-very-long-file-name-that-truncates.md</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
               </button>
               <button class="tab-item-close" aria-label="Close a-very-long-file-name-that-truncates.md"><svg class="i"><use href="#i-close"/></svg></button>
             </div>
@@ -325,40 +337,41 @@ html:has(#t-dark:checked) label[for="t-dark"]{background:var(--accent-soft);colo
 
   <!-- 2 ─ anatomy -->
   <section class="sec">
-    <h2>2 · row anatomy — four boxes</h2>
+    <h2>2 · row anatomy — five boxes</h2>
     <div class="gallery">
       <div class="anatomy">
-        <div class="colguide"><span class="g-mark">mark 14</span><span class="g-name">label flex</span><span class="g-state">state 14</span><span class="g-close">close 24</span></div>
+        <div class="colguide"><span class="g-tag">tag 8</span><span class="g-mark">mark 14</span><span class="g-name">label flex</span><span class="g-state">state 14</span><span class="g-close">close 24</span></div>
         <div style="margin-top:6px">
   <div class="tab-item-wrap">
     <button class="tab-item" aria-current="true" aria-label="driver-bringup.md, pinned">
-      <span class="tab-item-mark" aria-hidden="true"><svg class="i"><use href="#i-pin"/></svg></span><span class="tab-item-name">driver-bringup.md</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
+      <span class="tab-item-tag is-empty" aria-hidden="true"></span><span class="tab-item-mark" aria-hidden="true"><svg class="i"><use href="#i-pin"/></svg></span><span class="tab-item-name">driver-bringup.md</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
     </button>
     <span class="tab-item-gap" aria-hidden="true"></span>
   </div>
   <div class="tab-item-wrap">
     <button class="tab-item" aria-label="adc-cal.md, unsaved changes">
-      <span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">adc-cal.md</span><span class="tab-item-state"><span class="tab-item-dot"></span></span>
+      <span class="tab-item-tag is-empty" aria-hidden="true"></span><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">adc-cal.md</span><span class="tab-item-state"><span class="tab-item-dot"></span></span>
     </button>
     <button class="tab-item-close" aria-label="Close adc-cal.md"><svg class="i"><use href="#i-close"/></svg></button>
   </div>
   <div class="tab-item-wrap">
     <button class="tab-item" aria-label="bench-log.md, unsaved changes, changed on disk">
-      <span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">bench-log.md</span><span class="tab-item-state"><svg class="i"><use href="#i-conflict"/></svg></span>
+      <span class="tab-item-tag is-empty" aria-hidden="true"></span><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">bench-log.md</span><span class="tab-item-state"><svg class="i"><use href="#i-conflict"/></svg></span>
     </button>
     <button class="tab-item-close" aria-label="Close bench-log.md"><svg class="i"><use href="#i-close"/></svg></button>
   </div>
   <div class="tab-item-wrap">
     <button class="tab-item" aria-label="Datasheet notes.md">
-      <span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">Datasheet notes.md</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
+      <span class="tab-item-tag is-empty" aria-hidden="true"></span><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">Datasheet notes.md</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
     </button>
     <button class="tab-item-close" aria-label="Close Datasheet notes.md"><svg class="i"><use href="#i-close"/></svg></button>
   </div>
         </div>
       </div>
-      <p class="cap" style="max-width:390px">Identity leads, state trails. The pin or module icon sits
-        in a reserved box before the name; the unsaved dot and the conflict glyph share one reserved
-        box after it, because a conflict only exists on an unsaved file. Inserting either mark only
+      <p class="cap" style="max-width:390px">Identity leads, state trails. The tag dot leads even the
+        pin, so every colour sits on one line; the pin or module icon follows it in a reserved box
+        before the name; the unsaved dot and the conflict glyph share one reserved box after it,
+        because a conflict only exists on an unsaved file. Inserting either mark only
         where it applies is what made the names ragged; keeping the unsaved dot in front of the name
         is what made a clean row look different from a dirty one.</p>
     </div>
@@ -371,7 +384,7 @@ html:has(#t-dark:checked) label[for="t-dark"]{background:var(--accent-soft);colo
       <div class="state-row">
         <div class="plate"><div class="tab-item-wrap">
             <button class="tab-item" aria-label="rest">
-              <span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">rest</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
+              <span class="tab-item-tag is-empty" aria-hidden="true"></span><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">rest</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
             </button>
             <button class="tab-item-close" aria-label="Close rest"><svg class="i"><use href="#i-close"/></svg></button>
           </div></div>
@@ -380,7 +393,7 @@ html:has(#t-dark:checked) label[for="t-dark"]{background:var(--accent-soft);colo
       <div class="state-row">
         <div class="plate"><div class="tab-item-wrap is-hover">
             <button class="tab-item" aria-label="hover">
-              <span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">hover</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
+              <span class="tab-item-tag is-empty" aria-hidden="true"></span><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">hover</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
             </button>
             <button class="tab-item-close" aria-label="Close hover"><svg class="i"><use href="#i-close"/></svg></button>
           </div></div>
@@ -389,7 +402,7 @@ html:has(#t-dark:checked) label[for="t-dark"]{background:var(--accent-soft);colo
       <div class="state-row">
         <div class="plate"><div class="tab-item-wrap">
             <button class="tab-item" aria-current="true" aria-label="current">
-              <span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">current</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
+              <span class="tab-item-tag is-empty" aria-hidden="true"></span><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">current</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
             </button>
             <button class="tab-item-close" aria-label="Close current"><svg class="i"><use href="#i-close"/></svg></button>
           </div></div>
@@ -398,7 +411,7 @@ html:has(#t-dark:checked) label[for="t-dark"]{background:var(--accent-soft);colo
       <div class="state-row">
         <div class="plate"><div class="tab-item-wrap">
             <button class="tab-item" aria-label="dirty, unsaved changes">
-              <span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">dirty</span><span class="tab-item-state"><span class="tab-item-dot"></span></span>
+              <span class="tab-item-tag is-empty" aria-hidden="true"></span><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">dirty</span><span class="tab-item-state"><span class="tab-item-dot"></span></span>
             </button>
             <button class="tab-item-close" aria-label="Close dirty"><svg class="i"><use href="#i-close"/></svg></button>
           </div></div>
@@ -407,7 +420,7 @@ html:has(#t-dark:checked) label[for="t-dark"]{background:var(--accent-soft);colo
       <div class="state-row">
         <div class="plate"><div class="tab-item-wrap">
             <button class="tab-item" aria-label="changed.md, unsaved changes, changed on disk">
-              <span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">changed.md</span><span class="tab-item-state"><svg class="i"><use href="#i-conflict"/></svg></span>
+              <span class="tab-item-tag is-empty" aria-hidden="true"></span><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">changed.md</span><span class="tab-item-state"><svg class="i"><use href="#i-conflict"/></svg></span>
             </button>
             <button class="tab-item-close" aria-label="Close changed.md"><svg class="i"><use href="#i-close"/></svg></button>
           </div></div>
@@ -416,7 +429,7 @@ html:has(#t-dark:checked) label[for="t-dark"]{background:var(--accent-soft);colo
       <div class="state-row">
         <div class="plate"><div class="tab-item-wrap">
             <button class="tab-item" aria-label="pinned, pinned">
-              <span class="tab-item-mark" aria-hidden="true"><svg class="i"><use href="#i-pin"/></svg></span><span class="tab-item-name">pinned</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
+              <span class="tab-item-tag is-empty" aria-hidden="true"></span><span class="tab-item-mark" aria-hidden="true"><svg class="i"><use href="#i-pin"/></svg></span><span class="tab-item-name">pinned</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
             </button>
             <span class="tab-item-gap" aria-hidden="true"></span>
           </div></div>
@@ -425,7 +438,7 @@ html:has(#t-dark:checked) label[for="t-dark"]{background:var(--accent-soft);colo
       <div class="state-row">
         <div class="plate"><div class="tab-item-wrap">
             <button class="tab-item" aria-label="special">
-              <span class="tab-item-mark" aria-hidden="true"><svg class="i"><use href="#i-graph"/></svg></span><span class="tab-item-name is-special">special</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
+              <span class="tab-item-tag is-empty" aria-hidden="true"></span><span class="tab-item-mark" aria-hidden="true"><svg class="i"><use href="#i-graph"/></svg></span><span class="tab-item-name is-special">special</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
             </button>
             <button class="tab-item-close" aria-label="Close special"><svg class="i"><use href="#i-close"/></svg></button>
           </div></div>
@@ -434,7 +447,7 @@ html:has(#t-dark:checked) label[for="t-dark"]{background:var(--accent-soft);colo
       <div class="state-row">
         <div class="plate"><div class="tab-item-wrap is-focus">
             <button class="tab-item" aria-label="focus">
-              <span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">focus</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
+              <span class="tab-item-tag is-empty" aria-hidden="true"></span><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">focus</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
             </button>
             <button class="tab-item-close" aria-label="Close focus"><svg class="i"><use href="#i-close"/></svg></button>
           </div></div>
@@ -443,7 +456,7 @@ html:has(#t-dark:checked) label[for="t-dark"]{background:var(--accent-soft);colo
       <div class="state-row">
         <div class="plate"><div class="tab-item-wrap dragging">
             <button class="tab-item" aria-label="dragging">
-              <span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">dragging</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
+              <span class="tab-item-tag is-empty" aria-hidden="true"></span><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">dragging</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
             </button>
             <button class="tab-item-close" aria-label="Close dragging"><svg class="i"><use href="#i-close"/></svg></button>
         </div></div>
@@ -452,7 +465,7 @@ html:has(#t-dark:checked) label[for="t-dark"]{background:var(--accent-soft);colo
       <div class="state-row">
         <div class="plate"><div class="tab-item-wrap drop-before">
             <button class="tab-item" aria-label="drop before">
-              <span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">drop before</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
+              <span class="tab-item-tag is-empty" aria-hidden="true"></span><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">drop before</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
             </button>
             <button class="tab-item-close" aria-label="Close drop before"><svg class="i"><use href="#i-close"/></svg></button>
         </div></div>
@@ -461,7 +474,7 @@ html:has(#t-dark:checked) label[for="t-dark"]{background:var(--accent-soft);colo
       <div class="state-row">
         <div class="plate"><div class="tab-item-wrap drop-after">
             <button class="tab-item" aria-label="drop after">
-              <span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">drop after</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
+              <span class="tab-item-tag is-empty" aria-hidden="true"></span><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">drop after</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
             </button>
             <button class="tab-item-close" aria-label="Close drop after"><svg class="i"><use href="#i-close"/></svg></button>
         </div></div>
@@ -498,19 +511,19 @@ html:has(#t-dark:checked) label[for="t-dark"]{background:var(--accent-soft);colo
           <div class="tabs-list">
             <div class="tab-item-wrap">
               <button class="tab-item" aria-current="true" aria-label="driver-bringup.md, pinned">
-                <span class="tab-item-mark" aria-hidden="true"><svg class="i"><use href="#i-pin"/></svg></span><span class="tab-item-name">driver-bringup.md</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
+                <span class="tab-item-tag is-empty" aria-hidden="true"></span><span class="tab-item-mark" aria-hidden="true"><svg class="i"><use href="#i-pin"/></svg></span><span class="tab-item-name">driver-bringup.md</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
               </button>
               <span class="tab-item-gap" aria-hidden="true"></span>
             </div>
             <div class="tab-item-wrap">
               <button class="tab-item" aria-label="adc-cal.md, unsaved changes">
-                <span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">adc-cal.md</span><span class="tab-item-state"><span class="tab-item-dot"></span></span>
+                <span class="tab-item-tag is-empty" aria-hidden="true"></span><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">adc-cal.md</span><span class="tab-item-state"><span class="tab-item-dot"></span></span>
               </button>
               <button class="tab-item-close" aria-label="Close adc-cal.md"><svg class="i"><use href="#i-close"/></svg></button>
             </div>
             <div class="tab-item-wrap">
               <button class="tab-item" aria-label="bench-log.md">
-                <span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">bench-log.md</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
+                <span class="tab-item-tag is-empty" aria-hidden="true"></span><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">bench-log.md</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
               </button>
               <button class="tab-item-close" aria-label="Close bench-log.md"><svg class="i"><use href="#i-close"/></svg></button>
             </div>
@@ -544,37 +557,37 @@ html:has(#t-dark:checked) label[for="t-dark"]{background:var(--accent-soft);colo
             <div class="tabs-list">
               <div class="tab-item-wrap">
                 <button class="tab-item" aria-current="true" aria-label="driver-bringup.md, pinned">
-                  <span class="tab-item-mark" aria-hidden="true"><svg class="i"><use href="#i-pin"/></svg></span><span class="tab-item-name">driver-bringup.md</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
+                  <span class="tab-item-tag is-empty" aria-hidden="true"></span><span class="tab-item-mark" aria-hidden="true"><svg class="i"><use href="#i-pin"/></svg></span><span class="tab-item-name">driver-bringup.md</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
                 </button>
                 <span class="tab-item-gap" aria-hidden="true"></span>
               </div>
               <div class="tab-item-wrap">
                 <button class="tab-item" aria-label="Inbox.md, pinned">
-                  <span class="tab-item-mark" aria-hidden="true"><svg class="i"><use href="#i-pin"/></svg></span><span class="tab-item-name">Inbox.md</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
+                  <span class="tab-item-tag is-empty" aria-hidden="true"></span><span class="tab-item-mark" aria-hidden="true"><svg class="i"><use href="#i-pin"/></svg></span><span class="tab-item-name">Inbox.md</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
                 </button>
                 <span class="tab-item-gap" aria-hidden="true"></span>
               </div>
               <div class="tab-item-wrap">
                 <button class="tab-item" aria-label="adc-cal.md, unsaved changes">
-                  <span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">adc-cal.md</span><span class="tab-item-state"><span class="tab-item-dot"></span></span>
+                  <span class="tab-item-tag is-empty" aria-hidden="true"></span><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">adc-cal.md</span><span class="tab-item-state"><span class="tab-item-dot"></span></span>
                 </button>
                 <button class="tab-item-close" aria-label="Close adc-cal.md"><svg class="i"><use href="#i-close"/></svg></button>
               </div>
               <div class="tab-item-wrap">
                 <button class="tab-item" aria-label="bench-log.md, unsaved changes, changed on disk">
-                  <span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">bench-log.md</span><span class="tab-item-state"><svg class="i"><use href="#i-conflict"/></svg></span>
+                  <span class="tab-item-tag is-empty" aria-hidden="true"></span><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">bench-log.md</span><span class="tab-item-state"><svg class="i"><use href="#i-conflict"/></svg></span>
                 </button>
                 <button class="tab-item-close" aria-label="Close bench-log.md"><svg class="i"><use href="#i-close"/></svg></button>
               </div>
               <div class="tab-item-wrap">
                 <button class="tab-item" aria-label="Datasheet notes.md">
-                  <span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">Datasheet notes.md</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
+                  <span class="tab-item-tag is-empty" aria-hidden="true"></span><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">Datasheet notes.md</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
                 </button>
                 <button class="tab-item-close" aria-label="Close Datasheet notes.md"><svg class="i"><use href="#i-close"/></svg></button>
               </div>
               <div class="tab-item-wrap">
-                <button class="tab-item" aria-label="Scratch.md">
-                  <span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">Scratch.md</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
+                <button class="tab-item" data-tag-color="slate" aria-label="Scratch.md, tag reference">
+                  <span class="tab-item-tag" aria-hidden="true"></span><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">Scratch.md</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
                 </button>
                 <button class="tab-item-close" aria-label="Close Scratch.md"><svg class="i"><use href="#i-close"/></svg></button>
               </div>
@@ -625,9 +638,9 @@ html:has(#t-dark:checked) label[for="t-dark"]{background:var(--accent-soft);colo
             <div class="panel">
               <div class="phead"><span class="ptitle">Sessions</span><span class="total">4</span><div class="pactions"><button>+</button><button><svg class="i"><use href="#i-chevron-left"/></svg></button></div></div>
               <div class="tabs-list">
-                <div class="tab-item-wrap"><button class="tab-item" aria-current="true"><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">Bench tests</span><span class="tab-item-state is-empty" aria-hidden="true"></span></button><span class="tab-item-gap" aria-hidden="true"></span></div>
-                <div class="tab-item-wrap"><button class="tab-item"><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">Driver bring-up</span><span class="tab-item-state is-empty" aria-hidden="true"></span></button><span class="tab-item-gap" aria-hidden="true"></span></div>
-                <div class="tab-item-wrap"><button class="tab-item"><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">Datasheet notes</span><span class="tab-item-state is-empty" aria-hidden="true"></span></button><span class="tab-item-gap" aria-hidden="true"></span></div>
+                <div class="tab-item-wrap"><button class="tab-item" aria-current="true"><span class="tab-item-tag is-empty" aria-hidden="true"></span><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">Bench tests</span><span class="tab-item-state is-empty" aria-hidden="true"></span></button><span class="tab-item-gap" aria-hidden="true"></span></div>
+                <div class="tab-item-wrap"><button class="tab-item"><span class="tab-item-tag is-empty" aria-hidden="true"></span><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">Driver bring-up</span><span class="tab-item-state is-empty" aria-hidden="true"></span></button><span class="tab-item-gap" aria-hidden="true"></span></div>
+                <div class="tab-item-wrap"><button class="tab-item"><span class="tab-item-tag is-empty" aria-hidden="true"></span><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">Datasheet notes</span><span class="tab-item-state is-empty" aria-hidden="true"></span></button><span class="tab-item-gap" aria-hidden="true"></span></div>
               </div>
             </div>
             <div class="editor">
@@ -664,25 +677,25 @@ html:has(#t-dark:checked) label[for="t-dark"]{background:var(--accent-soft);colo
               <div class="tabs-list">
                 <div class="tab-item-wrap">
                   <button class="tab-item" aria-current="true" aria-label="driver-bringup.md, pinned">
-                    <span class="tab-item-mark" aria-hidden="true"><svg class="i"><use href="#i-pin"/></svg></span><span class="tab-item-name">driver-bringup.md</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
+                    <span class="tab-item-tag is-empty" aria-hidden="true"></span><span class="tab-item-mark" aria-hidden="true"><svg class="i"><use href="#i-pin"/></svg></span><span class="tab-item-name">driver-bringup.md</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
                   </button>
                   <span class="tab-item-gap" aria-hidden="true"></span>
                 </div>
                 <div class="tab-item-wrap">
                   <button class="tab-item" aria-label="adc-cal.md, unsaved changes">
-                    <span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">adc-cal.md</span><span class="tab-item-state"><span class="tab-item-dot"></span></span>
+                    <span class="tab-item-tag is-empty" aria-hidden="true"></span><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">adc-cal.md</span><span class="tab-item-state"><span class="tab-item-dot"></span></span>
                   </button>
                   <button class="tab-item-close" aria-label="Close adc-cal.md"><svg class="i"><use href="#i-close"/></svg></button>
                 </div>
                 <div class="tab-item-wrap">
                   <button class="tab-item" aria-label="bench-log.md, unsaved changes, changed on disk">
-                    <span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">bench-log.md</span><span class="tab-item-state"><svg class="i"><use href="#i-conflict"/></svg></span>
+                    <span class="tab-item-tag is-empty" aria-hidden="true"></span><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">bench-log.md</span><span class="tab-item-state"><svg class="i"><use href="#i-conflict"/></svg></span>
                   </button>
                   <button class="tab-item-close" aria-label="Close bench-log.md"><svg class="i"><use href="#i-close"/></svg></button>
                 </div>
                 <div class="tab-item-wrap">
                   <button class="tab-item" aria-label="Datasheet notes.md">
-                    <span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">Datasheet notes.md</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
+                    <span class="tab-item-tag is-empty" aria-hidden="true"></span><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">Datasheet notes.md</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
                   </button>
                   <button class="tab-item-close" aria-label="Close Datasheet notes.md"><svg class="i"><use href="#i-close"/></svg></button>
                 </div>
@@ -698,6 +711,128 @@ html:has(#t-dark:checked) label[for="t-dark"]{background:var(--accent-soft);colo
           reader gains that height. The Tabs view is now the switcher; the outline pane's control
           moves to the rail twin above Settings, shown only in this state.</figcaption>
       </figure>
+    </div>
+  </section>
+
+
+  <!-- 7 ─ tags -->
+  <section class="sec">
+    <h2>7 · tags — the dot in the tag column</h2>
+    <div class="gallery">
+      <figure style="margin:0">
+        <div class="theme-dark"><div class="panel">
+          <div class="phead"><span class="ptitle">Tabs</span><span class="total">7</span>
+            <div class="pactions"><button aria-label="Collapse panel"><svg class="i"><use href="#i-chevron-left"/></svg></button></div>
+          </div>
+          <div class="tabs-list">
+            <div class="tab-item-wrap">
+              <button class="tab-item" aria-current="true" data-tag-color="green" aria-label="driver-bringup.md, tag finance">
+                <span class="tab-item-tag" aria-hidden="true"></span><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">driver-bringup.md</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
+              </button>
+              <button class="tab-item-close" aria-label="Close driver-bringup.md"><svg class="i"><use href="#i-close"/></svg></button>
+            </div>
+            <div class="tab-item-wrap">
+              <button class="tab-item" data-tag-color="blue" aria-label="datasheet.md, pinned, tag reference">
+                <span class="tab-item-tag" aria-hidden="true"></span><span class="tab-item-mark" aria-hidden="true"><svg class="i"><use href="#i-pin"/></svg></span><span class="tab-item-name">datasheet.md</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
+              </button>
+              <span class="tab-item-gap" aria-hidden="true"></span>
+            </div>
+            <div class="tab-item-wrap">
+              <button class="tab-item" data-tag-color="purple" aria-label="bench-log.md, unsaved changes, tag someday">
+                <span class="tab-item-tag" aria-hidden="true"></span><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">bench-log.md</span><span class="tab-item-state"><span class="tab-item-dot"></span></span>
+              </button>
+              <button class="tab-item-close" aria-label="Close bench-log.md"><svg class="i"><use href="#i-close"/></svg></button>
+            </div>
+            <div class="tab-item-wrap">
+              <button class="tab-item" data-tag-color="slate" aria-label="adc-cal.md, unsaved changes, changed on disk, tag archive">
+                <span class="tab-item-tag" aria-hidden="true"></span><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">adc-cal.md</span><span class="tab-item-state"><svg class="i"><use href="#i-conflict"/></svg></span>
+              </button>
+              <button class="tab-item-close" aria-label="Close adc-cal.md"><svg class="i"><use href="#i-close"/></svg></button>
+            </div>
+            <div class="tab-item-wrap">
+              <button class="tab-item" data-tag-color="red" aria-label="a-very-long-file-name-that-truncates.md, tag urgent">
+                <span class="tab-item-tag" aria-hidden="true"></span><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">a-very-long-file-name-that-truncates.md</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
+              </button>
+              <button class="tab-item-close" aria-label="Close a-very-long-file-name-that-truncates.md"><svg class="i"><use href="#i-close"/></svg></button>
+            </div>
+            <div class="tab-item-wrap">
+              <button class="tab-item" aria-label="notes.md">
+                <span class="tab-item-tag is-empty" aria-hidden="true"></span><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">notes.md</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
+              </button>
+              <button class="tab-item-close" aria-label="Close notes.md"><svg class="i"><use href="#i-close"/></svg></button>
+            </div>
+            <div class="tab-item-wrap dragging">
+              <button class="tab-item" data-tag-color="green" aria-label="moved.md, tag finance">
+                <span class="tab-item-tag" aria-hidden="true"></span><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">moved.md</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
+              </button>
+              <button class="tab-item-close" aria-label="Close moved.md"><svg class="i"><use href="#i-close"/></svg></button>
+            </div>
+          </div>
+          <p class="tabs-foot"><span class="tab-foot-pin" aria-hidden="true"><svg class="i"><use href="#i-pin"/></svg></span><span>Pinned tabs are shared by every session.</span></p>
+        </div></div>
+        <figcaption class="cap"><b>Dark.</b> The dot is 8 px in its own reserved column, so a tagged row and an untagged row start their labels on the same line. It stacks with current, pinned, dirty and conflict, and it dims with a dragged row. Colour is never the only channel: the tag's name is in the row's accessible name.</figcaption>
+      </figure>
+      <figure style="margin:0">
+        <div class="theme-light"><div class="panel">
+          <div class="phead"><span class="ptitle">Tabs</span><span class="total">7</span>
+            <div class="pactions"><button aria-label="Collapse panel"><svg class="i"><use href="#i-chevron-left"/></svg></button></div>
+          </div>
+          <div class="tabs-list">
+            <div class="tab-item-wrap">
+              <button class="tab-item" aria-current="true" data-tag-color="green" aria-label="driver-bringup.md, tag finance">
+                <span class="tab-item-tag" aria-hidden="true"></span><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">driver-bringup.md</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
+              </button>
+              <button class="tab-item-close" aria-label="Close driver-bringup.md"><svg class="i"><use href="#i-close"/></svg></button>
+            </div>
+            <div class="tab-item-wrap">
+              <button class="tab-item" data-tag-color="blue" aria-label="datasheet.md, pinned, tag reference">
+                <span class="tab-item-tag" aria-hidden="true"></span><span class="tab-item-mark" aria-hidden="true"><svg class="i"><use href="#i-pin"/></svg></span><span class="tab-item-name">datasheet.md</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
+              </button>
+              <span class="tab-item-gap" aria-hidden="true"></span>
+            </div>
+            <div class="tab-item-wrap">
+              <button class="tab-item" data-tag-color="purple" aria-label="bench-log.md, unsaved changes, tag someday">
+                <span class="tab-item-tag" aria-hidden="true"></span><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">bench-log.md</span><span class="tab-item-state"><span class="tab-item-dot"></span></span>
+              </button>
+              <button class="tab-item-close" aria-label="Close bench-log.md"><svg class="i"><use href="#i-close"/></svg></button>
+            </div>
+            <div class="tab-item-wrap">
+              <button class="tab-item" data-tag-color="slate" aria-label="adc-cal.md, unsaved changes, changed on disk, tag archive">
+                <span class="tab-item-tag" aria-hidden="true"></span><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">adc-cal.md</span><span class="tab-item-state"><svg class="i"><use href="#i-conflict"/></svg></span>
+              </button>
+              <button class="tab-item-close" aria-label="Close adc-cal.md"><svg class="i"><use href="#i-close"/></svg></button>
+            </div>
+            <div class="tab-item-wrap">
+              <button class="tab-item" data-tag-color="red" aria-label="a-very-long-file-name-that-truncates.md, tag urgent">
+                <span class="tab-item-tag" aria-hidden="true"></span><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">a-very-long-file-name-that-truncates.md</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
+              </button>
+              <button class="tab-item-close" aria-label="Close a-very-long-file-name-that-truncates.md"><svg class="i"><use href="#i-close"/></svg></button>
+            </div>
+            <div class="tab-item-wrap">
+              <button class="tab-item" aria-label="notes.md">
+                <span class="tab-item-tag is-empty" aria-hidden="true"></span><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">notes.md</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
+              </button>
+              <button class="tab-item-close" aria-label="Close notes.md"><svg class="i"><use href="#i-close"/></svg></button>
+            </div>
+            <div class="tab-item-wrap dragging">
+              <button class="tab-item" data-tag-color="green" aria-label="moved.md, tag finance">
+                <span class="tab-item-tag" aria-hidden="true"></span><span class="tab-item-mark is-empty" aria-hidden="true"></span><span class="tab-item-name">moved.md</span><span class="tab-item-state is-empty" aria-hidden="true"></span>
+              </button>
+              <button class="tab-item-close" aria-label="Close moved.md"><svg class="i"><use href="#i-close"/></svg></button>
+            </div>
+          </div>
+          <p class="tabs-foot"><span class="tab-foot-pin" aria-hidden="true"><svg class="i"><use href="#i-pin"/></svg></span><span>Pinned tabs are shared by every session.</span></p>
+        </div></div>
+        <figcaption class="cap"><b>Light.</b> The same six dots from the light token block — lowest pair 5.09:1 on <code>--surface-raised</code>.</figcaption>
+      </figure>
+      <p class="cap" style="max-width:400px">
+        <b>Rows.</b> current + tag &middot; pinned + tag (the dot leads the pin) &middot; dirty + tag
+        &middot; conflict + tag &middot; a long tagged name, which truncates without moving the dot
+        &middot; an untagged row, whose empty box keeps the label edge &middot; dragging, where the
+        whole row takes <code>--opacity-drag</code>.<br><br>
+        <b>Phone.</b> the drawer shows the same dot in the same 8 px box (section 5,
+        <code>Scratch.md</code>); nothing grows to 44 because the dot is a mark, not a target.
+      </p>
     </div>
   </section>
 

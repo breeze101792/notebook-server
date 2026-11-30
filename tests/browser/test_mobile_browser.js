@@ -267,14 +267,14 @@ async function main() {
       }));
       check("desktop 1280: the left rail carries the left-homed views and no More button",
         desktopRail.views.join(",") ===
-          "explorer,sessions,pinned,bookmarks,recent,search,ai,tabs" &&
+          "explorer,sessions,pinned,bookmarks,recent,search,ai,tabs,tags" &&
         desktopRail.more === "none",
         desktopRail.views.join(",") + " more=" + desktopRail.more);
       check("desktop 1280: the right rail carries the Outline only",
         desktopRail.rightViews.join(",") === "outline",
         desktopRail.rightViews.join(","));
       check("desktop 1280: the rail is not sliced",
-        desktopRail.railViews === 8 && desktopRail.rightRailViews === 1 &&
+        desktopRail.railViews === 9 && desktopRail.rightRailViews === 1 &&
         desktopRail.offRail === 0,
         "rail=" + desktopRail.railViews + " right=" + desktopRail.rightRailViews +
         " off=" + desktopRail.offRail);
@@ -726,7 +726,7 @@ async function main() {
         sheet.expanded === "true", sheet.expanded);
       check(size.name + ": the sheet lists Views (the overflow) then App (Settings)",
         sheet.groups.join("|") === "Views|App" &&
-        sheet.rows.join("|") === "Tabs|Demo|Settings",
+        sheet.rows.join("|") === "Tabs|Tags|Demo|Settings",
         sheet.groups.join(",") + " / " + sheet.rows.join(","));
       check(size.name + ": the sheet rows are 52 px",
         sheet.rowH >= 52, String(sheet.rowH));

@@ -233,6 +233,54 @@ comment should be corrected in the same change.
 
 Everything else in §3 keeps its current hex.
 
+### 3.7 Tag palette
+
+Six ids, six hues, one per tag: `red`, `amber`, `green`, `blue`, `purple`, `slate`. A tag
+stores the **id**, never a hex (`../architecture/tab-tags.md` D4), so a theme change
+repaints every mark and no stored value moves.
+
+| Id | Token | Dark | Light | Dark: raised / panel | Light: raised / panel |
+|---|---|---|---|---|---|
+| red | `--tag-red` | `#ff8589` | `#a9433a` | 6.00 / 6.68 | 5.09 / 5.52 |
+| amber | `--tag-amber` | `#e9b96a` | `#7f5a12` | 7.77 / 8.65 | 5.36 / 5.81 |
+| green | `--tag-green` | `#74cf9f` | `#1d6b45` | 7.48 / 8.32 | 5.58 / 6.04 |
+| blue | `--tag-blue` | `#6fb9e0` | `#1f5f7f` | 6.49 / 7.22 | 6.02 / 6.53 |
+| purple | `--tag-purple` | `#b394ee` | `#5b46a8` | 5.62 / 6.25 | 6.26 / 6.79 |
+| slate | `--tag-slate` | `#a3b0c4` | `#4a5568` | 6.40 / 7.13 | 6.48 / 7.02 |
+
+A tag mark is a UI graphic, so the floor is 3:1 (§10.1). Every value clears **4.5:1** on
+`--surface-raised` and on `--surface-panel` in its theme — the text floor, not the
+graphic floor — so no value leans on the lower allowance. The marks also sit on
+`--surface-page` (the active tab's face) and on the `--accent-soft` wash over panel (a
+hovered or dirty tab, the current Tabs row); the lowest of those is dark purple on the
+wash at 4.57:1. Surfaces are §3.1.
+
+| Rule | Detail | Why |
+|---|---|---|
+| Hue | Each id names its hue, and the six stay separable at 8 px | A mark is read at a glance in a 120 px tab and a 140 px panel |
+| Weight | Balanced inside a theme: dark 5.62–7.77 on raised, light 5.09–6.48 | No tag shouts louder than another; a tag is a label, not a rank |
+| Not aliases | `red`, `amber` and `green` sit in the same hue families as `--danger`, `--warn` and `--ok` and are declared as their own values | A tag is a label, not a status (§3.4); a status change must not repaint a user's notes, and a tag change must not repaint an error |
+| No seventh | `TAG_COLOR_IDS` (`static/js/tags.js`) is the closed set; there is no colour input | tab-tags.md §2, §10 |
+
+The id → colour map is one unscoped block. `--tag-color` is the resolved mark colour and
+the only name a mark rule reads:
+
+```css
+[data-tag-color="red"]    { --tag-color: var(--tag-red); }
+[data-tag-color="amber"]  { --tag-color: var(--tag-amber); }
+[data-tag-color="green"]  { --tag-color: var(--tag-green); }
+[data-tag-color="blue"]   { --tag-color: var(--tag-blue); }
+[data-tag-color="purple"] { --tag-color: var(--tag-purple); }
+[data-tag-color="slate"]  { --tag-color: var(--tag-slate); }
+```
+
+The block carries no theme values on purpose: the alias is substituted where the
+attribute sits, and that element inherits the per-theme `--tag-*` from `body`, so the
+light pair reaches the mark without a second copy (§2.4). `tabs.js` and `tabs-view.js`
+write the attribute from the stored id; a missing attribute means untagged. The three
+mark rules themselves are component rules and live in their surface docs —
+[`tab-bar.md`](tab-bar.md) §12 and [`tabs-view.md`](tabs-view.md) §9.2.
+
 ---
 
 ## 4. Typography
@@ -842,6 +890,7 @@ Each is testable and names the file and the observable result.
 | AC11 | Reduced motion removes every new transition | `style.css` | With `prefers-reduced-motion: reduce` emulated, opening the drawer and the sheet is instant; no element is left mid-state |
 | AC12 | The mockup is self-contained | `docs/ui/foundations-mockup.html` | Opening it offline shows both themes side by side with zero network requests |
 | AC13 | A coarse pointer at 1024 px and above gets 44 px shell targets | `static/css/style.css` | With touch emulation at 1280, the topbar, rail, panel-header, tab, and menu targets measure ≥44 × 44. Follow-up pass, not part of the additive landing |
+| AC14 | The six tag colours are declared once per theme and resolve from the id attribute alone | `static/css/style.css` | `grep -cE '^\s*--tag-red:' style.css` returns 2 (dark, light) and no other declaration; in the browser, six elements carrying `data-tag-color` each report a non-empty `--tag-color` in both themes, and every pair measured in §3.7 still clears 4.5:1 on `--surface-raised` |
 
 ---
 
@@ -874,6 +923,14 @@ decision recorded in §3 and §5.
   --diff-add-bg: rgba(95, 212, 154, .10);
   --diff-del-bg: rgba(255, 107, 107, .10);
 
+  /* ---- tag palette, dark (§3.7): marks, never text ---- */
+  --tag-red: #ff8589;     /* 6.00:1 on --bg-elev */
+  --tag-amber: #e9b96a;   /* 7.77:1 */
+  --tag-green: #74cf9f;   /* 7.48:1 */
+  --tag-blue: #6fb9e0;    /* 6.49:1 */
+  --tag-purple: #b394ee;  /* 5.62:1 */
+  --tag-slate: #a3b0c4;   /* 6.40:1 */
+
   /* ---- elevation (dark) ---- */
   --shadow-pop: 0 6px 24px rgba(0, 0, 0, .35);
   --shadow-float: 0 8px 24px rgba(0, 0, 0, .35);
@@ -903,6 +960,14 @@ body[data-theme="light"] {
   --selection: rgba(47, 95, 208, .16);
   --diff-add-bg: rgba(22, 112, 63, .10);
   --diff-del-bg: rgba(192, 57, 43, .10);
+
+  /* ---- tag palette, light (§3.7) ---- */
+  --tag-red: #a9433a;     /* 5.09:1 on --bg-elev */
+  --tag-amber: #7f5a12;   /* 5.36:1 */
+  --tag-green: #1d6b45;   /* 5.58:1 */
+  --tag-blue: #1f5f7f;    /* 6.02:1 */
+  --tag-purple: #5b46a8;  /* 6.26:1 */
+  --tag-slate: #4a5568;   /* 6.48:1 */
 
   --shadow-pop: 0 6px 24px rgba(0, 0, 0, .16);
   --shadow-float: 0 8px 24px rgba(0, 0, 0, .18);
@@ -1009,7 +1074,19 @@ body[data-theme="light"] {
 }
 ```
 
-Two rules complete the block. They are the only new component rules in the landing:
+The tag id → colour map is the only component rule the tag palette needs, and it is
+theme-free (§3.7):
+
+```css
+[data-tag-color="red"]    { --tag-color: var(--tag-red); }
+[data-tag-color="amber"]  { --tag-color: var(--tag-amber); }
+[data-tag-color="green"]  { --tag-color: var(--tag-green); }
+[data-tag-color="blue"]   { --tag-color: var(--tag-blue); }
+[data-tag-color="purple"] { --tag-color: var(--tag-purple); }
+[data-tag-color="slate"]  { --tag-color: var(--tag-slate); }
+```
+
+Two rules complete the landing. They are the only new component rules in it:
 
 ```css
 .icon { width: var(--icon-md); height: var(--icon-md); display: block; }
@@ -1023,5 +1100,5 @@ the edit-window bar (`--edit-bar-tool`, `:8538`) and the AI send/stop pair (`:54
 The values in `--border-strong`, `--scrim`, `--selection`, the light shadow alphas,
 `--control-h-body`, `--opacity-disabled`, `--opacity-drag`,
 `--fw-heading`, `--icon-xl`, the four shell layout tokens, `--tree-indent`, the three AI
-height tokens, and the two diff washes are new decisions. Everything else is an existing
-value with a name.
+height tokens, the two diff washes and the six tag values are new decisions. Everything
+else is an existing value with a name.

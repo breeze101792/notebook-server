@@ -7896,8 +7896,8 @@ class TestWorkspaceConfigState(WorkspaceTestBase):
             "openFiles": ["Welcome.md", "notes/a.md", "notes/b.md"],
             "activeFile": "notes/b.md",
         }
-        # Nothing is stored yet, so an empty base matches and the state is
-        # stored verbatim.
+        # Nothing is stored yet, so the merge has no server copy to keep and
+        # the result is the state as sent.
         r = self.post_state("default", state, {})
         self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
         body = r.get_json()
@@ -7935,7 +7935,7 @@ class TestWorkspaceConfigState(WorkspaceTestBase):
 
     def test_workspace_state_accepts_a_new_sessions_array(self):
         # A current client may replace the sessions (including deleting
-        # one); matching its base to the stored entry stores it verbatim.
+        # one); matching its base to the stored entry stores it unchanged.
         stored = {"sessions": self.SESSIONS, "activeSessionId": "main"}
         self.write_state({"default": dict(stored)})
         new = [{"id": "only", "name": "Only", "openFiles": [],
@@ -7949,8 +7949,8 @@ class TestWorkspaceConfigState(WorkspaceTestBase):
         self.assertEqual(entry["activeSessionId"], "only")
 
     def test_workspace_state_does_not_invent_sessions_without_stored_ones(self):
-        # A verbatim write must not gain empty session keys the client never
-        # sent: an entry written before sessions existed stays free of them.
+        # A write must not gain empty session keys the client never sent:
+        # an entry written before sessions existed stays free of them.
         stored = {"lastFile": "notes/a.md"}
         self.write_state({"default": dict(stored)})
         r = self.post_state("default", {"lastFile": "notes/b.md"}, stored)
@@ -8257,12 +8257,16 @@ class TestWorkspaceStateFile(WorkspaceTestBase):
 
 
 class TestWorkspaceStateMerge(BaseTest):
-    """The cross-device merge primitives, driven with no HTTP at all.
+    """The cross-device merge primitives, and the route cases they change.
 
     docs/architecture/sessions.md §17.2: `_merge_workspace_state` answers a
     stale write instead of rejecting it, so every rule below is a behaviour
-    a conflict status used to hide.
+    a conflict status used to hide. docs/architecture/tab-tags.md §5.4 is
+    the same for the two tag maps.
     """
+
+    TAGS = {"notes/ledger.md": "finance", "inbox/idea.md": "someday"}
+    COLORS = {"finance": "green", "someday": "purple"}
 
     def session(self, sid, name, files, active=None):
         return {"id": sid, "name": name, "openFiles": list(files),
@@ -8272,6 +8276,15 @@ class TestWorkspaceStateMerge(BaseTest):
         out = {"sessions": sessions, "activeSessionId": active}
         out.update(extra)
         return out
+
+    def tag_state(self, tags=None, colors=None):
+        return {"tabTags": dict(self.TAGS if tags is None else tags),
+                "tagColors": dict(self.COLORS if colors is None else colors)}
+
+    def post_state(self, state, base):
+        return self.post("/api/workspace-state", {
+            "id": nb.WORKSPACE_DEFAULT_ID, "state": state, "base": base,
+        })
 
     def merge(self, current, base, incoming):
         return nb._merge_workspace_state(current, base, incoming)
@@ -8378,6 +8391,7 @@ class TestWorkspaceStateMerge(BaseTest):
         self.assertEqual(out["sessions"][0]["activeFile"], "c.md")
 
     def test_the_merged_order_is_incoming_then_resurrected_then_peer_only(self):
+
         def s(sid, name=None):
             return self.session(sid, name or sid.title(), [sid + ".md"])
         base = self.state([s("a"), s("b")])
@@ -8413,19 +8427,190 @@ class TestWorkspaceStateMerge(BaseTest):
         self.assertEqual(out["lastFile"], "mine.md")
         self.assertEqual(out["theme"], "dark")
 
+    def test_a_matching_base_keeps_the_maps_the_client_omitted(self):
+        # §5.1: `base == stored` is not a verbatim store any more, so a page
+        # that carries no tag map keeps the server's copy instead of wiping
+        # every device's tags.
+        first = self.post_state(self.tag_state(), {})
+        self.assertEqual(first.status_code, 200, first.get_data(as_text=True))
+        stored = first.get_json()["state"]
+        r = self.post_state({"lastFile": "a.md"}, stored)
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        state = r.get_json()["state"]
+        self.assertEqual(state["lastFile"], "a.md")
+        self.assertEqual(state["tabTags"], self.TAGS)
+        self.assertEqual(state["tagColors"], self.COLORS)
+
+    def test_a_map_the_client_does_not_send_keeps_the_server_copy(self):
+        current = self.tag_state()
+        out = self.merge(current, current, {"lastFile": "a.md"})
+        self.assertEqual(list(out["tabTags"]),
+                         ["notes/ledger.md", "inbox/idea.md"])
+        self.assertEqual(out["tagColors"], self.COLORS)
+
+    def test_a_base_without_the_map_unions_instead_of_deleting(self):
+        # An upgrade or an unknown provenance adds and never deletes.
+        current = self.tag_state()
+        incoming = self.tag_state({"new.md": "someday"})
+        out = self.merge(current, {}, incoming)
+        self.assertEqual(list(out["tabTags"]),
+                         ["notes/ledger.md", "inbox/idea.md", "new.md"])
+
+    def test_a_peer_added_path_survives_an_untouched_map(self):
+        base = self.tag_state()
+        peer = self.tag_state({"notes/ledger.md": "finance",
+                               "inbox/idea.md": "someday",
+                               "peer.md": "finance"})
+        self.assertEqual(self.merge(peer, base, base)["tabTags"],
+                         peer["tabTags"])
+
+    def test_a_peer_deleted_path_stays_deleted(self):
+        base = self.tag_state()
+        peer = self.tag_state({"notes/ledger.md": "finance"})
+        self.assertEqual(self.merge(peer, base, base)["tabTags"],
+                         {"notes/ledger.md": "finance"})
+
+    def test_two_devices_changing_the_same_path_take_the_incoming_value(self):
+        colors = {"one": "green", "two": "blue", "three": "red"}
+        base = {"tabTags": {"a.md": "one"}, "tagColors": colors}
+        current = {"tabTags": {"a.md": "two"}, "tagColors": colors}
+        incoming = {"tabTags": {"a.md": "three"}, "tagColors": colors}
+        out = self.merge(current, base, incoming)
+        self.assertEqual(out["tabTags"], {"a.md": "three"})
+
+    def test_a_client_delete_of_a_path_applies(self):
+        base = self.tag_state()
+        incoming = self.tag_state({"inbox/idea.md": "someday"})
+        self.assertEqual(self.merge(base, base, incoming)["tabTags"],
+                         {"inbox/idea.md": "someday"})
+
+    def test_non_string_keys_and_values_are_dropped(self):
+        current = {"tabTags": {"a.md": "start", 5: "start", "b.md": 7},
+                   "tagColors": {"start": "blue", "junk": 7}}
+        out = self.merge(current, current, current)
+        self.assertEqual(out["tabTags"], {"a.md": "start"})
+        self.assertEqual(out["tagColors"], {"start": "blue"})
+        # Junk on the client's side is ignored, so it neither adds a path
+        # nor overwrites the one the server holds.
+        out = self.merge(current, {}, {"tabTags": {"a.md": 3,
+                                                   "c.md": "start"}})
+        self.assertEqual(out["tabTags"], {"a.md": "start", "c.md": "start"})
+
+    def test_a_non_dict_map_keeps_the_current_maps_and_the_write_succeeds(self):
+        # A non-dict `incoming` is malformed or third-party data, not a client
+        # that deleted every tag, so it reads as "not sent" and the server's
+        # maps survive whole. A non-dict `base` is unknown provenance.
+        for bad in ([], "x", 3, None, True):
+            current = self.tag_state()
+            out = self.merge(current, current,
+                             {"tabTags": bad, "tagColors": bad})
+            self.assertEqual(out["tabTags"], self.TAGS)
+            self.assertEqual(out["tagColors"], self.COLORS)
+            out = self.merge(current, {"tabTags": bad, "tagColors": bad},
+                             {"tabTags": bad, "tagColors": bad})
+            self.assertEqual(out["tabTags"], self.TAGS)
+            self.assertEqual(out["tagColors"], self.COLORS)
+        first = self.post_state(self.tag_state(), {})
+        self.assertEqual(first.status_code, 200, first.get_data(as_text=True))
+        r = self.post_state({"tabTags": [], "tagColors": "x"},
+                            first.get_json()["state"])
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        self.assertEqual(r.get_json()["state"]["tabTags"], self.TAGS)
+        self.assertEqual(r.get_json()["state"]["tagColors"], self.COLORS)
+
+    def test_a_tag_deleted_on_one_side_is_never_left_assigned(self):
+        # The maps merge independently: the client deleted the tag while a
+        # peer assigned it to a new path, so the merged state carries an
+        # assignment with no definition (§5.3).
+        base = self.tag_state()
+        current = {"tabTags": {"inbox/idea.md": "someday"},
+                   "tagColors": {"someday": "purple"}}
+        peer = self.tag_state({"notes/ledger.md": "finance",
+                               "inbox/idea.md": "someday",
+                               "new.md": "finance"})
+        merged = self.merge(current, base, peer)
+        self.assertEqual(merged["tabTags"]["new.md"], "finance")
+        stored = nb._reconcile_tags(merged)
+        self.assertEqual(stored["tagColors"], {"someday": "purple"})
+        self.assertEqual(stored["tabTags"], {"inbox/idea.md": "someday"})
+        # The route reconciles the same way before it stores.
+        first = self.post_state(current, {})
+        self.assertEqual(first.status_code, 200, first.get_data(as_text=True))
+        r = self.post_state(peer, base)
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        self.assertEqual(r.get_json()["state"]["tagColors"],
+                         {"someday": "purple"})
+        self.assertEqual(r.get_json()["state"]["tabTags"],
+                         {"inbox/idea.md": "someday"})
+
+    def test_two_spellings_of_one_tag_collapse_to_the_first(self):
+        # The maps merge per path, so two devices can create the same tag
+        # independently and the merge keeps both spellings. Case-insensitively
+        # they are one tag, and the client's resolve() only ever addresses the
+        # first, so one definition survives and both assignments are
+        # retargeted onto it.
+        base = {"tabTags": {}, "tagColors": {}}
+        current = {"tabTags": {"a.md": "finance"},
+                   "tagColors": {"finance": "green"}}
+        incoming = {"tabTags": {"b.md": "Finance"},
+                    "tagColors": {"Finance": "blue"}}
+        merged = self.merge(current, base, incoming)
+        self.assertEqual(merged["tagColors"],
+                         {"finance": "green", "Finance": "blue"})
+        self.assertEqual(merged["tabTags"],
+                         {"a.md": "finance", "b.md": "Finance"})
+        stored = nb._reconcile_tags(merged)
+        self.assertEqual(stored["tagColors"], {"finance": "green"})
+        self.assertEqual(stored["tabTags"],
+                         {"a.md": "finance", "b.md": "finance"})
+
+    def test_a_merged_result_over_the_cap_is_400(self):
+        # Each body fits on its own; an unknown provenance base unions, so
+        # only the merged size can catch the overflow.
+        long_a = "a" * (nb.WORKSPACE_STATE_MAX_BYTES // 3)
+        long_b = "b" * (nb.WORKSPACE_STATE_MAX_BYTES // 3)
+        first = self.post_state(self.tag_state({"a.md": long_a},
+                                               {long_a: "blue"}), {})
+        self.assertEqual(first.status_code, 200, first.get_data(as_text=True))
+        r = self.post_state(self.tag_state({"b.md": long_b},
+                                           {long_b: "red"}), {})
+        self.assertEqual(r.status_code, 400, r.get_data(as_text=True))
+        self.assertEqual(r.get_json()["code"], "state_too_large")
+        self.assertIn("exceeds %d bytes" % nb.WORKSPACE_STATE_MAX_BYTES,
+                      r.get_json()["error"])
+        # Nothing was written: the entry and its rev are as they were.
+        got = self.client.get("/api/workspace-state?id="
+                              + nb.WORKSPACE_DEFAULT_ID).get_json()
+        self.assertEqual(got["rev"], 1)
+        self.assertEqual(got["state"], first.get_json()["state"])
+
+    def test_the_merged_order_is_current_then_new_incoming_keys(self):
+        base = {"tabTags": {"z.md": "start", "a.md": "start"},
+                "tagColors": {"start": "slate"}}
+        current = {"tabTags": {"m.md": "start", "a.md": "start"},
+                   "tagColors": {"start": "slate"}}
+        incoming = {"tabTags": {"b.md": "start", "z.md": "start",
+                                "a.md": "start"},
+                    "tagColors": {"start": "slate"}}
+        out = self.merge(current, base, incoming)
+        # `z.md` was deleted on the server and left alone here, so it stays
+        # gone; the rest keeps the server's order, then the client's new path.
+        self.assertEqual(list(out["tabTags"]), ["m.md", "a.md", "b.md"])
+
     def test_a_replay_is_idempotent(self):
         state = self.state([self.session("main", "Main", ["a.md"])],
                            activeFile="a.md",
                            pinnedFiles=["Welcome.md"], bookmarks=["a.md"],
                            recentFiles=["a.md"], pinnedFolders=["notes"])
         self.assertEqual(self.merge(state, state, state), state)
-        # The route-level replay is asserted in TestWorkspaceStateSync; a
-        # state missing the four list fields gains them explicitly (null),
-        # which the client's own snapshot never does.
+        # The route-level replay is asserted in TestWorkspaceStateSync. A
+        # state missing the four list fields keeps missing them: a write
+        # never invents a key the server does not hold.
         partial = self.state([self.session("main", "Main", ["a.md"])])
         out = self.merge(partial, partial, partial)
-        self.assertIsNone(out["bookmarks"])
-        self.assertIsNone(out["pinnedFiles"])
+        for key in ("bookmarks", "pinnedFiles", "recentFiles",
+                    "pinnedFolders"):
+            self.assertNotIn(key, out)
         self.assertEqual(out["sessions"], partial["sessions"])
 
     def test_non_dict_inputs_never_raise(self):
@@ -8437,7 +8622,7 @@ class TestWorkspaceStateMerge(BaseTest):
         ):
             out = self.merge(current, base, incoming)
             self.assertIsInstance(out, dict)
-            self.assertEqual(out["sessions"], [])
+            self.assertEqual(out.get("sessions", []), [])
 
     def test_a_non_list_sessions_value_never_raises(self):
         # DEFECT (app.py:1595-1599, :1614): `_merge_sessions` iterates
@@ -8452,7 +8637,7 @@ class TestWorkspaceStateMerge(BaseTest):
         ):
             out = self.merge(current, base, incoming)
             self.assertIsInstance(out, dict)
-            self.assertEqual(out["sessions"], [])
+            self.assertEqual(out.get("sessions", []), [])
 
     def test_unusable_session_entries_are_dropped(self):
         main = self.session("main", "Main", ["a.md"])
@@ -8591,16 +8776,31 @@ class TestWorkspaceStateSync(WorkspaceTestBase):
         self.assertEqual(r.status_code, 404)
         self.assertEqual(r.get_json()["code"], "unknown_workspace")
 
-    def test_post_with_a_matching_base_stores_the_state_verbatim(self):
-        self.seed({"lastFile": "a.md"}, rev=5)
-        state = {"lastFile": "b.md", "openFiles": ["b.md"]}
-        r = self.post_state(state, {"lastFile": "a.md"})
+    def test_a_matching_base_makes_the_merge_an_identity(self):
+        # §5.1 of docs/architecture/tab-tags.md: there is no verbatim store.
+        # A matching base still merges, which is an identity for every key
+        # the client sent and keeps the server's copy of a key it omitted.
+        session = self.session("main", "Main", ["README.md"])
+        stored = {"lastFile": "a.md", "sessions": [session],
+                  "activeSessionId": "main",
+                  "openFiles": ["README.md"],
+                  "tabTags": {"README.md": "start"},
+                  "tagColors": {"start": "blue"}}
+        self.seed(dict(stored), rev=5)
+        # A page that predates the tag maps and sends neither.
+        state = {"lastFile": "b.md", "sessions": [session],
+                 "activeSessionId": "main", "openFiles": ["b.md"]}
+        r = self.post_state(state, stored)
         self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
-        self.assertEqual(r.get_json(), {
-            "ok": True, "id": self.wid, "rev": 6, "state": state,
-        })
-        # Verbatim: nothing from the previous entry survives.
-        self.assertEqual(self.stored(), state)
+        body = r.get_json()
+        self.assertEqual(body["rev"], 6)
+        merged = body["state"]
+        self.assertEqual(merged["lastFile"], "b.md")
+        self.assertEqual(merged["openFiles"], ["b.md"])
+        self.assertEqual(merged["sessions"], [session])
+        self.assertEqual(merged["tabTags"], stored["tabTags"])
+        self.assertEqual(merged["tagColors"], stored["tagColors"])
+        self.assertEqual(self.stored(), merged)
         self.assertEqual(self.stored_rev(), 6)
 
     def test_two_clients_changing_different_sessions_both_survive(self):
@@ -8697,23 +8897,34 @@ class TestWorkspaceStateSync(WorkspaceTestBase):
         ids = [s["id"] for s in self.stored()["sessions"]]
         self.assertEqual(ids, ["main", "extra"])
 
-    def test_an_active_file_difference_alone_is_not_a_change(self):
+    def test_a_per_session_active_file_is_not_merged(self):
+        # The per-session activeFile is a hint, not shared state, so a tab
+        # click stays on the device that made it. A client that left the
+        # name and the list alone cannot move the stored tab, and a later
+        # write from the older base cannot revert a click either.
+        stored_active = "a.md"
         base = {"sessions": [self.session("main", "Main",
-                                          ["a.md", "b.md"], "a.md")],
+                                          ["a.md", "b.md"], stored_active)],
                 "activeSessionId": "main"}
         self.seed(base, rev=1)
-        # A peer clicks the other tab: same name and list, new activeFile.
+        # A client sends the other tab with the same name and list.
         peer = {"sessions": [self.session("main", "Main",
                                           ["a.md", "b.md"], "b.md")],
                 "activeSessionId": "main"}
         r = self.post_state(peer, base)
         self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
-        # This client still reports its own active tab from the older base.
+        sessions = r.get_json()["state"]["sessions"]
+        self.assertEqual(sessions[0]["openFiles"], ["a.md", "b.md"])
+        self.assertEqual(sessions[0]["activeFile"], stored_active)
+        self.assertEqual(self.stored()["sessions"][0]["activeFile"],
+                         stored_active)
+        # A write from the older base leaves the stored tab where it was.
         r = self.post_state(base, base)
         self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
         sessions = r.get_json()["state"]["sessions"]
         self.assertEqual(sessions[0]["openFiles"], ["a.md", "b.md"])
-        self.assertEqual(sessions[0]["activeFile"], "b.md")
+        self.assertEqual(sessions[0]["activeFile"], stored_active)
+        self.assertEqual(self.stored(), r.get_json()["state"])
 
     def test_post_without_a_base_is_400_and_writes_nothing(self):
         self.seed({"lastFile": "a.md"}, rev=2)

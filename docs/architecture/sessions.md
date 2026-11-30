@@ -110,7 +110,9 @@ Limits, as named constants in `tabs.js`:
 | `SESSION_FILES_MAX` | 40 unpinned | `open`/move refusal with a notice; normalisation truncates |
 
 Worst case state is ~100 KiB, inside `WORKSPACE_STATE_MAX_BYTES = 256 KiB`
-(`app.py`). A hand-edited blob over the cap is refused by the route and
+(`app.py`). The tag maps are bounded at 12 KiB of JSON (`TAG_STATE_MAX`,
+[tab-tags.md](tab-tags.md) §2), at most ~72 KiB on the wire under
+`ensure_ascii`, so the combined worst case stays inside the cap. A hand-edited blob over the cap is refused by the route and
 only `console.warn`ed (`app.js`) — unchanged behaviour.
 
 ## 4. Normalisation and migration
@@ -677,9 +679,11 @@ Python function instead of in a browser that cannot be exercised in CI.
 
 | Key (`WORKSPACE_STATE_KEYS`) | Shared | Device-local |
 | --- | --- | --- |
-| `sessions` | ids, names, order, `openFiles`, per-session `activeFile` | the active session's own live view |
+| `sessions` | ids, names, order, `openFiles` | the active session's own live view |
+| `sessions[].activeFile` | written as a hint, never applied | — |
 | `pinnedFiles` | yes | — |
 | `bookmarks`, `recentFiles`, `pinnedFolders` | yes | — |
+| `tabTags`, `tagColors` | yes — maps, merged per path ([tab-tags.md](tab-tags.md) §5) | — |
 | `openFiles`, `activeFile` | written as hints, never applied | the active tab |
 | `lastFile` | written as a hint, never applied | — |
 | `activeSessionId` | written as a fallback, never applied | the active session |
@@ -1029,9 +1033,12 @@ takes exactly one path.
    - return.
 
 2. Copy the **shared** keys only — `sessions`, `pinnedFiles`, `bookmarks`,
-   `recentFiles`, `pinnedFolders`. Do **not** copy `openFiles`, `activeFile`,
-   `lastFile` or `activeSessionId`: they are this device's hints, and copying a
-   peer's would publish them back on the next local event.
+   `recentFiles`, `pinnedFolders`, `tabTags`, `tagColors`. Do **not** copy
+   `openFiles`, `activeFile`, `lastFile` or `activeSessionId`: they are this
+   device's hints, and copying a peer's would publish them back on the next
+   local event. The two tag keys are objects: they take a plain-object guard,
+   not the `Array.isArray` rule the list keys use — coercing them to `[]`
+   wipes every tag and republishes the wipe ([tab-tags.md](tab-tags.md) §4).
 
    The write path moves `lastAckKey` to the state it is about to send before
    the request, and restores it if the request fails. Without that, a later
@@ -1258,9 +1265,10 @@ Server (`pytest`):
 | GET round-trip | `{ok, id, rev, state}`; `{}`/`0` for an entry never written |
 | GET conditional | 304 with an empty body on an equal rev; 200 on a different one |
 | GET validation | 400 `bad_body` without `id`; 404 `unknown_workspace` |
-| POST replace | `base` equal to the stored entry stores `state` verbatim and returns `rev + 1` |
+| POST replace | `base` equal to the stored entry is an identity for every key the client sent, and a key it omitted keeps the stored copy; the route returns the merged state with `rev + 1` (no verbatim store, [tab-tags.md](tab-tags.md) §5.1) |
 | POST merge | two clients changing different sessions: both survive |
 | POST merge, same session | the incoming copy wins |
+| POST merge, tag maps | two clients tagging different paths both survive; a peer's deletion applies only where the client did not touch that path; a client whose `base` has no map key adds without deleting ([tab-tags.md](tab-tags.md) §5) |
 | POST delete/edit conflict | a delete applies only to an untouched session; an edited one is kept |
 | POST add | a session added by either side survives |
 | POST idempotent | replaying the same `base`/`state` changes only the rev |
@@ -1314,3 +1322,9 @@ is worth promoting to the core suite once the feature lands.
   This is the existing `workspace_admin_required` rule, unchanged.
 - **No sync across workspaces.** The page is bound to one workspace; switching
   reloads.
+- **A tag cannot follow a rename made outside the app.** The watcher sees only
+  a tree refresh (`watcher.js:150`), and `/api/tree` carries no file identity
+  (`app.py:4328`), so the tag is pruned at the next boot
+  ([tab-tags.md](tab-tags.md) §8).
+- **A phone can see a tag but not change it.** No tab strip, and no
+  `contextmenu` on the Tabs-view row ([tab-tags.md](tab-tags.md) §8).

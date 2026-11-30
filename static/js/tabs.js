@@ -121,6 +121,18 @@
   function isPinned(path) { return pinned.has(path); }
   function pinnedCount() { return pinned.size; }
 
+  /* Tags are optional: a stale precached shell without tags.js must render
+   * uncoloured tabs and offer no Tag item, never throw (tab-tags.md §8). */
+  function tagNameOf(path) {
+    return (NB.tags && NB.tags.tagOf) ? NB.tags.tagOf(path) : "";
+  }
+  function tagColorOf(path) {
+    return (NB.tags && NB.tags.colorOf) ? NB.tags.colorOf(path) : "";
+  }
+  function isPhone() {
+    return !!(NB.mobile && NB.mobile.isOn && NB.mobile.isOn());
+  }
+
   function cssEscape(s) {
     if (window.CSS && CSS.escape) return CSS.escape(s);
     return String(s).replace(/["\\]/g, "\\$&");
@@ -657,6 +669,7 @@
     pinEl.innerHTML = "";
     listEl.innerHTML = "";
     ordered.forEach(path => {
+      const tagName = tagNameOf(path);
       const tab = document.createElement("div");
       tab.className = "tab" + (path === activePath ? " active" : "");
       if (pinned.has(path)) tab.classList.add("pinned");
@@ -664,6 +677,13 @@
       // Special tabs are never dirty; file tabs consult the viewer.
       if (!isSpecial(path) && NB.viewer.isDirty(path)) tab.classList.add("dirty");
       tab.dataset.path = path;
+      // The tab's tag: the attribute is the whole switch for the colour band
+      // (style.css), and the name rides in the accessible name below. Absent
+      // means untagged; a § tab never carries either (D6).
+      if (tagName) {
+        tab.dataset.tagColor = tagColorOf(path);
+        tab.dataset.tag = tagName;
+      }
       tab.title = isSpecial(path) ? (specialTabs.get(path) || {}).label || path : path;
       tab.setAttribute("role", "tab");
       tab.setAttribute("aria-selected", path === activePath ? "true" : "false");
@@ -674,6 +694,9 @@
       if (pinned.has(path)) tabName += ", pinned";
       if (!isSpecial(path) && NB.viewer.isDirty(path)) tabName += ", unsaved changes";
       if (!isSpecial(path) && conflictSet.has(path)) tabName += ", changed on disk";
+      // The tag's name is the redundant channel for a colour-only mark
+      // (tab-bar.md §7.2); special tabs never carry one.
+      if (tagName) tabName += ", tag " + tagName;
       tab.setAttribute("aria-label", tabName);
 
       if (pinned.has(path)) {
@@ -1678,6 +1701,117 @@
     });
   }
 
+  /* --- the Tag submenu ------------------------------------------------ */
+  /* One tag per note, chosen from a menu: the tag list, the colour and delete
+   * flyouts, New tag… and Clear tag. The current tag is marked, not disabled:
+   * `kbd: "Current"` is the menu's only marker slot and it rides in the row's
+   * accessible name (tab-bar.md §5.5.1). Spec: tab-tags.md §7. */
+  const TAG_CURRENT_LABEL = "Current";
+  const TAG_NONE_TITLE = "This tab has no tag";
+  const TAGS_READ_ONLY_TITLE = "Read-only: tags can’t be changed.";
+
+  /* The six palette ids as row labels: the id is the stored value and the
+   * label is only its capitalised spelling. */
+  function colorLabel(id) {
+    return id.charAt(0).toUpperCase() + id.slice(1);
+  }
+
+  function tagColorItem(name, colors) {
+    const current = name ? colors[name] : "";
+    const rows = NB.tags.colorIds().map((id) => {
+      const row = {
+        label: colorLabel(id),
+        swatch: id,
+        handler: () => NB.tags.setColor(name, id),
+      };
+      if (id === current) row.kbd = TAG_CURRENT_LABEL;
+      return row;
+    });
+    const item = { label: "Tag colour", submenu: rows };
+    if (!name) {
+      item.disabled = true;
+      item.title = TAG_NONE_TITLE;
+    }
+    return item;
+  }
+
+  /* Every defined tag, in stored order, so a tag no note carries can still be
+   * deleted (D7). The picked row is the confirmation: no second dialog. */
+  function tagDeleteItem(names, colors) {
+    const rows = names.map((name) => ({
+      label: name,
+      swatch: colors[name],
+      danger: true,
+      handler: () => NB.tags.deleteTag(name),
+    }));
+    const item = { label: "Delete tag", submenu: rows };
+    if (!names.length) item.disabled = true;
+    return item;
+  }
+
+  /* New tag… opens the one tag dialog (ui/tag-dialog.md). A create that lands
+   * is assigned to this note; a refused assign rolls the fresh definition back,
+   * so a refusal never consumes a slot. The dialog owns the form and the copy;
+   * this handler owns the write. */
+  function newTag(path, anchor) {
+    if (!NB.tagDialog || !NB.tagDialog.open) return;
+    NB.tagDialog.open({
+      mode: "create",
+      fallbackFocus: anchor || null,
+      onPick: (name, color) => {
+        const created = NB.tags.create(name, color);
+        if (!created.ok) return created;
+        const assigned = NB.tags.assign(path, created.name);
+        // create() has committed. An existing definition belongs to the
+        // notebook, so only a fresh one is rolled back.
+        if (!assigned.ok && created.created === true) {
+          NB.tags.deleteTag(created.name);
+        }
+        return assigned;
+      },
+      onSaved: () => {
+        const tab = barEl.querySelector(
+          '.tab[data-path="' + cssEscape(path) + '"]');
+        if (tab) tab.focus({ preventScroll: true });
+      },
+    });
+  }
+
+  /* The whole item is omitted on a special tab, on the phone (the mark is
+   * view-only there) and when tags.js is missing; a viewer sees it disabled. */
+  function tagMenuItems(path, anchor) {
+    if (!NB.tags || isSpecial(path) || isPhone()) return null;
+    const state = NB.tags.get();
+    const current = NB.tags.tagOf(path);
+    const names = Object.keys(state.tagColors);
+    const items = names.map((name) => {
+      const row = {
+        label: name,
+        swatch: state.tagColors[name],
+        handler: () => NB.tags.assign(path, name),
+      };
+      if (name === current) row.kbd = TAG_CURRENT_LABEL;
+      return row;
+    });
+    if (items.length) items.push({ separator: true });
+    items.push(tagColorItem(current, state.tagColors));
+    items.push({ label: "New tag…", handler: () => newTag(path, anchor) });
+    items.push({ separator: true });
+    const clearItem = { label: "Clear tag", handler: () => NB.tags.clear(path) };
+    if (!current) {
+      clearItem.disabled = true;
+      clearItem.title = TAG_NONE_TITLE;
+    }
+    items.push(clearItem);
+    items.push(tagDeleteItem(names, state.tagColors));
+    const item = { label: "Tag", submenu: items };
+    if (NB.pageRole && NB.pageRole() !== "admin") {
+      item.disabled = true;
+      item.title = TAGS_READ_ONLY_TITLE;
+    }
+    return item;
+  }
+
   /* The "Move to session" submenu: every other session by name in creation
    * order, then New session… after a separator. A pinned tab is already in
    * every session, so it gets no item; a viewer may switch, not move. Built
@@ -1699,10 +1833,12 @@
     return item;
   }
 
-  /* Categories, canonical order: Organize (Pin/Unpin, Export…, file ops,
-   * bookmark) | View (Show in file sidebar) | Terminal (close variants,
-   * Delete). A tab creates no files, so there is no Open or Create group. */
-  function tabMenuItems(path) {
+  /* Categories, canonical order: Organize (Pin/Unpin, Tag, Move to session,
+   * Export…, file ops, bookmark) | View (Show in file sidebar) | Terminal
+   * (close variants, Delete). A tab creates no files, so there is no Open or
+   * Create group. `anchor` is the tab or row a tag action hangs its second
+   * menu step from. */
+  function tabMenuItems(path, anchor) {
     const i = ordered.indexOf(path);
     const others = ordered.filter(p => p !== path && !pinned.has(p));
     const right  = ordered.slice(i + 1).filter(p => !pinned.has(p));
@@ -1710,8 +1846,10 @@
     const bookmarked = !!(NB.sidebar && NB.sidebar.getBookmarks &&
       NB.sidebar.getBookmarks().includes(path));
     const moveItem = sessionMenuItems(path);
+    const tagItem = tagMenuItems(path, anchor || tabNode(path));
     return [
       { label: pinned.has(path) ? "Unpin" : "Pin", handler: () => togglePin(path) },
+      ...(tagItem ? [tagItem] : []),
       ...(moveItem ? [moveItem] : []),
       { label: "Export…", handler: () => { if (NB.export && NB.export.open) NB.export.open(path); } },
       { label: "Rename / Move…", handler: () => sidebarOp("renameFile", path) },
@@ -1742,8 +1880,13 @@
   function openMenu(path, e) {
     NB.menu.open({
       owner: "tabs", x: e.clientX, y: e.clientY, scope: barEl,
-      items: tabMenuItems(path), focusFirst: true,
+      items: tabMenuItems(path, tabNode(path)), focusFirst: true,
     });
+  }
+
+  /* The .tab node for a path, as the colour step's anchor. */
+  function tabNode(path) {
+    return barEl.querySelector('.tab[data-path="' + cssEscape(path) + '"]');
   }
 
   /* --- restore on boot ----------------------------------------------- */
@@ -2196,8 +2339,8 @@
         y = rect.bottom;
       }
       const items = pinned.has(path)
-        ? disableBulkClose(tabMenuItems(path))
-        : tabMenuItems(path);
+        ? disableBulkClose(tabMenuItems(path, o.anchor))
+        : tabMenuItems(path, o.anchor);
       NB.menu.open({
         owner: "tabs", x: x, y: y, scope: host,
         items: items, focusFirst: true,
@@ -2262,6 +2405,12 @@
     else conflictSet.delete(path);
     render();
   });
+
+  // A tag change repaints the strip: the band and the accessible name come
+  // from the model on every render. A refusal (a cap, a read-only page) is the
+  // model's to explain, so it is shown as a toast.
+  NB.evt.on("tags:changed", () => { render(); });
+  NB.evt.on("tags:notice", (message) => { notify(message); });
   // A close or rename that drops the path from the open set also drops
   // its conflict flag (otherwise the badge would reappear on re-open).
   NB.evt.on("tabs:changed", () => {

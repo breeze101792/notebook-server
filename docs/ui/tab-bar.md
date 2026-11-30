@@ -10,9 +10,10 @@ drag and drop, the width freeze/release, the ghost close, overflow scrolling, ke
 tab context menu. Note content, the editor, the session model ([`sessions.md`](sessions.md)), the
 workspace picker, and the outline view's contents are out of scope.
 
-Reference mockup: [`tab-bar-mockup.html`](tab-bar-mockup.html) — dark and light, eleven boards:
+Reference mockup: [`tab-bar-mockup.html`](tab-bar-mockup.html) — dark and light, thirteen boards:
 bar states (zero, one, only pinned), five mixed tabs, pinned region, overflow, tab anatomy, state
-row, drag, ghost mid-close, the menu, the 861 boundary, and the 390 phone.
+row, drag, ghost mid-close, the menu, the tag band with the `Tag ▸` flyout, the six-swatch step,
+the 861 boundary, and the 390 phone.
 
 **Normative source.** This document is the single source of truth for the strip's structure,
 geometry, states and behaviour. It reads [`foundations.md`](foundations.md) for every token and
@@ -99,6 +100,11 @@ The tab's own gap is `--space-1` (4) between flex children; the dot carries
 marks lead the name so that a long name's ellipsis can never eat them — today the `↻` sits inside
 the clipped label (`tabs.js:678-684`) and disappears when the name is long.
 
+The tag band is **not** a sixth slot. It is painted by a pseudo-element outside the flex row
+(§12), because a slot would enter the tab's content box and a pinned tab is content-sized
+(`style.css:875`), so its measured width would grow by the slot plus a gap. Everything in §2
+holds for a tagged tab unchanged.
+
 The label is the only slot that truncates: `min-width: 0; overflow: hidden; white-space: nowrap;
 text-overflow: ellipsis` (`style.css:1201-1206` + the tab's `white-space` at `:1194`). A truncated
 label never grows the tab; the full path is the tab's `title` (`tabs.js:651`).
@@ -118,6 +124,7 @@ label never grows the tab; the full path is the tab's `title` (`tabs.js:651`).
 | Tab border | 1 px, bottom none | `--stroke-1` | `:1190-1191` |
 | Tab type | 13.02 px / 1.5, weight 400 | `--text-ui-lg` | today `.89rem` (`:1195`) |
 | Close hit | 24 × 24, radius 4 | `--control-h-sm`, `--radius-xs` | today ~15 × 16 (`:1218-1227`) |
+| Tag band | 2 tall, inset 8 from each inner edge, at the tab's top inner edge | `--stroke-2`, `--space-2`, `--radius-pill` | new, §12. Adds no box to the flex row: Δ 0 px |
 
 Two arithmetic consequences, both intended:
 
@@ -156,7 +163,13 @@ mis-click. Middle-click refuses a pinned tab (`tabs.js:700`).
 | Dirty | face `--accent-soft` (inactive only) + 8 px accent dot before the label; label `--text-primary` | `--accent-soft`, `--accent` | "unsaved changes" in the accessible name |
 | Conflict | 14 px `↻` sprite before the label, `--warn` | `--warn` (5.65 dark / 4.34 light on the dirty face) | "changed on disk" |
 | Pinned | pin sprite, `--text-muted` | `--text-muted` | "pinned" |
+| Tagged | 2 px band on the tab's top inner edge, in the tag's colour (§12) | `--tag-*` | "tag {name}" in the accessible name |
 | Special | italic label, module icon (`tabs.js:664-674`); no dirty, no conflict | `--text-muted` | the label |
+
+A tag is orthogonal to every other row in this table: it changes no face, border, weight or slot,
+so the only state it can collide with is another mark's position — and it has none (§12.3). A
+special tab is never tagged: `§graph` and `§sessions` carry no tag and no `Tag ▸` item
+(`../architecture/tab-tags.md` D6).
 
 Dirty and active coexist: **active wins the face and the border**, dirty keeps the dot. Today
 `.tab.dirty` is declared after `.tab.active` (`style.css:1200` vs `:1207`) and repaints the active
@@ -287,11 +300,18 @@ Rows are tab states; a cell gives the visual delta and the token that produces i
 | Dirty + active | both | `page` | `--accent` | `--text-primary` | 8 px dot `--accent` |
 | Conflict | `.tab-conflict` present | inherits | inherits | inherits | 14 px `--warn` |
 | Pinned | `.pinned` | inherits | inherits | inherits | 14 px pin, `--text-muted`; no close |
+| Tagged | `[data-tag-color="<id>"]` | inherits | inherits | inherits | 2 px band, `--tag-*` (§12) |
 | Special | `.special` | inherits | inherits | italic, `--text-muted` | module icon |
 | Dragging | `.dragging` | — | — | — | `opacity: drag` |
 | Drop target | `.drop-before` / `.drop-after` | — | — | — | inset 2 px `--accent` |
 | Focus-visible | `:focus-visible` | — | — | — | `ring-in` |
 | Ghost | `.tab.ghost` | `raised` fill | `--border` | `--text-muted` | none; inert |
+
+**Tagged is the only row that stacks on every other row**, and it inherits all five columns: the
+band changes no face, border, label or weight. Its four edge cases are drawn in §12.3 — dragging
+(the band dims with the tab), the drop target (band plus stripe), focus-visible (the inset ring
+crosses the band's top pixel) and the ghost (no band, because the ghost node carries no
+`data-tag-color`). A special tab is never tagged (D6), so `.special` and tagged never co-occur.
 
 Bar states:
 
@@ -367,11 +387,12 @@ without a confirm would be the most destructive control in the chrome.
 
 `NB.menu` owns the box, the placement, the viewport clamp, and the keyboard
 (`static/js/menu.js`; `docs/ui/controls.md` §2.9). The tab supplies this flat list
-(`tabs.js:1419-1454`), in this order, with `<hr>` at each separator:
+(`tabs.js:1705-1736`), in this order, with `<hr>` at each separator:
 
 | Group | Item | Enabled when | Note |
 |---|---|---|---|
 | Organize | `Pin` / `Unpin` | always | Label flips on `pinned.has(path)` |
+| | `Tag ▸` | a file tab, an admin role, and no phone | Never on a special tab; omitted when `NB.mobile.isOn()`; `disabled` with `title: "Read-only: tags can’t be changed."` for a viewer. Contents: §5.5.1 |
 | | `Move to session` ▸ | always | **Owned by [`sessions.md`](sessions.md).** Every other session by name, then `New session…`; disabled for a pinned tab and for a read-only role (`tabs.js:1399-1413`) |
 | | `Export…` | always | |
 | | `Rename / Move…` | always | Sidebar façade |
@@ -390,15 +411,105 @@ without a confirm would be the most destructive control in the chrome.
 
 Rules:
 
-- `focusFirst: true` (`tabs.js:1459`): the menu takes focus on open.
-- On `Esc` the menu closes with reason `"esc"` (`menu.js:196`); pass an `onClose` that returns focus
+- `focusFirst: true` (`tabs.js:1745`): the menu takes focus on open.
+- On `Esc` the menu closes with reason `"esc"` (`menu.js:292`); pass an `onClose` that returns focus
   to the tab. `NB.menu` does not restore focus itself, and a closed menu leaves focus on a hidden
   button.
 - A keyboard-opened `contextmenu` may report `clientX/Y` of 0; when both are 0, anchor the menu at
   the tab's rect's bottom-left instead of the pointer.
 - The tab menu inherits the shared item geometry and, when controls.md step 11 lands, `role="menuitem"`
   on every row. This document does not fork the menu.
-- Fourteen items is long. It is the shipped set; trimming it is a product change, not a design one.
+- Fifteen items is long. It is the shipped set; trimming it is a product change, not a design one.
+
+### 5.5.1 `Tag ▸`
+
+One submenu, built by `tabMenuItems` (`tabs.js:1705`) for a file tab only (`!isSpecial(path)`,
+`tabs.js:67`). The whole item is omitted when `NB.mobile.isOn()` and disabled for a non-admin role
+(`../architecture/tab-tags.md` §7).
+
+Two of its rows are flyouts of their own (`Tag colour ▸`, `Delete tag ▸`), so the deepest path is
+three menu panels — the depth the hybrid prose menu already ships (`Insert › Mermaid › charts`) and
+the limit `context-menus.md` §7 sets. Contents, in this order:
+
+| Row | Enabled when | What one line says it does |
+|---|---|---|
+| One row per defined tag: its name + a swatch | always | Assigns that tag to this note, replacing whatever it carried. Stored order, at most 24 rows (`TAG_MAX_COUNT`). |
+| `Tag colour ▸` | the tab carries a tag | Six swatches, `NB.tags.colorIds()` order, same rows as §5.5.2 step 2. Picking one calls `setColor(<current name>, <id>)` and repaints this tab and every other note with that tag. Disabled with `title: "This tab has no tag"` when the tab is untagged. |
+| `New tag…` | always | Asks for a name, then for one of six colours; creates the tag and assigns it here (§5.5.2). |
+| `Clear tag` | the tab carries a tag | Removes the assignment from this note. The tag and every other note that carries it are untouched. Disabled with `title: "This tab has no tag"` when the tab is untagged. |
+| `Delete tag ▸` | `tagColors` is non-empty | A second flyout listing **every** defined tag — swatch, name, stored order, at most 24 — so a tag no note carries can still be deleted. Each row is `danger`. Picking one deletes that tag and every assignment, on every note; the pick is the confirmation, with no second dialog. |
+
+Separators: after the tag list when it is non-empty, and before `Clear tag`.
+
+The mechanism — the two maps, the caps, the merge and the maintenance — is
+[`../architecture/tab-tags.md`](../architecture/tab-tags.md). This section owns only what the menu
+offers and what each row says.
+
+Rules:
+
+- **The current tag is marked, not disabled.** `NB.menu` has no checked-item type
+  (`context-menus.md` §7) and `disabled` would read as "unavailable" rather than "already on this
+  note", so the current tag carries `kbd: "Current"` — the menu's existing right-aligned slot — and
+  the word becomes part of the item's accessible name. That is not a side effect to hope for:
+  `appendKbd` inserts the `<kbd>` inside the button (`menu.js:269-275`), so the row's computed name
+  is `finance Current` and a test asserts it (AC34). The row stays operable; picking it is a no-op
+  assign.
+- **A submenu parent is one arrow stop.** Hover, click, `Enter` and `ArrowRight` open the flyout;
+  it stays open through the wedge and overlaps the parent item by `--space-1`
+  (`context-menus.md` §5.1). This document adds no menu behaviour.
+- **No cap is re-stated here.** At 24 tags, 500 assignments or the 12 KiB state budget
+  (`TAG_STATE_MAX`) `tags.js` refuses and emits `tags:notice`, which `tabs.js` shows with
+  `NB.app.notify`; the item stays enabled so the notice is what explains the refusal
+  (`../architecture/tab-tags.md` §2, §3).
+- **Two gates act on the whole item.** On a phone (`NB.mobile.isOn()`) it is omitted, including from
+  the Tabs-view row menu; for a non-admin role it is `disabled` with
+  `title: "Read-only: tags can’t be changed."` and `tags.js` refuses the mutation anyway
+  (`../architecture/tab-tags.md` §7).
+- **The menu closes before `prompt()` runs** — `NB.menu` closes with reason `"pick"` and then calls
+  the handler (`menu.js:203`), so the dialog never competes with the menu for focus.
+
+### 5.5.2 The six-swatch step
+
+**Amended by [`tag-dialog.md`](tag-dialog.md).** Tag creation is now one dialog: `New tag…` opens
+`#tag-dialog` with the name and the six colours in one form, and a refusal is shown inline. The
+step described below survives only as the `Tag colour ▸` flyout, which re-colours the tag already
+on the note. Read the rest of this section with that substitution.
+
+| Step | What happens |
+|---|---|
+| 1. Name | `prompt()` with an empty field; a longer paste is truncated to 24 characters, never rejected (`TAG_NAME_MAX`). A cancelled dialog or a blank name ends the flow: nothing is created and the tab keeps its tag. |
+| 2. Colour | A second `NB.menu` at the tab's rect's bottom-left (the §5.5 zero-coordinate anchor), `label: 'Colour for "<name>"'`, `focusFirst: true`, six rows in `NB.tags.colorIds()` order: `Red`, `Amber`, `Green`, `Blue`, `Purple`, `Slate`. Each row is `{ label, swatch: "<id>" }` (§5.5.3). |
+| 3. Apply | Picking a colour creates the definition and assigns it to this note. |
+
+- **An existing name never reaches step 2: creation assigns, it never re-colours.** The colour is a
+  property of the name (`../architecture/tab-tags.md` D3), so typing a name that already exists
+  assigns that tag at once with its stored colour. The only path that changes a colour is
+  `Tag colour ▸` (§5.5.1), which calls `NB.tags.setColor(name, id)`; it is a separate row so the
+  creation flow cannot re-colour by accident.
+- **Names are unique case-insensitively.** `Finance` typed when `finance` exists is the same tag:
+  the existing definition is assigned with its stored colour, step 2 is skipped, and `tagColors`
+  does not grow a second key. The comparison is on the trimmed name.
+- **`Esc`, an outside click, or a cancelled `prompt()` create nothing.** Focus returns to the tab
+  through the open menu's `onClose`, so a keyboard user is not dropped at the top of the document.
+- **No modal and no colour input.** `prompt()` plus a menu of six swatches is the whole surface;
+  there is no free hex and no seventh swatch (`../architecture/tab-tags.md` §10). The destructive
+  path has the same shape: `Delete tag ▸` picks a name from a list and asks nothing further
+  (§5.5.1), because the row the user picks is the fact being confirmed.
+
+### 5.5.3 The swatch
+
+Every row in the tag list, in `Tag colour ▸`, in `Delete tag ▸` and in the six-swatch step carries
+`item.swatch = "<colour id>"`. It is the one field this feature adds to `NB.menu`; its markup, its
+rule, and its "no keyboard meaning" contract are owned by
+[`context-menus.md`](../architecture/context-menus.md) §2.2.1 and §5.2.
+
+One id, three marks — the shape differs per surface and each doc owns its own:
+
+- **In the menu** the swatch is an 8 px dot in the tag's colour.
+- **On its tab** the mark is the 2 px band of §12, not a dot.
+- **In the Tabs row** it is the 8 px dot of [`tabs-view.md`](tabs-view.md) §4.1.
+
+All three paint `--tag-color`, so one id reaches every surface and nothing invents a value.
 
 ### 5.6 Keyboard
 
@@ -508,12 +619,14 @@ this is the one surface where it is omitted, and §11 records it.
 The name is the label plus zero or more state phrases, in this fixed order, joined by `", "`:
 
 ```
-{basename}[, pinned][, unsaved changes][, changed on disk]
+{basename}[, pinned][, unsaved changes][, changed on disk][, tag {name}]
 ```
 
 Always written, so a test can compare one string. The visible glyphs are `aria-hidden="true"` —
-the name carries the state, not the picture (foundations §3.4: status is never colour alone).
-The close button's `aria-label` uses the bare name, without state phrases.
+the name carries the state, not the picture (foundations §3.4: status is never colour alone). The
+tag phrase is the same wording the Tabs view uses ([`tabs-view.md`](tabs-view.md) §7), and it is
+what makes the tag readable without the colour (§12.4). The close button's `aria-label` uses the
+bare name, without state phrases.
 
 The tab's `title` stays the full path (`tabs.js:651`), which disambiguates two open `index.md`
 files. Keep the close button's shipped `title="Close (middle-click also closes)"` and add the
@@ -592,6 +705,8 @@ What replaces tab switching:
 | See every open file | The drawer's **Tabs** view: one row per open file, the strip's states, a close per unpinned row ([`tabs-view.md`](tabs-view.md) §8). A tap opens the note and closes the drawer. |
 | Switch file | That same list, or tapping the title to browse the tree (`static/js/mobile.js:1143-1149`). |
 | Close the current file | The row's close button, or the topbar `⋯` menu (`#mobile-more`). |
+| See a note's tag | The Tabs view row's dot ([`tabs-view.md`](tabs-view.md) §4.1). The band's surface is the strip, and the strip does not exist here. |
+| Set a tag | Not offered. `Tag ▸` is omitted from `tabMenuItems` while `NB.mobile.isOn()` (`../architecture/tab-tags.md` §7), so no menu on the phone — the strip's or the drawer's — carries it. |
 | Pin, reorder, bulk close | Not offered. Pin, reorder and the bulk closes stay desktop-only (`mobile-shell.md` §14). |
 
 The Tabs view is the phone's only tab surface. Do not add a second tab list, a mobile tab strip, a
@@ -614,6 +729,9 @@ Two, and no more.
 Not added: `--tab-close-hit` (`--control-h-sm`), `--tab-focus-offset` (`--focus-offset-inset`),
 a dirty-dot size (`--space-2`), a tab radius (`--radius-sm`), an accent-on-wash colour (there is no
 such state), or a second opacity for the ghost (the ghost fades through its keyframes).
+
+The six tag colours are **not** additions here: they are `foundations.md` §3.7 tokens, and the mark
+reads only `--tag-color`, which the id attribute sets. §12.2 adds the one rule this document owns.
 
 `--tab-min-width`, `--tab-width`, `--tab-max-width`, `--tab-release-*` and `--tab-close-*` stay
 component-local on `.tab-bar`, the `--stg-*` model (`foundations.md` §2.1).
@@ -730,6 +848,22 @@ token except the four animation ones the tests read.
   outline: var(--focus-ring);
   outline-offset: var(--focus-offset-inset);
 }
+
+/* The tag band (§12). A pseudo-element, so the tab's measured width never
+ * depends on the mark: a pinned tab is content-sized (style.css:875) and
+ * tabs.js freezes widths from getBoundingClientRect while the pointer is in
+ * the bar (tabs.js:448-452). --tag-color comes from data-tag-color. */
+:where(#tab-bar) .tab[data-tag-color] { position: relative; }
+:where(#tab-bar) .tab[data-tag-color]::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: var(--space-2);
+  right: var(--space-2);
+  height: var(--stroke-2);
+  border-radius: var(--radius-pill);
+  background: var(--tag-color);
+}
 ```
 
 The ghost block keeps its shape. Only the fill's geometry changes:
@@ -802,7 +936,19 @@ Each is testable and names the file and the observable result. `style.css` is
 | **AC19** | The menu is keyboard reachable and returns focus | `static/js/tabs.js` | `Shift+F10` on a focused tab opens `#nb-menu`; `Esc` closes it and focus is back on that tab |
 | **AC20** | Reduced motion leaves no mid-state | `style.css`, `static/js/tabs.js` | With reduce emulated: no equalizing class, no ghost, no smooth scroll |
 | **AC21** | The phone is unchanged | `style.css` | `#tab-bar` is `display: none` under the mode switch; `tests/browser/test_mobile_browser.js:269` and `:303-305` still read `tabDisplay === "none"` |
-| **AC22** | The mockup is self-contained | `tab-bar-mockup.html` | Opens offline in both themes with zero network requests |
+| **AC22** | The mockup is self-contained | `tab-bar-mockup.html` | Opens offline in both themes with zero network requests, including the tag boards and the `Tag ▸` flyout |
+| **AC23** | A tag changes no tab's measured width | `static/css/style.css`, `static/js/tabs.js` | In the browser suite, with six tabs and the pointer in the bar, tag three of them, `render()`, and measure: every `.tab` rect is identical to before tagging (pinned included), and the frozen inline widths equal the pre-tag widths. `tests/browser/test_tabs_view_browser.js` |
+| **AC24** | The band is painted from the attribute alone | `static/css/style.css`, `static/js/tabs.js` | A tagged file tab carries `data-tag-color` and `data-tag`; an untagged tab and a `§graph` tab carry neither; a ghost node carries neither. `tests/dom/test_dom.js` |
+| **AC25** | The tag is in the accessible name | `static/js/tabs.js` | A pinned dirty tag's `aria-label` ends `, tag finance`; clearing the tag drops the phrase and keeps the other three. `tests/dom/test_dom.js` |
+| **AC26** | `Tag ▸` exists on a file tab only and lists the five rows of §5.5.1 | `static/js/tabs.js` | On a file tab the flyout holds the tag rows, `Tag colour ▸`, `New tag…`, `Clear tag` and `Delete tag ▸` in that order; on `§graph` no `Tag` button exists; on an untagged tab `Tag colour ▸` and `Clear tag` are disabled with their titles, while `Delete tag ▸` is enabled whenever `tagColors` is non-empty. `tests/dom/test_dom.js` |
+| **AC27** | The six-swatch step creates once and never re-colours | `static/js/tags.js`, `static/js/tabs.js` | With `prompt` stubbed to `finance`, six rows in `NB.tags.colorIds()` order each carry a swatch; picking green defines `finance` → green and assigns it; a second run of the same name skips the colour step and keeps green. `tests/dom/test_dom.js` |
+| **AC28** | A cancelled step creates nothing | `static/js/tabs.js` | `prompt` returning `null`, and `Esc` on the swatch menu, both leave `tabTags` and `tagColors` unchanged and return focus to the tab. `tests/dom/test_dom.js` |
+| **AC29** | The phone reads a tag and cannot change one | `static/css/style.css`, `static/js/tabs-view.js` | At 390 `#tab-bar` is `display: none`; a tagged note's drawer row paints its dot; the row menu, where it opens, carries no `Tag ▸` item because `NB.mobile.isOn()` is true (AC33). `tests/browser/test_tabs_view_browser.js` |
+| **AC30** | `Tag colour ▸` re-colours every note that carries the tag, and a name differing only in case reuses the stored tag | `static/js/tags.js`, `static/js/tabs.js` | With `finance` green on two open notes: `Tag colour ▸` on one lists six swatches, picking red calls `NB.tags.setColor("finance", "red")`, `tagColors` keeps one key, both assignments are unchanged, and both tabs and both Tabs rows carry `data-tag-color="red"` in the same render. Then `New tag…` with `Finance` while `finance` exists: no second key, no colour step, and the note is assigned `finance` with its stored colour. `tests/dom/test_dom.js` |
+| **AC31** | `Delete tag ▸` deletes a tag that no note carries | `static/js/tags.js`, `static/js/tabs.js` | With `someday` defined and assigned to no note: `Delete tag ▸` is enabled, lists `someday` with its swatch, and one pick removes the `tagColors` key and every assignment with no second dialog; the definitions map shrinks by one. With `tagColors` empty the item is disabled. `tests/dom/test_dom.js` |
+| **AC32** | A read-only role cannot change a tag | `static/js/tabs.js`, `static/js/tags.js` | With `NB.pageRole() !== "admin"` the `Tag ▸` item is `disabled` with `title: "Read-only: tags can’t be changed."`, and `assign`, `setColor` and `deleteTag` are refused, so nothing is applied and nothing is reverted by the next poll. `tests/dom/test_dom.js` |
+| **AC33** | A phone has no tag action | `static/js/tabs.js` | With `NB.mobile.isOn()` true, `tabMenuItems` contains no `Tag ▸` entry, so neither the strip's menu nor the Tabs-view row menu (the same list through `NB.tabs.openTabMenu`) can change a tag. `tests/dom/test_dom.js` |
+| **AC34** | The current tag is marked by name, not colour alone | `static/js/tabs.js` | The row for the tab's tag carries `kbd: "Current"`; its computed name is `finance Current` (`appendKbd`, `menu.js:269-275`) and the row is not `disabled`. `tests/dom/test_dom.js` |
 
 ---
 
@@ -857,3 +1003,148 @@ Two smaller findings, not conflicts:
 | Animating widths while dragging, or animating the ghost's survivors | foundations §7.4; the freeze exists to stop exactly that. §6.4 |
 | A custom tooltip for the truncated label | `title` already carries the full path; no custom tooltip component exists (controls.md §2.10). |
 | Rewriting `--tab-*` to `var(--dur-*)` | Four DOM assertions read the literals. §6.2 |
+
+---
+
+## 12. The tag mark
+
+A note carries at most one tag, a name plus one of six palette colours
+([`../architecture/tab-tags.md`](../architecture/tab-tags.md) §0). The strip paints that colour as
+a band on the tab. This section owns the pixels; `tab-tags.md` owns the model.
+
+### 12.1 Where it sits, and why nothing else moves
+
+The band is the tab's **cap**: a 2 px horizontal line inside the top edge, 8 px in from each inner
+edge. It is painted by `.tab[data-tag-color]::before`, out of the flex row, and the tab gains
+`position: relative` to receive it.
+
+| Property | Value | Token |
+|---|---|---|
+| Height | 2 | `--stroke-2` |
+| Inset from each inner edge | 8, which clears the 6 px top corner radius | `--space-2` |
+| Ends | pill | `--radius-pill` |
+| Vertical position | the top inner edge: 1 px below the tab's top border | — |
+| Colour | `--tag-color`, set by `data-tag-color` (`foundations.md` §3.7) | — |
+
+The band cannot be a sixth slot in §2.1, and the reason is arithmetic rather than taste:
+
+- **A pinned tab is content-sized.** `.tab-pinned .tab { flex: 0 0 auto; max-width: none }`
+  (`style.css:875`), so any in-flow child and its gap grow the measured box directly. A pinned tab
+  would get 12 px wider the moment it was tagged (§3.2).
+- **Widths are frozen from a measurement.** `mouseenter` on the bar opens a freeze
+  (`tabs.js:1559-1568`) and every tab's `getBoundingClientRect().width` is stored by path
+  (`tabs.js:448-455`) and re-applied after each render (`tabs.js:458-464`). A mark that changed a
+  width would move the freeze's baseline and the release animation's start value (§3.3).
+- **The row has no width to give.** An unpinned tab at the 120 px rail has
+  `120 − 2 border − 16 padding = 102` px inside. A conflicting, dirty tab already spends 14 + 4 on
+  the conflict glyph and 4 + 24 on the close, and its inline dot takes another 12 from the label, so
+  about 44 px of text is left — roughly six characters at `--text-ui-lg`. A seventh 8 px item plus
+  its 4 px gap would take a quarter of that.
+- **A pseudo-element has no min-content contribution**, so the label's ellipsis point, the
+  120/170/220 rails and the frozen widths are untouched: **Δ 0 px**. The band also adds no child,
+  so it never enters the tab's 4 px gap (today 6 px, `style.css:1498`).
+
+The cap is also the only free edge. The bottom is the seam with the page (§2.2), the left inner
+edge holds the pin, conflict and dirty marks, the right inner edge holds the close, and the top is
+free: the 8 px inset leaves the 6 px corner radius uncrossed, so the band reads as a mark rather
+than as a thicker top border.
+
+### 12.2 The rule
+
+```css
+:where(#tab-bar) .tab[data-tag-color] { position: relative; }
+:where(#tab-bar) .tab[data-tag-color]::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: var(--space-2);
+  right: var(--space-2);
+  height: var(--stroke-2);
+  border-radius: var(--radius-pill);
+  background: var(--tag-color);
+}
+```
+
+`top: 0` is the padding box's top edge, so the band starts 1 px inside the tab's top border and
+never touches the bar's hairline. `position: relative` is written on the attribute selector, so an
+untagged tab keeps exactly today's declarations.
+
+`tabs.js` `render()` sets the attribute on the tab node when the path has a tag and sets `data-tag`
+to the name for tests (`tabs.js:666-677` is where the other per-tab attributes are written). It
+never sets either on a `§` path (`tabs.js:67`, `tab-tags.md` D6), and the CSS has nothing to exclude
+because the attribute is the whole switch.
+
+### 12.3 Every state
+
+The band inherits every column of the §4 matrix. Row by row, the delta is none — and the four rows
+where something could collide are settled here:
+
+| State | The band |
+|---|---|
+| Rest | `--tag-color` on `--surface-raised`; the lowest pair is dark purple at 5.62:1 (`foundations.md` §3.7) |
+| Hover | unchanged colour on the `--accent-soft` wash; lowest 4.57:1 |
+| Active | unchanged colour on `--surface-page`; the band is clear of the `--accent` border above it |
+| Dirty | unchanged; the 8 px dirty dot is inline at the label's start, 1 gap and one line box below the band, so the two never touch |
+| Conflict | unchanged; the conflict glyph is inline in the label (`tabs.js:717-727`) |
+| Pinned | unchanged; the band is why a pinned tab keeps its width (§12.1) |
+| Dragging | dims with the tab through `opacity: --opacity-drag` (`style.css:1567`); no extra rule |
+| Drop target | the inset stripe is on the left or right edge (`style.css:1568-1569`) and the band is a background on a pseudo-element, so a tagged drop target shows both, and the band is not a `box-shadow` that the stripe could overwrite |
+| Focus-visible | the −2 px inset ring (`style.css:1557`) covers the tab's inner 2 px, so its top stroke crosses the band's top pixel. **Recorded, not fixed**: the band has to sit in the 4 px top padding — below that is the label's line box — and every other edge is taken. The band stays legible across its full width and its bottom pixel |
+| Ghost | no band. The ghost node is built by `materializeGhosts()` and carries only `.tab-ghost-fill` (`tabs.js:611-624`), the same reason it has no pin, dot, conflict glyph or close (§6.1) |
+| Special | never. D6; also `data-tag-color` is never written for a `§` path |
+
+### 12.4 ARIA and keyboard
+
+| Concern | Contract |
+|---|---|
+| The mark | A pseudo-element: it never enters the accessibility tree, so there is nothing to hide and no `role` on it |
+| The name | The tag's name is the last phrase of the tab's accessible name, `, tag {name}` (§7.2), so a screen reader hears the tag without the colour. The same phrase is in the Tabs view row (`tabs-view.md` §7) |
+| `title` | Unchanged: the full path, set in `render()` (`tabs.js:667`). The tag name is not repeated there |
+| Keyboard | No key is bound. The tag is set from the menu, which `Shift+F10` opens (§5.6); `Tag` is one arrow stop (§5.5.1) and the six-swatch step takes focus itself (§5.5.2) |
+| Colour alone | The mark is colour-only by design (six fixed ids, no glyph: D4). The name is the redundant channel, and the menu marks the current tag by name, not by colour (§5.5.1). A glyph per tag is P1 below |
+
+### 12.5 What the tag never touches
+
+- **No layout, ever.** No slot, no gap, no padding, no rail, no frozen width (§12.1).
+- **No new colour.** Six ids, two values each, `foundations.md` §3.7. A seventh or a free hex is out
+  (`tab-tags.md` §10).
+- **No second surface.** The band is the strip; the dot is the Tabs row (`tabs-view.md` §4.1); the
+  swatch is the menu (`context-menus.md` §2.2.1). No chip, no badge, no tag row in the panel.
+- **No mark on the Sessions page, the Search results, a folder or a session card**
+  (`tab-tags.md` §10).
+
+### 12.6 Files
+
+| File | Change |
+|---|---|
+| `static/js/tabs.js` | `data-tag-color` / `data-tag` and the `, tag {name}` phrase in `render()`; the `Tag ▸` item and its rows in `tabMenuItems`, with the read-only and phone gates; `tags:changed` (re-render) and `tags:notice` (notify) listeners; guards for a missing `NB.tags` |
+| `static/css/style.css` | §12.2, plus the six tokens' declaration site (`foundations.md` Appendix A) |
+| `static/js/menu.js` | `item.swatch` (`context-menus.md` §2.2.1) |
+| `templates/index.html`, `static/sw.js` | `tags.js` before `tabs.js`; PRECACHE and the cache bump |
+
+---
+
+## 13. Exceptions
+
+No shipped value moves and no shipped box changes size. Each entry names what it touches and what
+it measures, so "same pixels" is a claim on record rather than an assumption.
+
+| # | Change | Why | Delta |
+|---|---|---|---|
+| E1 | `.tab[data-tag-color]` gains `position: relative` | The band must be out of the flex row (§12.1) | 0 px: no in-flow box; the tab's own used width, rails and frozen widths are unchanged |
+| E2 | The 2 px tag band | A tag needs a visible mark and the tab has no slot to give | 0 px |
+| E3 | The accessible name gains `, tag {name}` | Foundations §3.4: identity is never colour alone | 0 px |
+| E4 | The `Tag ▸` item, its flyout and the six-swatch step | The feature has no other entry point | 0 px on the strip; the menu is `NB.menu`'s box, and one more item is 32 px of menu height while it is open |
+| E5 | The focus ring's top stroke crosses the band's top pixel on a keyboard-focused tagged tab | Both live on the tab's edge; moving the band inward would put it on the label's line box | −1 px of band under the ring, on focus only |
+| E6 | A tagged ghost shows no band | The ghost is built from the closed tab's label only (`tabs.js:611-624`); a mark inside it would animate away from a tab that is already gone | none |
+
+---
+
+## 14. Proposals, not applied
+
+| # | Proposal | Why it would help | Why it is not applied |
+|---|---|---|---|
+| P1 | A glyph per tag inside the band | Colour-only fails a red-green colour-blind user | The palette is six fixed ids (D4) and the band is 2 px tall; the tag name already rides in the accessible name and in the menu's `Current` row (§12.4) |
+| P2 | The tag name printed on the tab when the label is short | Reads the tag without opening the menu | It competes with the file name inside 102 px (§12.1) and needs an overflow rule the label already solves |
+| P3 | A left-edge ribbon instead of the top band | Taller mark on a 120 px tab | It would share a shape with the Tabs view's current-row marker, and the two mean different things |
+| P4 | Sort or filter the strip by tag | Tags exist to group related notes | `tab-tags.md` §10 rejects tag search and a tag panel; the strip's order is a preference, not a query |

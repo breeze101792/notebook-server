@@ -347,6 +347,7 @@ const html = `<!DOCTYPE html><html><head>
         <div id="search-view" class="side-panel-view" data-view="search" hidden></div>
         <div id="ai-view" class="side-panel-view" data-view="ai" hidden></div>
         <div id="tabs-view" class="side-panel-view" data-view="tabs" hidden></div>
+        <div id="tags-view" class="side-panel-view" data-view="tags" hidden></div>
       </aside>
       <section id="editor-pane">
         <div id="tab-bar" class="tab-bar">
@@ -555,6 +556,38 @@ const html = `<!DOCTYPE html><html><head>
         <div class="activity-bar-views"></div>
       </nav>
     </main>
+  </div>
+  <div id="tag-dialog" class="settings-overlay" hidden>
+    <div class="settings-modal auth-modal" role="dialog" aria-modal="true"
+         aria-labelledby="tag-dialog-title" aria-describedby="tag-dialog-help" tabindex="-1">
+      <div class="settings-header"><h2 id="tag-dialog-title">New tag</h2>
+        <div class="settings-header-actions"><button id="tag-dialog-close" class="icon-btn" type="button" aria-label="Close">×</button></div>
+      </div>
+      <form class="settings-body auth-form" id="tag-form" novalidate>
+        <p class="auth-help" id="tag-dialog-help">A tag is a name and a colour.</p>
+        <div class="settings-row">
+          <label class="settings-label" for="tag-name">Name</label>
+          <input id="tag-name" class="settings-text-input" type="text" maxlength="24"
+                 aria-describedby="tag-error">
+        </div>
+        <div class="settings-row">
+          <span class="settings-label" id="tag-color-label">Colour</span>
+          <div class="tag-swatches" role="radiogroup" aria-labelledby="tag-color-label">
+            <label class="tag-swatch" data-tag-color="red"><input type="radio" name="tag-color" value="red"><span class="tag-swatch-dot"></span></label>
+            <label class="tag-swatch" data-tag-color="amber"><input type="radio" name="tag-color" value="amber"><span class="tag-swatch-dot"></span></label>
+            <label class="tag-swatch" data-tag-color="green"><input type="radio" name="tag-color" value="green"><span class="tag-swatch-dot"></span></label>
+            <label class="tag-swatch" data-tag-color="blue"><input type="radio" name="tag-color" value="blue"><span class="tag-swatch-dot"></span></label>
+            <label class="tag-swatch" data-tag-color="purple"><input type="radio" name="tag-color" value="purple"><span class="tag-swatch-dot"></span></label>
+            <label class="tag-swatch" data-tag-color="slate"><input type="radio" name="tag-color" value="slate"><span class="tag-swatch-dot"></span></label>
+          </div>
+        </div>
+        <div class="auth-error" id="tag-error" role="alert"></div>
+        <div class="settings-form-actions">
+          <button class="settings-action" type="button" id="tag-cancel">Cancel</button>
+          <button class="settings-action settings-action--primary" type="submit" id="tag-submit">Create</button>
+        </div>
+      </form>
+    </div>
   </div>
   <div id="auth-overlay" class="settings-overlay" hidden>
     <div class="settings-modal auth-modal">
@@ -2928,6 +2961,8 @@ evalIn(read("static/vendor/purify.min.js"));
   evalIn(read("static/js/graph-2d.js"));
   evalIn(read("static/js/graph-3d.js"));
 evalIn(read("static/js/graph.js"));
+evalIn(read("static/js/tags.js"));
+evalIn(read("static/js/tag-dialog.js"));
 evalIn(read("static/js/tabs.js"));
 evalIn(read("static/js/windows.js"));
 evalIn(read("static/js/settings.js"));
@@ -2941,6 +2976,7 @@ evalIn(read("static/js/ai.js"));
 evalIn(read("static/js/activity.js"));
 evalIn(read("static/js/bookmarks.js"));
 evalIn(read("static/js/sessions.js"));
+evalIn(read("static/js/tags-view.js"));
 evalIn(read("static/js/tabs-view.js"));
 evalIn(read("static/js/sessions-page.js"));
 evalIn(read("static/js/shortcuts.js"));
@@ -4247,6 +4283,21 @@ function check(label, cond, extra) {
       indexHtml.indexOf("/static/js/bookmarks.js") !== -1);
     check("bookmarks module: sw.js PRECACHE includes bookmarks.js",
       read("static/sw.js").includes('"/static/js/bookmarks.js"'));
+
+    // --- tags module structural wiring ---
+    check("tags module: index.html loads tags.js before tabs.js",
+      indexHtml.indexOf("/static/js/tags.js") !== -1 &&
+      indexHtml.indexOf("/static/js/tags.js") < indexHtml.indexOf("/static/js/tabs.js"));
+    check("tags module: sw.js PRECACHE includes tags.js",
+      read("static/sw.js").includes('"/static/js/tags.js"'));
+
+    // --- tags-view module structural wiring ---
+    check("tags-view module: index.html loads tags-view.js before tabs-view.js",
+      indexHtml.indexOf("/static/js/tags-view.js") !== -1 &&
+      indexHtml.indexOf("/static/js/tags-view.js") <
+        indexHtml.indexOf("/static/js/tabs-view.js"));
+    check("tags-view module: sw.js PRECACHE includes tags-view.js",
+      read("static/sw.js").includes('"/static/js/tags-view.js"'));
 
     window.NB.menu.close();
     if (scopeEl.parentNode) scopeEl.parentNode.removeChild(scopeEl);
@@ -24695,16 +24746,16 @@ function check(label, cond, extra) {
     window.NB.app.setSidebarHidden([]);
     await tick(20);
 
-    // AC22 + AC19: Settings lists nine rows; each row's Left | Right control
+    // AC22 + AC19: Settings lists ten rows; each row's Left | Right control
     // reflects and writes the side and announces the rail and position.
     window.NB.settings.open();
     await tick(20);
     const orderRows = Array.from(window.document.querySelectorAll(
       "#settings-sidebar-order .sidebar-order-row"));
-    check("AC19: Settings lists nine activity rows in the global order",
-      orderRows.length === 9 &&
+    check("AC19: Settings lists ten activity rows in the global order",
+      orderRows.length === 10 &&
       orderRows.map((r) => r.dataset.view).join(",") ===
-        "explorer,sessions,pinned,bookmarks,recent,search,ai,tabs,outline",
+        "explorer,sessions,pinned,bookmarks,recent,search,ai,tabs,tags,outline",
       orderRows.map((r) => r.dataset.view).join(","));
     const outlineRow = orderRows.find((r) => r.dataset.view === "outline");
     const sideOptions = (row) => Array.from(
@@ -24739,7 +24790,7 @@ function check(label, cond, extra) {
           .getAttribute("aria-pressed") + " side=" + A().sideOf("outline"));
     check("AC19: the change is announced with the rail and position",
       $("settings-sidebar-order-status").textContent ===
-        "Outline moved to the left rail, position 9 of 9.",
+        "Outline moved to the left rail, position 10 of 10.",
       $("settings-sidebar-order-status").textContent);
     // A hidden row keeps its side control and its saved side.
     const pinnedRow = orderRows.find((r) => r.dataset.view === "pinned");
@@ -31029,7 +31080,7 @@ function check(label, cond, extra) {
     window.document.querySelectorAll("#activity-bar .activity-btn[data-view]"))
     .map(btn => btn.dataset.view).join(",");
   check("sidebar order: Hide removes Explorer from the activity bar",
-    hiddenIconIds === "sessions,pinned,bookmarks,recent,search,ai,tabs",
+    hiddenIconIds === "sessions,pinned,bookmarks,recent,search,ai,tabs,tags",
     hiddenIconIds);
   const hiddenExplorerRow = orderList.querySelector('.sidebar-order-row[data-view="explorer"]');
   check("sidebar order: a hidden view stays in the list with Unhide",
@@ -31057,9 +31108,9 @@ function check(label, cond, extra) {
   await tick(20);
   check("sidebar order: Unhide restores the icon and the row",
     window.NB.activity.barItems().map(item => item.id).join(",") ===
-      "explorer,sessions,pinned,bookmarks,recent,search,ai,tabs,outline" &&
+      "explorer,sessions,pinned,bookmarks,recent,search,ai,tabs,tags,outline" &&
       window.document.querySelectorAll(
-        "#activity-bar .activity-btn[data-view]").length === 8 &&
+        "#activity-bar .activity-btn[data-view]").length === 9 &&
       window.document.querySelectorAll(
         "#activity-bar-right .activity-btn[data-view]").length === 1 &&
       window.NB.app.getSidebarHidden().length === 0,
@@ -31102,13 +31153,13 @@ function check(label, cond, extra) {
     window.NB.app.getSidebarOrder().join(","));
   check("sidebar order: unnamed views follow the saved prefix",
     window.NB.activity.barItems().map(item => item.id).join(",") ===
-      "search,explorer,sessions,pinned,bookmarks,recent,ai,tabs,outline",
+      "search,explorer,sessions,pinned,bookmarks,recent,ai,tabs,tags,outline",
     window.NB.activity.barItems().map(item => item.id).join(","));
   window.NB.app.setSidebarOrder([]);
   await tick(20);
   check("sidebar order: an empty order restores registration order",
     window.NB.activity.barItems().map(item => item.id).join(",") ===
-      "explorer,sessions,pinned,bookmarks,recent,search,ai,tabs,outline");
+      "explorer,sessions,pinned,bookmarks,recent,search,ai,tabs,tags,outline");
   // The hide-everything case above collapsed both panels; re-expand them so
   // the VIM and tab-bar blocks below see their usual shell.
   window.NB.activity.activate("explorer", true);
@@ -31169,11 +31220,11 @@ function check(label, cond, extra) {
   await tick(20);
   const dragOrder = window.NB.activity.barItems().map(item => item.id).join(",");
   check("sidebar order: drag moves Explorer before Bookmarks",
-    dragOrder === "sessions,pinned,explorer,bookmarks,recent,search,ai,tabs,outline",
+    dragOrder === "sessions,pinned,explorer,bookmarks,recent,search,ai,tabs,tags,outline",
     dragOrder);
   check("sidebar order: a drag is announced",
     $("settings-sidebar-order-status").textContent ===
-      "Explorer moved to position 3 of 8 on the left rail.",
+      "Explorer moved to position 3 of 9 on the left rail.",
     $("settings-sidebar-order-status").textContent);
   const draggedRow = dragList.querySelector('.sidebar-order-row[data-view="explorer"]');
   check("sidebar order: drag focuses the moved row's toggle",
@@ -40890,9 +40941,9 @@ function check(label, cond, extra) {
 
     // 4. The registry and the server host set stay in sync: every id once.
     const ids = window.NB.activity.views();
-    check("adopt: views() lists the nine ids in registration order",
+    check("adopt: views() lists the ten ids in registration order",
       ids.join(",") ===
-        "explorer,sessions,pinned,bookmarks,recent,search,ai,tabs,outline", ids.join(","));
+        "explorer,sessions,pinned,bookmarks,recent,search,ai,tabs,tags,outline", ids.join(","));
     const tplIds = Array.from(
       (read("templates/index.html") + read("templates/_side_panels.html")).matchAll(
         /class="side-panel-view"[^>]*data-view="([^"]+)"/g),
@@ -47372,9 +47423,9 @@ function check(label, cond, extra) {
 
     window.NB.activity.register({ id: "demo", icon: "nb-icon-file", label: "Demo" });
     await tick(20);
-    check("mobile more: the shipped eighth view and a later one leave the rail for the More sheet",
+    check("mobile more: the shipped ninth view and a later one leave the rail for the More sheet",
       railIds().join(",") === "explorer,sessions,pinned,bookmarks,recent,search" &&
-      window.NB.activity.offRailViews().map((v) => v.id).join(",") === "tabs,demo",
+      window.NB.activity.offRailViews().map((v) => v.id).join(",") === "tabs,tags,demo",
       railIds().join(",") + " / " +
         window.NB.activity.offRailViews().map((v) => v.id).join(","));
 
@@ -47391,7 +47442,7 @@ function check(label, cond, extra) {
       !$("mobile-views-sheet").hidden &&
       window.document.body.classList.contains("views-open") &&
       moreGroups.join("|") === "Views|App" &&
-      moreRows.join("|") === "Tabs|Demo|Settings" &&
+      moreRows.join("|") === "Tabs|Tags|Demo|Settings" &&
       !!window.history.state && window.history.state.nbLayer === "views" &&
       window.history.state !== stateBeforeMore,
       moreGroups.join(",") + " / " + moreRows.join(",") +
@@ -47433,7 +47484,7 @@ function check(label, cond, extra) {
     check("mobile more: the rail is the first six of a reordered bar",
       window.NB.activity.railViews().map((v) => v.id).join(",") ===
         "explorer,sessions,bookmarks,recent,search,demo" &&
-      window.NB.activity.offRailViews().map((v) => v.id).join(",") === "pinned,tabs" &&
+      window.NB.activity.offRailViews().map((v) => v.id).join(",") === "pinned,tabs,tags" &&
       railIds().join(",") === "explorer,sessions,bookmarks,recent,search,demo",
       window.NB.activity.railViews().map((v) => v.id).join(",") + " / " +
         window.NB.activity.offRailViews().map((v) => v.id).join(","));
@@ -48878,10 +48929,19 @@ function check(label, cond, extra) {
       .dispatchEvent(new window.MouseEvent("contextmenu",
         { bubbles: true, clientX: 60, clientY: 10 }));
     await tick(20);
-    const ssSub = $("nb-menu").querySelector(".submenu");
-    const ssSubLabels = ssSub ? Array.from(
-      ssSub.querySelectorAll(":scope > .context-menu > button"))
+    // The menu has more than one flyout (Tag ▸ precedes Move to session), so
+    // the Move flyout is selected by its own label, not by being the first
+    // .submenu. The label is the wrap's leading text node; the flyout's rows
+    // follow it.
+    const ssFlyout = (label) => Array.from(
+      $("nb-menu").querySelectorAll(":scope > button.submenu"))
+      .find((b) => !!b.firstChild && b.firstChild.nodeType === 3 &&
+        b.firstChild.textContent === label) || null;
+    const ssFlyoutLabels = (wrap) => wrap ? Array.from(
+      wrap.querySelectorAll(":scope > .context-menu > button"))
       .map((b) => b.textContent) : [];
+    const ssSub = ssFlyout("Move to session");
+    const ssSubLabels = ssFlyoutLabels(ssSub);
     check("sessions move: the tab menu lists every other session then New session",
       !!ssSub && ssSubLabels.join(",") === "Two,Three,New session\u2026",
       ssSubLabels.join(","));
@@ -48895,9 +48955,11 @@ function check(label, cond, extra) {
         { bubbles: true, clientX: 60, clientY: 10 }));
     await tick(20);
     const ssPinnedLabels = ssMenuButtons().map((b) => b.textContent);
+    // A pinned tab carries the Tag ▸ flyout too, so "no submenu" is no longer
+    // the invariant: the assertion is that no Move to session flyout exists.
     check("sessions move: a pinned tab has no Move to session item",
       ssPinnedLabels.indexOf("Move to session") < 0 &&
-      $("nb-menu").querySelector(".submenu") === null,
+      ssFlyout("Move to session") === null,
       ssPinnedLabels.join("|"));
     window.NB.menu.close();
 
@@ -51428,12 +51490,14 @@ function check(label, cond, extra) {
     const after = wrap ? wrap.lastElementChild : null;
     // §4: the wrapper holds two sibling buttons, so the close/gap column is
     // the wrapper's last child, right after the row that holds the other
-    // three. The order across the wrapper is mark, name, state, close.
-    check("tabs view: the " + kind + " row keeps the four columns in order",
-      kids.length === 3 &&
-      kids[0].classList.contains("tab-item-mark") &&
-      kids[1].classList.contains("tab-item-name") &&
-      kids[2].classList.contains("tab-item-state") &&
+    // four. The tag column is reserved on every row and comes first; the
+    // order across the wrapper is tag, mark, name, state, close.
+    check("tabs view: the " + kind + " row keeps the five columns in order",
+      kids.length === 4 &&
+      kids[0].classList.contains("tab-item-tag") &&
+      kids[1].classList.contains("tab-item-mark") &&
+      kids[2].classList.contains("tab-item-name") &&
+      kids[3].classList.contains("tab-item-state") &&
       wrap.children.length === 2 && wrap.firstElementChild === row &&
       !!after &&
       (after.classList.contains("tab-item-close") ||
@@ -51944,6 +52008,832 @@ function check(label, cond, extra) {
   check("tabs view: clearing the model returns the empty state",
     tabsList().children.length === 0 && tabsList().hidden === true &&
     tabsEmpty().hidden === false && tabsTotalNum().textContent === "0");
+
+  // ===================================================================
+  // Tab tags
+  // docs/architecture/tab-tags.md §9 (the DOM rows), with the model in §3,
+  // the adopt-path regression in §4 and the surfaces in §7. The adopt row
+  // uses the workspace-id seam from sessions.md §17.10: the shell <html> has
+  // no data-workspace, so the sync loop and the write path are off until the
+  // row sets the id, and it deletes it again when it is done.
+  // ===================================================================
+  console.log("== tab tags ==");
+  {
+    const T = window.NB.tags;
+    const cfgNow = () => window.NB.app.getCfg();
+    const tagKeys = () => Object.keys(T.get().tabTags).join(",");
+    const colorKeys = () => Object.keys(T.get().tagColors).join(",");
+    const tagCount = () => Object.keys(T.get().tagColors).length;
+    const pathCount = () => Object.keys(T.get().tabTags).length;
+    const stripTab = (p) => window.document.querySelector(
+      '#tab-bar .tab[data-path="' + p + '"]');
+    const notices = [];
+    const onNotice = (message) => { notices.push(message); };
+    window.NB.evt.on("tags:notice", onNotice);
+    const reset = () => {
+      T.set({ tabTags: {}, tagColors: {} });
+      notices.length = 0;
+    };
+    // A flyout is selected by its own label: the menu carries more than one
+    // (Tag ▸ has the colour and delete flyouts inside it), so "the first
+    // .submenu" is not a selector. The label is the wrap's leading text node.
+    const flyout = (label, panel) => Array.from(
+      (panel || $("nb-menu")).querySelectorAll(":scope > button.submenu"))
+      .find((b) => !!b.firstChild && b.firstChild.nodeType === 3 &&
+        b.firstChild.textContent === label) || null;
+    const panelOf = (wrap) => wrap
+      ? wrap.querySelector(":scope > .context-menu") : null;
+    // A row's label, without its swatch or its kbd marker.
+    const rowLabel = (btn) => Array.from(btn.childNodes)
+      .filter((n) => n.nodeType === 3).map((n) => n.textContent).join("");
+    const openTabMenu = async (p) => {
+      window.NB.menu.close();
+      stripTab(p).dispatchEvent(new window.MouseEvent("contextmenu",
+        { bubbles: true, clientX: 40, clientY: 10 }));
+      await tick(20);
+      return flyout("Tag");
+    };
+    const flyoutRow = (wrap, label) => Array.from(
+      (panelOf(wrap) || { querySelectorAll: () => [] })
+        .querySelectorAll(":scope > button"))
+      .find((b) => rowLabel(b) === label) || null;
+    reset();
+
+    // --- boot seed (app.js applyConfig) -------------------------------
+    // boot() is guarded by its own flag and applyConfig is private, so the
+    // seed's wiring is asserted from the source; the shape it installs is
+    // then driven through NB.tags.set, the exact call applyConfig makes.
+    const appSrc = read("static/js/app.js");
+    const applyAt = appSrc.indexOf("function applyConfig(c, serverFetched)");
+    const bookAt = appSrc.indexOf("NB.bookmarks.set(cfg.bookmarks || [])", applyAt);
+    const seedAt = appSrc.indexOf(
+      "NB.tags.set({ tabTags: cfg.tabTags, tagColors: cfg.tagColors })", applyAt);
+    check("tags boot: applyConfig seeds NB.tags next to the bookmarks seed",
+      applyAt >= 0 && bookAt > applyAt && seedAt > bookAt,
+      "apply=" + applyAt + " bookmarks=" + bookAt + " tags=" + seedAt);
+    check("tags boot: workspaceState overlays both maps with a plain-object guard",
+      /cfg\[key\] = isMapKey\(key\) \? plainMap\(state\[key\]\) : state\[key\]/
+        .test(appSrc));
+    const wsGets = () => fetchLog.filter(
+      (l) => l.startsWith("GET /api/workspace-state")).length;
+    await window.NB.tabs.open("notes/a.md");
+    await tick(20);
+    const seedGets = wsGets();
+    // What a reloaded page installs from workspaceState before the first poll.
+    T.set({ tabTags: { "notes/a.md": "finance" },
+      tagColors: { finance: "green" } });
+    await tick(20);
+    check("tags boot: the seeded maps paint the strip before any poll",
+      !!stripTab("notes/a.md") &&
+      stripTab("notes/a.md").dataset.tagColor === "green" &&
+      stripTab("notes/a.md").dataset.tag === "finance" &&
+      wsGets() === seedGets,
+      stripTab("notes/a.md")
+        ? stripTab("notes/a.md").dataset.tagColor : "no tab");
+
+    // --- render: the mark on both surfaces (§7) ------------------------
+    await window.NB.tabs.open("notes/b.md");
+    await window.NB.tabs.open("§graph", { activate: false });
+    await tick(20);
+    check("tags render: a tagged tab carries data-tag-color",
+      stripTab("notes/a.md").dataset.tagColor === "green");
+    check("tags render: an untagged tab carries no data-tag-color",
+      stripTab("notes/b.md").dataset.tagColor === undefined,
+      String(stripTab("notes/b.md").dataset.tagColor));
+    check("tags render: a special tab carries no data-tag-color",
+      stripTab("§graph").dataset.tagColor === undefined &&
+      stripTab("§graph").dataset.tag === undefined,
+      String(stripTab("§graph").dataset.tagColor));
+    check("tags render: the Tabs-view row carries the same colour",
+      tabRow("notes/a.md").dataset.tagColor === "green" &&
+      tabRow("notes/a.md").getAttribute("aria-label").indexOf(", tag finance") > 0,
+      tabRow("notes/a.md").getAttribute("aria-label"));
+    check("tags render: an untagged row carries no colour",
+      tabRow("notes/b.md").dataset.tagColor === undefined);
+    check("tags render: a special row carries no colour",
+      tabRow("§graph").dataset.tagColor === undefined);
+
+    // --- assign: the refusals (§3) ------------------------------------
+    reset();
+    T.create("finance", "green");
+    const special = T.assign("§graph", "finance");
+    check("tags assign: a § path is refused",
+      special.ok === false && special.code === "special_path" &&
+      T.tagOf("§graph") === "" && pathCount() === 0,
+      JSON.stringify(special));
+
+    reset();
+    for (let i = 1; i <= 24; i++) T.create("t" + i, "green");
+    check("tags assign: the fixture holds the 24 tags the cap allows",
+      tagCount() === 24, String(tagCount()));
+    const overCount = T.create("t25", "green");
+    check("tags assign: the 25th tag is refused with a notice",
+      overCount.ok === false && overCount.code === "tag_full" &&
+      tagCount() === 24 && notices.length === 1 &&
+      notices[0] === "24 tags is the limit. Delete one first.",
+      JSON.stringify(overCount) + " notices=" + JSON.stringify(notices));
+
+    reset();
+    T.create("bulk", "blue");
+    for (let i = 0; i < 500; i++) T.assign("n" + i + ".md", "bulk");
+    check("tags assign: the fixture holds the 500 paths the cap allows",
+      pathCount() === 500, String(pathCount()));
+    const overPaths = T.assign("n500.md", "bulk");
+    check("tags assign: the 501st assignment is refused with a notice",
+      overPaths.ok === false && overPaths.code === "assign_full" &&
+      pathCount() === 500 && T.tagOf("n500.md") === "" &&
+      notices.length === 1 &&
+      notices[0] === "500 tagged files is the limit. Clear one first.",
+      JSON.stringify(overPaths) + " notices=" + JSON.stringify(notices));
+
+    reset();
+    T.create("wide", "slate");
+    const widePath = "docs/" + "x".repeat(13000) + ".md";
+    const overState = T.assign(widePath, "wide");
+    check("tags assign: a change past the 12 KiB state budget is refused with a notice",
+      overState.ok === false && overState.code === "state_full" &&
+      T.tagOf(widePath) === "" && pathCount() === 0 &&
+      notices.length === 1 &&
+      notices[0] === "Tags are at their 12 KiB limit. Delete one first.",
+      JSON.stringify(overState) + " notices=" + JSON.stringify(notices));
+    check("tags notice: a refusal reaches the toast the user reads",
+      $("nb-menu") && window.document.body.querySelector(".toast") &&
+      window.document.body.querySelector(".toast").textContent ===
+        "Tags are at their 12 KiB limit. Delete one first.",
+      window.document.body.querySelector(".toast")
+        ? window.document.body.querySelector(".toast").textContent : "no toast");
+
+    // --- delete from the tag menu (D7) --------------------------------
+    reset();
+    await window.NB.tabs.close("§graph");
+    T.create("finance", "green");
+    T.create("someday", "purple");
+    T.assign("notes/a.md", "finance");
+    await tick(20);
+    const tagFly = await openTabMenu("notes/a.md");
+    // The tag rows are the swatched buttons; the fixed rows (Tag colour,
+    // New tag…, Clear tag) and the two nested flyouts carry no swatch.
+    const tagRows = (panel) => panel ? Array.from(
+      panel.querySelectorAll(":scope > button"))
+      .filter((b) => !b.classList.contains("submenu") &&
+        !!b.querySelector(".menu-swatch")) : [];
+    const deleteWrap = tagFly ? flyout("Delete tag", panelOf(tagFly)) : null;
+    check("tags delete: the Tag flyout lists the defined tags and a delete flyout",
+      !!tagFly && tagRows(panelOf(tagFly)).map(rowLabel)
+        .join(",") === "finance,someday" && !!deleteWrap,
+      tagRows(panelOf(tagFly)).map(rowLabel).join(","));
+    check("tags delete: the Delete tag flyout lists every tag, carried or not",
+      !!deleteWrap && tagRows(panelOf(deleteWrap)).map(rowLabel)
+        .join(",") === "finance,someday",
+      deleteWrap ? tagRows(panelOf(deleteWrap)).map(rowLabel).join(",")
+        : "missing");
+    check("tags delete: a delete row carries the tag's own swatch",
+      !!deleteWrap && tagRows(panelOf(deleteWrap)).length === 2 &&
+      tagRows(panelOf(deleteWrap))[0].querySelector(".menu-swatch")
+        .dataset.tagColor === "green" &&
+      tagRows(panelOf(deleteWrap))[1].querySelector(".menu-swatch")
+        .dataset.tagColor === "purple");
+    const somedayRow = flyoutRow(deleteWrap, "someday");
+    if (somedayRow) {
+      somedayRow.dispatchEvent(new window.Event("click", { bubbles: true }));
+    }
+    await tick(20);
+    check("tags delete: a tag no note carries is deletable",
+      !!somedayRow && colorKeys() === "finance" &&
+      T.tagOf("notes/a.md") === "finance",
+      colorKeys());
+    check("tags delete: the pick closes the menu", $("nb-menu").hidden === true);
+    const tagFly2 = await openTabMenu("notes/a.md");
+    const financeRow = flyoutRow(flyout("Delete tag", panelOf(tagFly2)),
+      "finance");
+    if (financeRow) {
+      financeRow.dispatchEvent(new window.Event("click", { bubbles: true }));
+    }
+    await tick(20);
+    check("tags delete: the second delete row was there", !!financeRow);
+    check("tags delete: deleting a carried tag drops the definition and assignment",
+      colorKeys() === "" && tagKeys() === "" && T.tagOf("notes/a.md") === "",
+      "colors=" + colorKeys() + " paths=" + tagKeys());
+    check("tags delete: the tab repaints untagged",
+      stripTab("notes/a.md").dataset.tagColor === undefined,
+      String(stripTab("notes/a.md").dataset.tagColor));
+    window.NB.menu.close();
+
+    // --- New tag…: a create whose assign is refused rolls back (D3) ---
+    // openColorStep creates the definition first, then assigns. A refused
+    // assign must not leave the definition behind and burn a cap slot, so the
+    // step deletes what it just created. The fixture is sized a byte apart:
+    // the new definition fits, the assignment past it does not.
+    reset();
+    const tagLimit = 12 * 1024;
+    const bulkPath = (n) => "docs/" + "b".repeat(n) + ".md";
+    const sized = (n, withAssign) => {
+      const tags = { [bulkPath(n)]: "bulk" };
+      if (withAssign) tags["notes/a.md"] = "fresh";
+      return JSON.stringify({ tabTags: tags,
+        tagColors: { bulk: "blue", fresh: "green" } }).length;
+    };
+    let filler = 0;
+    while (filler < 20000 && sized(filler, true) <= tagLimit) filler++;
+    check("tags new: the fixture fits the new definition but not its assign",
+      sized(filler, false) <= tagLimit && sized(filler, true) > tagLimit,
+      sized(filler, false) + " -> " + sized(filler, true));
+    T.create("bulk", "blue");
+    T.assign(bulkPath(filler), "bulk");
+    await tick(20);
+    const commits = [];
+    const onCommit = () => { commits.push(notices.length); };
+    window.NB.evt.on("tags:changed", onCommit);
+    const tagFly3 = await openTabMenu("notes/a.md");
+    const newTagRow = flyoutRow(tagFly3, "New tag…");
+    if (newTagRow) {
+      newTagRow.dispatchEvent(new window.Event("click", { bubbles: true }));
+    }
+    await tick(20);
+    const dialogOpen = !!$("tag-dialog") && $("tag-dialog").hidden === false;
+    check("tags new: New tag… opens the dialog, not a prompt",
+      dialogOpen && $("tag-dialog-title").textContent === "New tag" &&
+      $("tag-submit").textContent === "Create",
+      "open=" + dialogOpen + " title=" +
+        ($("tag-dialog-title") ? $("tag-dialog-title").textContent : ""));
+    if (dialogOpen) {
+      $("tag-name").value = "fresh";
+      $("tag-form").querySelector(
+        'input[name="tag-color"][value="green"]').checked = true;
+      $("tag-form").dispatchEvent(new window.Event("submit",
+        { cancelable: true, bubbles: true }));
+    }
+    await tick(20);
+    window.NB.evt.off("tags:changed", onCommit);
+    check("tags new: a refused assign keeps the dialog open with the reason",
+      dialogOpen && $("tag-dialog").hidden === false &&
+      $("tag-error").textContent ===
+        "Tags are at their 12 KiB limit. Delete one first." &&
+      colorKeys() === "bulk" && T.tagOf("notes/a.md") === "" &&
+      T.colorOf(bulkPath(filler)) === "blue",
+      $("tag-error").textContent + " / " + colorKeys());
+    check("tags new: a refused assign rolls the new definition back",
+      commits.length === 2 && colorKeys() === "bulk" &&
+      !Object.prototype.hasOwnProperty.call(cfgNow().tagColors, "fresh") &&
+      notices[notices.length - 1] ===
+        "Tags are at their 12 KiB limit. Delete one first." &&
+      stripTab("notes/a.md").dataset.tagColor === undefined,
+      "commits=" + commits.length + " colors=" + colorKeys() +
+      " notices=" + JSON.stringify(notices.slice(-1)));
+    $("tag-cancel").click();
+    window.NB.menu.close();
+
+    // --- maintenance hooks: file:moved / file:deleted (§6) -------------
+    reset();
+    T.create("finance", "green");
+    T.create("later", "amber");
+    T.assign("docs/one.md", "finance");
+    T.assign("proj/deep/x.md", "finance");
+    T.assign("proj/deep/y.md", "later");
+    T.assign("Welcome.md", "later");
+    check("tags moved: the fixture keeps its insertion order",
+      tagKeys() === "docs/one.md,proj/deep/x.md,proj/deep/y.md,Welcome.md",
+      tagKeys());
+    window.NB.evt.emit("file:moved", { from: "docs/one.md", to: "docs/two.md" });
+    await tick(20);
+    check("tags moved: a file rename re-keys its path",
+      tagKeys() === "docs/two.md,proj/deep/x.md,proj/deep/y.md,Welcome.md",
+      tagKeys());
+    window.NB.evt.emit("file:moved", { from: "proj/deep", to: "archive/deep" });
+    await tick(20);
+    check("tags moved: a folder rename re-keys the prefix",
+      tagKeys() === "docs/two.md,archive/deep/x.md,archive/deep/y.md,Welcome.md",
+      tagKeys());
+    check("tags moved: the definitions survive a move",
+      colorKeys() === "finance,later", colorKeys());
+    window.NB.evt.emit("file:deleted", "archive/deep");
+    await tick(20);
+    check("tags deleted-event: a folder delete prunes the path and its children",
+      tagKeys() === "docs/two.md,Welcome.md", tagKeys());
+    window.NB.evt.emit("file:deleted", "Welcome.md");
+    await tick(20);
+    check("tags deleted-event: a file delete drops exactly that path",
+      tagKeys() === "docs/two.md", tagKeys());
+    check("tags deleted-event: pruning keeps the definitions",
+      colorKeys() === "finance,later", colorKeys());
+
+    // --- set: the sanitise rules (§3) ---------------------------------
+    reset();
+    T.set({ tabTags: { "notes/q.md": "Finance" },
+      tagColors: { Finance: "green", broken: "chartreuse", num: 5 } });
+    check("tags set: an unknown colour id and a non-string colour are dropped",
+      colorKeys() === "Finance", colorKeys());
+    // §2: a name is unique case-insensitively. The collapse is in
+    // sanitiseColors, so the first stored spelling wins and resolve() has one
+    // entry to address; every assignment retargets onto it.
+    T.set({ tabTags: { "notes/q.md": "finance", "notes/r.md": "Finance" },
+      tagColors: { Finance: "green", finance: "red" } });
+    check("tags set: a later spelling differing only in case is the same tag",
+      colorKeys() === "Finance" && tagKeys() === "notes/q.md,notes/r.md" &&
+      T.tagOf("notes/r.md") === "Finance" &&
+      T.colorOf("notes/q.md") === "green" && T.colorOf("notes/r.md") === "green",
+      colorKeys() + " / " + tagKeys() + " / " + T.tagOf("notes/r.md") + ":" +
+      T.colorOf("notes/r.md"));
+    T.set({ tabTags: { "notes/q.md": "Finance", "notes/r.md": 7,
+      "notes/s.md": "ghost", "§graph": "Finance" },
+      tagColors: { Finance: "green" } });
+    check("tags set: a non-string value, an undefined tag and a § path are dropped",
+      tagKeys() === "notes/q.md", tagKeys());
+    T.set(["notes/q.md"]);
+    check("tags set: a non-object state installs empty maps",
+      tagKeys() === "" && colorKeys() === "", tagKeys() + "/" + colorKeys());
+    const src = { tabTags: { "notes/q.md": "Finance" },
+      tagColors: { Finance: "green" } };
+    T.set(src);
+    src.tabTags["notes/q.md"] = "other";
+    src.tabTags["notes/extra.md"] = "Finance";
+    src.tagColors.Finance = "red";
+    const readBack = T.get();
+    check("tags set: the input is copied, not aliased",
+      T.tagOf("notes/q.md") === "Finance" &&
+      T.colorOf("notes/q.md") === "green" && T.tagOf("notes/extra.md") === "",
+      T.tagOf("notes/q.md") + "/" + T.colorOf("notes/q.md"));
+    readBack.tabTags["notes/q.md"] = "other";
+    readBack.tagColors.Finance = "blue";
+    check("tags set: get() hands out a copy too",
+      T.tagOf("notes/q.md") === "Finance" && T.colorOf("notes/q.md") === "green");
+    let setEmits = 0;
+    const onSetChanged = () => { setEmits++; };
+    window.NB.evt.on("tags:changed", onSetChanged);
+    T.set({ tabTags: {}, tagColors: {} });
+    window.NB.evt.off("tags:changed", onSetChanged);
+    check("tags set: installing a state emits tags:changed", setEmits === 1,
+      String(setEmits));
+    // The boot/remote path never persists: only a user mutation does.
+    await tick(400);
+    const cfgPosts = () => fetchLog.filter(
+      (l) => l.startsWith("POST /api/config")).length;
+    const cfgPostsBefore = cfgPosts();
+    T.set({ tabTags: { "notes/q.md": "Finance" },
+      tagColors: { Finance: "green" } });
+    await tick(400);
+    check("tags set: the boot/remote path does not persist",
+      cfgPosts() === cfgPostsBefore,
+      "delta=" + (cfgPosts() - cfgPostsBefore));
+
+    // --- read-only (§7) ------------------------------------------------
+    const roleOrig = window.NB.pageRole;
+    window.NB.pageRole = () => "viewer";
+    try {
+      T.set({ tabTags: {}, tagColors: { finance: "green" } });
+      const roFly = await openTabMenu("notes/b.md");
+      check("tags read-only: the Tag item is disabled with the read-only title",
+        !!roFly && roFly.disabled === true &&
+        roFly.title === "Read-only: tags can’t be changed." &&
+        roFly.getAttribute("aria-disabled") === "true",
+        roFly ? roFly.title : "missing");
+      const refused = T.assign("notes/b.md", "finance");
+      check("tags read-only: assign is refused with read_only",
+        refused.ok === false && refused.code === "read_only" &&
+        T.tagOf("notes/b.md") === "", JSON.stringify(refused));
+      check("tags read-only: every mutation is refused",
+        T.create("other", "red").code === "read_only" &&
+        T.setColor("finance", "red").code === "read_only" &&
+        T.clear("notes/a.md") === false &&
+        T.deleteTag("finance") === false &&
+        colorKeys() === "finance", colorKeys());
+    } finally {
+      window.NB.pageRole = roleOrig;
+      window.NB.menu.close();
+    }
+
+    // --- adopt with tags: the array-coercion regression (§4) -----------
+    // sessions.md §17.10: no workspace id on <html>, so the loop is off until
+    // this row sets one for its duration; the fake routes then answer with
+    // the peer's state. `SY.tick()` is the poll seam.
+    const SY = window.NB.sync;
+    const wsWrites = () => fetchLog.filter(
+      (l) => l.startsWith("POST /api/workspace-state")).length;
+    const savedWs = { state: wsState, rev: wsRev, posts: wsPosts,
+      get: wsGetOverride, merged: wsMergedReply };
+    await tick(400);
+    window.NB.tabs.clearAll();
+    // Both the model and `cfg` start with empty maps, so the peer's maps are
+    // the only difference the adopt sees.
+    T.set({ tabTags: {}, tagColors: {} });
+    window.NB.app.setTabTags({ tabTags: {}, tagColors: {} });
+    await tick(400);
+    window.document.documentElement.dataset.workspace = WS_TEST_ID;
+    try {
+      wsPosts = [];
+      wsMergedReply = null;
+      wsGetOverride = null;
+      const startRev = SY.status().rev;
+      wsState = {};
+      wsRev = startRev;
+      // The state the page already holds, so the probe is a no-op adopt and
+      // the only thing the second poll changes is the two maps. A peer whose
+      // sessions differed would make the model rebuild schedule its own write,
+      // and "republishes nothing" would then pass for the wrong reason.
+      const baseline = {
+        sessions: JSON.parse(JSON.stringify(window.NB.tabs.snapshot())),
+        pinnedFiles: window.NB.tabs.getOpen()
+          .filter((p) => window.NB.tabs.isPinned(p)),
+        bookmarks: (cfgNow().bookmarks || []).slice(),
+        recentFiles: (cfgNow().recentFiles || []).slice(),
+        pinnedFolders: (cfgNow().pinnedFolders || []).slice(),
+        tabTags: {}, tagColors: {},
+        openFiles: window.NB.tabs.getOpen().slice(),
+        activeFile: window.NB.tabs.getActive(),
+        lastFile: cfgNow().lastFile,
+        activeSessionId: window.NB.tabs.getActiveSessionId(),
+      };
+      wsGetOverride = { ok: true, id: WS_TEST_ID, rev: startRev + 1,
+        state: baseline };
+      const started = await SY.start();
+      check("tags adopt: the fixture starts the loop on a workspace page",
+        started === true && !!window.NB.workspaceId(),
+        String(started) + "/" + window.NB.workspaceId());
+      // Hand-drive the poll so no 3 s timer can land mid-assertion.
+      SY.stop();
+      await tick(400);
+
+      const peer = JSON.parse(JSON.stringify(baseline));
+      peer.tabTags = { "notes/a.md": "finance" };
+      peer.tagColors = { finance: "green" };
+      wsGetOverride = { ok: true, id: WS_TEST_ID, rev: startRev + 2,
+        state: peer };
+      const writesBeforeAdopt = wsWrites();
+      await SY.tick();
+      await tick(400);
+      check("tags adopt: a peer's tag reaches the model",
+        T.tagOf("notes/a.md") === "finance" &&
+        T.colorOf("notes/a.md") === "green",
+        T.tagOf("notes/a.md") + "/" + T.colorOf("notes/a.md"));
+      check("tags adopt: the shared maps are maps, not the [] the list rule builds",
+        !Array.isArray(cfgNow().tabTags) && !Array.isArray(cfgNow().tagColors) &&
+        !!cfgNow().tabTags && cfgNow().tabTags["notes/a.md"] === "finance" &&
+        !!cfgNow().tagColors && cfgNow().tagColors.finance === "green",
+        JSON.stringify(cfgNow().tabTags) + "/" +
+          JSON.stringify(cfgNow().tagColors));
+      check("tags adopt: the adopt republishes nothing",
+        wsWrites() === writesBeforeAdopt,
+        "delta=" + (wsWrites() - writesBeforeAdopt));
+      // The regression surfaced on the next unrelated write: the wiped map
+      // travelled with the server's real map still as `base`.
+      await window.NB.tabs.open("notes/b.md");
+      await tick(400);
+      const sent = wsPosts[wsPosts.length - 1] || {};
+      const sentState = sent.state || {};
+      check("tags adopt: the next write carries the adopted maps",
+        wsWrites() === writesBeforeAdopt + 1 &&
+        !!sentState.tabTags &&
+        !Array.isArray(sentState.tabTags) &&
+        sentState.tabTags["notes/a.md"] === "finance" &&
+        !!sentState.tagColors &&
+        sentState.tagColors.finance === "green",
+        JSON.stringify(sentState.tabTags) + "/" +
+          JSON.stringify(sentState.tagColors));
+    } finally {
+      SY.stop();
+      window.NB.menu.close();
+      delete window.document.documentElement.dataset.workspace;
+      wsState = savedWs.state;
+      wsRev = savedWs.rev;
+      wsPosts = savedWs.posts;
+      wsGetOverride = savedWs.get;
+      wsMergedReply = savedWs.merged;
+      await tick(400);
+    }
+    check("tags adopt: the fixture leaves the loop stopped and no workspace id",
+      SY.status().running === false && !window.NB.workspaceId(),
+      String(SY.status().running) + "/" + window.NB.workspaceId());
+
+    // --- a stale precache without tags.js (§8) -------------------------
+    reset();
+    window.NB.tabs.clearAll();
+    await tick(20);
+    await window.NB.tabs.open("notes/a.md");
+    await window.NB.tabs.open("notes/b.md");
+    await tick(20);
+    T.set({ tabTags: { "notes/a.md": "finance" },
+      tagColors: { finance: "green" } });
+    await tick(20);
+    check("tags absent: the fixture tab is coloured with the module present",
+      !!stripTab("notes/a.md") &&
+      stripTab("notes/a.md").dataset.tagColor === "green",
+      stripTab("notes/a.md")
+        ? String(stripTab("notes/a.md").dataset.tagColor) : "no tab");
+    const savedTags = window.NB.tags;
+    const errsBefore = errors.length;
+    let threw = "";
+    try {
+      delete window.NB.tags;
+      window.NB.tabs.render();
+      window.NB.tabs.openTabMenu("notes/a.md", { x: 10, y: 10 });
+    } catch (e) {
+      threw = String(e && e.message);
+    }
+    await tick(20);
+    check("tags absent: the strip still renders and nothing throws",
+      threw === "" && errors.length === errsBefore &&
+      window.document.querySelectorAll("#tab-bar .tab").length === 2,
+      "threw=" + threw + " tabs=" +
+        window.document.querySelectorAll("#tab-bar .tab").length);
+    check("tags absent: no tab carries a tag colour",
+      Array.from(window.document.querySelectorAll("#tab-bar .tab"))
+        .every((t) => t.dataset.tagColor === undefined),
+      Array.from(window.document.querySelectorAll("#tab-bar .tab"))
+        .map((t) => String(t.dataset.tagColor)).join(","));
+    check("tags absent: the tab menu offers no Tag item",
+      flyout("Tag") === null && !!flyout("Move to session"),
+      $("nb-menu").hidden ? "menu closed" : "menu open");
+    window.NB.menu.close();
+    window.NB.tags = savedTags;
+
+    // Leave the shell, the model and the event log as the next reader
+    // expects them.
+    reset();
+    window.NB.evt.off("tags:notice", onNotice);
+    window.NB.tabs.clearAll();
+    await tick(20);
+    check("tags block: the model is clean and the strip is empty",
+      T.get().tabTags && Object.keys(T.get().tagColors).length === 0 &&
+      tabsList().children.length === 0 &&
+      window.document.querySelectorAll("#tab-bar .tab").length === 0);
+  }
+
+  console.log("== tags view ==");
+  {
+    const T = window.NB.tags;
+    const V = $("tags-view");
+    const promptBefore = window.prompt;
+    const roleBefore = window.document.documentElement.dataset.role;
+    const groups = () => Array.from(V.querySelectorAll(".tag-group"));
+    const groupOf = (name) => groups().find((g) => g.dataset.tag === name) || null;
+    const rowOf = (name) => (groupOf(name)
+      ? groupOf(name).querySelector(".tag-row") : null);
+    const countOf = (name) => (groupOf(name)
+      ? groupOf(name).querySelector(".tag-count").firstChild.textContent : "");
+    const notesOf = (name) => (groupOf(name)
+      ? groupOf(name).querySelector(".tag-notes") : null);
+    const labelOf = (btn) => Array.from(btn.childNodes)
+      .filter((n) => n.nodeType === 3).map((n) => n.textContent).join("");
+    const menuBtn = (label) => Array.from(
+      $("nb-menu").querySelectorAll(":scope > button"))
+      .find((b) => labelOf(b) === label) || null;
+    const flyoutBtn = (label) => Array.from(
+      $("nb-menu").querySelectorAll("button.submenu"))
+      .find((b) => labelOf(b) === label) || null;
+    const openMenu = (name) => {
+      window.NB.menu.close();
+      rowOf(name).dispatchEvent(new window.MouseEvent("contextmenu",
+        { bubbles: true, clientX: 20, clientY: 20 }));
+    };
+    const colourRows = () => {
+      const fly = flyoutBtn("Colour");
+      const panel = fly ? fly.querySelector(":scope > .context-menu") : null;
+      return panel ? Array.from(panel.querySelectorAll(":scope > button")) : [];
+    };
+    const reset = () => T.set({ tabTags: {}, tagColors: {} });
+
+    reset();
+    T.set({
+      tabTags: {
+        "notes/a.md": "finance", "notes/b.md": "finance",
+        "Welcome.md": "someday", "notes/gone.md": "someday",
+      },
+      tagColors: { finance: "green", someday: "purple", empty: "slate" },
+    });
+
+    // --- rows: one per tag, stored order, filtered count (§4, §5) ------
+    check("tags view: one row per defined tag in stored order",
+      groups().map((g) => g.dataset.tag).join(",") ===
+        "finance,someday,empty",
+      groups().map((g) => g.dataset.tag).join(","));
+    check("tags view: the count is the tree-known path count",
+      countOf("finance") === "2" && countOf("someday") === "1" &&
+      countOf("empty") === "0",
+      countOf("finance") + "," + countOf("someday") + "," + countOf("empty"));
+    check("tags view: a path the tree does not know is filtered from the list",
+      notesOf("someday") && !notesOf("someday").textContent.includes("gone"),
+      notesOf("someday") ? notesOf("someday").textContent : "no list");
+    check("tags view: the swatch carries the tag colour",
+      rowOf("finance").dataset.tagColor === "green" &&
+      rowOf("someday").dataset.tagColor === "purple",
+      rowOf("finance").dataset.tagColor);
+
+    // --- expansion: one at a time, sorted notes, full path in title ----
+    rowOf("finance").click();
+    check("tags view: a row expands to its notes",
+      rowOf("finance").getAttribute("aria-expanded") === "true" &&
+      notesOf("finance").hidden === false &&
+      Array.from(notesOf("finance").querySelectorAll(".tag-note"))
+        .map((n) => n.textContent).join(",") === "a.md,b.md",
+      notesOf("finance").textContent);
+    check("tags view: a note carries its full path in the title",
+      notesOf("finance").querySelector(".tag-note").title === "notes/a.md");
+    rowOf("someday").click();
+    check("tags view: expanding a second row collapses the first",
+      rowOf("finance").getAttribute("aria-expanded") === "false" &&
+      notesOf("finance").hidden === true &&
+      rowOf("someday").getAttribute("aria-expanded") === "true");
+    rowOf("empty").click();
+    check("tags view: a zero-count tag expands to its empty line",
+      notesOf("empty").hidden === false &&
+      notesOf("empty").textContent === "No notes carry this tag.",
+      notesOf("empty").textContent);
+
+    // --- opening a note -------------------------------------------------
+    rowOf("finance").click();
+    notesOf("finance").querySelector(".tag-note").click();
+    await tick(20);
+    check("tags view: a note opens in the strip",
+      window.NB.tabs.getOpen().indexOf("notes/a.md") >= 0,
+      window.NB.tabs.getOpen().join(","));
+
+    // --- the dialog: + creates, refusals stay inline (AC51/AC52) -------
+    const dlg = () => $("tag-dialog");
+    const dlgOpen = () => !!dlg() && dlg().hidden === false;
+    const dlgName = () => $("tag-name");
+    const dlgError = () => $("tag-error");
+    const dlgSubmit = () => $("tag-form").dispatchEvent(
+      new window.Event("submit", { cancelable: true, bubbles: true }));
+    const pickColor = (id) => {
+      $("tag-form").querySelector(
+        'input[name="tag-color"][value="' + id + '"]').checked = true;
+    };
+    const checkedColor = () => {
+      const r = $("tag-form").querySelector('input[name="tag-color"]:checked');
+      return r ? r.value : "";
+    };
+    const beforeCreate = JSON.stringify(T.get().tabTags);
+    check("tags view: the dialog starts closed", dlgOpen() === false);
+    $("tags-add").click();
+    await tick(10);
+    check("tags view: + opens the dialog with a name field and six colours",
+      dlgOpen() && $("tag-dialog-title").textContent === "New tag" &&
+      $("tag-submit").textContent === "Create" &&
+      $("tag-form").querySelectorAll('input[name="tag-color"]').length === 6 &&
+      window.document.activeElement === dlgName(),
+      "open=" + dlgOpen() + " focus=" +
+        (window.document.activeElement && window.document.activeElement.id));
+    dlgName().value = "newtag";
+    pickColor("green");
+    dlgSubmit();
+    await tick(10);
+    check("tags view: the submit creates a definition and no assignment",
+      dlgOpen() === false && T.get().tagColors.newtag === "green" &&
+      JSON.stringify(T.get().tabTags) === beforeCreate &&
+      !!groupOf("newtag") && countOf("newtag") === "0",
+      JSON.stringify(T.get().tagColors) + " / " + countOf("newtag"));
+    check("tags view: focus lands on the new tag's row",
+      window.document.activeElement === rowOf("newtag"),
+      window.document.activeElement && window.document.activeElement.className);
+
+    $("tags-add").click();
+    await tick(10);
+    dlgName().value = "finance";
+    dlgSubmit();
+    await tick(10);
+    check("tags view: a duplicate is refused inline, with the name kept",
+      dlgOpen() &&
+      dlgError().textContent === "A tag called “finance” already exists." &&
+      dlgName().value === "finance" &&
+      Object.keys(T.get().tagColors).length === 4,
+      dlgError().textContent + " / " + Object.keys(T.get().tagColors).length);
+    dlgName().value = "";
+    dlgSubmit();
+    await tick(10);
+    check("tags view: an empty name is refused inline without a model call",
+      dlgOpen() && dlgError().textContent === "Give the tag a name." &&
+      Object.keys(T.get().tagColors).length === 4,
+      dlgError().textContent);
+    $("tag-cancel").click();
+    check("tags view: Cancel closes the dialog with no write",
+      dlgOpen() === false && Object.keys(T.get().tagColors).length === 4);
+
+    // --- rename: the dialog in edit mode keeps colour and position -----
+    openMenu("finance");
+    await tick(10);
+    menuBtn("Rename…").click();
+    await tick(10);
+    check("tags view: Rename… opens the dialog with the current name and colour",
+      dlgOpen() && $("tag-dialog-title").textContent === "Edit tag" &&
+      $("tag-submit").textContent === "Save" &&
+      dlgName().value === "finance" && checkedColor() === "green",
+      dlgName().value + " / " + checkedColor());
+    dlgName().value = "someday";
+    dlgSubmit();
+    await tick(10);
+    check("tags view: a colliding rename keeps the dialog open and changes nothing",
+      dlgOpen() &&
+      dlgError().textContent === "A tag called “someday” already exists." &&
+      T.get().tagColors.finance === "green" &&
+      T.tagOf("notes/a.md") === "finance",
+      dlgError().textContent);
+    dlgName().value = "Finance";
+    dlgSubmit();
+    await tick(10);
+    check("tags view: a case-only rename rewrites the spelling in place",
+      dlgOpen() === false &&
+      Object.keys(T.get().tagColors)[0] === "Finance" &&
+      T.get().tagColors.Finance === "green" &&
+      T.tagOf("notes/a.md") === "Finance",
+      Object.keys(T.get().tagColors).join(","));
+    check("tags view: the rename keeps the expanded row open",
+      rowOf("Finance") !== null &&
+      rowOf("Finance").getAttribute("aria-expanded") === "true");
+
+    // Esc closes without a write.
+    openMenu("Finance");
+    await tick(10);
+    menuBtn("Rename…").click();
+    await tick(10);
+    dlg().dispatchEvent(new window.KeyboardEvent("keydown",
+      { key: "Escape", bubbles: true, cancelable: true }));
+    await tick(10);
+    check("tags view: Esc closes the dialog and leaves the tag alone",
+      dlgOpen() === false && T.get().tagColors.Finance === "green");
+
+    // --- colour: six rows, Current marked, one setColor -----------------
+    openMenu("Finance");
+    await tick(10);
+    check("tags view: the row menu is Rename, Colour, Delete",
+      Array.from($("nb-menu").querySelectorAll(":scope > button"))
+        .map(labelOf).join(",") === "Rename…,Colour,Delete",
+      Array.from($("nb-menu").querySelectorAll(":scope > button"))
+        .map(labelOf).join(","));
+    const swatches = colourRows();
+    check("tags view: the colour flyout has six rows in palette order",
+      swatches.map(labelOf).join(",") ===
+        "Red,Amber,Green,Blue,Purple,Slate" &&
+      swatches.length === 6,
+      swatches.map(labelOf).join(","));
+    check("tags view: the stored colour is marked Current",
+      swatches.filter((b) => b.querySelector("kbd") &&
+        b.querySelector("kbd").textContent === "Current").length === 1 &&
+      swatches[2].querySelector("kbd") !== null,
+      String(swatches.filter((b) => b.querySelector("kbd")).length));
+    menuBtn("Amber") ? menuBtn("Amber").click() : swatches[1].click();
+    await tick(10);
+    check("tags view: picking a colour re-colours the tag",
+      T.get().tagColors.Finance === "amber" &&
+      rowOf("Finance").dataset.tagColor === "amber",
+      T.get().tagColors.Finance);
+
+    // --- delete: definition and every assignment ------------------------
+    openMenu("someday");
+    await tick(10);
+    menuBtn("Delete").click();
+    await tick(10);
+    check("tags view: Delete removes the tag and its assignments",
+      T.get().tagColors.someday === undefined &&
+      T.tagOf("Welcome.md") === "" &&
+      groupOf("someday") === null,
+      JSON.stringify(T.get().tagColors));
+
+    // --- read-only ------------------------------------------------------
+    window.document.documentElement.dataset.role = "viewer";
+    const refused = T.assign("notes/b.md", "Finance");
+    check("tags view: a viewer's mutation is refused by the module",
+      refused.ok === false && refused.code === "read_only",
+      JSON.stringify(refused));
+    openMenu("Finance");
+    await tick(10);
+    const viewerRows = Array.from(
+      $("nb-menu").querySelectorAll(":scope > button"));
+    check("tags view: a viewer's menu rows are disabled with the reason",
+      viewerRows.length === 3 &&
+      viewerRows.every((b) => b.disabled &&
+        b.title === "Read-only: tags can’t be changed."),
+      viewerRows.map((b) => b.disabled + ":" + b.title).join(","));
+    window.NB.menu.close();
+    window.document.documentElement.dataset.role = roleBefore;
+
+    // --- focus: the same control, then the fallback chain ---------------
+    rowOf("Finance").focus();
+    T.set({ tabTags: { "notes/a.md": "Finance" },
+      tagColors: { Finance: "amber", other: "red" } });
+    check("tags view: a re-render keeps focus on the same row",
+      window.document.activeElement === rowOf("Finance"),
+      window.document.activeElement && window.document.activeElement.className);
+    rowOf("Finance").focus();
+    T.set({ tabTags: { "notes/a.md": "other" },
+      tagColors: { other: "red" } });
+    check("tags view: a deleted focused tag moves focus to the next row",
+      window.document.activeElement === rowOf("other"),
+      window.document.activeElement && window.document.activeElement.className);
+    rowOf("other").focus();
+    T.set({ tabTags: {}, tagColors: {} });
+    check("tags view: losing the last row moves focus to +",
+      window.document.activeElement === $("tags-add"));
+    check("tags view: an empty set shows the admin empty state",
+      V.querySelector(".tags-empty").hidden === false &&
+      V.querySelector(".tags-empty").textContent ===
+        "No tags yet. Create one with +." &&
+      V.querySelector(".tags-list").hidden === true,
+      V.querySelector(".tags-empty").textContent);
+
+    reset();
+    window.prompt = promptBefore;
+    window.document.documentElement.dataset.role = roleBefore;
+  }
 
   console.log("\nRESULT: " + (fail === 0 ? "PASS" : "FAIL") + "  (" + pass + " ok, " + fail + " failed)");
   process.exit(fail === 0 ? 0 : 1);

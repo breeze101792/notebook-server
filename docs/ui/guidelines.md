@@ -151,6 +151,7 @@ Rules:
 | Tab strip | [`tab-bar.md`](tab-bar.md) | foundations, controls |
 | Side-panel views | [`side-panel-views.md`](side-panel-views.md) | shell-frame, controls |
 | Tabs view | [`tabs-view.md`](tabs-view.md) | side-panel-views, tab-bar |
+| Tags view | [`tags-view.md`](tags-view.md) | side-panel-views, tab-bar, `../architecture/tab-tags.md` |
 | Search | [`search-view.md`](search-view.md) | side-panel-views |
 | AI panel | [`ai-panel.md`](ai-panel.md) | side-panel-views |
 | AI chat bar and chat manager | [`ai-chat-manager.md`](ai-chat-manager.md) | ai-panel, controls |

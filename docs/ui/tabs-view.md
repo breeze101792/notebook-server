@@ -3,8 +3,8 @@
 Status: Current spec — pre-implementation (new view).
 
 Reference mockup: [`tabs-view-mockup.html`](tabs-view-mockup.html) — normal at 240, row anatomy, the
-state strip, empty, the 140 floor, the phone drawer, and the shell with the top strip hidden and the
-rail's outline twin, dark and light.
+state strip, tag dots, empty, the 140 floor, the phone drawer, and the shell with the top strip
+hidden and the rail's outline twin, dark and light.
 
 **Normative source.** This document owns the `tabs` activity view: host, header, rows, states, the
 menu entry point, empty state, keyboard and ARIA, and the phone use of the same view. It does not own
@@ -95,20 +95,23 @@ right edge, and it is the rule the Explorer's icon column already follows (`side
 
 | Column | Element | Width | Present | Content | When it does not apply |
 |---|---|---|---|---|
+| Tag | `.tab-item-tag` | 8 | always | an 8 px round dot in the tag's colour (`foundations.md` §3.7) | empty, `visibility: hidden` |
 | Mark | `.tab-item-mark` | 14 | always | the pin sprite (`#nb-icon-pin`, `--text-muted`) if pinned; otherwise the special tab's module sprite | empty, `visibility: hidden` |
 | Label | `.tab-item-name` | flexes, ellipsis | always | the base name, or a special tab's label | — |
 | State | `.tab-item-state` | 14 | always | the 8 px `--accent` dot if the file has unsaved edits; the `#nb-icon-conflict` sprite (`--warn`) if the disk copy is newer — see below | empty, `visibility: hidden` |
 | Close | `.tab-item-close` (unpinned) or `.tab-item-gap` (pinned) | 24 | always | the close button, unpinned | an inert 24 px box, pinned |
 
 Order is fixed. Marks lead the name so a long name's ellipsis can never eat them. The label is the
-only flexible child; it truncates, and the full path is the row's `title`.
+only flexible child; it truncates, and the full path is the row's `title`. The tag dot leads even
+the pin, so every tag in the panel sits on one vertical line and the list can be scanned by colour
+before it is read.
 
-**Identity leads, state trails.** The mark column says *what the row is* (pinned, special) and sits
-before the name. The state column says *what the row is doing* (unsaved, changed on disk) and sits
-after it, next to the close. That split is deliberate: a dirty mark must never push the name to the
-right, and an unsaved edit is not an identity.
+**Identity leads, state trails.** The tag and mark columns say *what the row is* (a tag, a pin, a
+special view) and sit before the name. The state column says *what the row is doing* (unsaved,
+changed on disk) and sits after it, next to the close. That split is deliberate: a dirty mark must
+never push the name to the right, and an unsaved edit is not an identity.
 
-**Reserved, not inserted.** A hidden mark or state keeps its box: `visibility: hidden`, never
+**Reserved, not inserted.** A hidden tag, mark or state keeps its box: `visibility: hidden`, never
 `display: none` and never omission. A pinned row reserves the close column with `.tab-item-gap` — an
 empty span, not a disabled button, so nothing extra is announced. Without the reserved boxes a
 pinned row's label would start 14 px right of an unpinned row's and a pinned row's name would run
@@ -124,6 +127,16 @@ have cost a second column for a state that never occurs alone.
 the **pin**; the module sprite is not drawn in the same column. The italic label still marks it as
 special. Two glyph columns would cost 18 px of a 140 px panel to say one thing twice.
 
+**The tag column is its own.** A tag is not a mark of the same kind: it is independent of the pin,
+so a pinned tagged row draws both, and a special tab never carries one
+([`../architecture/tab-tags.md`](../architecture/tab-tags.md) D6), so the column stays empty on the
+row that already spends its mark cell on a module sprite. Sharing the mark cell would hide one of
+the two facts.
+
+`tabs-view.js` writes `data-tag-color` on the **row** — the `.tab-item` button — from
+`NB.tags.colorOf(path)` (`tab-tags.md` §7); the dot inherits `--tag-color` from it, so one attribute
+marks one row and the reserved box never carries state of its own.
+
 **Names.** A file row's name is its base name. A special tab's name is its registered `label`
 (`Graph`), never the pseudo-path — the same rule the strip applies (`tabs.js:675`, `:731`). Pinned
 rows have no close button, exactly like the strip (`tab-bar.md` §2.3); a pinned row closes through
@@ -137,6 +150,7 @@ the menu in §5, after unpinning or via its `Close` item.
 | Row padding | `3px 6px 3px 10px` | `--space-1`, `--space-3` | `style.css:9323` |
 | Row radius | 4 | `--radius-xs` | `guidelines.md` §2.1 |
 | Wrapper gap | 2 | `--space-hair` | `style.css:9314` |
+| Tag column | 8 × 8, `--space-hair` clear of the mark column | `--space-2`, `--space-hair` | §4.1 |
 | Mark column | 14 × 14 | `--icon-sm` | §4.1 |
 | State column | 14 × 14 box with the 8 × 8 dot centred in it (3 px either side, no gap) | `--icon-sm`, `--space-2` | §4.1 |
 | Close column | 24 × 24, radius 4 | `--control-h-sm`, `--radius-xs` | `style.css:9398-9408` |
@@ -156,11 +170,17 @@ the scroller; header, footer and empty block stay fixed.
 | Dirty | as above | as above | the state column shows the 8 px `--accent` dot, right of the name |
 | Conflict | as above | as above | the state column shows the 14 px `--warn` glyph instead of the dot |
 | Pinned | as above | as above | the mark column shows the pin, `--text-muted`; the close column is the inert `.tab-item-gap` |
+| Tagged | as above | as above | the tag column shows the dot in the tag's colour (`foundations.md` §3.7); nothing else changes |
 | Special | as above | `--text-muted`, italic | the module sprite; never dirty, never conflicted (`tabs.js:60-70`) |
 | Focus-visible | — | — | `--focus-ring` at `--focus-offset-inset` |
 
 Source for the faces: `guidelines.md` §2.1 and `style.css:9338-9356`. Current and dirty coexist: the
 wash and marker stay and the dot is kept. Weight never changes — selection is a face and a marker.
+
+The tag is orthogonal to every row above: it changes no face, no text and no other column, so it
+stacks with current, dirty, conflict and pinned alike, and it dims with the row while dragging
+(`.tab-item-wrap.dragging`, `style.css:10268`). A tagged row on the `--accent-soft` wash keeps the
+dot at its lowest pair, 4.57:1 (`foundations.md` §3.7).
 
 A row whose file was deleted closes through the shipped `file:deleted` handler; there is no
 missing-file state to draw (`tab-bar.md` §2.5). A restored path that no longer exists on disk keeps
@@ -204,9 +224,14 @@ target (the empty area) passes `null` and lands last.
 
 ## 5. The tab menu
 
-The menu is the strip's, unchanged (`tab-bar.md` §5.5): pin, move to session, export, rename, copy,
-copy path, copy link, bookmark, show in sidebar, close, close others, close to the right, close to
-the left, delete. This view supplies the anchor and the row; it does not fork the item list.
+The menu is the strip's, unchanged (`tab-bar.md` §5.5): pin, tag, move to session, export, rename,
+copy, copy path, copy link, bookmark, show in sidebar, close, close others, close to the right,
+close to the left, delete. This view supplies the anchor and the row; it does not fork the item list.
+
+The `Tag ▸` item reaches this menu like any other row, so it inherits both gates
+([`../architecture/tab-tags.md`](../architecture/tab-tags.md) §7): it is **omitted** while
+`NB.mobile.isOn()`, and `disabled` with `title: "Read-only: tags can’t be changed."` when
+`NB.pageRole() !== "admin"`. The view adds no gate of its own and no second tag control.
 
 Two rules are the view's, because it merges two regions the strip draws separately:
 
@@ -245,7 +270,8 @@ control (`tab-bar.md` §7.1); the panel follows every other side-panel list: nat
 | Element | Contract |
 |---|---|
 | View | no landmark; the panel provides it |
-| Row | native `<button type="button">`; `aria-current="true"` on the active file; `aria-haspopup="menu"`; accessible name `{name}[, pinned][, unsaved changes][, changed on disk]`, the strip's phrase order (`tab-bar.md` §7.2), where `{name}` is the base name or a special tab's label |
+| Row | native `<button type="button">`; `aria-current="true"` on the active file; `aria-haspopup="menu"`; accessible name `{name}[, pinned][, unsaved changes][, changed on disk][, tag {name}]`, the strip's phrase order (`tab-bar.md` §7.2), where `{name}` is the base name or a special tab's label |
+| Tag dot | `aria-hidden="true"` on `.tab-item-tag`; the colour is never announced, and the tag's name reaches the reader through the row's accessible name. Same phrase on both surfaces |
 | Close | native button, `aria-label="Close {name}"` — the base name or label, **without** state phrases, per `tab-bar.md:520`. The shipped strip currently appends them (`tabs.js:675`, `:748`); the strip is the surface that changes, not this one |
 | Tab order | header collapse → rows in DOM order, each followed by its close button; a pinned row has one stop |
 | Menu | `Shift+F10` or the Menu key on a focused row; `Esc` returns focus to the row |
@@ -274,6 +300,7 @@ The view is hosted in the drawer (`mobile-shell.md` §4). Nothing is built twice
 | Rail | not in the default six; a **More** row until promoted (`activity.js:148-162`, `mobile-more-sheet.md` §1.2) |
 | Header | the drawer header: 52 high, a 44 px close (`mobile-shell.md` §4) |
 | Rows | 44 high, padding `0 8px 0 12px`, close 44 × 44, `--m-hit` |
+| Tags | the dot keeps its 8 px: it is a mark, not a target, so `--m-hit` does not apply. A phone reads a tag and cannot change it: `Tag ▸` is omitted from the row menu while `NB.mobile.isOn()` (`../architecture/tab-tags.md` §7), so the mark is view-only here |
 | Activate | a tap opens the note and closes the drawer — `NB.mobile.closeDrawer()` after the activation resolves, the `sessions.js:821` pattern; without it an empty file would leave the drawer up |
 | Menu | long-press is not a thing here; the row's menu is reached on desktop only, so pin and bulk close stay desktop-only, as they already are (`tab-bar.md` §8) |
 | Reorder | not reachable: HTML5 drag needs a pointer. The order stays shared, so a change made on desktop shows here on the next render (§4.5) |
@@ -367,6 +394,19 @@ ragged, so it can never read as `#nb-icon-outline`, and it is not the Workspace'
   background: var(--accent);
 }
 .tab-item:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset-inset); }
+
+/* The tag column (4.1): the dot itself is the box, so an untagged row reserves
+ * 8 px with visibility, never with display. --tag-color is inherited from the
+ * row's data-tag-color (foundations.md §3.7). */
+.tab-item-tag {
+  flex: 0 0 var(--space-2);
+  width: var(--space-2);
+  height: var(--space-2);
+  margin-right: var(--space-hair);
+  border-radius: var(--radius-circle);
+  background: var(--tag-color);
+}
+.tab-item-tag.is-empty { visibility: hidden; }
 
 /* Reserved columns (4.1): an idle mark or state hides but keeps its box. */
 .tab-item-mark {
@@ -523,14 +563,14 @@ With both bars hidden the rail keeps every door: views, Settings, and the outlin
 | **AC1** | The view registers last and its rail icon appears in the saved order on both shells | `activity.js`, `settings.js` | Eight views on a fresh config, Tabs eighth; promoting it in Settings moves the icon on both shells |
 | **AC2** | Header: title, count, collapse; footer and empty block are siblings of the list | `tabs-view.js` | `Tabs`, a chip equal to the row count, the chevron; footer always; `.tabs-empty` outside the scroller |
 | **AC3** | Every open file of the active session is one row, pinned first | `tabs-view.js`, `tabs.js` | Row count equals `getOpen().length`; the pinned prefix matches `isPinned()` |
-| **AC4** | Row slots and states match §4 | `tabs-view.js`, `style.css` | Mark, dot, label, conflict, close in that order; `aria-current="true"`; dirty keeps weight 400; a special row is italic muted with its sprite |
-| **AC4a** | Every label starts on one edge and every trailing box ends on one | `tabs-view.js`, `style.css` | Measured across a pinned, a dirty, a conflicted, an idle, a special and an unpinned row: `.tab-item-name` left edges differ by 0 px and its truncation point is the same; the state and close/gap boxes share one width and one right edge; a hidden mark or state still occupies its box |
+| **AC4** | Row slots and states match §4 | `tabs-view.js`, `style.css` | Tag, mark, label, state, close in that order; `aria-current="true"`; dirty keeps weight 400; a special row is italic muted with its sprite |
+| **AC4a** | Every label starts on one edge and every trailing box ends on one | `tabs-view.js`, `style.css` | Measured across a pinned, a tagged, a pinned tagged, a dirty, a conflicted, an idle, a special and an unpinned row: `.tab-item-name` left edges differ by 0 px and its truncation point is the same; the tag, state and close/gap boxes share one width and one right edge; a hidden tag, mark or state still occupies its box |
 | **AC5** | A pinned row has no close button and advertises the menu | `tabs-view.js` | No `.tab-item-close`; name ends in `, pinned`; `aria-haspopup="menu"`; the three bulk items are disabled with their title |
 | **AC6** | Activate, close, middle-click and the menu work from a row | `tabs-view.js` | Click activates; `×` closes without activating; middle-click closes an unpinned row; `Shift+F10` opens `#nb-menu` anchored at the row; `Esc` returns focus to it |
 | **AC7** | Every state is in the accessible name, and a special tab is named by its label | `tabs-view.js` | `note.md, pinned, unsaved changes, changed on disk`; `Graph`, never `§graph`; the close is `Close Graph`, without phrases; every glyph `aria-hidden="true"` |
 | **AC8** | A re-render never steals focus and restores the same control | `tabs-view.js` | Remote `tabs:changed` while focus is in the reader leaves focus there; with focus on a close button, focus returns to that close button |
 | **AC9** | Empty state is one line outside the scroller | `tabs-view.js`, `style.css` | `No files are open. Open one in Explorer.`; the list is empty; the footer stays |
-| **AC10** | 140 px keeps the name and the close | `style.css` | Name ellipsizes; pin, dot and close keep their boxes; the count is visually hidden and still announced |
+| **AC10** | 140 px keeps the name and the close | `style.css` | Name ellipsizes; tag, pin, dot and close keep their boxes; the count is visually hidden and still announced |
 | **AC11** | On a phone the view opens in the drawer and a tap opens the note and closes the drawer | `mobile.js`, `tabs-view.js` | From More or a promoted rail slot; the file shows behind the drawer, drawer closed |
 | **AC12** | On a phone every control reaches 44 px | `style.css` | Row ≥44, close 44 × 44, drawer close 44 × 44 |
 | **AC13** | Hiding the strip leaves every door reachable and paints on the first frame | `app.py`, `index.html`, `app.js`, `style.css` | The attribute is server-rendered; `#tab-bar` is not displayed; the rail's outline twin appears and toggles the pane; `Mod+Shift+B` and the Settings row toggle it and persist |
@@ -539,6 +579,10 @@ With both bars hidden the rail keeps every door: views, Settings, and the outlin
 | **AC16** | A drag never crosses the pinned boundary | `tabs-view.js`, `tabs.js` | An unpinned row dropped on a pinned row lands at index 1; a pinned row dropped past the block stays inside it |
 | **AC17** | A viewer cannot drag | `tabs-view.js` | Every `.tab-item-wrap` has `draggable === false`; a `dragstart` leaves the order and the marks untouched |
 | **AC18** | A re-render abandons a drag | `tabs-view.js` | `tabs:changed` mid-drag clears `.dragging`, `.drop-before`, `.drop-after`, `.drop-empty`; a following `drop` is a no-op |
+| **AC19** | The tag dot is a reserved column on every row | `tabs-view.js`, `style.css` | Every `.tab-item-wrap` contains a `.tab-item-tag`; a tagged row paints the colour, an untagged one carries `.is-empty` and keeps its 8 px; the label's left edge and truncation point are identical on both |
+| **AC20** | The tag is in the row's accessible name and the dot is not announced | `tabs-view.js` | `note.md, pinned, tag finance` for a tagged pinned row; `.tab-item-tag` is `aria-hidden="true"`; clearing the tag drops the phrase |
+| **AC21** | The phone draws the dot at 8 px | `style.css`, `tabs-view.js` | At 390 the drawer row's `.tab-item-tag` measures 8 × 8 and the row keeps its close; `tests/dom/test_dom.js` |
+| **AC22** | The row menu carries the tag gates and does not fork them | `static/js/tabs.js`, `tabs-view.js` | On a phone (`NB.mobile.isOn()`) the row menu has no `Tag ▸`; as a viewer the item is `disabled` with `title: "Read-only: tags can’t be changed."`; the strip and the row are served by the same `tabMenuItems` list. `tests/browser/test_tabs_view_browser.js` |
 
 ### 11.1 Shipped tests this change must update
 
@@ -553,6 +597,7 @@ than claimed green:
 | `tests/browser/test_mobile_browser.js:371-377` | phone rail is six views + More | unchanged slots; Tabs must now be the More sheet's Views row |
 | `tests/browser/test_mobile_browser.js:678-682` | More sheet rows `Demo\|Settings` | `Tabs` joins the Views group |
 | `tests/dom/test_dom.js:27771` | 9 shortcut rows | 10, plus the labels list at `:27757` |
+| `tests/dom/test_dom.js:51428-51444` | "the … row keeps the four columns in order": `kids.length === 3` and mark / name / state in that order | five columns: the tag box is `kids[0]`, the mark `kids[1]`, the name `kids[2]`, the state `kids[3]`; the wrapper still holds the row plus its close or gap |
 
 Everything else stays green by construction: `#tab-bar` keeps three children, its geometry and its
 animations (no `display` change while `hideTabBar` is off); `#layout` keeps four columns, so
@@ -571,6 +616,8 @@ attribute on `#tab-bar`, not a `<body>` class.
 | E4 | Row `aria-current`, native buttons, no roving tabindex | The panel is a list, not a tab widget; it matches Sessions and avoids a second selection model | none |
 | E5 | Bulk-close items disabled on a pinned row | The strip's bulk closes are region-scoped; the merged list has no region boundary to draw | none |
 | E6 | Phone rows → 44, close → 44 | Coarse-pointer floor (`foundations.md` §10.4) | row +14, close +20 |
+| E7 | A reserved tag column on every row: an 8 px dot plus its 4 px `--space-1` margin | A mark that appears on some rows only would shift every name after it, which is the rule §4.1 exists to stop | +12 px per row; the label starts 12 px further right and truncates 12 px earlier — at the 240 default 150 → 138 px, at the 140 floor 50 → 38 px |
+| E8 | The accessible name gains `, tag {name}` | Foundations §3.4: identity is never colour alone, and the dot is 8 px of colour | none |
 
 ---
 
@@ -583,6 +630,9 @@ attribute on `#tab-bar`, not a `<body>` class.
 | P3 | The active file's name in the topbar when the strip is hidden | §10's recorded cost | A new topbar mount |
 | P4 | A per-row second line with the folder | Two open `index.md` files are indistinguishable by base name | Row height, and `guidelines.md` §2.1 forbids a second line |
 | P5 | `Ctrl+W`-style close on the focused row | Faster than Tab to the close | The browser owns `Ctrl+W`; a custom chord would be a second keyboard model |
+| P6 | Hide the tag dot at the 140 px floor, the way the count leaves the header | Gives the label 10 px back on the narrowest panel | The floor is where a colour is most useful — the names truncate most there — and a mark that disappears at one width is a second rule to learn. The count is a number the row repeats; the tag is not |
+| P7 | The tag's name printed after the file name | Reads the tag without opening a menu | Row height, and it doubles the label's content to say what an 8 px dot already says |
+| P8 | A tag chip row or a filter above the list | Group the open set by tag | A second control layer in a 240 px panel, and `tab-tags.md` §10 rejects tag search and a tag panel |
 
 ---
 
@@ -595,6 +645,10 @@ attribute on `#tab-bar`, not a `<body>` class.
 - **Close all**, or any bulk close the strip's menu does not already offer.
 - A per-row "Move to session". That is the tab menu's job (`sessions.md` §4).
 - A second empty-state design, a second row height, or a new colour for a state that already has one.
+- A tag heading, a tag group, or a filter above the list. The dot is this view's whole tag surface
+  (`../architecture/tab-tags.md` §10).
+- A colour for the tag dot other than the six ids (`foundations.md` §3.7), or a second mark for a
+  tag on this row.
 - A `Delete` key binding. The close button is the keyboard path.
 - A "recently closed" section. The Recent view answers "what did I touch last".
 - A migration that writes `tabs` into every saved bar order. Placement is the user's setting.

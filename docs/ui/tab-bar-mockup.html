@@ -35,6 +35,13 @@
   --border: #383a45;
   --border-strong: #7b8194;
 
+  --tag-red: #ff8589;
+  --tag-amber: #e9b96a;
+  --tag-green: #74cf9f;
+  --tag-blue: #6fb9e0;
+  --tag-purple: #b394ee;
+  --tag-slate: #a3b0c4;
+
   --surface-page: var(--bg);
   --surface-panel: var(--bg-panel);
   --surface-raised: var(--bg-elev);
@@ -61,6 +68,13 @@
   --warn: #8a5a0b;
   --border: #d8dde4;
   --border-strong: #78828f;
+
+  --tag-red: #a9433a;
+  --tag-amber: #7f5a12;
+  --tag-green: #1d6b45;
+  --tag-blue: #1f5f7f;
+  --tag-purple: #5b46a8;
+  --tag-slate: #4a5568;
 
   --surface-page: var(--bg);
   --surface-panel: var(--bg-panel);
@@ -313,6 +327,26 @@ figure.board > .stage { order: 1; overflow: hidden; }
   outline-offset: var(--focus-offset-inset);
 }
 
+/* The tag band (tab-bar.md §12). A pseudo-element: the tab's width is
+ * untouched, so a pinned tab (content-sized) keeps its measured box. */
+.tab[data-tag-color] { position: relative; }
+.tab[data-tag-color]::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: var(--space-2);
+  right: var(--space-2);
+  height: var(--stroke-2);
+  border-radius: var(--radius-pill);
+  background: var(--tag-color);
+}
+[data-tag-color="red"]    { --tag-color: var(--tag-red); }
+[data-tag-color="amber"]  { --tag-color: var(--tag-amber); }
+[data-tag-color="green"]  { --tag-color: var(--tag-green); }
+[data-tag-color="blue"]   { --tag-color: var(--tag-blue); }
+[data-tag-color="purple"] { --tag-color: var(--tag-purple); }
+[data-tag-color="slate"]  { --tag-color: var(--tag-slate); }
+
 .tab-bar .outline-toggle {
   display: grid;
   place-items: center;
@@ -402,6 +436,44 @@ figure.board > .stage { order: 1; overflow: hidden; }
 }
 .sub-mark { color: var(--text-muted); font-size: var(--text-xs); }
 
+/* Tag submenu and its swatches (tab-bar.md §5.5, §5.5.3). The flyout
+ * overlaps the parent item by --space-1 (context-menus.md §5.1). */
+.menu-swatch {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: var(--space-2);
+  height: var(--space-2);
+  margin-right: var(--space-2);
+  border-radius: var(--radius-circle);
+  background: var(--tag-color);
+  vertical-align: middle;
+}
+.context-menu button.has-swatch { justify-content: flex-start; }
+.context-menu button.has-swatch .menu-swatch { margin-right: 0; }
+.menu-kbd {
+  margin-left: auto;
+  padding-left: var(--space-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+.context-menu .submenu-wrap { position: relative; }
+.context-menu .submenu-item::after {
+  content: "▸";
+  margin-left: var(--space-2);
+  font-size: .8em;
+  color: var(--text-muted);
+}
+.context-menu .submenu-wrap > .context-menu {
+  position: absolute;
+  left: calc(100% - var(--space-1));
+  top: -5px;
+  min-width: 186px;
+  display: block;
+}
+.board.menuonly { width: 470px; }
+.menu-stage .context-menu.colour-step { left: 118px; top: 40px; }
+
 /* ==================================================================
    7. Board-specific
    ================================================================== */
@@ -453,6 +525,7 @@ figure.board > .stage { order: 1; overflow: hidden; }
 }
 
 .menu-stage { position: relative; min-height: 560px; padding-bottom: var(--space-3); }
+.menu-stage.tall { min-height: 660px; }
 .menu-stage .context-menu {
   position: absolute;
   left: 196px;
@@ -555,6 +628,7 @@ figure.board > .stage { order: 1; overflow: hidden; }
       <span><b>Gap</b> 2</span>
       <span><b>Toggle</b> 30 × 30</span>
       <span><b>Close hit</b> 24 × 24</span>
+      <span><b>Tag band</b> 2 · inset 8</span>
       <span><b>Pinned cap</b> 50 % of the bar</span>
     </div>
   </header>
@@ -573,6 +647,7 @@ figure.board > .stage { order: 1; overflow: hidden; }
       <tr><td>Pinned cap, 880 bar</td><td class="n">436 px</td><td class="n">50 % of the bar content box (872), not 440</td></tr>
       <tr><td>Strip beside it</td><td class="n">412 px → 136 px per tab</td><td class="n">840 − 426 − 2</td></tr>
       <tr><td>861 viewport, pane 353</td><td class="n">strip 313 → two tabs fit</td><td class="n">(313 − 2) / 2 = 155.5; three clamp to 120 and scroll</td></tr>
+      <tr><td>Tag band</td><td class="n">2 px tall, 8 px inset</td><td class="n">1 px inside the tab's top border; clears the 6 px corner radius; no box in the flex row</td></tr>
     </tbody>
   </table>
 
@@ -1281,10 +1356,186 @@ figure.board > .stage { order: 1; overflow: hidden; }
   </section>
 
   <!-- ============================================================
-       10. 861 boundary
+       10. The tag band and the Tag flyout
        ============================================================ -->
   <section class="specimen">
-    <h2>10 · 861 px viewport — the last desktop pixel</h2>
+    <h2>10 · A tagged tab, and the <code>Tag ▸</code> flyout</h2>
+    <p class="note">The band is a 2 px pseudo-element inside the tab's top edge, inset 8 px, so it
+    adds no box to the flex row and no width to a pinned, content-sized tab. It inherits every face:
+    page, wash and raised. The flyout lists the defined tags with a swatch each, marks the current
+    one with the menu's <code>kbd</code> slot, and closes with <code>Clear tag</code> and the
+    <code>Delete tag ▸</code> flyout — a second flyout that lists every defined tag, so a tag no
+    note carries can still be deleted. The flyout overlaps the parent item by 4 px. Two rows: four
+    unpinned tabs, and a pinned region.</p>
+    <div class="pair">
+      <figure class="board theme-dark">
+        <div class="stage menu-stage tall">
+          <div class="tab-bar">
+            <div class="tab-list" role="tablist" aria-label="Open files">
+              <div class="tab active" data-tag-color="green" role="tab" aria-selected="true" tabindex="0" aria-label="driver-bringup.md, tag finance" style="flex:1 1 180px"><span class="tab-label">driver-bringup.md</span><button class="tab-close" type="button" aria-label="Close driver-bringup.md" tabindex="-1"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-close"/></svg></button></div>
+              <div class="tab" data-tag-color="amber" role="tab" aria-selected="false" tabindex="-1" aria-label="adc-cal.md, tag bring-up" style="flex:1 1 180px"><span class="tab-label">adc-cal.md</span><button class="tab-close" type="button" aria-label="Close adc-cal.md" tabindex="-1"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-close"/></svg></button></div>
+              <div class="tab dirty" data-tag-color="purple" role="tab" aria-selected="false" tabindex="-1" aria-label="bench-log.md, unsaved changes, tag someday" style="flex:1 1 180px"><span class="tab-label">bench-log.md</span><button class="tab-close" type="button" aria-label="Close bench-log.md" tabindex="-1"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-close"/></svg></button></div>
+              <div class="tab" role="tab" aria-selected="false" tabindex="-1" aria-label="notes.md" style="flex:1 1 180px"><span class="tab-label">notes.md</span><button class="tab-close" type="button" aria-label="Close notes.md" tabindex="-1"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-close"/></svg></button></div>
+            </div>
+          </div>
+          <div class="tab-bar">
+            <div class="tab-pinned" role="tablist" aria-label="Pinned files">
+              <div class="tab pinned" data-tag-color="blue" role="tab" aria-selected="false" tabindex="-1" aria-label="datasheet.md, pinned, tag reference" style="width:164px">
+                <svg class="icon tab-pin" aria-hidden="true" focusable="false"><use href="#i-pin"/></svg>
+                <span class="tab-label">datasheet.md</span>
+              </div>
+              <div class="tab pinned" role="tab" aria-selected="false" tabindex="0" aria-label="scratch.md, pinned" style="width:120px">
+                <svg class="icon tab-pin" aria-hidden="true" focusable="false"><use href="#i-pin"/></svg>
+                <span class="tab-label">scratch.md</span>
+              </div>
+            </div>
+            <div class="tab-list" role="tablist" aria-label="Open files"></div>
+          </div>
+          <div class="context-menu" role="menu" aria-label="Tab actions" style="top:96px">
+            <button role="menuitem">Pin</button>
+            <div class="submenu-wrap">
+              <button class="submenu-item" type="button" role="menuitem">Tag</button>
+              <div class="context-menu" role="menu" aria-label="Tag">
+                <button class="has-swatch" type="button" role="menuitem"><span class="menu-swatch" data-tag-color="green" aria-hidden="true"></span>finance<span class="menu-kbd">Current</span></button>
+                <button class="has-swatch" type="button" role="menuitem"><span class="menu-swatch" data-tag-color="amber" aria-hidden="true"></span>bring-up</button>
+                <button class="has-swatch" type="button" role="menuitem"><span class="menu-swatch" data-tag-color="purple" aria-hidden="true"></span>someday</button>
+                <button class="has-swatch" type="button" role="menuitem"><span class="menu-swatch" data-tag-color="slate" aria-hidden="true"></span>archive</button>
+                <hr role="separator">
+                <button class="submenu-item" type="button" role="menuitem">Tag colour</button>
+                <button type="button" role="menuitem">New tag…</button>
+                <hr role="separator">
+                <button type="button" role="menuitem">Clear tag</button>
+                <button class="submenu-item" type="button" role="menuitem">Delete tag</button>
+              </div>
+            </div>
+            <button role="menuitem">Move to session <span class="sub-mark" aria-hidden="true">▸</span></button>
+            <button role="menuitem">Export…</button>
+            <button role="menuitem">Rename / Move…</button>
+            <button role="menuitem">Copy…</button>
+            <button role="menuitem">Copy path</button>
+            <button role="menuitem">Copy link</button>
+            <button role="menuitem">Add bookmark</button>
+            <hr role="separator">
+            <button role="menuitem">Show in file sidebar</button>
+            <hr role="separator">
+            <button role="menuitem" class="danger">Close</button>
+            <button role="menuitem">Close others</button>
+            <button role="menuitem">Close to the right</button>
+            <button role="menuitem">Close to the left</button>
+            <button role="menuitem" class="danger">Delete</button>
+          </div>
+        </div>
+        <figcaption>dark · band 2 × (tab − 18), inset 8 · pinned 164 + 120 = 286, under the 436 cap</figcaption>
+      </figure>
+
+      <figure class="board theme-light">
+        <div class="stage menu-stage tall">
+          <div class="tab-bar">
+            <div class="tab-list" role="tablist" aria-label="Open files">
+              <div class="tab active" data-tag-color="green" role="tab" aria-selected="true" tabindex="0" aria-label="driver-bringup.md, tag finance" style="flex:1 1 180px"><span class="tab-label">driver-bringup.md</span><button class="tab-close" type="button" aria-label="Close driver-bringup.md" tabindex="-1"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-close"/></svg></button></div>
+              <div class="tab" data-tag-color="amber" role="tab" aria-selected="false" tabindex="-1" aria-label="adc-cal.md, tag bring-up" style="flex:1 1 180px"><span class="tab-label">adc-cal.md</span><button class="tab-close" type="button" aria-label="Close adc-cal.md" tabindex="-1"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-close"/></svg></button></div>
+              <div class="tab dirty" data-tag-color="purple" role="tab" aria-selected="false" tabindex="-1" aria-label="bench-log.md, unsaved changes, tag someday" style="flex:1 1 180px"><span class="tab-label">bench-log.md</span><button class="tab-close" type="button" aria-label="Close bench-log.md" tabindex="-1"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-close"/></svg></button></div>
+              <div class="tab" role="tab" aria-selected="false" tabindex="-1" aria-label="notes.md" style="flex:1 1 180px"><span class="tab-label">notes.md</span><button class="tab-close" type="button" aria-label="Close notes.md" tabindex="-1"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-close"/></svg></button></div>
+            </div>
+          </div>
+          <div class="tab-bar">
+            <div class="tab-pinned" role="tablist" aria-label="Pinned files">
+              <div class="tab pinned" data-tag-color="blue" role="tab" aria-selected="false" tabindex="-1" aria-label="datasheet.md, pinned, tag reference" style="width:164px">
+                <svg class="icon tab-pin" aria-hidden="true" focusable="false"><use href="#i-pin"/></svg>
+                <span class="tab-label">datasheet.md</span>
+              </div>
+              <div class="tab pinned" role="tab" aria-selected="false" tabindex="0" aria-label="scratch.md, pinned" style="width:120px">
+                <svg class="icon tab-pin" aria-hidden="true" focusable="false"><use href="#i-pin"/></svg>
+                <span class="tab-label">scratch.md</span>
+              </div>
+            </div>
+            <div class="tab-list" role="tablist" aria-label="Open files"></div>
+          </div>
+          <div class="context-menu" role="menu" aria-label="Tab actions" style="top:96px">
+            <button role="menuitem">Pin</button>
+            <div class="submenu-wrap">
+              <button class="submenu-item" type="button" role="menuitem">Tag</button>
+              <div class="context-menu" role="menu" aria-label="Tag">
+                <button class="has-swatch" type="button" role="menuitem"><span class="menu-swatch" data-tag-color="green" aria-hidden="true"></span>finance<span class="menu-kbd">Current</span></button>
+                <button class="has-swatch" type="button" role="menuitem"><span class="menu-swatch" data-tag-color="amber" aria-hidden="true"></span>bring-up</button>
+                <button class="has-swatch" type="button" role="menuitem"><span class="menu-swatch" data-tag-color="purple" aria-hidden="true"></span>someday</button>
+                <button class="has-swatch" type="button" role="menuitem"><span class="menu-swatch" data-tag-color="slate" aria-hidden="true"></span>archive</button>
+                <hr role="separator">
+                <button class="submenu-item" type="button" role="menuitem">Tag colour</button>
+                <button type="button" role="menuitem">New tag…</button>
+                <hr role="separator">
+                <button type="button" role="menuitem">Clear tag</button>
+                <button class="submenu-item" type="button" role="menuitem">Delete tag</button>
+              </div>
+            </div>
+            <button role="menuitem">Move to session <span class="sub-mark" aria-hidden="true">▸</span></button>
+            <button role="menuitem">Export…</button>
+            <button role="menuitem">Rename / Move…</button>
+            <button role="menuitem">Copy…</button>
+            <button role="menuitem">Copy path</button>
+            <button role="menuitem">Copy link</button>
+            <button role="menuitem">Add bookmark</button>
+            <hr role="separator">
+            <button role="menuitem">Show in file sidebar</button>
+            <hr role="separator">
+            <button role="menuitem" class="danger">Close</button>
+            <button role="menuitem">Close others</button>
+            <button role="menuitem">Close to the right</button>
+            <button role="menuitem">Close to the left</button>
+            <button role="menuitem" class="danger">Delete</button>
+          </div>
+        </div>
+        <figcaption>light · the same two bars and the same flyout from the light token block</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ============================================================
+       11. The six-swatch step
+       ============================================================ -->
+  <section class="specimen">
+    <h2>11 · The six-swatch step</h2>
+    <p class="note">The second half of tag creation: after the name prompt, one menu of six rows in
+    <code>NB.tags.colorIds()</code> order. Each row is <code>{ label, swatch }</code>; the dot is the
+    only colour the flow can produce. The menu names itself with
+    <code>label: 'Colour for "finance"'</code>. A name that already exists skips this step and keeps
+    its colour.</p>
+    <div class="pair">
+      <figure class="board menuonly theme-dark">
+        <div class="stage menu-stage">
+          <div class="context-menu colour-step" role="menu" aria-label='Colour for "finance"'>
+            <button class="has-swatch" type="button" role="menuitem"><span class="menu-swatch" data-tag-color="red" aria-hidden="true"></span>Red</button>
+            <button class="has-swatch" type="button" role="menuitem"><span class="menu-swatch" data-tag-color="amber" aria-hidden="true"></span>Amber</button>
+            <button class="has-swatch" type="button" role="menuitem"><span class="menu-swatch" data-tag-color="green" aria-hidden="true"></span>Green</button>
+            <button class="has-swatch" type="button" role="menuitem"><span class="menu-swatch" data-tag-color="blue" aria-hidden="true"></span>Blue</button>
+            <button class="has-swatch" type="button" role="menuitem"><span class="menu-swatch" data-tag-color="purple" aria-hidden="true"></span>Purple</button>
+            <button class="has-swatch" type="button" role="menuitem"><span class="menu-swatch" data-tag-color="slate" aria-hidden="true"></span>Slate</button>
+          </div>
+        </div>
+        <figcaption>dark · six rows, 32 high, swatch 8 at --space-2 from the label · no hex, no picker</figcaption>
+      </figure>
+
+      <figure class="board menuonly theme-light">
+        <div class="stage menu-stage">
+          <div class="context-menu colour-step" role="menu" aria-label='Colour for "finance"'>
+            <button class="has-swatch" type="button" role="menuitem"><span class="menu-swatch" data-tag-color="red" aria-hidden="true"></span>Red</button>
+            <button class="has-swatch" type="button" role="menuitem"><span class="menu-swatch" data-tag-color="amber" aria-hidden="true"></span>Amber</button>
+            <button class="has-swatch" type="button" role="menuitem"><span class="menu-swatch" data-tag-color="green" aria-hidden="true"></span>Green</button>
+            <button class="has-swatch" type="button" role="menuitem"><span class="menu-swatch" data-tag-color="blue" aria-hidden="true"></span>Blue</button>
+            <button class="has-swatch" type="button" role="menuitem"><span class="menu-swatch" data-tag-color="purple" aria-hidden="true"></span>Purple</button>
+            <button class="has-swatch" type="button" role="menuitem"><span class="menu-swatch" data-tag-color="slate" aria-hidden="true"></span>Slate</button>
+          </div>
+        </div>
+        <figcaption>light · 6.02:1 / 6.26:1 / 6.48:1 on --surface-raised</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ============================================================
+       12. 861 boundary
+       ============================================================ -->
+  <section class="specimen">
+    <h2>12 · 861 px viewport — the last desktop pixel</h2>
     <p class="note">The query is <code>max-width: 860px</code>, so at exactly 860 the phone shell
     applies and the bar is hidden. 861 is the last desktop pixel. The pane is
     <code>861 − 48 − 240 − 220 = 353</code>; the strip is 313, so two tabs at 155.5 fit and a third
@@ -1326,10 +1577,10 @@ figure.board > .stage { order: 1; overflow: hidden; }
   </section>
 
   <!-- ============================================================
-       11. Phone
+       13. Phone
        ============================================================ -->
   <section class="specimen">
-    <h2>11 · 390 px — the bar is not there</h2>
+    <h2>13 · 390 px — the bar is not there</h2>
     <p class="note"><code>#tab-bar { display: none }</code> under the mode switch. The current file
     is the top-bar title, a 44 px button that opens the drawer; <code>⋯</code> closes the file. No
     strip, no swipe between tabs, no chip row.</p>

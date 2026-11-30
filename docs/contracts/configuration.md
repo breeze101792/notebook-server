@@ -213,6 +213,8 @@ workspace once at startup.
 | `sessions` | Named tab groups for this workspace, each with its own unpinned tabs and active tab (see [Sessions](#sessions)) |
 | `activeSessionId` | The session this device last had on screen; a fallback for a page with no device-local value, never applied by a poll |
 | `bookmarks` | Ordered array of bookmarked paths; missing files are pruned on tree refresh (`app.js`) |
+| `tabTags` | Map of note path to tag name; one tag per note, shared. Renamed/re-keyed on an in-app move, pruned on delete ([tab-tags.md](../architecture/tab-tags.md)) |
+| `tagColors` | Map of tag name to one of `red`, `amber`, `green`, `blue`, `purple`, `slate` |
 | `pinnedFolders` | Pinned folder paths shown in the Pinned view |
 
 `GET /api/info` reports the active root and id alongside the config folder:
@@ -280,6 +282,8 @@ The per-workspace UI state is server-owned and lives in its own file:
       ],
       "activeSessionId": "main",
       "pinnedFiles": ["Welcome.md"],
+      "tabTags": {"Welcome.md": "start"},
+      "tagColors": {"start": "blue"},
       "openFiles": ["Welcome.md", "README.md"],
       "activeFile": "README.md"
     },
@@ -294,9 +298,9 @@ keyed by workspace id.
 
 | Rule | Behavior |
 | --- | --- |
-| Scoped keys | `lastFile`, `openFiles`, `activeFile`, `pinnedFiles`, `sessions`, `activeSessionId`, `recentFiles`, `bookmarks`, `pinnedFolders`. Everything else is a global preference and stays in `config.json`. |
+| Scoped keys | `lastFile`, `openFiles`, `activeFile`, `pinnedFiles`, `sessions`, `activeSessionId`, `recentFiles`, `bookmarks`, `pinnedFolders`, `tabTags`, `tagColors`. Everything else is a global preference and stays in `config.json`. |
 | Boot read | `GET /api/config` reads `config.json`, then splices `states` and `revs` in as `workspaceState` and `workspaceStateRev`, always as JSON objects (`{}` when nothing is saved). The page boots from one response and the client contract is unchanged. A GET never writes. |
-| Write path | `POST /api/workspace-state` with `{id, state, base}` replaces that entry under `_STATE_LOCK` and preserves every other entry. `state` and `base` must be JSON objects; `state` is capped at 256 KiB (`WORKSPACE_STATE_MAX_BYTES`). When `base` equals the stored entry the state is stored verbatim; when it differs the server merges per session (a session the client did not change keeps the server's copy) and returns the merged state. The route answers `{ok, id, rev, state}`. A missing `base` is **400** `bad_body` and a `base` over the cap is **400** `base_too_large`; there is no conflict status. The file is read strictly: an unreadable, unparseable, wrongly shaped, or future-version `state.json` answers **500** `write_failed` (`Could not write workspace state: …`) and writes nothing. |
+| Write path | `POST /api/workspace-state` with `{id, state, base}` replaces that entry under `_STATE_LOCK` and preserves every other entry. `state` and `base` must be JSON objects; `state` is capped at 256 KiB (`WORKSPACE_STATE_MAX_BYTES`). The route always merges the body three ways against the stored entry — there is no verbatim store — so a key the client omitted keeps the server's copy. The merge is per session (a session the client did not change keeps the server's copy), per path for `tabTags` and `tagColors` (a missing key means "untouched", and a base without the key adds without deleting — [tab-tags.md](../architecture/tab-tags.md) §5), and last-writer-wins for the scalars; a dangling tag assignment is reconciled away before the result is stored. The route answers `{ok, id, rev, state}`. A missing `base` is **400** `bad_body` and a `base` over the cap is **400** `base_too_large`; there is no conflict status. The file is read strictly: an unreadable, unparseable, wrongly shaped, or future-version `state.json` answers **500** `write_failed` (`Could not write workspace state: …`) and writes nothing. |
 | Rev map | `revs` is a sibling map of non-negative integers, one per state entry, bumped on every accepted write. The server owns it; a client-supplied copy is discarded. Missing reads as `0`. It is the conditional for `GET /api/workspace-state?id=…&rev=…` (304 when equal). It is not a write precondition: the write merges. |
 | Whole-blob POST | `POST /api/config` writes preferences only. It strips `workspaceState`, `workspaceStateRev` and every scoped key from the body and never opens `state.json`. It still reads the stored preferences first and refuses with **500** `write_failed` when that file cannot be parsed. |
 | Single writer | Only `/api/workspace-state` writes a workspace's state; `DELETE /api/workspaces/<id>` removes that workspace's state and rev in the same file write. Any other write path is a defect. |

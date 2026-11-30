@@ -1,0 +1,702 @@
+<!doctype html>
+<html lang="en" class="theme-dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tags view — mockup</title>
+<style>
+:root,.theme-dark{
+  --bg:#1a1b1f;--bg-panel:#22232a;--bg-elev:#2a2b34;--fg:#e6e6ea;--fg-muted:#9799a4;
+  --accent:#7c9cff;--accent-soft:rgba(124,156,255,.18);--accent-fg:#14151a;
+  --border:#383a45;--border-strong:#7b8194;--surface-well:#14151a;--code-bg:#14151a;
+  --surface-page:var(--bg);--surface-panel:var(--bg-panel);--surface-raised:var(--bg-elev);
+  --text-primary:var(--fg);--text-muted:var(--fg-muted);--text-on-accent:var(--accent-fg);
+  --danger:#ff6b6b;
+  --tag-red:#ff8589;--tag-amber:#e9b96a;--tag-green:#74cf9f;
+  --tag-blue:#6fb9e0;--tag-purple:#b394ee;--tag-slate:#a3b0c4;
+  --font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  --font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --text-2xs:9px;--text-xs:.72rem;--text-sm:.8rem;--text-ui:.86rem;--text-body:1rem;
+  --fw-regular:400;--fw-medium:500;--fw-semibold:600;
+  --lh-normal:1.5;--lh-snug:1.35;--lh-tight:1.2;--tracking-label:.08em;
+  --space-hair:2px;--space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-5:20px;--space-6:24px;
+  --radius-xs:4px;--radius-sm:6px;--radius-md:8px;--radius-pill:999px;--radius-circle:50%;
+  --stroke-1:1px;--stroke-2:2px;--stroke-3:3px;
+  --control-h-sm:24px;--control-h-md:30px;--control-h-lg:36px;--m-hit:44px;
+  --icon-sm:14px;--icon-md:16px;
+  --focus-ring:2px solid var(--accent);--focus-offset:2px;--focus-offset-inset:-2px;
+  --opacity-disabled:.45;--z-popover:1000;--dur-1:120ms;--ease-out:ease-out;
+  --shadow-pop:0 6px 24px rgba(0,0,0,.35);
+}
+.theme-light{
+  --bg:#ffffff;--bg-panel:#f6f7f9;--bg-elev:#eceef2;--fg:#1f2330;--fg-muted:#5d6470;
+  --accent:#2f5fd0;--accent-soft:rgba(47,95,208,.12);--accent-fg:#ffffff;
+  --border:#d8dde4;--border-strong:#78828f;--surface-well:#f0f2f5;--code-bg:#f0f2f5;
+  --danger:#c0392b;
+  --tag-red:#a9433a;--tag-amber:#7f5a12;--tag-green:#1d6b45;
+  --tag-blue:#1f5f7f;--tag-purple:#5b46a8;--tag-slate:#4a5568;
+  --shadow-pop:0 6px 24px rgba(0,0,0,.16);
+}
+/* The id -> colour map, one unscoped block (foundations.md §3.7). */
+[data-tag-color="red"]    { --tag-color: var(--tag-red); }
+[data-tag-color="amber"]  { --tag-color: var(--tag-amber); }
+[data-tag-color="green"]  { --tag-color: var(--tag-green); }
+[data-tag-color="blue"]   { --tag-color: var(--tag-blue); }
+[data-tag-color="purple"] { --tag-color: var(--tag-purple); }
+[data-tag-color="slate"]  { --tag-color: var(--tag-slate); }
+
+*{box-sizing:border-box}html{font-size:14px}
+body{margin:0;background:#0b0c10;color:var(--text-primary);font:400 .86rem/1.5 var(--font-ui);padding:28px}
+.page{max-width:1240px;margin:0 auto}
+h1{font-size:24px;margin:0 0 6px}
+.lede{color:#9aa0ad;margin:0 0 22px;max-width:78ch}
+.sec{margin:0 0 30px}
+.sec h2{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#8b90a0;margin:0 0 10px;font-weight:600}
+.gallery{display:flex;flex-wrap:wrap;gap:22px;align-items:flex-start}
+.cap{color:#8b90a0;font-size:12px;margin:8px 0 0;max-width:280px}
+.cap b{color:#b9bfcc;font-weight:600}
+code{font-family:var(--font-mono);font-size:.92em;color:#c3c9d6}
+
+/* --- the panel ------------------------------------------------------- */
+.panel{width:240px;height:420px;display:flex;flex-direction:column;background:var(--surface-panel);
+  border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.panel.floor{width:140px}
+.phead{height:34px;display:flex;align-items:center;gap:var(--space-2);padding:0 var(--space-3);
+  border-bottom:1px solid var(--border);background:var(--surface-panel)}
+.ptitle{font-size:var(--text-xs);line-height:var(--lh-tight);letter-spacing:var(--tracking-label);
+  text-transform:uppercase;color:var(--text-muted);font-weight:var(--fw-regular)}
+.pactions{margin-left:auto;display:flex;gap:var(--space-hair)}
+.pactions button{width:var(--control-h-sm);height:var(--control-h-sm);display:grid;place-items:center;
+  border:0;border-radius:5px;background:transparent;color:var(--text-muted);font:inherit;font-size:17px;cursor:pointer}
+.pactions button:hover{color:var(--text-primary);background:var(--accent-soft)}
+.pactions svg{width:var(--icon-md);height:var(--icon-md);display:block}
+
+/* the scroller: .tabs-list values (style.css:10304-10315) */
+.tags-list{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:var(--space-hair);
+  margin-right:8px;padding:6px 6px 10px;overflow:auto;scrollbar-gutter:stable}
+.tag-group{flex:0 0 auto;min-width:0}
+/* the wrapper: .tab-item-wrap (style.css:10318-10325) */
+.tab-item-wrap{display:flex;align-items:center;gap:var(--space-hair);min-width:0}
+/* the row: .tab-item (style.css:10336-10357) */
+.tab-item{position:relative;flex:1 1 auto;min-width:0;display:flex;align-items:center;
+  min-height:var(--control-h-md);padding:3px 6px 3px 10px;background:none;border:0;
+  border-radius:var(--radius-xs);color:var(--text-primary);font:inherit;font-size:var(--text-body);
+  line-height:var(--lh-normal);text-align:left;white-space:nowrap;cursor:pointer}
+.tab-item-wrap:hover .tab-item,.tag-note:hover{background:var(--surface-raised)}
+.tab-item:focus-visible{outline:var(--focus-ring);outline-offset:var(--focus-offset-inset)}
+/* the swatch: .tab-item-tag (style.css:10375-10382) */
+.tab-item-tag{flex:0 0 8px;width:8px;height:8px;margin-right:var(--space-hair);
+  border-radius:var(--radius-circle);background:var(--tag-color)}
+.tab-item-name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tag-count{flex:0 0 auto;min-width:2ch;margin-left:var(--space-2);color:var(--text-muted);
+  font-size:var(--text-sm);font-variant-numeric:tabular-nums;text-align:right}
+.tag-chevron{flex:0 0 var(--icon-sm);display:grid;place-items:center;width:var(--icon-sm);
+  height:var(--icon-sm);margin-left:var(--space-1);color:var(--text-muted);transition:transform var(--dur-1) var(--ease-out)}
+.tag-chevron svg{display:block;width:var(--icon-sm);height:var(--icon-sm)}
+.tab-item[aria-expanded="true"] .tag-chevron{transform:rotate(90deg)}
+.tag-notes{display:flex;flex-direction:column;gap:var(--space-hair);margin:0;
+  padding:0 0 var(--space-1) calc(var(--space-2) + var(--space-1));list-style:none}
+.tag-notes[hidden]{display:none}
+.tag-note-empty{padding:3px 6px 3px 10px;color:var(--text-muted);font-size:var(--text-sm);font-style:italic}
+.tag-more{display:none;flex:0 0 var(--m-hit);width:var(--m-hit);height:var(--m-hit);
+  align-items:center;justify-content:center;border:0;border-radius:var(--radius-md);background:none;
+  color:var(--text-muted);font:inherit;font-size:16px;cursor:pointer}
+.tags-empty{padding:var(--space-6) var(--space-4);max-width:calc(60 * var(--space-2));
+  color:var(--text-muted);font-size:var(--text-ui)}
+
+/* --- the menus (NB.menu owns the box) -------------------------------- */
+.wrap{position:relative}
+.menu{position:absolute;min-width:176px;padding:4px;border:1px solid var(--border);border-radius:8px;
+  background:var(--surface-raised);box-shadow:var(--shadow-pop);z-index:var(--z-popover)}
+.menu button{display:flex;align-items:center;width:100%;padding:6px 10px;border:0;border-radius:4px;
+  background:none;color:var(--text-primary);font:inherit;font-size:var(--text-ui);text-align:left;cursor:pointer}
+.menu button:hover{background:var(--accent-soft)}
+.menu button[disabled]{color:var(--text-muted);opacity:var(--opacity-disabled);cursor:not-allowed}
+.menu hr{border:0;border-top:1px solid var(--border);margin:4px 0}
+.menu .danger{color:var(--danger)}
+.menu .sub{padding-right:22px}
+.menu .sub::after{content:"›";position:absolute;right:10px;color:var(--text-muted)}
+.menu .sub{position:relative}
+.menu-swatch{flex:0 0 8px;width:8px;height:8px;margin-right:var(--space-2);
+  border-radius:var(--radius-circle);background:var(--tag-color)}
+.menu kbd{margin-left:auto;padding-left:12px;color:var(--text-muted);font-family:var(--font-ui);
+  font-size:var(--text-sm);font-weight:var(--fw-regular)}
+.fly{position:absolute;left:calc(100% - 4px);top:0}
+
+/* --- the phone ------------------------------------------------------- */
+.phone{width:390px;height:844px;position:relative;border:1px solid var(--border);border-radius:18px;
+  overflow:hidden;background:var(--surface-page)}
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.5)}
+.drawer{position:absolute;left:0;top:0;bottom:0;width:340px;display:flex;flex-direction:column;
+  background:var(--surface-panel);border-right:1px solid var(--border)}
+.dhead{height:52px;display:flex;align-items:center;gap:var(--space-2);padding:0 var(--space-2) 0 var(--space-3);
+  border-bottom:1px solid var(--border)}
+.dclose{width:var(--m-hit);height:var(--m-hit);display:grid;place-items:center;border:0;
+  border-radius:var(--radius-md);background:none;color:var(--text-muted);font:inherit;font-size:18px;cursor:pointer}
+.phone .tags-list{padding:var(--space-2) var(--space-2) var(--space-3);margin-right:0}
+.phone .tab-item{min-height:var(--m-hit);padding:0 var(--space-2) 0 var(--space-3)}
+.phone .tag-more{display:flex}
+
+.toggle{position:fixed;top:12px;right:12px;z-index:9999;padding:6px 10px;border-radius:6px;
+  border:1px solid #444;background:#222;color:#eee;cursor:pointer;font:inherit;font-size:12px}
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Tags view</h1>
+  <p class="lede">Static reference for <b>tags-view.md</b>. 240 default, 140 floor, 34 header, 30 rows,
+     8 swatch, 14 chevron, 24 actions. Rows are the Tabs view's <code>.tab-item</code> box; the swatch is
+     its <code>.tab-item-tag</code>. One expansion at a time. Counts are the notes carrying the tag.</p>
+
+  <!-- 1 · the list, one expanded -->
+  <section class="sec">
+    <h2>1 · three tags, one expanded</h2>
+    <div class="gallery">
+      <div class="panel">
+        <div class="phead">
+          <span class="ptitle">Tags</span>
+          <div class="pactions">
+            <button aria-label="New tag" title="New tag">+</button>
+            <button aria-label="Collapse panel" title="Collapse panel">‹</button>
+          </div>
+        </div>
+        <div class="tags-list">
+          <div class="tag-group">
+            <div class="tab-item-wrap">
+              <button class="tab-item" data-tag-color="green" aria-expanded="true" aria-controls="tag-notes-0" title="finance">
+                <span class="tab-item-tag" aria-hidden="true"></span>
+                <span class="tab-item-name">finance</span>
+                <span class="tag-count">3<span class="sr" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)"> notes</span></span>
+                <span class="tag-chevron" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg></span>
+              </button>
+            </div>
+            <ul class="tag-notes" id="tag-notes-0">
+              <li><button class="tab-item tag-note" title="finance/2026-budget.md">2026-budget.md</button></li>
+              <li><button class="tab-item tag-note" title="finance/invoices.md">invoices.md</button></li>
+              <li><button class="tab-item tag-note" title="finance/ledger.md">ledger.md</button></li>
+            </ul>
+          </div>
+          <div class="tag-group">
+            <div class="tab-item-wrap">
+              <button class="tab-item" data-tag-color="blue" aria-expanded="false" aria-controls="tag-notes-1" title="hardware">
+                <span class="tab-item-tag" aria-hidden="true"></span>
+                <span class="tab-item-name">hardware</span>
+                <span class="tag-count">0</span>
+                <span class="tag-chevron" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg></span>
+              </button>
+            </div>
+            <ul class="tag-notes" id="tag-notes-1" hidden></ul>
+          </div>
+          <div class="tag-group">
+            <div class="tab-item-wrap">
+              <button class="tab-item" data-tag-color="purple" aria-expanded="false" aria-controls="tag-notes-2" title="someday">
+                <span class="tab-item-tag" aria-hidden="true"></span>
+                <span class="tab-item-name">someday</span>
+                <span class="tag-count">1<span class="sr" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)"> note</span></span>
+                <span class="tag-chevron" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg></span>
+              </button>
+            </div>
+            <ul class="tag-notes" id="tag-notes-2" hidden></ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel theme-light">
+        <div class="phead">
+          <span class="ptitle">Tags</span>
+          <div class="pactions">
+            <button aria-label="New tag" title="New tag">+</button>
+            <button aria-label="Collapse panel" title="Collapse panel">‹</button>
+          </div>
+        </div>
+        <div class="tags-list">
+          <div class="tag-group">
+            <div class="tab-item-wrap">
+              <button class="tab-item" data-tag-color="green" aria-expanded="true" aria-controls="ltag-notes-0" title="finance">
+                <span class="tab-item-tag" aria-hidden="true"></span>
+                <span class="tab-item-name">finance</span>
+                <span class="tag-count">3</span>
+                <span class="tag-chevron" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg></span>
+              </button>
+            </div>
+            <ul class="tag-notes" id="ltag-notes-0">
+              <li><button class="tab-item tag-note" title="finance/2026-budget.md">2026-budget.md</button></li>
+              <li><button class="tab-item tag-note" title="finance/invoices.md">invoices.md</button></li>
+              <li><button class="tab-item tag-note" title="finance/ledger.md">ledger.md</button></li>
+            </ul>
+          </div>
+          <div class="tag-group">
+            <div class="tab-item-wrap">
+              <button class="tab-item" data-tag-color="blue" aria-expanded="false" aria-controls="ltag-notes-1" title="hardware">
+                <span class="tab-item-tag" aria-hidden="true"></span>
+                <span class="tab-item-name">hardware</span>
+                <span class="tag-count">0</span>
+                <span class="tag-chevron" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg></span>
+              </button>
+            </div>
+          </div>
+          <div class="tag-group">
+            <div class="tab-item-wrap">
+              <button class="tab-item" data-tag-color="purple" aria-expanded="false" aria-controls="ltag-notes-2" title="someday">
+                <span class="tab-item-tag" aria-hidden="true"></span>
+                <span class="tab-item-name">someday</span>
+                <span class="tag-count">1</span>
+                <span class="tag-chevron" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg></span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="cap"><b>Geometry.</b> Row 30 = <code>--control-h-md</code>, padding <code>3px 6px 3px 10px</code>,
+      radius 4. Swatch 8, then 2 + 2 px of gap, so the name starts 28 px from the panel edge; a note's name
+      lands on the same edge (list 6 + indent 12 + row 10). Expanded = chevron rotated 90°, no face change.
+      A zero-count tag keeps its row and its chevron.</p>
+  </section>
+
+  <!-- 2 · row menu and the colour flyout -->
+  <section class="sec">
+    <h2>2 · row menu · <code>Colour ▸</code></h2>
+    <div class="gallery">
+      <div class="wrap">
+        <div class="panel">
+          <div class="phead">
+            <span class="ptitle">Tags</span>
+            <div class="pactions"><button aria-label="New tag">+</button><button aria-label="Collapse panel">‹</button></div>
+          </div>
+          <div class="tags-list">
+            <div class="tag-group">
+              <div class="tab-item-wrap">
+                <button class="tab-item" data-tag-color="green" aria-expanded="false" aria-haspopup="menu" title="finance" style="background:var(--surface-raised)">
+                  <span class="tab-item-tag" aria-hidden="true"></span>
+                  <span class="tab-item-name">finance</span>
+                  <span class="tag-count">3</span>
+                  <span class="tag-chevron" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg></span>
+                </button>
+              </div>
+            </div>
+            <div class="tag-group">
+              <div class="tab-item-wrap">
+                <button class="tab-item" data-tag-color="blue" title="hardware">
+                  <span class="tab-item-tag" aria-hidden="true"></span>
+                  <span class="tab-item-name">hardware</span>
+                  <span class="tag-count">0</span>
+                  <span class="tag-chevron" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg></span>
+                </button>
+              </div>
+            </div>
+            <div class="tag-group">
+              <div class="tab-item-wrap">
+                <button class="tab-item" data-tag-color="purple" title="someday">
+                  <span class="tab-item-tag" aria-hidden="true"></span>
+                  <span class="tab-item-name">someday</span>
+                  <span class="tag-count">1</span>
+                  <span class="tag-chevron" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg></span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="menu" style="left:180px;top:74px" role="menu" aria-label="finance actions">
+          <button role="menuitem">Rename…</button>
+          <button role="menuitem" class="sub">Colour</button>
+          <hr>
+          <button role="menuitem" class="danger">Delete</button>
+          <div class="menu fly" role="menu" aria-label="Colour" style="top:33px">
+            <button role="menuitem"><span class="menu-swatch" data-tag-color="red"></span>Red</button>
+            <button role="menuitem"><span class="menu-swatch" data-tag-color="amber"></span>Amber</button>
+            <button role="menuitem"><span class="menu-swatch" data-tag-color="green"></span>Green<kbd>Current</kbd></button>
+            <button role="menuitem"><span class="menu-swatch" data-tag-color="blue"></span>Blue</button>
+            <button role="menuitem"><span class="menu-swatch" data-tag-color="purple"></span>Purple</button>
+            <button role="menuitem"><span class="menu-swatch" data-tag-color="slate"></span>Slate</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="cap"><b>Three rows, one flyout.</b> <code>Rename…</code>, <code>Colour ▸</code>, separator,
+      <code>Delete</code> in danger. The stored colour is marked <code>Current</code> in the menu's existing
+      right-hand slot — marked, not disabled, and still operable. <code>Delete</code> has no confirm: the pick
+      is the confirmation. <code>Colour ▸</code> overlaps its parent by 4 px.</p>
+  </section>
+
+  <!-- 3 · the six-swatch step -->
+  <section class="sec">
+    <h2>3 · the six-swatch step — the <code>+</code> flow</h2>
+    <div class="gallery">
+      <div class="menu" style="position:relative;left:0;top:0" role="menu" aria-label='Colour for "hardware"'>
+        <button role="menuitem"><span class="menu-swatch" data-tag-color="red"></span>Red</button>
+        <button role="menuitem"><span class="menu-swatch" data-tag-color="amber"></span>Amber</button>
+        <button role="menuitem"><span class="menu-swatch" data-tag-color="green"></span>Green</button>
+        <button role="menuitem"><span class="menu-swatch" data-tag-color="blue"></span>Blue</button>
+        <button role="menuitem"><span class="menu-swatch" data-tag-color="purple"></span>Purple</button>
+        <button role="menuitem"><span class="menu-swatch" data-tag-color="slate"></span>Slate</button>
+      </div>
+      <div class="menu theme-light" style="position:relative;left:0;top:0" role="menu" aria-label='Colour for "hardware"'>
+        <button role="menuitem"><span class="menu-swatch" data-tag-color="red"></span>Red</button>
+        <button role="menuitem"><span class="menu-swatch" data-tag-color="amber"></span>Amber</button>
+        <button role="menuitem"><span class="menu-swatch" data-tag-color="green"></span>Green</button>
+        <button role="menuitem"><span class="menu-swatch" data-tag-color="blue"></span>Blue</button>
+        <button role="menuitem"><span class="menu-swatch" data-tag-color="purple"></span>Purple</button>
+        <button role="menuitem"><span class="menu-swatch" data-tag-color="slate"></span>Slate</button>
+      </div>
+    </div>
+    <p class="cap"><b>Step 2 of 2.</b> <code>prompt()</code> asks for the name and is a native dialog, so it is
+      not drawn. The menu carries <code>aria-label='Colour for "hardware"'</code> and no painted heading
+      (<code>NB.menu</code> has no titled flyout). Six rows, <code>colorIds()</code> order, no seventh, no hex.
+      Picking one creates the definition with no note attached.</p>
+  </section>
+
+  <!-- 4 · empty -->
+  <section class="sec">
+    <h2>4 · empty</h2>
+    <div class="gallery">
+      <div class="panel">
+        <div class="phead">
+          <span class="ptitle">Tags</span>
+          <div class="pactions"><button aria-label="New tag">+</button><button aria-label="Collapse panel">‹</button></div>
+        </div>
+        <p class="tags-empty" role="status">No tags yet. Create one with +.</p>
+        <div class="tags-list" hidden></div>
+      </div>
+      <div class="panel theme-light">
+        <div class="phead">
+          <span class="ptitle">Tags</span>
+          <div class="pactions"><button aria-label="New tag">+</button><button aria-label="Collapse panel">‹</button></div>
+        </div>
+        <p class="tags-empty" role="status">No tags yet. Create one with +.</p>
+        <div class="tags-list" hidden></div>
+      </div>
+    </div>
+    <p class="cap">One <code>role="status"</code> block, a sibling of the scroller, padding 24 / 16, max measure
+      480. A viewer reads <code>No tags yet.</code> — the empty state never names a control that is not there.</p>
+  </section>
+
+  <!-- 5 · read-only -->
+  <section class="sec">
+    <h2>5 · read-only</h2>
+    <div class="gallery">
+      <div class="wrap">
+        <div class="panel">
+          <div class="phead">
+            <span class="ptitle">Tags</span>
+            <div class="pactions"><button aria-label="Collapse panel">‹</button></div>
+          </div>
+          <div class="tags-list">
+            <div class="tag-group">
+              <div class="tab-item-wrap">
+                <button class="tab-item" data-tag-color="green" aria-expanded="true" aria-controls="rtag-notes-0" title="finance">
+                  <span class="tab-item-tag" aria-hidden="true"></span>
+                  <span class="tab-item-name">finance</span>
+                  <span class="tag-count">3</span>
+                  <span class="tag-chevron" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg></span>
+                </button>
+              </div>
+              <ul class="tag-notes" id="rtag-notes-0">
+                <li><button class="tab-item tag-note" title="finance/2026-budget.md">2026-budget.md</button></li>
+                <li><button class="tab-item tag-note" title="finance/ledger.md">ledger.md</button></li>
+              </ul>
+            </div>
+            <div class="tag-group">
+              <div class="tab-item-wrap">
+                <button class="tab-item" data-tag-color="blue" title="hardware">
+                  <span class="tab-item-tag" aria-hidden="true"></span>
+                  <span class="tab-item-name">hardware</span>
+                  <span class="tag-count">0</span>
+                  <span class="tag-chevron" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg></span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="menu" style="left:180px;top:70px" role="menu" aria-label="finance actions">
+          <button role="menuitem" disabled aria-disabled="true" title="Read-only: tags can’t be changed.">Rename…</button>
+          <button role="menuitem" class="sub" disabled aria-disabled="true" title="Read-only: tags can’t be changed.">Colour</button>
+          <hr>
+          <button role="menuitem" class="danger" disabled aria-disabled="true" title="Read-only: tags can’t be changed.">Delete</button>
+        </div>
+      </div>
+      <div class="panel theme-light">
+        <div class="phead">
+          <span class="ptitle">Tags</span>
+          <div class="pactions"><button aria-label="Collapse panel">‹</button></div>
+        </div>
+        <div class="tags-list">
+          <div class="tag-group">
+            <div class="tab-item-wrap">
+              <button class="tab-item" data-tag-color="green" aria-expanded="true" aria-controls="lrtag-notes-0" title="finance">
+                <span class="tab-item-tag" aria-hidden="true"></span>
+                <span class="tab-item-name">finance</span>
+                <span class="tag-count">3</span>
+                <span class="tag-chevron" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg></span>
+              </button>
+            </div>
+            <ul class="tag-notes" id="lrtag-notes-0">
+              <li><button class="tab-item tag-note" title="finance/2026-budget.md">2026-budget.md</button></li>
+              <li><button class="tab-item tag-note" title="finance/ledger.md">ledger.md</button></li>
+            </ul>
+          </div>
+          <div class="tag-group">
+            <div class="tab-item-wrap">
+              <button class="tab-item" data-tag-color="blue" title="hardware">
+                <span class="tab-item-tag" aria-hidden="true"></span>
+                <span class="tab-item-name">hardware</span>
+                <span class="tag-count">0</span>
+                <span class="tag-chevron" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg></span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="cap">The <code>+</code> is gone, not disabled. Rows still expand and notes still open. The menu
+      opens so the reason is reachable; its three rows are <code>disabled</code> with the shipped title
+      <code>Read-only: tags can’t be changed.</code></p>
+  </section>
+
+  <!-- 6 · 140 floor -->
+  <section class="sec">
+    <h2>6 · 140 px floor</h2>
+    <div class="gallery">
+      <div class="panel floor">
+        <div class="phead">
+          <span class="ptitle">Tags</span>
+          <div class="pactions"><button aria-label="New tag">+</button><button aria-label="Collapse panel">‹</button></div>
+        </div>
+        <div class="tags-list">
+          <div class="tag-group">
+            <div class="tab-item-wrap">
+              <button class="tab-item" data-tag-color="green" aria-expanded="true" aria-controls="ftag-notes-0" title="driver bring-up">
+                <span class="tab-item-tag" aria-hidden="true"></span>
+                <span class="tab-item-name">driver bring-up</span>
+                <span class="tag-count">3</span>
+                <span class="tag-chevron" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg></span>
+              </button>
+            </div>
+            <ul class="tag-notes" id="ftag-notes-0">
+              <li><button class="tab-item tag-note" title="notes/bringup.md">bringup.md</button></li>
+            </ul>
+          </div>
+          <div class="tag-group">
+            <div class="tab-item-wrap">
+              <button class="tab-item" data-tag-color="slate" title="datasheets">
+                <span class="tab-item-tag" aria-hidden="true"></span>
+                <span class="tab-item-name">datasheets</span>
+                <span class="tag-count">12</span>
+                <span class="tag-chevron" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg></span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="panel floor theme-light">
+        <div class="phead">
+          <span class="ptitle">Tags</span>
+          <div class="pactions"><button aria-label="New tag">+</button><button aria-label="Collapse panel">‹</button></div>
+        </div>
+        <div class="tags-list">
+          <div class="tag-group">
+            <div class="tab-item-wrap">
+              <button class="tab-item" data-tag-color="green" aria-expanded="true" aria-controls="lftag-notes-0" title="driver bring-up">
+                <span class="tab-item-tag" aria-hidden="true"></span>
+                <span class="tab-item-name">driver bring-up</span>
+                <span class="tag-count">3</span>
+                <span class="tag-chevron" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg></span>
+              </button>
+            </div>
+            <ul class="tag-notes" id="lftag-notes-0">
+              <li><button class="tab-item tag-note" title="notes/bringup.md">bringup.md</button></li>
+            </ul>
+          </div>
+          <div class="tag-group">
+            <div class="tab-item-wrap">
+              <button class="tab-item" data-tag-color="slate" title="datasheets">
+                <span class="tab-item-tag" aria-hidden="true"></span>
+                <span class="tab-item-name">datasheets</span>
+                <span class="tag-count">12</span>
+                <span class="tag-chevron" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg></span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="cap">The name ellipsizes first; the swatch, the count (2ch) and the chevron (14) keep their boxes,
+      and the title and both header actions stay. The note row keeps its indent at 12 px, so its name still
+      lines up with the tag's.</p>
+  </section>
+
+  <!-- 7 · 24 tags -->
+  <section class="sec">
+    <h2>7 · 24 tags</h2>
+    <div class="gallery">
+      <div class="panel" id="many-panel">
+        <div class="phead">
+          <span class="ptitle">Tags</span>
+          <div class="pactions"><button aria-label="New tag">+</button><button aria-label="Collapse panel">‹</button></div>
+        </div>
+        <div class="tags-list" id="many"></div>
+      </div>
+    </div>
+    <p class="cap">Twenty-four rows in one scroller with <code>scrollbar-gutter: stable</code>. The <code>+</code>
+      stays enabled: the 25th create is refused by <code>tags.js</code> and the notice explains why.</p>
+  </section>
+
+  <!-- 8 · phone -->
+  <section class="sec">
+    <h2>8 · 390 phone drawer</h2>
+    <div class="gallery">
+      <div class="phone">
+        <div class="scrim"></div>
+        <div class="drawer">
+          <div class="dhead">
+            <span class="ptitle">Tags</span>
+            <div class="pactions">
+              <button aria-label="New tag" style="width:44px;height:44px">+</button>
+              <button aria-label="Close panel" class="dclose" style="margin-left:0">✕</button>
+            </div>
+          </div>
+          <div class="tags-list">
+            <div class="tag-group">
+              <div class="tab-item-wrap">
+                <button class="tab-item" data-tag-color="green" aria-expanded="true" aria-controls="ptag-notes-0" title="finance">
+                  <span class="tab-item-tag" aria-hidden="true"></span>
+                  <span class="tab-item-name">finance</span>
+                  <span class="tag-count">3</span>
+                  <span class="tag-chevron" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg></span>
+                </button>
+                <button class="tag-more" aria-label="finance actions" aria-haspopup="menu" aria-expanded="false">⋯</button>
+              </div>
+              <ul class="tag-notes" id="ptag-notes-0">
+                <li><button class="tab-item tag-note" title="finance/2026-budget.md">2026-budget.md</button></li>
+                <li><button class="tab-item tag-note" title="finance/ledger.md">ledger.md</button></li>
+              </ul>
+            </div>
+            <div class="tag-group">
+              <div class="tab-item-wrap">
+                <button class="tab-item" data-tag-color="blue" aria-expanded="false" aria-controls="ptag-notes-1" title="hardware">
+                  <span class="tab-item-tag" aria-hidden="true"></span>
+                  <span class="tab-item-name">hardware</span>
+                  <span class="tag-count">0</span>
+                  <span class="tag-chevron" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg></span>
+                </button>
+                <button class="tag-more" aria-label="hardware actions" aria-haspopup="menu" aria-expanded="true">⋯</button>
+              </div>
+              <ul class="tag-notes" id="ptag-notes-1" hidden></ul>
+            </div>
+            <div class="tag-group">
+              <div class="tab-item-wrap">
+                <button class="tab-item" data-tag-color="purple" aria-expanded="false" aria-controls="ptag-notes-2" title="someday">
+                  <span class="tab-item-tag" aria-hidden="true"></span>
+                  <span class="tab-item-name">someday</span>
+                  <span class="tag-count">1</span>
+                  <span class="tag-chevron" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg></span>
+                </button>
+                <button class="tag-more" aria-label="someday actions" aria-haspopup="menu" aria-expanded="false">⋯</button>
+              </div>
+              <ul class="tag-notes" id="ptag-notes-2" hidden></ul>
+            </div>
+          </div>
+        </div>
+        <div class="menu" style="left:196px;top:172px;right:auto" role="menu" aria-label="hardware actions">
+          <button role="menuitem">Rename…</button>
+          <button role="menuitem" class="sub">Colour</button>
+          <hr>
+          <button role="menuitem" class="danger">Delete</button>
+        </div>
+      </div>
+      <div class="phone theme-light">
+        <div class="scrim"></div>
+        <div class="drawer">
+          <div class="dhead">
+            <span class="ptitle">Tags</span>
+            <div class="pactions">
+              <button aria-label="New tag" style="width:44px;height:44px">+</button>
+              <button aria-label="Close panel" class="dclose" style="margin-left:0">✕</button>
+            </div>
+          </div>
+          <div class="tags-list">
+            <div class="tag-group">
+              <div class="tab-item-wrap">
+                <button class="tab-item" data-tag-color="green" aria-expanded="true" aria-controls="lptag-notes-0" title="finance">
+                  <span class="tab-item-tag" aria-hidden="true"></span>
+                  <span class="tab-item-name">finance</span>
+                  <span class="tag-count">3</span>
+                  <span class="tag-chevron" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg></span>
+                </button>
+                <button class="tag-more" aria-label="finance actions" aria-haspopup="menu" aria-expanded="false">⋯</button>
+              </div>
+              <ul class="tag-notes" id="lptag-notes-0">
+                <li><button class="tab-item tag-note" title="finance/2026-budget.md">2026-budget.md</button></li>
+                <li><button class="tab-item tag-note" title="finance/ledger.md">ledger.md</button></li>
+              </ul>
+            </div>
+            <div class="tag-group">
+              <div class="tab-item-wrap">
+                <button class="tab-item" data-tag-color="blue" aria-expanded="false" aria-controls="lptag-notes-1" title="hardware">
+                  <span class="tab-item-tag" aria-hidden="true"></span>
+                  <span class="tab-item-name">hardware</span>
+                  <span class="tag-count">0</span>
+                  <span class="tag-chevron" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg></span>
+                </button>
+                <button class="tag-more" aria-label="hardware actions" aria-haspopup="menu" aria-expanded="false">⋯</button>
+              </div>
+            </div>
+            <div class="tag-group">
+              <div class="tab-item-wrap">
+                <button class="tab-item" data-tag-color="purple" aria-expanded="false" aria-controls="lptag-notes-2" title="someday">
+                  <span class="tab-item-tag" aria-hidden="true"></span>
+                  <span class="tab-item-name">someday</span>
+                  <span class="tag-count">1</span>
+                  <span class="tag-chevron" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg></span>
+                </button>
+                <button class="tag-more" aria-label="someday actions" aria-haspopup="menu" aria-expanded="false">⋯</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="cap"><b>Drawer</b> <code>min(86vw, 340px)</code>. Rows 44, note rows 44, <code>+</code> 44, kebab
+      44 × 44 and always visible: <code>contextmenu</code> is never the only path. The swatch stays 8 px — it is
+      a mark, not a target. A tap on a note opens it and closes the drawer.</p>
+  </section>
+
+  <p class="cap">The tab mark and the <code>Tag ▸</code> tab menu are in <b>tab-bar.md</b>; the model, the caps
+    and the merge are in <b>../architecture/tab-tags.md</b>. Every value here is a token from
+    <b>foundations.md</b>; the row box is the Tabs view's.</p>
+</div>
+<script>
+(function(){
+  var list = document.getElementById("many");
+  var colors = ["red","amber","green","blue","purple","slate"];
+  var names = ["finance","someday","hardware","driver bring-up","datasheets","bench notes","inbox",
+    "reading","release","errata","power","emc","rtos","bootloader","timing","memory","uart","spi",
+    "i2c","can","pcb rev b","thermal","budget","ideas"];
+  for (var i = 0; i < 24; i++) {
+    var group = document.createElement("div");
+    group.className = "tag-group";
+    group.innerHTML =
+      '<div class="tab-item-wrap"><button class="tab-item" data-tag-color="' + colors[i % 6] +
+      '" aria-expanded="false" aria-controls="many-' + i + '" title="' + names[i] + '">' +
+      '<span class="tab-item-tag" aria-hidden="true"></span>' +
+      '<span class="tab-item-name">' + names[i] + '</span>' +
+      '<span class="tag-count">' + (i % 5) + '</span>' +
+      '<span class="tag-chevron" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg></span>' +
+      '</button></div><ul class="tag-notes" id="many-' + i + '" hidden></ul>';
+    list.appendChild(group);
+  }
+
+  var root = document.documentElement, state = "theme-dark";
+  var b = document.createElement("button");
+  b.className = "toggle";
+  b.textContent = "Light";
+  b.onclick = function () {
+    state = state === "theme-dark" ? "theme-light" : "theme-dark";
+    root.className = state;
+    b.textContent = state === "theme-dark" ? "Light" : "Dark";
+  };
+  document.body.appendChild(b);
+})();
+</script>
+</body>
+</html>

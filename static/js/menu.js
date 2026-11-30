@@ -191,7 +191,9 @@
 
   function buildButton(item) {
     const btn = document.createElement("button");
-    btn.textContent = item.label;
+    // The optional palette swatch leads the label (context-menus.md §2.2.1).
+    if (item.swatch) btn.appendChild(buildSwatch(item.swatch));
+    btn.appendChild(document.createTextNode(item.label));
     if (item.danger) btn.classList.add("danger");
     if (item.disabled) {
       // Disabled entries advertise an unavailable command; they carry the
@@ -204,6 +206,16 @@
     }
     appendKbd(btn, item.kbd);
     return btn;
+  }
+
+  /* An 8 px dot in the item's palette id: presentation only. Empty and hidden
+   * from the tree, so the row's name stays exactly its label. */
+  function buildSwatch(id) {
+    const dot = document.createElement("span");
+    dot.className = "menu-swatch";
+    dot.dataset.tagColor = id;
+    dot.setAttribute("aria-hidden", "true");
+    return dot;
   }
 
   function buildSubmenu(item) {
