@@ -3795,7 +3795,7 @@ body > #nb-menu .submenu.open {
  * generic h1-h6 rule above so it wins the cascade. */
 .markdown-body > :first-child { margin-top: 0; }
 .markdown-body h1 { font-size: 1.9em; border-bottom: var(--stroke-1) solid var(--border); padding-bottom: .2em; }
-.markdown-body h2 { font-size: 1.5em; border-bottom: var(--stroke-1) solid var(--border); padding-bottom: .2em; }
+.markdown-body h2 { font-size: 1.5em; }
 .markdown-body h3 { font-size: 1.25em; }
 /* h4-h6 step down and apart from prose (reader.md §2.2, docs/ui/heading-level-
  * options.md §9). h5 and h6 are told apart by case and colour, not by size:

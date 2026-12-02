@@ -72,7 +72,7 @@ not a formatting command, so it gets its own separator and sits outside the
 right-hand action cluster — but the cluster's `margin-left:auto`
 (`style.css:1380-1385`) still pins Preview/Save/Close to the right edge.
 
-At 772 px the bar wraps to two rows and at 353 px to four
+At 704 px the bar wraps to two rows and at 393 px to three
 ([`hybrid-mode.md`](hybrid-mode.md) §1.2). One more 28 px control can add a
 wrap at the boundary; that is the bar's normal behaviour and is not an
 exception.

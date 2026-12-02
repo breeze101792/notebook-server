@@ -57,7 +57,7 @@ same `NB.hybrid.enter()` path, so nothing else about entry changes.
 |---|---|---|
 | Button | `.active`: `background: var(--accent)`, `color: #fff` | `style.css:2685-2688` |
 | Topbar | `.editing`: `--accent-soft` face, `--accent` bottom border | `style.css:2647-2651` |
-| Edit bar | shown in the `hybrid` context; 63 px at 772 (2 rows), 119 px at 353 (4 rows); Preview hidden, Save appears when dirty | `hybrid.js:6964-6971`; `style.css:574-618` |
+| Edit bar | shown in the `hybrid` context; 65 px at 704 (2 rows), 92 px at 393 (3 rows); Preview hidden, Save appears when dirty | `hybrid.js:6964-6971`; `style.css:574-618` |
 | Close | visible; text `✕` desktop, `Done` phone; `aria-label="Exit WYSIWYG mode"` | `hybrid.js:6972-6979` |
 | Save | hidden on desktop, visible on phone at entry; label `💾` while hybrid is active | `hybrid.js:46`, `:6980-6988` |
 | Page | `contenteditable="true"`, `.hybrid-editing`, 2 px inset outline, 20 px top padding | `hybrid.js:6951-6960`; `style.css:2694-2701`, `:2737-2740` |
@@ -78,13 +78,13 @@ button's *hover* with the pale `--accent-soft` face and white text because
 |---|---|---|---|
 | Topbar | `--surface-panel`, `--border` bottom | `--accent-soft` face, `--accent` bottom | `style.css:2647-2651` |
 | Tab bar | 34 px | unchanged | `style.css:494` |
-| Edit bar | hidden | 63 px at 772, 119 at 353; wraps, `--surface-panel` | `style.css:574-618` |
+| Edit bar | hidden | 65 px at 704, 92 at 393; wraps, `--surface-panel` | `style.css:574-618` |
 | Page top padding | 16 px | 20 px | `style.css:2396`, `:2737-2739` |
 | Page bottom padding | `--viewer-tail` 48 | unchanged | `style.css:2739` |
 | Side panel, outline, rail | — | unchanged | — |
 
 Entry changes no type size, block margin, colour of prose, table or code block. The first
-block moves down by the bar plus 4 px of page padding: 67 px at 772, 123 px at 353. The bar's
+block moves down by the bar plus 4 px of page padding: 69 px at 704, 96 px at 393. The bar's
 appearance is part of the entry delta, not a hidden cost.
 
 ### 1.4 Exit

@@ -46,7 +46,7 @@ Chromium at 1280 × 800 with the default panes (`--font-scale: 1`), not estimate
 
 Edit mode always starts in **split** (`showPreview = true`, `viewer.js:919`). `Preview`
 toggles the right pane without leaving edit mode (`viewer.js:1164-1180`). The split is a
-true 50 / 50: measured 386.5 px for `#cm-host` and 385.5 px for `#viewer` in a 772 px
+true 50 / 50: measured 352.5 px for `#cm-host` and 351.5 px for `#viewer` in a 704 px
 column, the 1 px difference matching the host's `border-right` (`style.css:2544-2549`).
 
 The preview in split is a live re-render of the buffer, debounced 150 ms
@@ -115,11 +115,11 @@ else in the column is fixed to it.
 
 | Editor column | Rows | Bar height | Source |
 |---|---|---|---|
-| 772 (1280, default panes) | 2 | **63 px** | measured |
-| 353 (861, default panes) | 4 | **119 px** | measured |
+| 704 (1280, default panes) | 2 | **65 px** | measured |
+| 393 (861, default panes) | 3 | **92 px** | measured |
 | phone | 1 (strip) | 52 px | `style.css:7102` |
 
-`shell-frame.md` §1.1 shows 63 at 772 and 119 at 353 for this bar. The 57 px figure is the
+`shell-frame.md` §1.1 shows 65 at 704 and 92 at 393 for this bar. The 57 px figure is the
 edit-window token (`--edit-bar-h`, `style.css:8535`), not this bar.
 
 ---
@@ -182,7 +182,7 @@ label stays `Preview` in both states. Do not rename it to "Hide preview".
 | `Save` | `--accent` text, weight 600 | `--accent`, `--fw-semibold` | `:1170-1173` |
 
 Measured: a glyph button is 28 × 26; `Preview` is 64.7 × 26; `Close` is 49.5 × 26 (61.3 when
-`.unsaved` adds the dot). The bar's own box is 63 px tall at 772 and 119 px at 353.
+`.unsaved` adds the dot). The bar's own box is 65 px tall at 704 and 92 px at 393.
 
 Text buttons grow with their label; `H1`–`H6` sit on the 28 px floor. There is no icon
 sprite in this bar yet — the glyphs are characters (foundations §9.3 lists them for
@@ -202,7 +202,7 @@ same rule and forbids a fourth overflow model.
 Consequences that follow from wrapping and are shipped:
 
 1. `margin-left: auto` on `.eb-actions` pins the group to the right edge **of the last
-   row** (`style.css:1167`). At 772 the group sits on row 2; at 861 it sits on row 4.
+   row** (`style.css:1167`). At 704 the group sits on row 2; at 393 it sits on row 3.
 2. A menu anchored to a row-1 button opens over row 2. The emoji panel does exactly that
    (`top: 100%` of `.eb-emoji-wrap`, `style.css:679-694`; measured y = 112, bar bottom
    143).
@@ -371,7 +371,7 @@ that file is next touched.)
 |---|---|---|
 | Trigger | `Mod+F`; `F3` / `Mod+G` next and previous; `Esc` closes when the panel is focused | CM base keymap |
 | Placement | bottom, `position: sticky`, `z-index: 300`, `bottom: 0`, inside the editor box | measured |
-| Height | 74.2 px (two wrapped rows of controls at 386.5 px of editor width) | measured |
+| Height | 73.2 px (two wrapped rows of controls at 352.5 px of editor width) | measured |
 | Face | `#f5f5f5` with black text — the light theme, in both themes | measured |
 | Contents | Find field, `next` `previous` `all` `match case` `regexp` `by word` `replace` `replace all`, `×` | measured |
 | Focus | the find field takes focus on open | measured |
@@ -532,7 +532,7 @@ not describe autosave as an editor feature.
 | **Very long file** | as clean/dirty | full file, wrapped, virtualised by CM6 | live, debounced | `setValue` replaces the whole doc in one transaction | `cm-bridge.js:507-516` |
 | **CM6 load failure** | shown | empty pane, no message | live | Half-entered mode | `viewer.js:913-916` |
 | **Vim on, source** | **hidden entirely** | full, block cursor | live | `:w` / `:q` replace the bar | `editbar.js:993-1005` |
-| **Narrow (353)** | 4 rows, 119 px | 177 px wide | 176 px | No reflow beyond wrapping | measured |
+| **Narrow (393)** | 3 rows, 92 px | 197 px wide | 196 px | No reflow beyond wrapping | measured |
 | **Phone** | strip, no editor | `display: none` | phone reader | Source editing does not exist here | `style.css:7085-7087`, `:7112-7114` |
 
 Two of these are gaps rather than states: *saving* has no representation, and *read-only*
@@ -589,9 +589,9 @@ it on exit (`:610`). `Close` returns focus to the page body, not to `#edit-toggl
 
 | Width | Shell | Bar | Editor / preview | Note |
 |---|---|---|---|---|
-| 1280 | desktop, column 772 | 2 rows, 63 px | 386.5 / 385.5 | the default |
+| 1280 | desktop, column 704 | 2 rows, 65 px | 352.5 / 351.5 | the default |
 | 1280 + XL | same | 2 rows at 1.0; the row count grows with the type because `--text-ui-lg` is rem | same | no px type in the bar |
-| 861 | desktop, column 353 | **4 rows, 119 px** | 177 / 176 | a third of the column is toolbar |
+| 861 | desktop, column 393 | **3 rows, 92 px** | 197 / 196 | a third of the column is toolbar |
 | 860 | phone shell | strip only, no editor | no editor | `style.css:6975` |
 | 720 | phone shell | strip, scrolls, 52 px | no editor | measured `--ui-mode: phone` |
 | 520 | phone shell | strip | no editor | — |
@@ -642,7 +642,7 @@ as in `hybrid-mode.md`.
 
 | Value | Where | Why it stays |
 |---|---|---|
-| button `26px` height | `:589` | Between `--control-h-sm` 24 and `--control-h-md` 30. The bar's 26 is what the user sees; snapping to 30 changes 63 px → 71 px. §10 P12 |
+| button `26px` height | `:589` | Between `--control-h-sm` 24 and `--control-h-md` 30. The bar's 26 is what the user sees; snapping to 30 changes 65 px → 73 px. §10 P12 |
 | button `0 6px` padding, `min-width: 28px` | `:588-590` | 6 px is a half-step that predates the grid; the 28 floor keeps `H1`–`H6` square-ish |
 | separator `18px`, `margin: 0 4px` | `:612-613` | 18 is not a rung; 20 (`--space-5`-tall) would move the seam |
 | menu `min-width` 180 / 170 / 150 | `:632`, `:647`, `:655`, `:672` | Chosen per menu for its longest label |
@@ -696,9 +696,9 @@ exceptions; the rest describe shipped behaviour.
 
 | # | Criterion | File | Observable |
 |---|---|---|---|
-| **AC1** | Entering edit mode shows the bar and the split; the split is two equal panes | `static/js/viewer.js` | After `#edit-toggle`, `#cm-host` is not `hidden`, `#edit-split` has `.split`, and the two panes measure 386.5 / 385.5 in a 772 px column |
+| **AC1** | Entering edit mode shows the bar and the split; the split is two equal panes | `static/js/viewer.js` | After `#edit-toggle`, `#cm-host` is not `hidden`, `#edit-split` has `.split`, and the two panes measure 352.5 / 351.5 in a 704 px column |
 | **AC2** | `Preview` toggles the right pane and keeps the label `Preview` in both states | `index.html`, `viewer.js` | The viewer hides, `.split` is removed, and `#preview-btn.textContent` stays `Preview`; accent fill appears only when the pane is on |
-| **AC3** | The bar wraps and never scrolls on desktop | `static/css/style.css` | At 1280 the bar is 63 px / 2 rows; at 861 it is 119 px / 4 rows; `scrollWidth === clientWidth` at both |
+| **AC3** | The bar wraps and never scrolls on desktop | `static/css/style.css` | At 1280 the bar is 65 px / 2 rows; at 861 it is 92 px / 3 rows; `scrollWidth === clientWidth` at both |
 | **AC4** | Every control in §2.1 exists once, in that order | `templates/index.html` | 28 buttons in DOM order match the table (27 visible while clean); six separators divide seven groups and the action group is separated by `margin-left: auto`, not a rule |
 | **AC5** | The four menus open downward from their trigger with the shipped geometry | `style.css` | Table / example menus are 170 px wide with 28 px items; the list menu is 180; the emoji panel is 268 × 284 with 8 × 30 px cells and a 208 px grid |
 | **AC6** | The editor is 14 / 22.4 px mono, wrapping, with a 40.6 px gutter | `style.css` | Computed `font` on `.cm-editor` is `14px/22.4px SFMono-Regular…`; no horizontal scrollbar on a long line; the gutter measures 40.6 |
@@ -741,9 +741,9 @@ Nothing here is applied. Each names its reason and its cost.
 | **P9** | Return focus to `#edit-toggle` (or the bar's first control) when the editor closes. | `Close` and `Mod+Shift+E` drop focus to the body; the next `Tab` restarts at the top of the shell. | One `focus()` call in `endEdit`, guarded for the phone and for a tab switch. |
 | **P10** | A vim mode indicator: a 20 px line at the bottom of the split showing `-- INSERT --` / `-- NORMAL --`. | `cm.vim()` is called without `{ status: true }`, so the mode is shown only by the block cursor, and the bar is hidden in vim mode. A first-time vim user has no text cue. | A status strip is a new element inside the editor column; it changes the shipped look and the split height. |
 | **P11** | Sprite the bar glyphs: `↶ ↷ ☑ ☰ 🔗 🖼 😀 ▦ ── {} Tx` and the `📝` topbar toggle become `<use>` symbols at `--icon-md`. | Foundations §9.3 lists them. E5 puts the character in an `aria-hidden` span, which is the stated staging state, not the target. | New symbols, one per glyph, plus the topbar. Every one is a visible repaint; emoji are the widest. |
-| **P12** | Two bar heights, one rule: either snap buttons to `--control-h-md` 30 (bar 71 px at 772) or add `--eb-h: 26px` to the primitive block and read it. | 26 px is the only control height in the app outside the 24 / 30 / 36 / 44 ladder. | Snapping changes every screenshot and the 861 stack (119 → 143). The token keeps the look and costs one declaration. |
+| **P12** | Two bar heights, one rule: either snap buttons to `--control-h-md` 30 (bar 73 px at 704) or add `--eb-h: 26px` to the primitive block and read it. | 26 px is the only control height in the app outside the 24 / 30 / 36 / 44 ladder. | Snapping changes every screenshot and the 861 stack (92 → 104). The token keeps the look and costs one declaration. |
 | **P13** | Snap the draft bar's buttons to `--control-h-md` and `--radius-sm`. | Shipped `4px 10px` padding on `.85rem` measures 27.9 px, and radius is 5 px — the rounding slip `foundations.md` §5.2 names. | Two declarations; the bar grows 2 px. |
-| **P14** | At 861, replace wrapping with a priority overflow: the first N controls, then a `⋯` menu. | Four rows take 119 px of a 353 px column, a third of the writing area. | A new overflow model, which `controls.md` §2.3 forbids adding; it is a redesign of the bar, not a fix. |
+| **P14** | At 861, replace wrapping with a priority overflow: the first N controls, then a `⋯` menu. | Three rows take 92 px of a 393 px column, a third of the writing area. | A new overflow model, which `controls.md` §2.3 forbids adding; it is a redesign of the bar, not a fix. |
 | **P15** | A disabled paint for `.eb:disabled`: `opacity: var(--opacity-disabled)` and `cursor: not-allowed`, per `controls.md` §1.3. | The two list-move items are disabled off a list line, but the `.eb` rule overrides the UA's greying, so they look identical to enabled items and only fail silently on click. | Two declarations; the list menu gains a visible state it never had. |
 | **P16** | Tokenise the vim block cursor: `background: var(--accent)`, glyph `var(--text-on-accent)`, unfocused outline `var(--accent)`. | The block is `#ff9696` with the editor's text colour on top — about 1.9:1 in dark. It is the only mode cue, so its glyph should be legible. | Changes the vim cursor colour for every vim user; two vendor classes to override. |
 

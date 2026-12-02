@@ -184,7 +184,7 @@ Tagged **[H]** manual on a real phone (device matrix in the research document) o
 21. C1 — No action needs hover, right-click, a long-press menu, or a keyboard; every desktop right-click menu has a `…` equivalent [H].
 22. C2 — Every form field renders at 16 px or larger and focusing it does not zoom the page [H].
 23. C3 — Every tappable control measures at least 44 × 44 CSS px, including `…` buttons and drawer rows [D].
-24. C4 — At the desktop breakpoint the shell is unchanged: same four columns, tab strip, widths, and menus [D].
+24. C4 — At the desktop breakpoint the shell is unchanged: same five columns, tab strip, widths, and menus [D].
 25. C5 — Opening a note on a phone adds it to the active session's shared tabs, but never switches the desktop's active session or active tab and never changes its panel widths [D].
 26. C6 — Unreachable and unauthorized are visually distinct: Retry versus sign-in; rotation and keyboard focus preserve the note, drawer state, and draft [H].
 27. M9 — With a note open, **Edit note** enters WYSIWYG mode; the toolbar keeps text on the caret, Save writes, and back/Done/Esc leave before navigating [D]. A viewer sees no edit entry, and no top-bar edit control exists [D].

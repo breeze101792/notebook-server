@@ -709,7 +709,7 @@ a new `setSidebarSide(id, side)` calls `NB.app.setSidebarSide`, which persists w
 | AC10 | `activeViewLeft` and `activeViewRight` are persisted separately and restored on reload, each side landing on its saved view | `test_dom.js` persistence tests updated |
 | AC11 | An old config with `outlineCollapsed: true` boots with `#aux-panel` collapsed, and the first desktop save writes `auxPanelCollapsed` without `outlineCollapsed` (requires §6.3's removal from `DEFAULTS` and both writers) | `tests/test_app.py` + `test_dom.js` |
 | AC12 | With both panels dragged to their caps at 1280, the reader keeps at least 352 px (measures 435) | browser, new |
-| AC13 | At 861 with both panels at their caps, the reader keeps at least 352 px (measures 395); with both at 140 the reader measures 485 | browser, new |
+| AC13 | At 861 with both panels at their caps, the reader keeps at least 352 px (measures 393); with both at 140 the reader measures 485 | browser, new |
 | AC14 | With no visible view homed right, `#activity-bar-right` and `#aux-panel` are both 0 width; the left rail keeps its action buttons; moving or unhiding a view clears the state immediately | browser, new |
 | AC15 | Hiding the last right-homed view collapses the right side and leaves the left untouched | `test_dom.js`, new |
 | AC16 | On the phone, a view homed right opens in the drawer, no right rail or right panel is rendered, and a live desktop→phone flip leaves exactly one host visible in the drawer | `test_mobile_browser.js`, extended |

@@ -192,7 +192,7 @@ footer content. Settings and the dialogs reference it; they do not redefine its 
 | Side panel | 240 default, 140 floor, 480 cap |
 | Outline | 220 default, 520 cap |
 | Tab bar | 34 px; 0 when `hideTabBar` is on |
-| Markdown edit bar | 63 px at 772 (2 rows), 119 at 353 (4 rows) |
+| Markdown edit bar | 65 px at 704 (2 rows), 92 at 393 (3 rows) |
 | Modal edit bar | 57 px line, 44 px controls |
 | Modal box | `min(1320px, 96vw) × min(85vh, 92vh)` |
 | Menu flyout | overlaps its parent menu item by 4 px (`--space-1`); never a positive gap (`controls.md` §2.9.1) |

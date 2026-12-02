@@ -34,7 +34,7 @@ adjacent levels apart without counting characters in the source.
 
 | Rule | Value |
 |---|---|
-| Placement, flow | The page's existing 40 px left padding, except V2 (48 px, §3); the measure is 692 at 1280 and 273 at 861. `position: absolute`, `right: calc(100% + …)`, `top: 0`, `pointer-events: none`, `user-select: none`: off-flow, so the caret and text box are untouched and a click passes through to the heading. |
+| Placement, flow | The page's existing 40 px left padding, except V2 (48 px, §3); the measure is 624 at 1280 and 313 at 861. `position: absolute`, `right: calc(100% + …)`, `top: 0`, `pointer-events: none`, `user-select: none`: off-flow, so the caret and text box are untouched and a click passes through to the heading. |
 | Reveal | `visibility: hidden` → `visible`. `opacity` is not used: reader.md §11 bans it as a state, and a fade is banned with it, so visibility changes in one frame with the same visual result. |
 | Phone | `display: none` inside the single phone query (`style.css:6975`). The gutter is 20 px and the phone has no hover. |
 | Hybrid | `display: none` under `.markdown-body[contenteditable="true"]`; `hybrid-mode.md` §3 allows no gutter chrome on a heading. |
@@ -283,7 +283,12 @@ Five deltas from §9.2/§9.3, each recorded where it lives:
 Two more facts: the AI panel keeps its own flat `.ai-prose-span` h3–h6 ramp
 (`style.css:5826-5833`), because `ai-panel.md` owns it and an assistant reply is not a note
 the user structures; and the h1 rule moved from a literal `1px` to `var(--stroke-1)` so the
-two heading rules cannot drift.
+heading rule cannot drift.
+
+Post-ship correction: the h2 hairline was dropped (`style.css:3798`). V6's ramp separates h2
+from h3 by size alone (1.5 em vs 1.25 em), the `Hn` label names the level in hybrid mode, and
+print and HTML export already ruled h1 only — so the screen was the outlier, not the export.
+`reader.md` §2.2, §2.5, AC4 and §11 now say h1 alone.
 
 Measured in the app at 1.0: the badge is 9 px / 10.8, 13.94 px wide, its left edge 22 px
 inside the 40 px gutter; h5/h6 render at 13.3 / 12.6 px; the phone hides the badge at 390.

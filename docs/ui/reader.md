@@ -61,9 +61,9 @@ max-width**: `max-width: 100%` on the page (`:2399`) and `max-width: none` on
 
 | Viewport | Editor column | Page | Measure | Source |
 |---|---|---|---|---|
-| 1280, default panes | 772 (1280 − 48 − 240 − 220) | 772 | 692 | `style.css:215-227`; `shell-frame.md` §1.2 |
-| 861, default panes | 353 (861 − 48 − 240 − 220) | 353 | 273 | same |
-| 861, panes at the reader floor | 352 | 352 | 272 | `style.css:215-227`; `shell-frame.md` §1.2 |
+| 1280, default panes | 704 (1280 − 2 × 48 − 2 × 240) | 704 | 624 | `style.css:431-448`; `secondary-sidebar.md` §11 |
+| 861, default panes | 393 (panels at the 45 % cap, 185.8 each) | 393 | 313 | same |
+| 861, panes at their 140 floor | 485 | 485 | 405 | same |
 | 390, phone | 390 | 390 (cap 680 + 2 × 20 = 720) | 350 | `style.css:7427-7436` |
 
 A classic (non-overlay) scrollbar subtracts its width from the page; the stylesheet sets
@@ -123,7 +123,7 @@ inherited prose size for width and indent. Line is unitless and inherits.
 |---|---|---|---|---|---|---|
 | `body` prose | `1rem` | 14 | 18.2 | 1.5 | 400 | 0 |
 | `h1` | `1.9em` | 26.6 | 34.58 | 1.25 | 650 | `1.4em 0 .5em` = 37.24 / 13.3 → 48.41 / 17.29 |
-| `h2` | `1.5em` + 1 px rule | 21 | 27.3 | 1.25 | 650 | 29.4 / 10.5 → 38.22 / 13.65 |
+| `h2` | `1.5em` | 21 | 27.3 | 1.25 | 650 | 29.4 / 10.5 → 38.22 / 13.65 |
 | `h3` | `1.25em` | 17.5 | 22.75 | 1.25 | 650 | 24.5 / 8.75 → 31.85 / 11.38 |
 | `h4` | `1.05em` | 14.7 | 19.11 | 1.25 | 650 | 20.58 / 7.35 → 26.75 / 9.56 |
 | `h5` | `.95em`, uppercase, tracked | 13.3 | 17.29 | 1.25 | 650 | 18.62 / 6.65 → 24.21 / 8.65 |
@@ -142,10 +142,9 @@ Sources: `h1`–`h6` `style.css:3661-3667`, `h1` `:3673`, `h2` `:3674`, `h3` `:3
 quote `:3811`, inline code `:3828`, `hr` `:4362`.
 
 `h1` adds `padding-bottom: .2em` (5.32 → 6.92) and a 1 px `--border` bottom rule
-(`:3673`); `h2` gains the same treatment at `:3674` — 4.2 → 5.46 px of padding, a 31.45 px
-block at 1.0 and 40.59 px at 1.3. `h4`–`h6` step below prose — 1.05 em, .95 em uppercase
-and tracked, .9 em muted (`:3679-3681`) — so h5 and h6 are told apart by case and colour
-rather than size. Margins are top / bottom; the arrow separates 1.0 from 1.3. The level
+(`:3673`); it is the only heading with a rule. `h4`–`h6` step below prose — 1.05 em, .95 em
+uppercase and tracked, .9 em muted (`:3679-3681`) — so h5 and h6 are told apart by case and
+colour rather than size. Margins are top / bottom; the arrow separates 1.0 from 1.3. The level
 badge that names a heading under the pointer or the caret is §2.5.
 
 ### 2.3 Rhythm
@@ -201,7 +200,7 @@ variable, so the indent always matches the guides (`:76-80`).
 
 - All six levels: weight 650, line 1.25, `scroll-margin-top: calc(var(--topbar-h) + 8px)`
   (`:3661-3667`).
-- `h1` and `h2` carry a `--border` rule under them (`:3673-3674`). There is no numbering and
+- `h1` carries a `--border` rule under it (`:3797`). There is no numbering and
   no anchor-link glyph. Read mode has no heading chrome at all. In hybrid mode only, one
   9 px `Hn` level label appears in the left gutter on the heading that holds the caret, or
   under the pointer while editing (`style.css:3682-3708`; `hybrid.js`
@@ -394,11 +393,11 @@ not close it. Do not fix it by eye — §9 P2 names the two legal routes.
 
 ### 6.4 Zoom and text size
 
-At `--font-scale: 1.3` the measure does not change (692 px desktop, 350 px phone), so the
+At `--font-scale: 1.3` the measure does not change (624 px desktop, 350 px phone), so the
 line count per paragraph grows and nothing clips: headings, quote, list indent and inline
 code are all em. At 200 % browser zoom the phone shell takes over below 860 px and the
 page keeps its gutter (`foundations.md` §10.6). No reader type or spacing value is a fixed
-px except the page padding, the two 1 px heading rules and the 2 px wikilink offset; the level
+px except the page padding, the 1 px heading rule and the 2 px wikilink offset; the level
 badge is `--text-2xs` 9 px fixed (§2.5).
 
 ---
@@ -409,9 +408,9 @@ badge is `--text-2xs` 9 px fixed (§2.5).
 
 | Width | Shell | Page | Prose | Heading block |
 |---|---|---|---|---|
-| 1280, 1.0 | four columns, editor 772 | 772 / measure 692 | 14 / 21 | 26.6 / 21 / 17.5 / 14.7 |
+| 1280, 1.0 | five columns, editor 704 | 704 / measure 624 | 14 / 21 | 26.6 / 21 / 17.5 / 14.7 |
 | 1280, 1.3 | same | same | 18.2 / 27.3 | 34.58 / 27.3 / 22.75 / 19.11 |
-| 861, 1.0 | desktop at the last pixel, editor 353 | 353 / measure 273 | 14 / 21 | same as 1280 |
+| 861, 1.0 | desktop at the last pixel, editor 393 | 393 / measure 313 | 14 / 21 | same as 1280 |
 | 861, 1.3 | same | same | 18.2 / 27.3 | same |
 
 The heading block is `h1 / h2 / h3 / h4` size; h5 and h6 step below h4 (§2.2). Nothing about
@@ -429,7 +428,7 @@ coarse) and (max-width: 1023px))` (`style.css:6975`). The reader part is `:7422-
 | Padding | `16px 40px 48px` | `16px 20px calc(56px + inset + 24px)`, with the safe-area inset added per side |
 | Prose | `1rem` / 1.5 | `calc(16px × scale)` / **1.65** (16 / 26.4 at 1.0; 20.8 / 34.32 at 1.3) |
 | `h1` | `1.9em`, lh 1.25, `1.4em 0 .5em` | `1.7em`, lh **1.2**, `0 0 .45em`, same 1 px rule |
-| `h2` | `1.5em`, lh 1.25, 1 px rule | `1.4em`, lh 1.25, same rule |
+| `h2` | `1.5em`, lh 1.25 | `1.4em`, lh 1.25 |
 | `h3` | `1.25em`, lh 1.25 | `1.2em`, lh **1.3** |
 | `h4` | `1.05em` | `1.05em` (16.8) |
 | `h5` | `.95em`, uppercase, tracked | unchanged |
@@ -523,9 +522,9 @@ Each is observable in the app or in the mockup and names its file.
 | # | Criterion | File | Observable |
 |---|---|---|---|
 | **AC1** | `#viewer-scroll` is the only scroller and `#viewer-content` is its only child | `templates/index.html` | Scrolling a long note changes `#viewer-scroll.scrollTop`; `getComputedStyle(#viewer-content).overflowY` is `visible`. |
-| **AC2** | The page keeps `16px 40px 48px` and no reading max-width at 1280 | `static/css/style.css` | A full-width paragraph's client rect is 692 px wide in a 772 px editor column; no rule constrains its measure. |
+| **AC2** | The page keeps `16px 40px 48px` and no reading max-width at 1280 | `static/css/style.css` | A full-width paragraph's client rect is 624 px wide in a 704 px editor column; no rule constrains its measure. |
 | **AC3** | Prose is `1rem/1.5` and follows `--font-scale` | `static/css/style.css` | At S/M/L/XL the computed prose size is 12.6 / 14 / 16.1 / 18.2 px and the line is 1.5×. |
-| **AC4** | Headings are 1.9 / 1.5 / 1.25 / 1.05 / .95 / .9 em at weight 650, line 1.25, `1.4em 0 .5em`; h1 and h2 carry a 1 px rule; the first block has no top margin | `static/css/style.css` | A note opening with `h1` starts 16 px below the scroller top; every other heading has 1.4em above it; an h4 computes 14.7 px, h5 is uppercase at 13.3 px, h6 is muted at 12.6 px. |
+| **AC4** | Headings are 1.9 / 1.5 / 1.25 / 1.05 / .95 / .9 em at weight 650, line 1.25, `1.4em 0 .5em`; h1 alone carries a 1 px rule; the first block has no top margin | `static/css/style.css` | A note opening with `h1` starts 16 px below the scroller top; every other heading has 1.4em above it; an h4 computes 14.7 px, h5 is uppercase at 13.3 px, h6 is muted at 12.6 px. |
 | **AC5** | Every block construct carries `.7em` margins; only `hr` and headings differ | `static/css/style.css` | Toggling a paragraph to a list, quote or fence leaves the neighbours still; the collapsed paragraph gap measures 9.8 px at 1.0. |
 | **AC6** | List indent is `--list-indent` and nested lists add `.15em` on top | `static/css/style.css` | A level-2 list starts 44.8 px in at 1.0; the list-drag rail sits on the same x. |
 | **AC7** | A task box is 1em, hangs 1em left, and carries no bullet | `static/css/style.css` | The first character of the task text aligns with a plain item's text; the box is at the marker column. |
@@ -559,7 +558,7 @@ AC11–AC13 are the applied exceptions; every other criterion describes shipped 
   glyph. Read mode shows no heading chrome at all; the 9 px `Hn` level label belongs to
   hybrid mode alone (§2.5).
 - **No card.** No border, radius, shadow or background on `.markdown-body`, a paragraph,
-  a list, a quote or a heading. The h1 and h2 hairline is a rule under the heading's text,
+  a list, a quote or a heading. The h1 hairline is a rule under the heading's text,
   not a box around it. The page is paper.
 - **No editing affordances in read mode.** Hybrid mode owns click-to-edit; the reader
   must not grow hover outlines, pencils or block handles.

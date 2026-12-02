@@ -101,11 +101,11 @@ app's `<main>` (`index.html:359`).
 | Order | `sessionOrder`, the same order the Sessions view shows | `tabs.js:270-283` |
 
 **Columns follow the editor track, not the viewport.** The grid is `auto-fill` at a 280 minimum, so
-the card count is a function of the pane's width. The default shell spends 48 on the rail, 240 on the
-panel and 220 on the outline (`style.css:20-28`), so at 1280 the track is 772 and the usable grid 740
-→ **two** columns; with the outline collapsed the track is 992 and the grid 960 → **three**; with
-both collapsed 1232 / 1200 → **four**; at 900 with both panels open the track is 392 and the grid 360
-→ **one**. The page never fixes a column count.
+the card count is a function of the pane's width. The default shell spends 48 on each rail and 240 on
+each panel (`style.css:431-448`), so at 1280 the track is 704 and the usable grid 672
+→ **two** columns; with the outline collapsed the track is 944 and the grid 912 → **three**; with
+both collapsed 1184 / 1152 → still **three**, because four need 1168; at 900 with both panels open
+the track is 397 and the grid 365 → **one**. The page never fixes a column count.
 
 Every session renders a card, including an empty one: an empty card is the drop target that makes
 "move into this session" reachable. A card never shrinks its rows to fit; the page scrolls.
