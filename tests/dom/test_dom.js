@@ -10036,11 +10036,9 @@ function check(label, cond, extra) {
       // SAME point. The caret repair moved from mousedown to mouseup
       // (a mousedown is left native so a drag-selection can start), so a
       // helper that only dispatched mousedown would leave the pending
-      // press unrepaired. Identical coordinates keep the gesture under
-      // RULE_CLICK_DRAG_PX, so it is treated as a click, not a drag.
-      // jsdom reports a zero-size rect, so the side is chosen by clientY
-      // relative to the rect top: a clientY BELOW the (zero-height) rect's
-      // top+height/2 selects "below".
+      // press unrepaired. The side is chosen by clientY relative to the
+      // band around the zero-height rule: above its midpoint parks at the
+      // block above, below it is the lower side.
       const clickRule = async (below) => {
         const hr = vc.querySelector("hr");
         const opts = { bubbles: true, cancelable: true, button: 0,
@@ -10109,22 +10107,73 @@ function check(label, cond, extra) {
           omegaP && omegaP.parentElement === vc && omegaP.textContent === "omega",
           "alpha=" + (alphaP && alphaP.outerHTML) + " omega=" + (omegaP && omegaP.outerHTML));
       }
-      // Click ABOVE the rule -> root caret directly before it.
+      // Click ABOVE the rule -> the caret lands at the end of the block
+      // above. A root caret before the void rule has no line box of its
+      // own (Chromium paints it on the next block's first line), so the
+      // upper side parks in the neighbouring block instead.
       await loadRuleNote("alpha\n\n---\n\nomega\n");
       {
         const alphaP = Array.from(vc.querySelectorAll("p"))
           .find((p) => p.textContent === "alpha");
         await clickRule(false);
-        check("hybrid hr: clicking above a rule parks the caret at the rule",
-          caretHost() === vc &&
-          window.getSelection().anchorOffset ===
-            Array.prototype.indexOf.call(vc.childNodes, vc.querySelector("hr")),
-          "host=" + (caretHost() && caretHost().id) +
+        check("hybrid hr: clicking above a rule parks the caret at the block above's end",
+          caretHost() === alphaP &&
+          window.getSelection().anchorNode === alphaP &&
+          window.getSelection().anchorOffset === alphaP.childNodes.length,
+          "host=" + (caretHost() && caretHost().tagName) +
           " off=" + window.getSelection().anchorOffset);
         check("hybrid hr: clicking above a rule inserts nothing",
           vc.querySelectorAll("p[data-hybrid-caret]").length === 0 &&
           vc.querySelectorAll("hr").length === 1,
           "placeholders=" + vc.querySelectorAll("p[data-hybrid-caret]").length);
+      }
+      // A shaky click: pointer travel with nothing selected is not a
+      // selection, so the repair must still run -- otherwise the engine's
+      // own caret (below the rule) stands.
+      await loadRuleNote("alpha\n\n---\n\nomega\n");
+      {
+        const hr = vc.querySelector("hr");
+        const alphaP = Array.from(vc.querySelectorAll("p"))
+          .find((p) => p.textContent === "alpha");
+        window.getSelection().removeAllRanges();
+        const y = hr.getBoundingClientRect().top - 20;
+        const down = { bubbles: true, cancelable: true, button: 0, clientX: 5, clientY: y };
+        const up = { bubbles: true, cancelable: true, button: 0, clientX: 5, clientY: y + 12 };
+        hr.dispatchEvent(new window.MouseEvent("mousedown", down));
+        hr.dispatchEvent(new window.MouseEvent("mouseup", up));
+        await tick(10);
+        check("hybrid hr: a shaky click still repairs the caret above the rule",
+          caretHost() === alphaP &&
+          window.getSelection().anchorNode === alphaP,
+          "host=" + (caretHost() && caretHost().tagName));
+      }
+      // A block above the rule that cannot hold a text caret (a code
+      // fence here; a rendered diagram or a table in the app) has no edge
+      // to park in: a root caret before the rule would paint on the NEXT
+      // block's first line, below the rule. The click opens a marked
+      // caret line above the rule instead -- a real line the caret can
+      // sit on, dropped on save while empty.
+      await loadRuleNote("alpha\n\n```js\nlet x=1;\n```\n\n---\n\nomega\n");
+      {
+        const pre = vc.querySelector("pre");
+        const preBefore = pre && pre.outerHTML;
+        await clickRule(false);
+        const hr = vc.querySelector("hr");
+        const line = hr && hr.previousElementSibling;
+        check("hybrid hr: a click above a rule after a fence opens a caret line above it",
+          !!line && line.tagName === "P" &&
+          line.getAttribute("data-hybrid-caret") === "1" &&
+          line.textContent.trim() === "" &&
+          caretHost() === line,
+          "line=" + (line && line.outerHTML));
+        check("hybrid hr: the caret line above a rule leaves the fence intact",
+          pre && pre.parentElement === vc && pre.outerHTML === preBefore,
+          "pre=" + (pre && pre.outerHTML.slice(0, 60)));
+        const mdAfter = window.NB.hybrid.domToMarkdown();
+        check("hybrid hr: the caret line above a rule is not saved",
+          !/data-hybrid/.test(mdAfter) &&
+          /```js\nlet x=1;\n```\n\n\* \* \*\n\nomega/.test(mdAfter),
+          JSON.stringify(mdAfter).slice(-90));
       }
       // Clicking a rule beside an EMPTY heading (as in test.md) must not
       // change the saved markdown: the caret <br> is stripped again.
@@ -10560,9 +10609,9 @@ function check(label, cond, extra) {
 
       // A drag that starts on the rule must not be "repaired" into a
       // collapsed caret: the native selection stands. jsdom has no drag
-      // engine, so the range is built directly; the mouseup carries
-      // movement past RULE_CLICK_DRAG_PX, which is the signal the handler
-      // reads to tell a drag from a click.
+      // engine, so the range is built directly; the mouseup carries a
+      // real non-empty selection, which is the signal the handler reads
+      // to tell a drag from a click.
       await loadRuleNote("alpha\n\n---\n\nomega\n");
       {
         const hr = vc.querySelector("hr");

@@ -1334,8 +1334,9 @@ async function main() {
       const ruleBox = await page.evaluate(() => {
         const hr = document.querySelector("#viewer-content > hr");
         const b = hr.getBoundingClientRect();
+        const next = hr.nextElementSibling.getBoundingClientRect();
         return { x: b.x + b.width / 2, y: b.y + b.height / 2,
-          top: b.top, height: b.height, width: b.width };
+          top: b.top, height: b.height, width: b.width, nextTop: next.top };
       });
       const paraBox = await page.evaluate(() => {
         const ps = document.querySelectorAll("#viewer-content > p");
@@ -1440,25 +1441,87 @@ async function main() {
         collapsedCls.split(/\s+/).indexOf("nb-hr-selected") === -1,
         "class=" + collapsedCls);
 
-      // Back to hybrid for the click-repair check: a plain click on the
-      // rule must still park the caret at the rule (the original fix).
+      // Back to hybrid for the click-repair checks. A plain click on the
+      // rule's upper side parks the caret at the end of the block above:
+      // a root caret before a void rule has no line box and paints on the
+      // next block's first line, which made the click look like it went
+      // below. The lower side keeps a root caret after the rule.
       await page.evaluate(() => window.getSelection().removeAllRanges());
       await page.click("#hybrid-toggle");
       await page.waitForFunction(
         () => document.getElementById("viewer-content")
           .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
-      await page.mouse.click(ruleBox.x, ruleBox.y);
+      // Re-read the rule's live geometry: entering hybrid again after the
+      // preview check can shift the page by a few pixels.
+      const liveRule = await page.evaluate(() => {
+        const hr = document.querySelector("#viewer-content > hr");
+        const b = hr.getBoundingClientRect();
+        const next = hr.nextElementSibling.getBoundingClientRect();
+        return { x: b.x + b.width / 2, y: b.y + b.height / 2,
+          bottom: b.bottom, nextTop: next.top };
+      });
+      await page.mouse.click(liveRule.x, liveRule.y);
       await page.waitForTimeout(120);
       const clickState = await page.evaluate(() => {
         const sel = window.getSelection();
         const vc = document.getElementById("viewer-content");
+        const node = sel.anchorNode;
+        const host = node && node.nodeType === 3 ? node.parentElement : node;
         return { collapsed: sel.isCollapsed,
-          host: sel.anchorNode === vc ? "#viewer-content" :
-            (sel.anchorNode && sel.anchorNode.nodeName) };
+          onRule: node === vc.querySelector(":scope > hr"),
+          host: host === vc ? "#viewer-content" : (host && host.textContent),
+          atEnd: !!node && sel.anchorOffset ===
+            (node.nodeType === 3 ? node.length : host.childNodes.length) };
       });
-      check("real browser hr: a plain click still parks the caret on the rule",
-        clickState.collapsed === true && clickState.host === "#viewer-content",
+      // Chromium parks the upper-side click at the end of the block above;
+      // Firefox keeps its native caret ON the rule (which paints at the
+      // rule's start). Both leave the caret on the clicked side.
+      check("real browser hr: a plain click on the rule's upper side keeps the caret above it",
+        clickState.collapsed === true &&
+        (clickState.onRule ||
+          (clickState.host === "first paragraph" && clickState.atEnd)),
         JSON.stringify(clickState));
+
+      // A shaky click: a few pixels of travel with nothing selected is
+      // still a click. The old movement test skipped the repair and left
+      // the engine's own caret below the rule.
+      await page.mouse.move(liveRule.x, liveRule.y - 4);
+      await page.mouse.down();
+      await page.mouse.move(liveRule.x, liveRule.y + 6, { steps: 3 });
+      await page.mouse.up();
+      await page.waitForTimeout(120);
+      const shakyState = await page.evaluate(() => {
+        const sel = window.getSelection();
+        const vc = document.getElementById("viewer-content");
+        const node = sel.anchorNode;
+        const host = node && node.nodeType === 3 ? node.parentElement : node;
+        return { collapsed: sel.isCollapsed,
+          onRule: node === vc.querySelector(":scope > hr"),
+          host: host === vc ? "#viewer-content" : (host && host.textContent),
+          atEnd: !!node && sel.anchorOffset ===
+            (node.nodeType === 3 ? node.length : host.childNodes.length) };
+      });
+      check("real browser hr: a shaky click still keeps the caret above the rule",
+        shakyState.collapsed === true &&
+        (shakyState.onRule ||
+          (shakyState.host === "first paragraph" && shakyState.atEnd)),
+        JSON.stringify(shakyState));
+
+      await page.mouse.click(liveRule.x, liveRule.nextTop - 3);
+      await page.waitForTimeout(120);
+      const belowState = await page.evaluate(() => {
+        const sel = window.getSelection();
+        const vc = document.getElementById("viewer-content");
+        const hr = vc.querySelector(":scope > hr");
+        return { collapsed: sel.isCollapsed,
+          root: sel.anchorNode === vc,
+          offset: sel.anchorOffset,
+          hrIndex: Array.prototype.indexOf.call(vc.childNodes, hr) };
+      });
+      check("real browser hr: a plain click below the rule parks the caret after it",
+        belowState.collapsed === true && belowState.root &&
+        belowState.offset === belowState.hrIndex + 1,
+        JSON.stringify(belowState));
 
       await page.click("#close-edit-btn");
       await page.waitForFunction(
@@ -1467,6 +1530,100 @@ async function main() {
       check("real browser hr: the file is byte-identical after selecting a rule",
         savedRuleFile === "first paragraph\n\n---\n\nsecond paragraph\n",
         JSON.stringify(savedRuleFile));
+    }
+
+    // --- click above a rule whose block above cannot hold a caret -------
+    // A code fence (or a rendered diagram) above the rule has no text edge
+    // to park in; a root caret there paints on the next block's first
+    // line, i.e. below the rule. The click opens a marked caret line
+    // above the rule instead, and a save drops it while it stays empty.
+    writeNote("notes/rule-fence.md",
+      "alpha\n\n```js\nlet x=1;\n```\n\n---\n\nomega\n");
+    await gotoNote(page, "notes/rule-fence.md");
+    await page.waitForSelector("#viewer-content > hr", { timeout: 15000 });
+    await page.click("#hybrid-toggle");
+    await page.waitForFunction(
+      () => document.getElementById("viewer-content")
+        .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
+    {
+      const box = await page.evaluate(() => {
+        const b = document.querySelector("#viewer-content > hr").getBoundingClientRect();
+        return { x: b.x + 2, y: b.y + b.height / 2 };
+      });
+      await page.mouse.click(box.x, box.y);
+      await page.waitForTimeout(150);
+      const line = await page.evaluate(() => {
+        const vc = document.getElementById("viewer-content");
+        const hr = vc.querySelector(":scope > hr");
+        const el = hr && hr.previousElementSibling;
+        const sel = window.getSelection();
+        const node = sel.anchorNode;
+        const host = node && node.nodeType === 3 ? node.parentElement : node;
+        return { tag: el && el.tagName,
+          onRule: node === hr && sel.isCollapsed,
+          marked: !!(el && el.getAttribute("data-hybrid-caret") === "1"),
+          empty: !!(el && el.textContent.trim() === ""),
+          caretInLine: host === el && sel.isCollapsed };
+      });
+      // Chromium opens a marked line above the rule; Firefox keeps its
+      // native caret on the rule. Either keeps the caret on the upper side.
+      check("real browser hr: a click above a rule after a fence keeps the caret above it",
+        line.onRule ||
+        (line.tag === "P" && line.marked && line.empty && line.caretInLine),
+        JSON.stringify(line));
+      await saveAndExit(page);
+      await page.waitForFunction(
+        () => !window.NB.hybrid.isActive(), null, { timeout: 8000 });
+      const savedLine = readNote("notes/rule-fence.md");
+      check("real browser hr: the empty caret line above a rule is not saved",
+        savedLine === "alpha\n\n```js\nlet x=1;\n```\n\n---\n\nomega\n",
+        JSON.stringify(savedLine));
+    }
+
+    // --- "# " typed at a rule's fresh line makes the <h1> ---------------
+    // Reported defect: clicking below a top-level rule parks the caret at
+    // the rule's edge, and the first keystroke opens a fresh line there.
+    // Typing "# " converted that line to an empty <h1>; the next character
+    // was still read as a rule-edge keystroke and opened ANOTHER line
+    // above it, so the typed title landed in a stray paragraph with an
+    // empty heading below. The fresh line's marker now follows the block
+    // transform (keepCaretMarker), so one line stays one line.
+    writeNote("notes/rule-heading.md", "first paragraph\n\n---\n");
+    await gotoNote(page, "notes/rule-heading.md");
+    await page.waitForSelector("#viewer-content > hr", { timeout: 15000 });
+    await page.click("#hybrid-toggle");
+    await page.waitForFunction(
+      () => document.getElementById("viewer-content")
+        .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
+    {
+      const hrBox = await page.evaluate(() => {
+        const b = document.querySelector("#viewer-content > hr").getBoundingClientRect();
+        return { x: b.x + b.width / 2, y: b.top + b.height + 12 };
+      });
+      await page.mouse.click(hrBox.x, hrBox.y);
+      await page.waitForTimeout(150);
+      // A typing delay lets the deferred live rule fire between keys, the
+      // pace a person types at (the matrix rows use the same discipline).
+      await page.keyboard.type("# Title", { delay: 20 });
+      await page.waitForTimeout(250);
+      const shape = await page.evaluate(() =>
+        Array.from(document.getElementById("viewer-content").children)
+          .map((c) => c.tagName).join(","));
+      check("real browser hr: '# ' below a rule makes one <h1>, no extra line",
+        shape === "P,HR,H1", shape);
+      const headingText = await page.evaluate(() => {
+        const h = document.querySelector("#viewer-content > h1");
+        return h ? h.textContent : null;
+      });
+      check("real browser hr: the typed title lands in the <h1>",
+        headingText === "Title", JSON.stringify(headingText));
+      await saveAndExit(page);
+      await page.waitForFunction(
+        () => !window.NB.hybrid.isActive(), null, { timeout: 8000 });
+      const savedHeading = readNote("notes/rule-heading.md");
+      check("real browser hr: the saved note is the rule then '# Title'",
+        savedHeading === "first paragraph\n\n---\n\n# Title\n\n",
+        JSON.stringify(savedHeading));
     }
 
     check("real browser: no uncaught page errors after rule selection",

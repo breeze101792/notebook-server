@@ -255,16 +255,14 @@
   const HASH_ATTR_PREFIX = "data-hybrid-";
   const HEADING_TAG_RE = /^H[1-6]$/;
   // The class painted on a top-level <hr> that lies inside the current
-  // selection (styled in style.css) and the pointer travel, in pixels,
-  // that turns a rule press into a drag-selection instead of a plain
-  // click. Selection and copy use the browser's own engine in hybrid and
-  // preview mode alike; the <hr> box has only a painted border (zero
-  // height), so the browser's native selection highlight is invisible on
-  // it -- this class is the one visual cue, and it applies in both modes.
-  // Named here so the create/toggle/strip sites (the selection listener,
-  // the change hash, the turndown clone) cannot drift apart.
+  // selection (styled in style.css). Selection and copy use the browser's
+  // own engine in hybrid and preview mode alike; the <hr> box has only a
+  // painted border (zero height), so the browser's native selection
+  // highlight is invisible on it -- this class is the one visual cue, and
+  // it applies in both modes. Named here so the create/toggle/strip sites
+  // (the selection listener, the change hash, the turndown clone) cannot
+  // drift apart.
   const HR_SELECTED_CLASS = "nb-hr-selected";
-  const RULE_CLICK_DRAG_PX = 4;
   // Transient gesture-chrome class tokens, never content: the <hr> selection
   // highlight and the table-select rectangle classes (table-select.js). One
   // list, so every change-hash strip site cannot drift from the others.
@@ -378,7 +376,7 @@
   // splice cannot emit a newly added one; a changed count fails the
   // splice closed to the whole-DOM serializer.
   let rootAuxBaseline = 0;
-  // The rule press awaiting its mouseup decision: {hr, x, y, shiftKey}
+  // The rule press awaiting its mouseup decision: {hr, y, shiftKey}
   // or null. A press on a rule must not preventDefault (that
   // would cancel the browser's drag-selection); it is repaired with
   // placeCaretForRule on mouseup only when the gesture did not become a
@@ -2448,6 +2446,19 @@
     viewerContentEl.focus({ preventScroll: true });
   }
 
+  /* Carry the fresh-line marker across a block transform. A line opened
+   * at a rule edge (openLineAtCaretRule / openRuleEdgeLine) is marked so
+   * the next keystroke does not open a second line above it. Turning it
+   * into a heading or a quote replaces the element, so the marker must
+   * move to the new one -- otherwise typing `# ` below a rule made an
+   * empty <h1>, and the first title character opened another line above
+   * it, leaving the typed title in a stray paragraph. */
+  function keepCaretMarker(from, to) {
+    if (from.hasAttribute(CARET_P_ATTR)) {
+      to.setAttribute(CARET_P_ATTR, from.getAttribute(CARET_P_ATTR));
+    }
+  }
+
   /* Wrap the selection in an element with the given tag. Used for
    * headings (h1-h6) and blockquote. Operates on the current selection
    * inside #viewer-content. Returns the element the block became
@@ -2476,12 +2487,14 @@
     if (block.tagName === tag.toUpperCase()) {
       const p = document.createElement("p");
       while (block.firstChild) p.appendChild(block.firstChild);
+      keepCaretMarker(block, p);
       block.replaceWith(p);
       made = p;
       reselectBlock(made, wasCollapsed);
     } else {
       const el = document.createElement(tag);
       while (block.firstChild) el.appendChild(block.firstChild);
+      keepCaretMarker(block, el);
       block.replaceWith(el);
       made = el;
       reselectBlock(made, wasCollapsed);
@@ -4581,8 +4594,7 @@
       // browser's drag-selection, so a rule could never be selected. Note
       // the press instead and decide on mouseup -- the caret is repaired
       // only when the gesture stayed a plain click (onContentMouseUp).
-      pendingRuleClick = { hr, x: e.clientX, y: e.clientY,
-        shiftKey: e.shiftKey };
+      pendingRuleClick = { hr, y: e.clientY, shiftKey: e.shiftKey };
     } else {
       // Any other press supersedes an earlier rule press. This also clears
       // one whose mouseup landed outside the editor, where the viewer
@@ -4593,14 +4605,16 @@
     }
   }
 
-  /* Decide a rule press on mouseup. The native gesture runs untouched;
-   * if it became a selection -- non-collapsed with non-empty text, Shift
-   * held, or the pointer travelled past RULE_CLICK_DRAG_PX -- the rule
-   * stays selected and nothing is repaired. Otherwise it was a plain
-   * click, so park the caret on the rule with placeCaretForRule. A
+  /* Decide a rule press on mouseup. The native gesture runs untouched; if
+   * it became a real selection -- non-collapsed with non-empty text, or
+   * Shift held -- the selection stands and nothing is repaired. Otherwise
+   * the caret is parked with placeCaretForRule. Pointer movement is not
+   * itself a selection: a shaky click on the one-pixel rule travelled a
+   * few pixels with nothing selected, and the old movement test skipped
+   * the repair, leaving the engine's own caret below the rule. A
    * non-collapsed but EMPTY selection (a double-click on the void rule)
-   * counts as a plain click and is repaired. */
-  function onContentMouseUp(e) {
+   * counts as a click and is repaired too. */
+  function onContentMouseUp() {
     if (!active) return;
     // Repair the task-item caret here as well as on selectionchange:
     // WebKit applies a click's selection AFTER the change event, so a
@@ -4614,10 +4628,24 @@
     const press = pendingRuleClick;
     pendingRuleClick = null;
     const sel = window.getSelection();
-    const selected = sel && !sel.isCollapsed && sel.toString().length > 0;
-    const moved = Math.abs(e.clientX - press.x) > RULE_CLICK_DRAG_PX ||
-                  Math.abs(e.clientY - press.y) > RULE_CLICK_DRAG_PX;
-    if (selected || press.shiftKey || moved) return;
+    // Whitespace alone is not a selection the user made: a click on the
+    // one-pixel rule that drifts a few pixels selects the newlines between
+    // blocks, and treating that as a selection left the engine's own
+    // caret below the rule.
+    const selected = sel && !sel.isCollapsed &&
+      sel.toString().replace(/[\s\u200B]/g, "").length > 0;
+    if (selected || press.shiftKey) return;
+    // Firefox leaves a plain click on the rule as a collapsed caret ON the
+    // rule element itself -- the same shape arrow-walking leaves, and the
+    // one that paints at the beginning of the rule's line while the
+    // button is down. Replacing it moved the visible caret to a
+    // neighbouring block ("it moves up when I release"). Keep it: typing,
+    // Enter and the delete keys already accept this shape
+    // (ruleUnderCaret / openLineAtCaretRule).
+    if (sel && sel.isCollapsed && sel.rangeCount &&
+        sel.getRangeAt(0).startContainer === press.hr) {
+      return;
+    }
     placeCaretForRule(press.hr, press.y);
   }
 
@@ -4883,9 +4911,14 @@
    * the surrounding blocks in a stray <p>, typed text lands inside that
    * wrapper). The rule is treated as an ordinary character for editing:
    *
-   *   - clicking it moves the caret to the neighbouring block edge on
-   *     the clicked side and inserts NOTHING into the note. No
-   *     placeholder line appears while the user is only navigating.
+   *   - clicking it moves the caret to the neighbour edge on the clicked
+   *     side and saves nothing: the end of the block above for the upper
+   *     side (a root caret there paints on the line below), a root offset
+   *     after the rule for the lower side. When the block above cannot
+   *     hold a caret (a fence, a rendered diagram, a table), a marked
+   *     caret line is opened above the rule instead; it is dropped on
+   *     save while empty, exactly like the line typing/Enter opens at the
+   *     edge.
    *   - Delete removes the rule when the caret sits immediately to its
    *     LEFT, Backspace when it sits immediately to its RIGHT -- the
    *     standard character model (Delete deletes forward, Backspace
@@ -4937,19 +4970,40 @@
   }
 
   /* Put the caret where a click on/near `hr` meant to land, WITHOUT
-   * changing the note. The rule itself is the target: a click on the
-   * rule (or in the empty band around it) parks the caret at a ROOT-level
-   * offset directly beside the rule on the clicked side, so the cursor
-   * sits ON the rule line the user aimed at. From there the first
-   * keystroke or Enter opens a fresh line on that side (see
-   * openLineAtCaretRule) and the delete keys treat the rule as a
-   * character (see ruleForDeleteKey). Landing in the nearest block
-   * instead would put the caret in text the user did not click -- and an
-   * edit made from the neighbour lands on the far side of the rule. */
+   * saving anything. The clicked side decides: above the line parks the
+   * caret at the END of the block above (a root-level caret BEFORE a void
+   * rule has no line box -- Chromium paints it on the NEXT block's first
+   * line, which made a click on the rule look like it went below); below
+   * the line keeps a root caret after the rule. The line is one pixel
+   * tall, so the gap below it down to its midpoint still counts as "on
+   * the rule": a small miss under the line must not flip the click to the
+   * other side. From either edge the first keystroke or Enter opens a
+   * fresh line on that side (see openLineAtCaretRule) and the delete keys
+   * treat the rule as a character (see ruleForDeleteKey).
+   *
+   * A neighbour that cannot hold a text caret (a rendered diagram or
+   * plugin, a code fence, a table) has no edge above to land on: the root
+   * caret falls back to painting on the next block, below the rule. Give
+   * the rule a real caret line above it instead -- the same marked,
+   * save-dropped line typing/Enter opens at the edge. */
   function placeCaretForRule(hr, clientY) {
     const rect = hr.getBoundingClientRect();
-    const below = clientY >= rect.top + rect.height / 2;
+    const next = adjacentHost(hr, 1);
+    const nextTop = next
+      ? Math.max(rect.bottom, next.getBoundingClientRect().top) : rect.bottom;
+    const below = clientY >= (rect.bottom + nextTop) / 2;
     viewerContentEl.focus();
+    if (!below) {
+      const above = edgeCaretHost(adjacentHost(hr, -1), true);
+      if (above) {
+        caretToEdge(above, true);
+        return;
+      }
+      const line = insertEmptyBlockAround(hr, "p", false);
+      line.setAttribute(CARET_P_ATTR, "1");
+      caretToStart(line);
+      return;
+    }
     strandCaretAtRule(hr, below);
   }
 
@@ -5765,10 +5819,11 @@
     const { top, range } = at;
     // Already sitting in a fresh caret line: this IS the line the previous
     // open created (keydown opens it, then beforeinput for the same
-    // keystroke runs with the caret already moved). Nothing to do -- and
+    // keystroke runs with the caret already moved). The marker follows the
+    // line through a block transform (keepCaretMarker), so an empty
+    // heading or quote typed at the edge is covered too. Nothing to do --
     // opening again would stack a second empty line for one keystroke.
-    if (top.tagName === "P" &&
-        top.getAttribute("data-hybrid-caret") === "1" &&
+    if (top.getAttribute(CARET_P_ATTR) === "1" &&
         !top.textContent.trim()) return null;
     const prev = top.previousElementSibling;
     if (prev && prev.tagName === "HR" &&

@@ -935,12 +935,27 @@ selection cannot make a save write or canonicalize `---` to `* * *`. The only
 hybrid-specific behavior is that a **plain click** on a rule still repairs the
 caret to the clicked side, because a void rule has no caret of its own: the
 mousedown is left native (so a drag can select) and the repair is decided on
-`mouseup` (`onContentMouseUp` `:1838`), skipped when the gesture became a
-selection.
+`mouseup` (`onContentMouseUp` `:1838`). A press is left alone only when it
+selected non-whitespace text (or Shift was held): a few pixels of pointer drift
+while clicking are not a selection, and treating the whitespace they select as
+one left the engine's own caret below the rule. A click on the rule's upper
+side (or in the band above it) parks the caret at the end of the block above —
+a root caret before a void rule has no line box and Chromium paints it on the
+next block's first line, which made the click look like it went below. When the
+block above cannot hold a caret (a rendered diagram or plugin, a code fence, a
+table), the click opens a marked caret line directly above the rule instead:
+the only caret position that paints on the clicked side, dropped on save while
+it stays empty. Firefox natively leaves a plain click on the rule as a
+collapsed caret ON the `<hr>` element; that caret is kept as-is (it paints at
+the rule's own line and typing/Enter/Delete all accept it — `ruleUnderCaret`),
+so releasing the button no longer moves the caret the user saw during the
+press. A click below the painted line keeps a root caret after the rule. Both
+edges keep the rule's character model: forward `Delete` at the block-above edge
+removes the rule.
 
 | Pos | Op | Before | After | Status |
 |---|---|---|---|---|
-| — | click on/beside rule | `alpha\n\n* * *\n\nomega` | note **unchanged**, caret parked at root beside `<hr>` | ✅ `hrUnderClick`, `onContentMouseUp`, tests `5142-5193` |
+| — | click on/beside rule | `alpha\n\n* * *\n\nomega` | note **unchanged**; upper side: caret at the end of the block above, on a marked line above the rule when that block cannot hold a caret, or Firefox's native caret ON the `<hr>`; lower side: root caret after `<hr>` | ✅ `hrUnderClick`, `onContentMouseUp`, tests `5142-5193` |
 | — | drag across rule | `alpha\n\n* * *\n\nomega` | native selection spans the rule; marked `nb-hr-selected` | ✅ `onSelectionChange`, tests `5596-5630`, browser harness `rule selection` |
 | S(block after) | ⌫ | `alpha\n\n---\n\ntext` | rule removed; `alpha`, `text` kept | ✅ `ruleForDeleteKey`, test `5200-5214` |
 | S(block after) | ⌦ | same | rule **kept** (forward edit) | ✅ test `5219-5229` |
