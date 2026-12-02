@@ -10376,7 +10376,7 @@ body > #nb-menu button.danger:hover {
   flex: 0 0 var(--space-2);
   width: var(--space-2);
   height: var(--space-2);
-  margin-right: var(--space-1);
+  margin-right: var(--space-2);
   border-radius: var(--radius-circle);
   background: var(--tag-color);
 }
@@ -10575,6 +10575,10 @@ body > #nb-menu button.danger:hover {
   padding: 0 0 var(--space-1) calc(var(--space-2) + var(--space-1));
   list-style: none;
 }
+/* Each line is a flex box, so the note button stretches to the row. A
+ * button's auto width is fit-content, which made the hover face cover the
+ * text only. */
+.tag-notes li { display: flex; }
 .tag-notes[hidden] { display: none; }
 .tag-note-empty {
   padding: 3px 6px 3px 10px;

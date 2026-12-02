@@ -824,8 +824,20 @@ async function main() {
             notes: Array.from(notes.querySelectorAll(".tag-note"))
               .map((n) => n.textContent),
             title: notes.querySelector(".tag-note").title,
+            lineW: Math.round(
+              notes.querySelector("li").getBoundingClientRect().width),
+            noteW: Math.round(
+              notes.querySelector(".tag-note").getBoundingClientRect().width),
+            gap: Math.round(
+              row.querySelector(".tab-item-name").getBoundingClientRect().left -
+              row.querySelector(".tab-item-tag").getBoundingClientRect().right),
           };
         });
+        check("1280 tags: a note fills its line, and the swatch keeps 8 px",
+          expanded.lineW > 0 && expanded.noteW === expanded.lineW &&
+          expanded.gap === 8,
+          JSON.stringify({ lineW: expanded.lineW, noteW: expanded.noteW,
+            gap: expanded.gap }));
         check("1280 tags: a row expands, notes sorted, full path in the title",
           expanded.expanded === "true" && expanded.hidden === false &&
           expanded.notes.join(",") === "a.md,b.md" &&

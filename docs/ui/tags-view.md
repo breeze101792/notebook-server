@@ -142,15 +142,15 @@ cannot drift (the reason `guidelines.md` §2.1 exists).
 | Row type | `--text-body` / `--lh-normal`, 400 | `style.css:10349-10350` |
 | Wrapper gap | 2 | `--space-hair`; `style.css:10322` |
 | Swatch | 8 × 8, `--radius-circle`, `background: var(--tag-color)`, `margin-right: --space-hair` | `.tab-item-tag`, `style.css:10375-10382` |
-| Swatch-to-name gap | 4 = the swatch's `margin-right: var(--space-1)`; the wrapper's 2 px gap sits between the row and the kebab, not inside the row | `guidelines.md` §2.1 "icon to name"; the bookmark row's `gap: 4px` (`style.css:3575`) |
+| Swatch-to-name gap | 8 = the swatch's `margin-right: var(--space-2)`. The bookmark row's rhythm is the reason: a 16 px icon column plus its 4 px gap leaves an 8 px glyph 8 px from the name (`style.css:3575`, `:3588`) | `guidelines.md` §2.1 "icon to name" |
 | Name | flexes, one line, ellipsis, `title` = the full name | `.tab-item-name`, `style.css:10427` |
 | Count | the tag's tree-known note count (`paths.length`, §5): `flex: 0 0 auto`, `--text-sm`, `--text-muted`, `font-variant-numeric: tabular-nums`, `min-width: 2ch`, right-aligned | `guidelines.md` §2.1 trailing meta; E3 |
 | Chevron | 14 × 14 box, `--icon-sm`, `--text-muted` | §4.4; E4 |
 | List | `flex: 1 1 auto`, column, gap `--space-hair`, `padding: 6px 6px 10px`, `margin-right: var(--space-2)`, `overflow-y: auto`, `scrollbar-gutter: stable` | `.tabs-list`, `style.css:10304-10315` |
 
-The name's left edge is 28 px from the view's inner edge: list padding 6 + row padding-left 10 +
-swatch 8 + its two 2 px gaps. Nothing here is a new number — the row box and the swatch are the
-shipped ones.
+The name's left edge is 32 px from the view's inner edge: list padding 6 + row padding-left 10 +
+swatch 8 + its 8 px gap. Nothing here is a new number — the row box, the swatch and the gap are the
+shipped ones (the gap is the bookmark row's rhythm, not a literal).
 
 `--tag-color` is inherited from the row's `data-tag-color` (`foundations.md` §3.7), so one attribute
 paints one row and the swatch never carries state of its own. That is the same mechanism the strip

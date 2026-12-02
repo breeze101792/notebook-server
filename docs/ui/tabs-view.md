@@ -616,7 +616,7 @@ attribute on `#tab-bar`, not a `<body>` class.
 | E4 | Row `aria-current`, native buttons, no roving tabindex | The panel is a list, not a tab widget; it matches Sessions and avoids a second selection model | none |
 | E5 | Bulk-close items disabled on a pinned row | The strip's bulk closes are region-scoped; the merged list has no region boundary to draw | none |
 | E6 | Phone rows → 44, close → 44 | Coarse-pointer floor (`foundations.md` §10.4) | row +14, close +20 |
-| E7 | A reserved tag column on every row: an 8 px dot plus its 4 px `--space-1` margin | A mark that appears on some rows only would shift every name after it, which is the rule §4.1 exists to stop | +12 px per row; the label starts 12 px further right and truncates 12 px earlier — at the 240 default 150 → 138 px, at the 140 floor 50 → 38 px |
+| E7 | A reserved tag column on every row: an 8 px dot plus its 8 px `--space-2` margin | A mark that appears on some rows only would shift every name after it, which is the rule §4.1 exists to stop | +16 px per row; the label starts 16 px further right and truncates 16 px earlier — at the 240 default 150 → 134 px, at the 140 floor 50 → 34 px |
 | E8 | The accessible name gains `, tag {name}` | Foundations §3.4: identity is never colour alone, and the dot is 8 px of colour | none |
 
 ---

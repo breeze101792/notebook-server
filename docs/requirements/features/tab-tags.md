@@ -863,9 +863,9 @@ row's `paths`, so no criterion needs a DOM scrape.
     selected, the stored colour checked; after Save the key and the value are
     both new and every assignment follows. *Proof:* `ui/tag-dialog.md`
     AC3/AC5; `tests/dom/test_dom.js`.
-54. **AC54** — The swatch-to-name gap is 4 px in the Tags row and the Tabs row:
-    the swatch's `margin-right` is `var(--space-1)`, so the name edge is
-    list 6 + row padding 10 + swatch 8 + gap 4 = 28. *Observe:* measured at
+54. **AC54** — The swatch-to-name gap is 8 px in the Tags row and the Tabs row:
+    the swatch's `margin-right` is `var(--space-2)`, so the name edge is
+    list 6 + row padding 10 + swatch 8 + gap 8 = 32. *Observe:* measured at
     1280, the distance from the swatch's right edge to the name's left edge on
     both lists. *Proof:* `ui/tags-view.md` §4.2; `style.css:10375`;
     `tests/browser/test_tabs_view_browser.js`.
