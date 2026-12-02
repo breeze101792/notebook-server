@@ -23,6 +23,7 @@
     "test:browser:table-editor": "node tests/browser/test_table_editor_browser.js",
     "test:browser:list-editor": "node tests/browser/test_list_editor_browser.js",
     "test:browser:dw": "node tests/browser/test_dw_designer_browser.js",
+    "test:browser:syntax": "node tests/browser/test_reader_syntax_browser.js",
     "test:browser:hybrid": "node tests/browser/test_hybrid_browser.js"
   },
   "devDependencies": {

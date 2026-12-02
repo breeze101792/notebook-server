@@ -3,7 +3,7 @@
 A functional audit of the running app in real Chromium, run after the
 existing suites were green. Every check drives the real UI against a real
 Flask server on a temp notebook and reads the file back from disk. The audit
-started with five suites; the browser suite has since grown to fourteen, and the
+started with five suites; the browser suite has since grown to seventeen, and the
 defect table below records what the checks found and fixed.
 
 Environment: Chromium 156.0.8078.73, Playwright 1.63.0, Linux (NixOS).
@@ -31,6 +31,7 @@ Last full run: `npm run test:browser:all`, Chromium 156.0.8078.73, 2026-11-18.
 | Mermaid designer | `tests/browser/test_designer_browser.js` | 55 |
 | Dot / WaveDrom designer | `tests/browser/test_dw_designer_browser.js` | 69 |
 | Typography | `tests/browser/test_typography_browser.js` | 66 |
+| Reader syntax | `tests/browser/test_reader_syntax_browser.js` | 506 (landed 2026-12-02) |
 
 Every figure above comes from one run of the commands below on
 2026-11-18 (Chromium 156.0.8078.73, Playwright 1.63.0):

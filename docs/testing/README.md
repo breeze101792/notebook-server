@@ -6,7 +6,7 @@ there is no lint or type-check step.
 
 ## Strategy
 
-The server has two host suites plus sixteen real-browser suites, one per
+The server has two host suites plus seventeen real-browser suites, one per
 surface:
 
 | Suite | File | Runs against | Framework |
@@ -18,6 +18,7 @@ surface:
 | Frontend browser (figure sizing) | `tests/browser/test_figure_sizing_browser.js` | Rendered SVG sizing: font scale, layout matrix, engine units, page-growth behaviour (no nested scroller), no inner math/code/error scrollbars, lightbox, phone tokens, export, hybrid round-trip | Hand-rolled `check()` harness |
 | Frontend browser (design/windows) | `tests/browser/test_designer_browser.js`, `test_dw_designer_browser.js`, `test_mobile_browser.js` | Visimer canvas, Graphviz/WaveDrom windows, phone shell | Hand-rolled `check()` harness |
 | Frontend browser (typography) | `tests/browser/test_typography_browser.js` | Computed type at S/M/L/XL across the side panels, Settings and dialogs | Hand-rolled `check()` harness |
+| Frontend browser (reader syntax) | `tests/browser/test_reader_syntax_browser.js` | One computed-style contract per markdown construct in the note body, plus a 51-property snapshot against `reader-syntax-baseline.json` | Hand-rolled `check()` harness |
 | Frontend browser (tabs view) | `tests/browser/test_tabs_view_browser.js` | The Tabs side-panel view: the eighth rail icon, one label edge and one trailing edge across every row state, drag-to-reorder and its pinned clamp, hiding the strip, the phone drawer | Hand-rolled `check()` harness |
 
 The backend suite exercises routing, path safety, the atomic write paths, the
@@ -53,11 +54,12 @@ npm run test:browser:hybrid         # hybrid suite + the caret matrix
 npm run test:browser:core           # one suite by name; package.json has one
                                     # script per suite: :auth, :ai, :ai-blocks,
                                     # :blocks, :figure-sizing, :hybrid-blocks,
-                                    # :mobile, :designer, :table-editor,
+                                    # :mobile, :syntax, :designer, :table-editor,
                                     # :list-editor, :dw
 node tests/browser/test_designer_browser.js   # mermaid designer canvas
 node tests/browser/run_all.js                  # every browser suite
 node tests/browser/test_typography_browser.js  # computed type, port 5097
+node tests/browser/test_reader_syntax_browser.js  # reader prose per syntax
 node tests/browser/test_tabs_view_browser.js   # Tabs view, port 5079
 ```
 
@@ -121,7 +123,10 @@ forever.
   media queries, a real server/SSE path, or the service worker. Anything
   jsdom can assert belongs in the DOM suite. Pick the suite for the surface
   and keep one `check()` group per user gesture. `run_all.js` runs them
-  sequentially on distinct ports.
+  sequentially on distinct ports. A rendered-prose style rule belongs in
+  `test_reader_syntax_browser.js`, which pins one computed-style contract per
+  markdown construct; the chrome's type rules belong in
+  `test_typography_browser.js`.
 - **Static, `tests/static/test_typography.js`** — any rule that adds,
   removes or retokenises a `font-size`. The check runs first in `npm test`
   and rejects a literal outside the four sanctioned categories. Its browser

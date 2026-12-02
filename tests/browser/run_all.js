@@ -29,6 +29,7 @@ const SUITES = [
   { name: "mermaid designer", file: "test_designer_browser.js", port: 5098 },
   { name: "dot/wavedrom designer", file: "test_dw_designer_browser.js", port: 5096 },
   { name: "typography", file: "test_typography_browser.js", port: 5097 },
+  { name: "reader syntax", file: "test_reader_syntax_browser.js", port: 5077 },
 ];
 
 const onlyArg = process.argv.find((a) => a.startsWith("--only="));
