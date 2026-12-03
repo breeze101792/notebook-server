@@ -4496,6 +4496,43 @@ body > #nb-menu .submenu.open {
   border-top-color: var(--accent);
   box-shadow: 0 0 0 2px var(--accent-soft);
 }
+/* The hybrid-only rule line. The wrapper is chrome: the serializer and the
+ * change key unwrap it and drop the fill, so the inner <hr> stays the saved
+ * rule. The box is one 1.5em line with .75em margins. The margins collapse
+ * with the adjacent paragraph margins, so the rule keeps the shipped 1.5em
+ * gap above and below -- no empty line. The fill is an inline-block in the
+ * flow holding one zero-width space (a selectable line): the caret stands
+ * before it (|---) or after it (---|), and the native mousedown, arrow
+ * navigation and caret paint all see the line. */
+#viewer-content .nb-rule {
+  position: relative;
+  height: 1.5em;
+  margin: .75em 0;
+  padding: 0;
+  line-height: 1.5em;
+}
+#viewer-content .nb-rule > hr { display: none; }
+#viewer-content .nb-rule::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  border-top: 1px solid var(--border);
+}
+#viewer-content .nb-rule.nb-hr-selected::before {
+  border-top-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+/* The in-flow line box. It is empty and chrome; the caret has exactly two
+ * positions, before it (|---) and after it (---|), and the native mousedown,
+ * arrow navigation and caret paint all see the rule's line. */
+#viewer-content .nb-rule-fill {
+  display: inline-block;
+  width: calc(100% - 2px);
+  height: 1.5em;
+  vertical-align: middle;
+}
 .markdown-body img { max-width: 100%; }
 .markdown-body mark.search-highlight {
   background: var(--accent);

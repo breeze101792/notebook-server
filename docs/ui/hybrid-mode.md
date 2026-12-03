@@ -18,7 +18,8 @@ conversion of all of it. It reads [`foundations.md`](foundations.md) for every t
 the page and rendered prose, and [`content-blocks.md`](content-blocks.md) for the fence,
 table, figure and diagram visuals. The edit/parse algorithm and the write-back contract
 are [`../architecture/hybrid-editing.md`](../architecture/hybrid-editing.md); this
-document never restates them. Source mode is [`source-editor.md`](source-editor.md), and
+document never restates them. The horizontal rule's two caret ends
+(`|---` / `---|`) are [`hybrid-rule-line.md`](hybrid-rule-line.md). Source mode is [`source-editor.md`](source-editor.md), and
 the edit windows are separate documents. The misspelling underline and the prose
 menu's Spelling block are [`spellcheck.md`](spellcheck.md).
 

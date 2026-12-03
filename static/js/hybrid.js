@@ -263,6 +263,16 @@
   // (the selection listener, the change hash, the turndown clone) cannot
   // drift apart.
   const HR_SELECTED_CLASS = "nb-hr-selected";
+  // The hybrid-only rule wrapper and its two caret hosts. The wrapper is
+  // chrome (unwrapped by the serializer and the change key); the hosts are
+  // chrome too (removed); the inner <hr> is the content and the identity.
+  // How far a pointer may travel on the rule line before the gesture is a
+  // drag-selection of the whole line rather than a click.
+  const RULE_DRAG_PX = 4;
+  const RULE_WRAPPER_CLASS = "nb-rule";
+  const RULE_WRAPPER_SELECTOR = "." + RULE_WRAPPER_CLASS;
+  const RULE_FILL_CLASS = "nb-rule-fill";
+  const RULE_FILL_SELECTOR = "." + RULE_FILL_CLASS;
   // Transient gesture-chrome class tokens, never content: the <hr> selection
   // highlight and the table-select rectangle classes (table-select.js). One
   // list, so every change-hash strip site cannot drift from the others.
@@ -1499,6 +1509,8 @@
   function chromeNodeKind(node) {
     if (!node || node.nodeType !== Node.ELEMENT_NODE) return null;
     if (node.matches && node.matches(CHROME_NODE_SELECTOR)) return CHROME_REMOVE;
+    if (node.matches && node.matches(RULE_FILL_SELECTOR)) return CHROME_REMOVE;
+    if (node.matches && node.matches(RULE_WRAPPER_SELECTOR)) return CHROME_UNWRAP;
     if (node.hasAttribute(CARET_BR_ATTR)) return CHROME_REMOVE;
     if (node.hasAttribute(CARET_P_ATTR)) {
       return isEmptyCaretParagraph(node) ? CHROME_REMOVE : null;
@@ -2344,6 +2356,8 @@
     // doesn't park the caret on a rect-less element and fling the
     // viewport to the top/bottom (see markAtomicBlocks).
     markAtomicBlocks();
+    // A live session re-wraps the rules of the fresh render.
+    if (active) wrapRules();
     // The render replaced #viewer-content's children, so any window that
     // owns a node from the previous render is now stale.
     NB.evt.emit("hybrid:rerendered");
@@ -3213,6 +3227,7 @@
   function edgeCaretHost(node, atEnd) {
     if (!node || node.nodeType !== Node.ELEMENT_NODE) return null;
     if (node.matches("hr,table,pre")) return null;
+    if (node.matches(RULE_WRAPPER_SELECTOR)) return null;
     if (node.matches(PLUGIN_CONTAINER_SELECTOR)) return null;
     if (node.getAttribute(ATOMIC_BLOCK_MARKER) === "1") return null;
     if (node.tagName === "UL" || node.tagName === "OL") {
@@ -4594,7 +4609,24 @@
       // browser's drag-selection, so a rule could never be selected. Note
       // the press instead and decide on mouseup -- the caret is repaired
       // only when the gesture stayed a plain click (onContentMouseUp).
-      pendingRuleClick = { hr, y: e.clientY, shiftKey: e.shiftKey };
+      pendingRuleClick = { hr, x: e.clientX, y: e.clientY, shiftKey: e.shiftKey };
+      const wrapper = ruleWrapperOf(hr);
+      if (wrapper) {
+        const rect = wrapper.getBoundingClientRect();
+        const side = e.clientX < rect.left + rect.width / 2 ? "before" : "after";
+        // Put the press caret on the clicked end after the engine's own
+        // mousedown selection. Firefox places a click anywhere on the
+        // inline-block fill at the block's END, so without this the press
+        // showed ---| and the release |--- (the reported jump). A microtask
+        // runs after the mousedown's default selection but before the next
+        // drag event; a timer can land after the drag's mouseup and collapse
+        // the user's selection.
+        const placePress = () => {
+          if (active && wrapper.isConnected) setRuleHostCaret(wrapper, side);
+        };
+        if (typeof queueMicrotask === "function") queueMicrotask(placePress);
+        else Promise.resolve().then(placePress);
+      }
     } else {
       // Any other press supersedes an earlier rule press. This also clears
       // one whose mouseup landed outside the editor, where the viewer
@@ -4614,7 +4646,7 @@
    * the repair, leaving the engine's own caret below the rule. A
    * non-collapsed but EMPTY selection (a double-click on the void rule)
    * counts as a click and is repaired too. */
-  function onContentMouseUp() {
+  function onContentMouseUp(e) {
     if (!active) return;
     // Repair the task-item caret here as well as on selectionchange:
     // WebKit applies a click's selection AFTER the change event, so a
@@ -4631,10 +4663,29 @@
     // Whitespace alone is not a selection the user made: a click on the
     // one-pixel rule that drifts a few pixels selects the newlines between
     // blocks, and treating that as a selection left the engine's own
-    // caret below the rule.
+    // caret below the rule. A selection that covers the rule itself IS a
+    // selection even when its text is empty (the fill holds no text): the
+    // owner selects the whole rule line.
+    const range = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
+    const ruleSelection = !!(range && sel && !sel.isCollapsed &&
+      topLevelRules().some((rule) =>
+        range.intersectsNode(rule) || sel.containsNode(rule, true)));
     const selected = sel && !sel.isCollapsed &&
-      sel.toString().replace(/[\s\u200B]/g, "").length > 0;
+      (sel.toString().replace(/[\s\u200B]/g, "").length > 0 || ruleSelection);
     if (selected || press.shiftKey) return;
+    // A drag along the empty rule line has no text to select natively (the
+    // engine collapses it). Select the whole line ourselves: that is the
+    // owner's "select the whole line", and the highlight follows.
+    const moved = Math.abs(e.clientX - press.x) > RULE_DRAG_PX ||
+                  Math.abs(e.clientY - press.y) > RULE_DRAG_PX;
+    if (moved && isRuleWrapper(press.hr) && e.target && e.target.closest &&
+        e.target.closest(RULE_WRAPPER_SELECTOR) === press.hr) {
+      const r = document.createRange();
+      r.selectNodeContents(press.hr);
+      sel.removeAllRanges();
+      sel.addRange(r);
+      return;
+    }
     // Firefox leaves a plain click on the rule as a collapsed caret ON the
     // rule element itself -- the same shape arrow-walking leaves, and the
     // one that paints at the beginning of the rule's line while the
@@ -4642,19 +4693,119 @@
     // neighbouring block ("it moves up when I release"). Keep it: typing,
     // Enter and the delete keys already accept this shape
     // (ruleUnderCaret / openLineAtCaretRule).
-    if (sel && sel.isCollapsed && sel.rangeCount &&
+    if (!isRuleWrapper(press.hr) && sel && sel.isCollapsed && sel.rangeCount &&
         sel.getRangeAt(0).startContainer === press.hr) {
       return;
     }
-    placeCaretForRule(press.hr, press.y);
+    placeCaretForRule(press.hr, press.x, press.y);
   }
 
-  /* The top-level <hr> children of the editor. Only direct children are
-   * tracked: a rule nested in a blockquote or list item has its own
-   * native editing and no root offset (see hrUnderClick). */
+  /* A top-level rule: the hybrid wrapper (.nb-rule) or a raw <hr> (preview,
+   * or a rule the wrapper pass has not reached yet). Only direct children
+   * are rules; a rule nested in a quote, list or cell keeps the native
+   * editing. */
+  function isRuleElement(el) {
+    return !!el && el.nodeType === Node.ELEMENT_NODE &&
+      (el.tagName === "HR" ||
+        (el.matches && el.matches(RULE_WRAPPER_SELECTOR)));
+  }
+
+  function isRuleWrapper(el) {
+    return !!el && el.nodeType === Node.ELEMENT_NODE &&
+      el.matches && el.matches(RULE_WRAPPER_SELECTOR);
+  }
+
+  function ruleWrapperOf(el) {
+    if (!el) return null;
+    if (isRuleWrapper(el)) return el;
+    return el.closest ? el.closest(RULE_WRAPPER_SELECTOR) : null;
+  }
+
+  /* The rule line holding the collapsed caret: { wrapper, side } or null.
+   * The line is the empty inline-block fill; the caret has exactly two
+   * positions: before it (`|---`) and after it (`---|`), as the wrapper's
+   * own child offsets. The inner <hr> is display:none and owns no caret. */
+  function ruleHostAtCaret() {
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount || !sel.isCollapsed) return null;
+    const r = sel.getRangeAt(0);
+    let node = r.startContainer;
+    if (node && node.nodeType === Node.TEXT_NODE) node = node.parentElement;
+    if (!node || node.nodeType !== Node.ELEMENT_NODE) return null;
+    const wrapper = isRuleWrapper(node)
+      ? node : (node.closest ? node.closest(RULE_WRAPPER_SELECTOR) : null);
+    if (!wrapper || wrapper.parentElement !== viewerContentEl) return null;
+    const fill = Array.prototype.find.call(
+      wrapper.children, (c) => c.matches && c.matches(RULE_FILL_SELECTOR));
+    if (!fill) return null;
+    const fillIndex = Array.prototype.indexOf.call(wrapper.childNodes, fill);
+    const before = node === wrapper
+      ? r.startOffset <= fillIndex
+      : !wrapper.contains(node) || node.closest(RULE_FILL_SELECTOR) ? false : true;
+    return { wrapper, side: before ? "before" : "after" };
+  }
+
+  /* Put the collapsed caret on the rule's line, before or after the fill.
+   * The range lives on the wrapper itself, so the line box (the fill) is
+   * the caret's line and the native engine paints it on the rule line. */
+  function setRuleHostCaret(wrapper, side) {
+    if (!wrapper) return false;
+    const fill = Array.prototype.find.call(
+      wrapper.children, (c) => c.matches && c.matches(RULE_FILL_SELECTOR));
+    if (!fill) return false;
+    const idx = Array.prototype.indexOf.call(wrapper.childNodes, fill);
+    const r = document.createRange();
+    r.setStart(wrapper, side === "after" ? idx + 1 : idx);
+    r.collapse(true);
+    viewerContentEl.focus({ preventScroll: true });
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(r);
+    return true;
+  }
+
+  /* Wrap one direct-child <hr> in the hybrid-only rule line. Idempotent;
+   * returns the wrapper. The inner <hr> is hidden by CSS and stays the
+   * serializer/key identity; the two hosts are chrome. */
+  function wrapRule(hr) {
+    if (!hr || hr.parentElement !== viewerContentEl || hr.tagName !== "HR") return null;
+    const existing = hr.closest(RULE_WRAPPER_SELECTOR);
+    if (existing) return existing;
+    const wrapper = document.createElement("div");
+    wrapper.className = RULE_WRAPPER_CLASS;
+    wrapper.setAttribute("data-hybrid-rule", "1");
+    hr.replaceWith(wrapper);
+    wrapper.appendChild(hr);
+    const fill = document.createElement("span");
+    fill.className = RULE_FILL_CLASS;
+    fill.setAttribute("data-hybrid-rule-fill", "1");
+    // A zero-width character gives the empty line a selectable text position:
+    // a drag along the rule then produces a real (empty-looking) selection
+    // instead of collapsing. It is stripped from the key and the save.
+    fill.appendChild(document.createTextNode(ZERO_WIDTH_SPACE));
+    wrapper.appendChild(fill);
+    return wrapper;
+  }
+
+  function wrapRules() {
+    Array.prototype.slice.call(viewerContentEl.children).forEach((el) => {
+      if (el.tagName === "HR") wrapRule(el);
+    });
+  }
+
+  /* Leave the preview DOM as the renderer produced it. */
+  function unwrapRules() {
+    Array.prototype.slice.call(viewerContentEl.children).forEach((el) => {
+      if (!isRuleWrapper(el)) return;
+      const hr = Array.prototype.find.call(
+        el.children, (c) => c.tagName === "HR");
+      if (hr) el.replaceWith(hr);
+      else el.remove();
+    });
+  }
+
   function topLevelRules() {
-    return Array.prototype.filter.call(viewerContentEl.children,
-      (el) => el.tagName === "HR");
+    return Array.prototype.filter.call(viewerContentEl.children, isRuleElement);
   }
 
   /* Drop HR_SELECTED_CLASS from every top-level rule and forget the
@@ -4764,7 +4915,16 @@
     // Keep the caret's heading level badge on the heading being written.
     updateHeadingLevel();
     const sel = window.getSelection();
-    if (!sel || sel.isCollapsed || sel.toString().length === 0 ||
+    // A selection that covers a rule may be EMPTY: the wrapper's fill is
+    // empty, so dragging across the rule line produces no text. It is still
+    // a real selection and must mark the line (the whole-line selection the
+    // owner asked for).
+    const touchesRule = !!(sel && !sel.isCollapsed &&
+      topLevelRules().some((rule) => {
+        const r = sel.rangeCount ? sel.getRangeAt(0) : null;
+        return r && (r.intersectsNode(rule) || sel.containsNode(rule, true));
+      }));
+    if (!sel || sel.isCollapsed || (!touchesRule && sel.toString().length === 0) ||
         !viewerContentEl.contains(sel.anchorNode) ||
         !viewerContentEl.contains(sel.focusNode)) {
       if (selectedRuleSet) clearSelectedRules();
@@ -4938,6 +5098,9 @@
    * rule keeps the browser's native editing. */
   function hrUnderClick(e) {
     const target = e.target;
+    const wrapper = target && target.closest
+      ? target.closest(RULE_WRAPPER_SELECTOR) : null;
+    if (wrapper && wrapper.parentElement === viewerContentEl) return wrapper;
     if (target && target.tagName === "HR" &&
         viewerContentEl.contains(target) &&
         target.parentElement === viewerContentEl) return target;
@@ -4963,7 +5126,7 @@
   function adjacentHost(hr, dir) {
     let node = dir > 0 ? hr.nextElementSibling : hr.previousElementSibling;
     while (node) {
-      if (node.tagName !== "HR") return node;
+      if (!isRuleElement(node)) return node;
       node = dir > 0 ? node.nextElementSibling : node.previousElementSibling;
     }
     return null;
@@ -4986,25 +5149,38 @@
    * caret falls back to painting on the next block, below the rule. Give
    * the rule a real caret line above it instead -- the same marked,
    * save-dropped line typing/Enter opens at the edge. */
-  function placeCaretForRule(hr, clientY) {
-    const rect = hr.getBoundingClientRect();
-    const next = adjacentHost(hr, 1);
+  function placeCaretForRule(ruleEl, clientX, clientY) {
+    const wrapper = ruleWrapperOf(ruleEl);
+    if (wrapper) {
+      const rect = wrapper.getBoundingClientRect();
+      const side = clientX < rect.left + rect.width / 2 ? "before" : "after";
+      // The fill gives the native press a real line box. Keep the caret the
+      // engine already placed when it is on the clicked end: moving it from
+      // the press position to the release position is the visible jump the
+      // owner reported.
+      const current = ruleHostAtCaret();
+      if (current && current.wrapper === wrapper && current.side === side) return;
+      setRuleHostCaret(wrapper, side);
+      return;
+    }
+    const rect = ruleEl.getBoundingClientRect();
+    const next = adjacentHost(ruleEl, 1);
     const nextTop = next
       ? Math.max(rect.bottom, next.getBoundingClientRect().top) : rect.bottom;
     const below = clientY >= (rect.bottom + nextTop) / 2;
     viewerContentEl.focus();
     if (!below) {
-      const above = edgeCaretHost(adjacentHost(hr, -1), true);
+      const above = edgeCaretHost(adjacentHost(ruleEl, -1), true);
       if (above) {
         caretToEdge(above, true);
         return;
       }
-      const line = insertEmptyBlockAround(hr, "p", false);
+      const line = insertEmptyBlockAround(ruleEl, "p", false);
       line.setAttribute(CARET_P_ATTR, "1");
       caretToStart(line);
       return;
     }
-    strandCaretAtRule(hr, below);
+    strandCaretAtRule(ruleEl, below);
   }
 
   /* Park the caret at a ROOT-level offset directly beside `hr`, on the
@@ -5131,8 +5307,8 @@
     for (let i = r.startOffset; i < nodes.length; i += 1) {
       if (nodes[i].nodeType === Node.ELEMENT_NODE) { after = nodes[i]; break; }
     }
-    if (after && after.tagName === "HR") return { hr: after, after: false };
-    if (before && before.tagName === "HR") return { hr: before, after: true };
+    if (isRuleElement(after)) return { hr: ruleWrapperOf(after) || after, after: false };
+    if (isRuleElement(before)) return { hr: ruleWrapperOf(before) || before, after: true };
     return null;
   }
 
@@ -5174,13 +5350,13 @@
     const { top, range } = at;
     const prev = top.previousElementSibling;
     const next = top.nextElementSibling;
-    if (key === "Backspace" && prev && prev.tagName === "HR" &&
+    if (key === "Backspace" && isRuleElement(prev) &&
         caretDirectlyInTop(top, range) && caretAtBlockStart(top, range)) {
-      return { hr: prev, after: true };
+      return { hr: ruleWrapperOf(prev) || prev, after: true };
     }
-    if (key === "Delete" && next && next.tagName === "HR" &&
+    if (key === "Delete" && isRuleElement(next) &&
         caretDirectlyInTop(top, range) && caretAtBlockEnd(top, range)) {
-      return { hr: next, after: false };
+      return { hr: ruleWrapperOf(next) || next, after: false };
     }
     return null;
   }
@@ -5191,10 +5367,11 @@
    * inserted one, and a blank line the user made with Shift+Enter is
    * real content that must survive. */
   function removeRuleLine(hr) {
-    if (!hr || !hr.parentElement) return;
-    const prev = adjacentHost(hr, -1);
-    const next = adjacentHost(hr, 1);
-    hr.remove();
+    const ruleEl = ruleWrapperOf(hr) || hr;
+    if (!ruleEl || !ruleEl.parentElement) return;
+    const prev = adjacentHost(ruleEl, -1);
+    const next = adjacentHost(ruleEl, 1);
+    ruleEl.remove();
     onContentChange();
     viewerContentEl.focus();
     if (prev) {
@@ -5826,10 +6003,10 @@
     if (top.getAttribute(CARET_P_ATTR) === "1" &&
         !top.textContent.trim()) return null;
     const prev = top.previousElementSibling;
-    if (prev && prev.tagName === "HR" &&
+    if (isRuleElement(prev) &&
         caretDirectlyInTop(top, range) &&
         textBeforeCaret(top, range) === "") {
-      return { hr: prev, after: true };
+      return { hr: ruleWrapperOf(prev) || prev, after: true };
     }
     return null;
   }
@@ -5860,6 +6037,13 @@
    * block. The line opens on the caret's own side. Returns false when
    * the caret is not against a rule. */
   function openLineAtCaretRule() {
+    const host = ruleHostAtCaret();
+    if (host) {
+      const p = insertEmptyBlockAround(host.wrapper, "p", host.side === "after");
+      p.setAttribute(CARET_P_ATTR, "1");
+      caretToStart(p);
+      return true;
+    }
     const stranded = strandedRuleAtRoot();
     if (stranded) {
       const p = insertEmptyBlockAround(stranded.hr, "p", stranded.after);
@@ -5907,6 +6091,65 @@
     if (e.key !== "Enter" || !e.shiftKey) return false;
     if (e.altKey || e.ctrlKey || e.metaKey) return false;
     e.preventDefault();
+    const ruleHost = ruleHostAtCaret();
+    // The rule line sits between two blocks. A vertical arrow at the end of
+    // the block above, or at the start of the block below, lands on the
+    // rule's own line -- before it from above, after it from below. The
+    // native engine would otherwise skip the wrapper (or keep the old x and
+    // land on the wrong end).
+    if (!ruleHost && (e.key === "ArrowDown" || e.key === "ArrowUp") &&
+        !e.altKey && !e.ctrlKey && !e.metaKey) {
+      const at = caretTopBlock();
+      if (at) {
+        const { top, range } = at;
+        if (e.key === "ArrowDown" && top.nextElementSibling &&
+            isRuleWrapper(top.nextElementSibling) &&
+            caretAtBlockEnd(top, range)) {
+          e.preventDefault();
+          setRuleHostCaret(top.nextElementSibling, "before");
+          return;
+        }
+        if (e.key === "ArrowUp" && top.previousElementSibling &&
+            isRuleWrapper(top.previousElementSibling) &&
+            caretAtBlockStart(top, range)) {
+          e.preventDefault();
+          setRuleHostCaret(top.previousElementSibling, "after");
+          return;
+        }
+      }
+    }
+    // The horizontal edges: Right at the end of the block above, Left at
+    // the start of the block below, enters the rule line on that side
+    // instead of skipping over it.
+    if (!ruleHost && (e.key === "ArrowRight" || e.key === "ArrowLeft") &&
+        !e.altKey && !e.ctrlKey && !e.metaKey) {
+      const at = caretTopBlock();
+      if (at) {
+        const { top, range } = at;
+        if (e.key === "ArrowRight" && top.nextElementSibling &&
+            isRuleWrapper(top.nextElementSibling) &&
+            caretAtBlockEnd(top, range)) {
+          e.preventDefault();
+          setRuleHostCaret(top.nextElementSibling, "before");
+          return;
+        }
+        if (e.key === "ArrowLeft" && top.previousElementSibling &&
+            isRuleWrapper(top.previousElementSibling) &&
+            caretAtBlockStart(top, range)) {
+          e.preventDefault();
+          setRuleHostCaret(top.previousElementSibling, "after");
+          return;
+        }
+      }
+    }
+    if (ruleHost) {
+      const p = insertEmptyBlockAround(ruleHost.wrapper, "p",
+        ruleHost.side === "after");
+      p.setAttribute(CARET_P_ATTR, "1");
+      caretToStart(p);
+      onContentChange();
+      return true;
+    }
 
     const stranded = strandedRuleAtRoot();
     if (stranded) {
@@ -6415,6 +6658,116 @@
         e.preventDefault();
         runHybridShortcut(shortcut.action);
         return;
+      }
+    }
+    // The hybrid rule line's two caret hosts own their keys: arrows cross
+    // the rule's two ends and leave to the neighbours, and the delete keys
+    // act on the rule as one character. A wrong-side delete moves the
+    // caret to the neighbouring block and lets the native key edit there.
+    const ruleHost = ruleHostAtCaret();
+    // The rule line sits between two blocks. A vertical arrow at the end of
+    // the block above, or at the start of the block below, lands on the
+    // rule's own line -- before it from above, after it from below. The
+    // native engine would otherwise skip the wrapper (or keep the old x and
+    // land on the wrong end).
+    if (!ruleHost && (e.key === "ArrowDown" || e.key === "ArrowUp") &&
+        !e.altKey && !e.ctrlKey && !e.metaKey) {
+      const at = caretTopBlock();
+      if (at) {
+        const { top, range } = at;
+        if (e.key === "ArrowDown" && top.nextElementSibling &&
+            isRuleWrapper(top.nextElementSibling) &&
+            caretAtBlockEnd(top, range)) {
+          e.preventDefault();
+          setRuleHostCaret(top.nextElementSibling, "before");
+          return;
+        }
+        if (e.key === "ArrowUp" && top.previousElementSibling &&
+            isRuleWrapper(top.previousElementSibling) &&
+            caretAtBlockStart(top, range)) {
+          e.preventDefault();
+          setRuleHostCaret(top.previousElementSibling, "after");
+          return;
+        }
+      }
+    }
+    // The horizontal edges: Right at the end of the block above, Left at
+    // the start of the block below, enters the rule line on that side
+    // instead of skipping over it.
+    if (!ruleHost && (e.key === "ArrowRight" || e.key === "ArrowLeft") &&
+        !e.altKey && !e.ctrlKey && !e.metaKey) {
+      const at = caretTopBlock();
+      if (at) {
+        const { top, range } = at;
+        if (e.key === "ArrowRight" && top.nextElementSibling &&
+            isRuleWrapper(top.nextElementSibling) &&
+            caretAtBlockEnd(top, range)) {
+          e.preventDefault();
+          setRuleHostCaret(top.nextElementSibling, "before");
+          return;
+        }
+        if (e.key === "ArrowLeft" && top.previousElementSibling &&
+            isRuleWrapper(top.previousElementSibling) &&
+            caretAtBlockStart(top, range)) {
+          e.preventDefault();
+          setRuleHostCaret(top.previousElementSibling, "after");
+          return;
+        }
+      }
+    }
+    if (ruleHost) {
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+        if (e.key === "ArrowRight") {
+          if (ruleHost.side === "before") setRuleHostCaret(ruleHost.wrapper, "after");
+          else {
+            const next = caretHostBeside(ruleHost.wrapper, 1);
+            if (next) caretToEdge(next, false);
+          }
+        } else if (ruleHost.side === "after") {
+          setRuleHostCaret(ruleHost.wrapper, "before");
+        } else {
+          const prev = caretHostBeside(ruleHost.wrapper, -1);
+          if (prev) caretToEdge(prev, true);
+        }
+        e.preventDefault();
+        return;
+      }
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        const target = caretHostBeside(ruleHost.wrapper,
+          e.key === "ArrowDown" ? 1 : -1);
+        if (target) caretToEdge(target, e.key === "ArrowUp");
+        e.preventDefault();
+        return;
+      }
+      if ((e.key === "Backspace" || e.key === "Delete") &&
+          !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey &&
+          !e.isComposing) {
+        if ((e.key === "Delete" && ruleHost.side === "before") ||
+            (e.key === "Backspace" && ruleHost.side === "after")) {
+          e.preventDefault();
+          removeRuleLine(ruleHost.wrapper);
+          return;
+        }
+        if (e.key === "Backspace") {
+          const prev = caretHostBeside(ruleHost.wrapper, -1);
+          if (prev) {
+            // Ordinary previous-block edit: move the caret and let the
+            // browser's Backspace consume the character before it.
+            caretToEdge(prev, true);
+            return;
+          }
+          e.preventDefault();
+          return;
+        }
+        if (e.key === "Delete") {
+          const next = caretHostBeside(ruleHost.wrapper, 1);
+          if (next) {
+            caretToEdge(next, false);
+            return;
+          }
+          e.preventDefault();
+          return;
+        }
       }
     }
     // Alt+arrows inside a table: move the caret's row/column. The
@@ -7536,6 +7889,10 @@
   }
 
   function onContentChange(opts) {
+    // A toolbar/paste insert can introduce a bare <hr>; give it the hybrid
+    // line before anything snapshots or serializes the DOM. Idempotent and
+    // cheap (direct children only).
+    if (active) wrapRules();
     // The debounced UI pass that follows a keystroke is already dirty; a
     // second generation bump would make a Ctrl+S inside the 50 ms window
     // look like "typed during the POST" and defer the I10 check.
@@ -7633,6 +7990,9 @@
   function restoreSnapshot(state) {
     if (!state) return;
     viewerContentEl.innerHTML = state.html;
+    // A snapshot taken before this change, or a rule restored as a bare
+    // <hr>, gets its hybrid line back.
+    wrapRules();
     enableCheckboxes();
     addListPlaceholders();
     // A snapshot may have been taken while a fence was being edited.
@@ -7924,6 +8284,12 @@
          (e.target.closest(".hybrid-lang-pill") ||
           e.target.closest("pre.hybrid-plugin-editing"))) ||
         codeEditorAtSelection()) return;
+    // The rule line's caret hosts: an insertion there opens a real block
+    // on that side, never inside the zero-width host.
+    if (ruleHostAtCaret()) {
+      if (openLineAtCaretRule()) onContentChange();
+      return;
+    }
     // Only when the caret is at a top-level rule edge: an insertion
     // inside a table cell / list item / code fence has its own block, and
     // stealing it would eject the user from that structure.
@@ -8194,6 +8560,10 @@
     // (lazy bundles) are covered by the observer.
     markAtomicBlocks();
     watchAtomicBlocks();
+    // Give every top-level rule its hybrid line before the baseline and
+    // the undo snapshot are taken. The wrapper is chrome: the serializer
+    // and the key see the bare <hr>.
+    wrapRules();
     // Capture the on-disk baseline and the serializer's output for the
     // entered DOM. The save callers treat a serialization equal to
     // either as a no-op. sessionSerialized must be taken AFTER the
@@ -8293,6 +8663,7 @@
     // preview DOM is left exactly as the renderers produced it.
     unwatchAtomicBlocks();
     unmarkAtomicBlocks();
+    unwrapRules();
     // The preview DOM is reused, so a stale level badge would follow the
     // note into read mode: drop the caret-derived heading marker.
     clearLevelBadge();
@@ -8454,6 +8825,9 @@
     if (el.hasAttribute(RAW_HTML_ATTR) || el.hasAttribute(AUTHORED_ATTR)) {
       return false;
     }
+    // The rule wrapper is a DIV but it is never an empty paragraph: it
+    // owns the rule.
+    if (el.matches && el.matches(RULE_WRAPPER_SELECTOR)) return false;
     return (el.tagName === "P" || el.tagName === "DIV") &&
       isEmptyParagraphBlock(el);
   }

@@ -923,51 +923,65 @@ Rendered `<hr>` — a void top-level block with a custom caret-editing model
 
 **Selection and copy use the browser's own engine**, identically in hybrid and
 preview mode. A rule is selectable like an ordinary character: a selection may
-start, end, or span it. Copy is whatever the selection is — a void rule
-contributes no text, and no app code intercepts `copy`/`cut`. Because the
+start, end, or span it. Copy is whatever the selection is — the hidden
+`<hr>` contributes no text, and no app code intercepts `copy`/`cut`. The
+fill's ZWS is stripped from the saved bytes; a selection spanning the wrapper
+may carry it in the browser's own copy (unverified, T-RULE-15). Because the
 `<hr>` box is zero-height with only a painted border, the browser's native
 selection highlight is invisible on it, so the app adds one visual cue in
 **both** modes: `onSelectionChange` marks every top-level rule inside the
 selection with `nb-hr-selected`, styled with `border-top-color` + a ring
 (`style.css`). The class is editing chrome, never content: the hybrid
 serializer strips it from the change hash and the turndown clone, so a live
-selection cannot make a save write or canonicalize `---` to `* * *`. The only
-hybrid-specific behavior is that a **plain click** on a rule still repairs the
-caret to the clicked side, because a void rule has no caret of its own: the
-mousedown is left native (so a drag can select) and the repair is decided on
-`mouseup` (`onContentMouseUp` `:1838`). A press is left alone only when it
-selected non-whitespace text (or Shift was held): a few pixels of pointer drift
-while clicking are not a selection, and treating the whitespace they select as
-one left the engine's own caret below the rule. A click on the rule's upper
-side (or in the band above it) parks the caret at the end of the block above —
-a root caret before a void rule has no line box and Chromium paints it on the
-next block's first line, which made the click look like it went below. When the
-block above cannot hold a caret (a rendered diagram or plugin, a code fence, a
-table), the click opens a marked caret line directly above the rule instead:
-the only caret position that paints on the clicked side, dropped on save while
-it stays empty. Firefox natively leaves a plain click on the rule as a
-collapsed caret ON the `<hr>` element; that caret is kept as-is (it paints at
-the rule's own line and typing/Enter/Delete all accept it — `ruleUnderCaret`),
-so releasing the button no longer moves the caret the user saw during the
-press. A click below the painted line keeps a root caret after the rule. Both
-edges keep the rule's character model: forward `Delete` at the block-above edge
-removes the rule.
+selection cannot make a save write or canonicalize `---` to `* * *`.
+
+In hybrid mode only, every top-level rule is a `.nb-rule` wrapper around the
+`<hr>` with one in-flow inline-block fill that is the line box, holding a
+zero-width space so a drag along it can select the line. The wrapper and the
+fill are chrome: the serializer and the change key unwrap/remove them, and the
+ZWS is stripped, so the file sees the bare `<hr>` and an untouched `---` stays
+`---`. The fill is a real in-flow line; a click on the rule's left half puts
+the caret at `|---`, the right half at `---|`; the press caret is placed on the
+clicked end in a microtask (Firefox otherwise puts any click on the fill at its
+end), and the mouseup keeps it. A drag along the line selects the whole line,
+even though the selection text is only the hidden ZWS; `onSelectionChange`
+marks such an empty rule selection. The wrapper's `.75em` margins collapse with
+the neighbouring paragraphs: the rule keeps the shipped 1.5em gap above and
+below and adds no empty line. Nothing is typed into a
+host: a printable key, Enter or Shift+Enter opens a marked `<p>` on that side
+(`openLineAtCaretRule`, `insertLineBelow`). ←/→ cross `|---` and `---|` and
+leave to the neighbours; ↑/↓ land on the rule and leave it; at the block edges
+→ from above and ← from below enter the line. Delete at `|---`
+and Backspace at `---|` remove the rule as one character; the wrong-side key
+moves the caret into the neighbouring block and lets the native key edit it.
+An empty opened line goes alone; the only rule leaves an empty note. A nested
+rule (`> ---`, in a list or cell) is not wrapped and keeps the native editing.
 
 | Pos | Op | Before | After | Status |
 |---|---|---|---|---|
-| — | click on/beside rule | `alpha\n\n* * *\n\nomega` | note **unchanged**; upper side: caret at the end of the block above, on a marked line above the rule when that block cannot hold a caret, or Firefox's native caret ON the `<hr>`; lower side: root caret after `<hr>` | ✅ `hrUnderClick`, `onContentMouseUp`, tests `5142-5193` |
-| — | drag across rule | `alpha\n\n* * *\n\nomega` | native selection spans the rule; marked `nb-hr-selected` | ✅ `onSelectionChange`, tests `5596-5630`, browser harness `rule selection` |
+| — | click the rule's left end | `alpha\n\n* * *\n\nomega` | note **unchanged**; caret at `\|---`, steady across mouseup | ✅ `hrUnderClick`, `onContentMouseUp`, browser `rule ends` |
+| — | click the rule's right end | same | caret at `---\|`, steady across mouseup | ✅ same |
+| — | ← / → on the rule | same | ←/→ move between `\|---` and `---\|`; at an outer end they leave to the neighbouring block | ✅ `onEnterKey`, browser `rule ends` |
+| — | ← / → at the block edges | same | → at the end above enters `\|---`; ← at the start below enters `---\|` | ✅ `onEnterKey`, browser `rule ends` |
+| — | ↑ / ↓ on the rule | same | land on the rule and leave it; no root offset | ✅ native, browser `rule ends` |
+| `\|---` | ⌦ | `alpha\n\n---\n\nomega` | rule removed; `alpha`, `omega` kept | ✅ `removeRuleLine`, browser `rule ends` |
+| `---\|` | ⌫ | same | rule removed | ✅ same |
+| `\|---` | ⌫ | same | previous-block character edit; rule kept | ✅ native, browser `rule ends` |
+| `---\|` | ⌦ | same | next-block character edit; rule kept | ✅ same |
+| — | D (rule is only block) | `---` | note empty | ✅ browser `rule ends`, jsdom |
+| — | empty opened line | `---` + an empty `<p>` | the line goes; the rule stays | ✅ browser `rule ends` |
+| — | drag along the rule | `alpha\n\n* * *\n\nomega` | the whole line is selected (empty text) and marked | ✅ browser `whole line`, `onContentMouseUp` |
+| — | drag across rule from text | same | native selection spans the rule; marked `nb-hr-selected` | ✅ `onSelectionChange`, browser `rule selection` |
 | S(block after) | ⌫ | `alpha\n\n---\n\ntext` | rule removed; `alpha`, `text` kept | ✅ `ruleForDeleteKey`, test `5200-5214` |
 | S(block after) | ⌦ | same | rule **kept** (forward edit) | ✅ test `5219-5229` |
 | E(block before) | ⌦ | `alpha\n\n---\n\ntext` | rule removed | ✅ test `5233-5244` |
 | E(block before) | ⌫ | same | rule kept | ✅ test `5246-5256` |
 | root after rule | ⌫ | `---\n\ntext` | removed | ✅ test `5260-5269` |
 | root before rule | ⌦ | `alpha\n\n---` | removed | ✅ test `5284-5293` |
-| on rule element | ⌫ **and** ⌦ | — | both remove | ✅ `ruleUnderCaret`, test `5307-5317` |
+| on a raw rule element | ⌫ **and** ⌦ | — | both remove (raw/nested fallback; a wrapped rule uses the two caret positions) | ✅ `ruleUnderCaret` |
 | S(block after) | C | `---\n\n## Title` | new `<p>` inserted, heading intact | ✅ `openLineAtCaretRule`, tests `5331-5357` |
 | S(block after) | ↵ | same | caret line `<p>` opened | ✅ tests `5362-5380`, `5480-5502` |
 | root before rule | ⇧↵ | same | caret line on the rule's own side | ✅ test `5523-5534` |
-| — | D (rule is only block) | `---` | note empty | ✅ test `5538-5549` |
 | — | remove, keep user blank line | `alpha\n\n---\n\n\n\nomega` | blank line survives | ✅ test `5555-5570` |
 | — | cross-block inline format over a rule | selection spanning blocks | **refused**, DOM unchanged | ✅ `toggleInline` guard, tests `5700-5744` |
 | — | touched hr serialized | `---` | `* * *` | ⛔ canonicalizes dash style; §6 Q4 |

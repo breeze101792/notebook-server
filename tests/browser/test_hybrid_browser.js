@@ -140,7 +140,7 @@ const MATRIX_SELECTOR = {
   "blockquote": ":scope > blockquote",
   "fenced-code": ":scope > pre",
   "indented-code": ":scope > pre",
-  "hr": ":scope > hr",
+  "hr": ":scope > .nb-rule",
   "table": ":scope > table",
   "raw-html": ":scope > div, :scope > details, :scope > section, :scope > figure",
   "plugin-fence": ":scope > pre, :scope > [data-hybrid-atomic]," +
@@ -1320,6 +1320,23 @@ async function main() {
     // the border, so the native highlight is invisible on it); a plain
     // click on the rule must still repair the caret to the clicked side.
     // The selection chrome must never reach the file.
+    const ruleSideFromSelection = () => page.evaluate(() => {
+      const sel = window.getSelection();
+      if (!sel || !sel.isCollapsed || !sel.rangeCount) return null;
+      const r = sel.getRangeAt(0);
+      const n = r.startContainer;
+      const el = n && n.nodeType === 3 ? n.parentElement : n;
+      const wrapper = el && el.closest ? el.closest(".nb-rule") : null;
+      if (!wrapper) return null;
+      const fill = wrapper.querySelector(".nb-rule-fill");
+      if (!fill) return null;
+      if (el === wrapper) {
+        const idx = Array.prototype.indexOf.call(wrapper.childNodes, fill);
+        return r.startOffset <= idx ? "before" : "after";
+      }
+      if (el.closest(".nb-rule-fill")) return "after";
+      return "before";
+    });
     writeNote("notes/rule.md", "first paragraph\n\n---\n\nsecond paragraph\n");
     await gotoNote(page, "notes/rule.md");
     // state: attached -- an <hr>'s content box is zero-height, which
@@ -1332,9 +1349,9 @@ async function main() {
         .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
     {
       const ruleBox = await page.evaluate(() => {
-        const hr = document.querySelector("#viewer-content > hr");
-        const b = hr.getBoundingClientRect();
-        const next = hr.nextElementSibling.getBoundingClientRect();
+        const rule = document.querySelector("#viewer-content > .nb-rule");
+        const b = rule.getBoundingClientRect();
+        const next = rule.nextElementSibling.getBoundingClientRect();
         return { x: b.x + b.width / 2, y: b.y + b.height / 2,
           top: b.top, height: b.height, width: b.width, nextTop: next.top };
       });
@@ -1363,14 +1380,14 @@ async function main() {
         const sel = window.getSelection();
         // Does the selected range actually cover the void rule? This is
         // the reported behaviour: "if you select it, it is selected".
-        const hr = document.querySelector("#viewer-content > hr");
+        const rule = document.querySelector("#viewer-content > .nb-rule");
         const r = sel.rangeCount ? sel.getRangeAt(0) : null;
         return {
           collapsed: sel.isCollapsed,
           text: sel.toString(),
-          coversRule: !!(r && (r.intersectsNode(hr) ||
-            sel.containsNode(hr, true))),
-          classes: hr.className,
+          coversRule: !!(r && (r.intersectsNode(rule) ||
+            sel.containsNode(rule, true))),
+          classes: rule.className,
         };
       });
       check("real browser hr: a real drag from the rule creates a selection",
@@ -1454,73 +1471,59 @@ async function main() {
       // Re-read the rule's live geometry: entering hybrid again after the
       // preview check can shift the page by a few pixels.
       const liveRule = await page.evaluate(() => {
-        const hr = document.querySelector("#viewer-content > hr");
-        const b = hr.getBoundingClientRect();
-        const next = hr.nextElementSibling.getBoundingClientRect();
+        const rule = document.querySelector("#viewer-content > .nb-rule");
+        const b = rule.getBoundingClientRect();
+        const next = rule.nextElementSibling.getBoundingClientRect();
         return { x: b.x + b.width / 2, y: b.y + b.height / 2,
-          bottom: b.bottom, nextTop: next.top };
+          left: b.left, right: b.right, bottom: b.bottom, nextTop: next.top };
       });
-      await page.mouse.click(liveRule.x, liveRule.y);
+      const leftX = liveRule.left + 4;
+      const rightX = liveRule.right - 4;
+      const midY = liveRule.y;
+      await page.mouse.click(leftX, midY);
       await page.waitForTimeout(120);
-      const clickState = await page.evaluate(() => {
-        const sel = window.getSelection();
-        const vc = document.getElementById("viewer-content");
-        const node = sel.anchorNode;
-        const host = node && node.nodeType === 3 ? node.parentElement : node;
-        return { collapsed: sel.isCollapsed,
-          onRule: node === vc.querySelector(":scope > hr"),
-          host: host === vc ? "#viewer-content" : (host && host.textContent),
-          atEnd: !!node && sel.anchorOffset ===
-            (node.nodeType === 3 ? node.length : host.childNodes.length) };
-      });
-      // Chromium parks the upper-side click at the end of the block above;
-      // Firefox keeps its native caret ON the rule (which paints at the
-      // rule's start). Both leave the caret on the clicked side.
-      check("real browser hr: a plain click on the rule's upper side keeps the caret above it",
-        clickState.collapsed === true &&
-        (clickState.onRule ||
-          (clickState.host === "first paragraph" && clickState.atEnd)),
-        JSON.stringify(clickState));
-
-      // A shaky click: a few pixels of travel with nothing selected is
-      // still a click. The old movement test skipped the repair and left
-      // the engine's own caret below the rule.
-      await page.mouse.move(liveRule.x, liveRule.y - 4);
+      const leftSide = await ruleSideFromSelection();
+      check("real browser hr: a click on the rule's left end places the caret at |---",
+        leftSide === "before", String(leftSide));
+      await page.mouse.click(rightX, midY);
+      await page.waitForTimeout(120);
+      const rightSide = await ruleSideFromSelection();
+      check("real browser hr: a click on the rule's right end places the caret at ---|",
+        rightSide === "after", String(rightSide));
+      // A drag along the rule line selects the whole line. The fill holds
+      // no text, so the selection is EMPTY -- it must still stand and mark
+      // the line; the mouseup must not collapse it to a caret.
+      await page.mouse.move(leftX, midY);
       await page.mouse.down();
-      await page.mouse.move(liveRule.x, liveRule.y + 6, { steps: 3 });
+      await page.mouse.move(rightX, midY, { steps: 8 });
       await page.mouse.up();
       await page.waitForTimeout(120);
-      const shakyState = await page.evaluate(() => {
+      const selectedLine = await page.evaluate(() => {
         const sel = window.getSelection();
-        const vc = document.getElementById("viewer-content");
-        const node = sel.anchorNode;
-        const host = node && node.nodeType === 3 ? node.parentElement : node;
-        return { collapsed: sel.isCollapsed,
-          onRule: node === vc.querySelector(":scope > hr"),
-          host: host === vc ? "#viewer-content" : (host && host.textContent),
-          atEnd: !!node && sel.anchorOffset ===
-            (node.nodeType === 3 ? node.length : host.childNodes.length) };
+        const rule = document.querySelector("#viewer-content > .nb-rule");
+        const r = sel.rangeCount ? sel.getRangeAt(0) : null;
+        return { collapsed: sel.isCollapsed, text: sel.toString(),
+          covers: !!(r && (r.intersectsNode(rule) ||
+            sel.containsNode(rule, true))),
+          marked: rule.className.split(/\s+/).indexOf("nb-hr-selected") !== -1 };
       });
-      check("real browser hr: a shaky click still keeps the caret above the rule",
-        shakyState.collapsed === true &&
-        (shakyState.onRule ||
-          (shakyState.host === "first paragraph" && shakyState.atEnd)),
-        JSON.stringify(shakyState));
-
-      await page.mouse.click(liveRule.x, liveRule.nextTop - 3);
+      check("real browser hr: a drag along the rule selects and marks the whole line",
+        selectedLine.collapsed === false && selectedLine.covers &&
+        selectedLine.marked, JSON.stringify(selectedLine));
+      // Clicking the paragraph below is ordinary text editing; the rule
+      // is untouched.
+      await page.mouse.click(liveRule.x, liveRule.nextTop + 8);
       await page.waitForTimeout(120);
       const belowState = await page.evaluate(() => {
         const sel = window.getSelection();
-        const vc = document.getElementById("viewer-content");
-        const hr = vc.querySelector(":scope > hr");
+        let n = sel.anchorNode;
+        if (n && n.nodeType === 3) n = n.parentElement;
+        const top = n && n.closest ? n.closest("#viewer-content > *") : null;
         return { collapsed: sel.isCollapsed,
-          root: sel.anchorNode === vc,
-          offset: sel.anchorOffset,
-          hrIndex: Array.prototype.indexOf.call(vc.childNodes, hr) };
+          block: top && top.textContent.slice(0, 16) };
       });
-      check("real browser hr: a plain click below the rule parks the caret after it",
-        belowState.collapsed === true && belowState.root &&
-        belowState.offset === belowState.hrIndex + 1,
+      check("real browser hr: clicking below the rule edits the text below it",
+        belowState.collapsed === true && belowState.block === "second paragraph",
         JSON.stringify(belowState));
 
       await page.click("#close-edit-btn");
@@ -1547,37 +1550,172 @@ async function main() {
         .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
     {
       const box = await page.evaluate(() => {
-        const b = document.querySelector("#viewer-content > hr").getBoundingClientRect();
-        return { x: b.x + 2, y: b.y + b.height / 2 };
+        const b = document.querySelector("#viewer-content > .nb-rule").getBoundingClientRect();
+        return { x: b.left + 4, y: b.top + b.height / 2 };
       });
       await page.mouse.click(box.x, box.y);
       await page.waitForTimeout(150);
-      const line = await page.evaluate(() => {
-        const vc = document.getElementById("viewer-content");
-        const hr = vc.querySelector(":scope > hr");
-        const el = hr && hr.previousElementSibling;
-        const sel = window.getSelection();
-        const node = sel.anchorNode;
-        const host = node && node.nodeType === 3 ? node.parentElement : node;
-        return { tag: el && el.tagName,
-          onRule: node === hr && sel.isCollapsed,
-          marked: !!(el && el.getAttribute("data-hybrid-caret") === "1"),
-          empty: !!(el && el.textContent.trim() === ""),
-          caretInLine: host === el && sel.isCollapsed };
-      });
-      // Chromium opens a marked line above the rule; Firefox keeps its
-      // native caret on the rule. Either keeps the caret on the upper side.
-      check("real browser hr: a click above a rule after a fence keeps the caret above it",
-        line.onRule ||
-        (line.tag === "P" && line.marked && line.empty && line.caretInLine),
-        JSON.stringify(line));
+      const lineSide = await ruleSideFromSelection();
+      const lineWrapper = await page.evaluate(() =>
+        !!document.querySelector("#viewer-content > .nb-rule"));
+      check("real browser hr: a click above a rule after a fence lands on its start",
+        lineSide === "before" && lineWrapper, String(lineSide));
       await saveAndExit(page);
       await page.waitForFunction(
         () => !window.NB.hybrid.isActive(), null, { timeout: 8000 });
       const savedLine = readNote("notes/rule-fence.md");
-      check("real browser hr: the empty caret line above a rule is not saved",
+      check("real browser hr: the rule wrapper is not saved",
         savedLine === "alpha\n\n```js\nlet x=1;\n```\n\n---\n\nomega\n",
         JSON.stringify(savedLine));
+    }
+
+    // --- the two rule ends: arrows and the delete matrix ---------------
+    // The rule is one character with two caret ends. Arrows cross the ends
+    // and leave to the neighbours; Delete removes from |---, Backspace
+    // from ---|, and the wrong-side key edits the neighbouring text.
+    const openRuleKeys = async (md) => {
+      writeNote("notes/rule-keys.md", md);
+      await gotoNote(page, "notes/rule-keys.md");
+      await page.waitForSelector("#viewer-content > hr", { state: "attached", timeout: 15000 });
+      await page.click("#hybrid-toggle");
+      await page.waitForFunction(
+        () => document.getElementById("viewer-content")
+          .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
+      await page.waitForSelector("#viewer-content > .nb-rule",
+        { state: "attached", timeout: 8000 });
+      return page.evaluate(() => {
+        const r = document.querySelector("#viewer-content > .nb-rule").getBoundingClientRect();
+        return { left: r.left, right: r.right, y: r.top + r.height / 2 };
+      });
+    };
+    const ruleMd = () => page.evaluate(() => window.NB.hybrid.domToMarkdown());
+    {
+      let g = await openRuleKeys("alpha\n\n---\n\nomega\n");
+      await page.mouse.click(g.left + 4, g.y);
+      await page.waitForTimeout(120);
+      await page.keyboard.press("ArrowRight");
+      await page.waitForTimeout(120);
+      check("real browser rule ends: ArrowRight crosses |--- to ---|",
+        (await ruleSideFromSelection()) === "after", "side=" + (await ruleSideFromSelection()));
+      await page.keyboard.press("ArrowLeft");
+      await page.waitForTimeout(120);
+      check("real browser rule ends: ArrowLeft crosses ---| to |---",
+        (await ruleSideFromSelection()) === "before", "side=" + (await ruleSideFromSelection()));
+      await page.keyboard.press("ArrowLeft");
+      await page.waitForTimeout(120);
+      check("real browser rule ends: ArrowLeft leaves |--- to the block above",
+        (await ruleSideFromSelection()) === null, "side=" + (await ruleSideFromSelection()));
+      await page.keyboard.press("ArrowDown");
+      await page.waitForTimeout(120);
+      check("real browser rule ends: ArrowDown lands on |---",
+        (await ruleSideFromSelection()) === "before", "side=" + (await ruleSideFromSelection()));
+      await page.keyboard.press("ArrowDown");
+      await page.waitForTimeout(120);
+      check("real browser rule ends: ArrowDown leaves the rule below",
+        (await ruleSideFromSelection()) === null, "side=" + (await ruleSideFromSelection()));
+
+      // Horizontal edges: Right at the end of the block above enters |---;
+      // Left at the start of the block below enters ---|.
+      g = await openRuleKeys("alpha\n\n---\n\nomega\n");
+      await page.evaluate(() => {
+        const vc = document.getElementById("viewer-content");
+        const p = vc.querySelector(":scope > p");
+        vc.focus();
+        const r = document.createRange();
+        r.selectNodeContents(p);
+        r.collapse(false);
+        const s = window.getSelection();
+        s.removeAllRanges();
+        s.addRange(r);
+      });
+      await page.keyboard.press("ArrowRight");
+      await page.waitForTimeout(120);
+      check("real browser rule ends: ArrowRight at the block-above end enters |---",
+        (await ruleSideFromSelection()) === "before",
+        "side=" + (await ruleSideFromSelection()));
+      await page.evaluate(() => {
+        const vc = document.getElementById("viewer-content");
+        const ps = vc.querySelectorAll(":scope > p");
+        const p = ps[ps.length - 1];
+        vc.focus();
+        const r = document.createRange();
+        r.selectNodeContents(p);
+        r.collapse(true);
+        const s = window.getSelection();
+        s.removeAllRanges();
+        s.addRange(r);
+      });
+      await page.keyboard.press("ArrowLeft");
+      await page.waitForTimeout(120);
+      check("real browser rule ends: ArrowLeft at the block-below start enters ---|",
+        (await ruleSideFromSelection()) === "after",
+        "side=" + (await ruleSideFromSelection()));
+
+      g = await openRuleKeys("alpha\n\n---\n\nomega\n");
+      await page.mouse.click(g.right - 4, g.y);
+      await page.waitForTimeout(120);
+      await page.keyboard.press("Backspace");
+      await page.waitForTimeout(200);
+      check("real browser rule ends: Backspace at ---| removes the rule",
+        !(await page.evaluate(() => !!document.querySelector("#viewer-content > .nb-rule"))) &&
+        (await ruleMd()).replace(/\s+/g, " ").trim() === "alpha omega",
+        JSON.stringify(await ruleMd()));
+
+      g = await openRuleKeys("alpha\n\n---\n\nomega\n");
+      await page.mouse.click(g.left + 4, g.y);
+      await page.waitForTimeout(120);
+      await page.keyboard.press("Delete");
+      await page.waitForTimeout(200);
+      check("real browser rule ends: Delete at |--- removes the rule",
+        !(await page.evaluate(() => !!document.querySelector("#viewer-content > .nb-rule"))) &&
+        (await ruleMd()).replace(/\s+/g, " ").trim() === "alpha omega",
+        JSON.stringify(await ruleMd()));
+      await page.keyboard.press("Control+z");
+      await page.waitForTimeout(250);
+      check("real browser rule ends: Undo brings the rule back",
+        await page.evaluate(() => !!document.querySelector("#viewer-content > .nb-rule")),
+        JSON.stringify(await ruleMd()));
+
+      g = await openRuleKeys("alpha\n\n---\n\nomega\n");
+      await page.mouse.click(g.left + 4, g.y);
+      await page.waitForTimeout(120);
+      await page.keyboard.press("Backspace");
+      await page.waitForTimeout(200);
+      check("real browser rule ends: Backspace at |--- edits the text above",
+        (await ruleMd()).indexOf("alph") !== -1 &&
+        await page.evaluate(() => !!document.querySelector("#viewer-content > .nb-rule")),
+        JSON.stringify(await ruleMd()));
+
+      g = await openRuleKeys("alpha\n\n---\n\nomega\n");
+      await page.mouse.click(g.right - 4, g.y);
+      await page.waitForTimeout(120);
+      await page.keyboard.press("Delete");
+      await page.waitForTimeout(200);
+      check("real browser rule ends: Delete at ---| edits the text below",
+        (await ruleMd()).indexOf("mega") !== -1 &&
+        await page.evaluate(() => !!document.querySelector("#viewer-content > .nb-rule")),
+        JSON.stringify(await ruleMd()));
+
+      g = await openRuleKeys("alpha\n\n---\n\nomega\n");
+      await page.mouse.click(g.right - 4, g.y);
+      await page.waitForTimeout(120);
+      await page.keyboard.press("Enter");
+      await page.waitForTimeout(150);
+      await page.keyboard.press("Backspace");
+      await page.waitForTimeout(200);
+      check("real browser rule ends: an empty opened line goes, the rule stays",
+        await page.evaluate(() => !!document.querySelector("#viewer-content > .nb-rule")),
+        JSON.stringify(await ruleMd()));
+
+      g = await openRuleKeys("---\n");
+      await page.mouse.click(g.left + 4, g.y);
+      await page.waitForTimeout(120);
+      await page.keyboard.press("Delete");
+      await page.waitForTimeout(250);
+      check("real browser rule ends: deleting the only rule leaves an empty note",
+        !(await page.evaluate(() => !!document.querySelector("#viewer-content > .nb-rule"))) &&
+        (await ruleMd()).trim() === "",
+        JSON.stringify(await ruleMd()));
     }
 
     // --- "# " typed at a rule's fresh line makes the <h1> ---------------
@@ -1590,15 +1728,16 @@ async function main() {
     // transform (keepCaretMarker), so one line stays one line.
     writeNote("notes/rule-heading.md", "first paragraph\n\n---\n");
     await gotoNote(page, "notes/rule-heading.md");
-    await page.waitForSelector("#viewer-content > hr", { timeout: 15000 });
+    await page.waitForSelector("#viewer-content > hr", { state: "attached", timeout: 15000 });
     await page.click("#hybrid-toggle");
     await page.waitForFunction(
       () => document.getElementById("viewer-content")
         .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
+    await page.waitForSelector("#viewer-content > .nb-rule", { state: "attached", timeout: 8000 });
     {
       const hrBox = await page.evaluate(() => {
-        const b = document.querySelector("#viewer-content > hr").getBoundingClientRect();
-        return { x: b.x + b.width / 2, y: b.top + b.height + 12 };
+        const b = document.querySelector("#viewer-content > .nb-rule").getBoundingClientRect();
+        return { x: b.right - 4, y: b.top + b.height / 2 };
       });
       await page.mouse.click(hrBox.x, hrBox.y);
       await page.waitForTimeout(150);
@@ -1608,9 +1747,10 @@ async function main() {
       await page.waitForTimeout(250);
       const shape = await page.evaluate(() =>
         Array.from(document.getElementById("viewer-content").children)
-          .map((c) => c.tagName).join(","));
-      check("real browser hr: '# ' below a rule makes one <h1>, no extra line",
-        shape === "P,HR,H1", shape);
+          .map((c) => c.classList.contains("nb-rule") ? "RULE" : c.tagName)
+          .join(","));
+      check("real browser hr: '# ' at ---| makes one <h1>, no extra line",
+        shape === "P,RULE,H1", shape);
       const headingText = await page.evaluate(() => {
         const h = document.querySelector("#viewer-content > h1");
         return h ? h.textContent : null;

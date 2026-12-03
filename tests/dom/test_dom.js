@@ -10039,13 +10039,35 @@ function check(label, cond, extra) {
       // press unrepaired. The side is chosen by clientY relative to the
       // band around the zero-height rule: above its midpoint parks at the
       // block above, below it is the lower side.
+      const ruleEl = () => Array.prototype.find.call(vc.children,
+        (el) => el.classList && el.classList.contains("nb-rule")) ||
+        vc.querySelector("hr");
+      const ruleSide = () => {
+        const sel = window.getSelection();
+        if (!sel || !sel.isCollapsed) return null;
+        const r = sel.getRangeAt(0);
+        const n = r.startContainer;
+        const el = n && n.nodeType === 3 ? n.parentElement : n;
+        const wrapper = el && el.closest ? el.closest(".nb-rule") : null;
+        if (!wrapper) return null;
+        const fill = wrapper.querySelector(".nb-rule-fill");
+        if (!fill) return null;
+        if (el === wrapper) {
+          const idx = Array.prototype.indexOf.call(wrapper.childNodes, fill);
+          return r.startOffset <= idx ? "before" : "after";
+        }
+        if (el.closest(".nb-rule-fill")) return "after";
+        return "before";
+      };
+      const ruleHost = (side) => ruleSide() === side ? ruleEl() : null;
       const clickRule = async (below) => {
-        const hr = vc.querySelector("hr");
+        const rule = ruleEl();
+        if (!rule) return;
+        window.getSelection().removeAllRanges();
         const opts = { bubbles: true, cancelable: true, button: 0,
-          clientX: 5,
-          clientY: hr.getBoundingClientRect().top + (below ? 20 : -20) };
-        hr.dispatchEvent(new window.MouseEvent("mousedown", opts));
-        hr.dispatchEvent(new window.MouseEvent("mouseup", opts));
+          clientX: below ? 1 : -1, clientY: 0 };
+        rule.dispatchEvent(new window.MouseEvent("mousedown", opts));
+        rule.dispatchEvent(new window.MouseEvent("mouseup", opts));
         await tick(10);
       };
       const press = (key) => {
@@ -10059,6 +10081,10 @@ function check(label, cond, extra) {
         return el ? el.outerHTML : null;
       };
       const loadRuleNote = async (md) => {
+        if (window.NB.hybrid.isActive && window.NB.hybrid.isActive()) {
+          await window.NB.hybrid.exit(false);
+          await tick(20);
+        }
         FILES["notes/a.md"] = md;
         window.NB.viewer.close("notes/a.md");
         await window.NB.tabs.open("notes/a.md");
@@ -10096,12 +10122,9 @@ function check(label, cond, extra) {
         check("hybrid hr: clicking below a rule adds no caret placeholder",
           vc.querySelectorAll("p[data-hybrid-caret]").length === 0,
           "placeholders=" + vc.querySelectorAll("p[data-hybrid-caret]").length);
-        check("hybrid hr: clicking below a rule parks the caret at the rule",
-          caretHost() === vc &&
-          window.getSelection().anchorOffset ===
-            Array.prototype.indexOf.call(vc.childNodes, vc.querySelector("hr")) + 1,
-          "host=" + (caretHost() && caretHost().id) +
-          " off=" + window.getSelection().anchorOffset);
+        check("hybrid hr: clicking the rule's right end parks the caret at ---|",
+          ruleSide() === "after",
+          "side=" + ruleSide());
         check("hybrid hr: clicking a rule leaves the neighbours untouched",
           alphaP && alphaP.parentElement === vc && alphaP.textContent === "alpha" &&
           omegaP && omegaP.parentElement === vc && omegaP.textContent === "omega",
@@ -10116,37 +10139,32 @@ function check(label, cond, extra) {
         const alphaP = Array.from(vc.querySelectorAll("p"))
           .find((p) => p.textContent === "alpha");
         await clickRule(false);
-        check("hybrid hr: clicking above a rule parks the caret at the block above's end",
-          caretHost() === alphaP &&
-          window.getSelection().anchorNode === alphaP &&
-          window.getSelection().anchorOffset === alphaP.childNodes.length,
-          "host=" + (caretHost() && caretHost().tagName) +
-          " off=" + window.getSelection().anchorOffset);
+        check("hybrid hr: clicking the rule's left end parks the caret at |---",
+          ruleSide() === "before",
+          "side=" + ruleSide());
         check("hybrid hr: clicking above a rule inserts nothing",
           vc.querySelectorAll("p[data-hybrid-caret]").length === 0 &&
           vc.querySelectorAll("hr").length === 1,
           "placeholders=" + vc.querySelectorAll("p[data-hybrid-caret]").length);
       }
+      await exitRuleNote();
       // A shaky click: pointer travel with nothing selected is not a
       // selection, so the repair must still run -- otherwise the engine's
       // own caret (below the rule) stands.
       await loadRuleNote("alpha\n\n---\n\nomega\n");
       {
-        const hr = vc.querySelector("hr");
-        const alphaP = Array.from(vc.querySelectorAll("p"))
-          .find((p) => p.textContent === "alpha");
+        const rule = ruleEl();
         window.getSelection().removeAllRanges();
-        const y = hr.getBoundingClientRect().top - 20;
-        const down = { bubbles: true, cancelable: true, button: 0, clientX: 5, clientY: y };
-        const up = { bubbles: true, cancelable: true, button: 0, clientX: 5, clientY: y + 12 };
-        hr.dispatchEvent(new window.MouseEvent("mousedown", down));
-        hr.dispatchEvent(new window.MouseEvent("mouseup", up));
+        const down = { bubbles: true, cancelable: true, button: 0, clientX: -1, clientY: 0 };
+        const up = { bubbles: true, cancelable: true, button: 0, clientX: 3, clientY: 4 };
+        rule.dispatchEvent(new window.MouseEvent("mousedown", down));
+        rule.dispatchEvent(new window.MouseEvent("mouseup", up));
         await tick(10);
-        check("hybrid hr: a shaky click still repairs the caret above the rule",
-          caretHost() === alphaP &&
-          window.getSelection().anchorNode === alphaP,
-          "host=" + (caretHost() && caretHost().tagName));
+        check("hybrid hr: a shaky click keeps the caret at |---",
+          caretHost() === ruleHost("before"),
+          "host=" + (caretHost() && caretHost().getAttribute("data-side")));
       }
+      await exitRuleNote();
       // A block above the rule that cannot hold a text caret (a code
       // fence here; a rendered diagram or a table in the app) has no edge
       // to park in: a root caret before the rule would paint on the NEXT
@@ -10158,23 +10176,19 @@ function check(label, cond, extra) {
         const pre = vc.querySelector("pre");
         const preBefore = pre && pre.outerHTML;
         await clickRule(false);
-        const hr = vc.querySelector("hr");
-        const line = hr && hr.previousElementSibling;
-        check("hybrid hr: a click above a rule after a fence opens a caret line above it",
-          !!line && line.tagName === "P" &&
-          line.getAttribute("data-hybrid-caret") === "1" &&
-          line.textContent.trim() === "" &&
-          caretHost() === line,
-          "line=" + (line && line.outerHTML));
-        check("hybrid hr: the caret line above a rule leaves the fence intact",
+        check("hybrid hr: a click on the rule's left end after a fence lands above it",
+          caretHost() === ruleHost("before"),
+          "host=" + (caretHost() && caretHost().getAttribute("data-side")));
+        check("hybrid hr: the click leaves the fence intact",
           pre && pre.parentElement === vc && pre.outerHTML === preBefore,
           "pre=" + (pre && pre.outerHTML.slice(0, 60)));
         const mdAfter = window.NB.hybrid.domToMarkdown();
-        check("hybrid hr: the caret line above a rule is not saved",
+        check("hybrid hr: the click does not change the note",
           !/data-hybrid/.test(mdAfter) &&
-          /```js\nlet x=1;\n```\n\n\* \* \*\n\nomega/.test(mdAfter),
+          /```js\nlet x=1;\n```\n\n---\n\nomega/.test(mdAfter),
           JSON.stringify(mdAfter).slice(-90));
       }
+      await exitRuleNote();
       // Clicking a rule beside an EMPTY heading (as in test.md) must not
       // change the saved markdown: the caret <br> is stripped again.
       await loadRuleNote("alpha\n\n* * *\n\n##\n\nomega\n");
@@ -10186,6 +10200,7 @@ function check(label, cond, extra) {
           mdAfter === mdBefore && !/##[ \t]+\n/.test(mdAfter) && /##/.test(mdAfter),
           JSON.stringify(mdAfter).slice(0, 90));
       }
+      await exitRuleNote();
 
       // --- Delete / Backspace at a rule (character model) -------------
       // Caret at the START of the block after the rule (where a click
@@ -10253,8 +10268,8 @@ function check(label, cond, extra) {
       // it; Delete does not.
       await loadRuleNote("alpha\n\n---\n\nomega\n");
       {
-        const hr = vc.querySelector("hr");
-        setRootCaret(Array.prototype.indexOf.call(vc.childNodes, hr) + 1);
+        const rule = ruleEl();
+        setRootCaret(Array.prototype.indexOf.call(vc.childNodes, rule) + 1);
         const ev = press("Backspace");
         await tick(20);
         check("hybrid hr: Backspace at a root caret after the rule removes it",
@@ -10277,8 +10292,8 @@ function check(label, cond, extra) {
       // Backspace does not.
       await loadRuleNote("alpha\n\n---\n\nomega\n");
       {
-        const hr = vc.querySelector("hr");
-        setRootCaret(Array.prototype.indexOf.call(vc.childNodes, hr));
+        const rule = ruleEl();
+        setRootCaret(Array.prototype.indexOf.call(vc.childNodes, rule));
         const ev = press("Delete");
         await tick(20);
         check("hybrid hr: Delete at a root caret before the rule removes it",
@@ -10288,8 +10303,8 @@ function check(label, cond, extra) {
       }
       await loadRuleNote("alpha\n\n---\n\nomega\n");
       {
-        const hr = vc.querySelector("hr");
-        setRootCaret(Array.prototype.indexOf.call(vc.childNodes, hr));
+        const rule = ruleEl();
+        setRootCaret(Array.prototype.indexOf.call(vc.childNodes, rule));
         const ev = press("Backspace");
         await tick(20);
         check("hybrid hr: Backspace at a root caret before the rule leaves it",
@@ -10297,15 +10312,56 @@ function check(label, cond, extra) {
           "prevented=" + ev.defaultPrevented +
           " html=" + vc.innerHTML.replace(/\n/g, "").slice(0, 80));
       }
-      // Caret parked ON the rule element: both keys remove it.
-      for (const key of ["Backspace", "Delete"]) {
-        await loadRuleNote("alpha\n\n---\n\nomega\n");
-        caretOnRule(vc.querySelector("hr"));
-        const ev = press(key);
+      // The two caret ends are characters: Delete removes from |---,
+      // Backspace from ---|; the other key edits the neighbour.
+      await loadRuleNote("alpha\n\n---\n\nomega\n");
+      {
+        await clickRule(false);
+        const ev = press("Delete");
         await tick(20);
-        check("hybrid hr: " + key + " with the caret parked on the rule removes it",
+        check("hybrid hr: Delete at |--- removes the rule",
           ev.defaultPrevented && !vc.querySelector("hr") &&
           vc.textContent.includes("alpha") && vc.textContent.includes("omega"),
+          "prevented=" + ev.defaultPrevented +
+          " html=" + vc.innerHTML.replace(/\n/g, "").slice(0, 80));
+      }
+      await loadRuleNote("alpha\n\n---\n\nomega\n");
+      {
+        await clickRule(true);
+        const ev = press("Backspace");
+        await tick(20);
+        check("hybrid hr: Backspace at ---| removes the rule",
+          ev.defaultPrevented && !vc.querySelector("hr") &&
+          vc.textContent.includes("alpha") && vc.textContent.includes("omega"),
+          "prevented=" + ev.defaultPrevented +
+          " html=" + vc.innerHTML.replace(/\n/g, "").slice(0, 80));
+      }
+      await loadRuleNote("alpha\n\n---\n\nomega\n");
+      {
+        await clickRule(false);
+        const ev = press("Backspace");
+        await tick(20);
+        const alphaP = Array.from(vc.querySelectorAll(":scope > p"))
+          .find((p) => p.textContent === "alpha");
+        const sel = window.getSelection();
+        check("hybrid hr: Backspace at |--- edits the block above, rule kept",
+          !ev.defaultPrevented && !!vc.querySelector("hr") &&
+          alphaP && sel.anchorNode === alphaP &&
+          sel.anchorOffset === alphaP.childNodes.length,
+          "prevented=" + ev.defaultPrevented +
+          " html=" + vc.innerHTML.replace(/\n/g, "").slice(0, 80));
+      }
+      await loadRuleNote("alpha\n\n---\n\nomega\n");
+      {
+        await clickRule(true);
+        const ev = press("Delete");
+        await tick(20);
+        const omegaP = Array.from(vc.querySelectorAll(":scope > p"))
+          .find((p) => p.textContent === "omega");
+        const sel = window.getSelection();
+        check("hybrid hr: Delete at ---| edits the block below, rule kept",
+          !ev.defaultPrevented && !!vc.querySelector("hr") &&
+          omegaP && sel.anchorNode === omegaP && sel.anchorOffset === 0,
           "prevented=" + ev.defaultPrevented +
           " html=" + vc.innerHTML.replace(/\n/g, "").slice(0, 80));
       }
@@ -10325,11 +10381,12 @@ function check(label, cond, extra) {
       for (const [label, md, tag] of typeCases) {
         await loadRuleNote(md);
         const beforeHTML = blockHTML(tag);
-        const nextEl = vc.querySelector("hr").nextElementSibling;
+        const rule = ruleEl();
+        const nextEl = rule.nextElementSibling;
         caretAtStart(nextEl);
         press("x");
         await tick(30);
-        const opened = vc.querySelector("hr").nextElementSibling;
+        const opened = rule.nextElementSibling;
         // jsdom performs no native text insertion, so stand in for the
         // browser: type into the line the keydown opened.
         if (opened && opened.tagName === "P") {
@@ -10356,11 +10413,12 @@ function check(label, cond, extra) {
       for (const [label, md, tag] of typeCases) {
         await loadRuleNote(md);
         const beforeHTML = blockHTML(tag);
-        const nextEl = vc.querySelector("hr").nextElementSibling;
+        const rule = ruleEl();
+        const nextEl = rule.nextElementSibling;
         caretAtStart(nextEl);
         pressEnter(vc);
         await tick(20);
-        const opened = vc.querySelector("hr").nextElementSibling;
+        const opened = rule.nextElementSibling;
         if (opened && opened.tagName === "P") opened.textContent = "x";
         vc.dispatchEvent(new window.Event("input", { bubbles: true }));
         await tick(30);
@@ -10477,12 +10535,12 @@ function check(label, cond, extra) {
       // --- plain Enter at a root caret beside a rule ------------------
       await loadRuleNote("alpha\n\n---\n\nomega\n");
       {
-        const hr = vc.querySelector("hr");
-        setRootCaret(Array.prototype.indexOf.call(vc.childNodes, hr) + 1);
+        const rule = ruleEl();
+        const idx = Array.prototype.indexOf.call(vc.childNodes, rule);
+        setRootCaret(idx + 1);
         const pCount0 = vc.querySelectorAll(":scope > p").length;
         const ev = press("Enter");
         await tick(20);
-        const idx = Array.prototype.indexOf.call(vc.childNodes, hr);
         const afterRule = vc.childNodes[idx + 1];
         check("hybrid hr: plain Enter at a root caret after the rule opens a line below",
           ev.defaultPrevented && afterRule && afterRule.tagName === "P" &&
@@ -10501,14 +10559,15 @@ function check(label, cond, extra) {
       }
       await loadRuleNote("alpha\n\n---\n\nomega\n");
       {
-        const hr = vc.querySelector("hr");
+        const rule = ruleEl();
+        const idx = Array.prototype.indexOf.call(vc.childNodes, rule);
         const alphaP = Array.from(vc.querySelectorAll("p"))
           .find((p) => p.textContent === "alpha");
-        setRootCaret(Array.prototype.indexOf.call(vc.childNodes, hr));
+        setRootCaret(idx);
         const ev = press("Enter");
         await tick(20);
         const beforeRule = vc.childNodes[
-          Array.prototype.indexOf.call(vc.childNodes, hr) - 1];
+          Array.prototype.indexOf.call(vc.childNodes, rule) - 1];
         check("hybrid hr: plain Enter at a root caret before the rule opens a line above",
           ev.defaultPrevented && beforeRule && beforeRule.tagName === "P" &&
           beforeRule.getAttribute("data-hybrid-caret") === "1",
@@ -10520,12 +10579,13 @@ function check(label, cond, extra) {
       // Shift+Enter beside a rule anchors on the caret's own side.
       await loadRuleNote("alpha\n\n---\n\nomega\n");
       {
-        const hr = vc.querySelector("hr");
-        setRootCaret(Array.prototype.indexOf.call(vc.childNodes, hr));
+        const rule = ruleEl();
+        const idx = Array.prototype.indexOf.call(vc.childNodes, rule);
+        setRootCaret(idx);
         pressEnter(vc, { shiftKey: true });
         await tick(20);
         const beforeRule = vc.childNodes[
-          Array.prototype.indexOf.call(vc.childNodes, hr) - 1];
+          Array.prototype.indexOf.call(vc.childNodes, rule) - 1];
         check("hybrid hr: Shift+Enter beside the rule anchors on the rule",
           beforeRule && beforeRule.tagName === "P" &&
           beforeRule.getAttribute("data-hybrid-caret") === "1",
@@ -10552,12 +10612,12 @@ function check(label, cond, extra) {
       // takes the rule ONLY, never the line.
       await loadRuleNote("alpha\n\n---\n\nomega\n");
       {
-        const hr = vc.querySelector("hr");
+        const rule = ruleEl();
         const blank = window.document.createElement("p");
         blank.innerHTML = "<br>";
-        hr.before(blank);   // the user's own blank line, unmarked
+        rule.before(blank);   // the user's own blank line, unmarked
         // Root caret immediately after the rule -> Backspace removes it.
-        setRootCaret(Array.prototype.indexOf.call(vc.childNodes, hr) + 1);
+        setRootCaret(Array.prototype.indexOf.call(vc.childNodes, rule) + 1);
         const ev = press("Backspace");
         await tick(20);
         check("hybrid hr: deleting a rule keeps a blank line the user made",
@@ -10571,8 +10631,8 @@ function check(label, cond, extra) {
       // --- a removed rule saves clean markdown ------------------------
       await loadRuleNote("alpha\n\n---\n\nomega\n");
       {
-        const hr = vc.querySelector("hr");
-        setRootCaret(Array.prototype.indexOf.call(vc.childNodes, hr) + 1);
+        const rule = ruleEl();
+        setRootCaret(Array.prototype.indexOf.call(vc.childNodes, rule) + 1);
         press("Backspace");
         await tick(20);
         const md = window.NB.hybrid.domToMarkdown();
@@ -10604,8 +10664,7 @@ function check(label, cond, extra) {
       // class is applied by onSelectionChange (both modes) and is not a
       // structural edit, so a "DOM unchanged" assertion must ignore it.
       const structHtml = () => vc.innerHTML
-        .split(' class="nb-hr-selected"').join("")
-        .split("nb-hr-selected ").join("");
+        .replace(/\s*nb-hr-selected/g, "");
 
       // A drag that starts on the rule must not be "repaired" into a
       // collapsed caret: the native selection stands. jsdom has no drag
@@ -16191,7 +16250,9 @@ function check(label, cond, extra) {
       }
       await loadNote("alpha\n\n---\n\nomega\n");
       {
-        const blank = blankAfter(vc.querySelector("hr"));
+        const rule = Array.prototype.find.call(vc.children,
+          (el) => el.classList && el.classList.contains("nb-rule"));
+        const blank = blankAfter(rule);
         const ev = key(blank, "Backspace");
         const alpha = Array.from(vc.querySelectorAll(":scope > p"))
           .find((p) => p.textContent === "alpha");
