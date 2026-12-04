@@ -50,13 +50,13 @@ Paths: `style.css` is `static/css/style.css`; `index.html` is
 
 Two component tokens, declared on the prose root beside `--viewer-tail`: the
 offset holds `em` and must follow `--font-scale` (guidelines §3 rule 2); the
-thickness is a device-scale literal, kept next to it so the mark is tuned in one
-place.
+thickness reads the hairline primitive, so the mark matches the browser's own
+spelling underline instead of standing out from it.
 
 ```css
 #viewer-content {
-  --spell-underline-offset: .18em;    /* 2.5 px at 1.0, 3.3 px at 1.3 */
-  --spell-underline-thickness: 1.5px; /* between --stroke-1 and --stroke-2 */
+  --spell-underline-offset: .1em;               /* 1.4 px at 1.0, 1.8 px at 1.3 */
+  --spell-underline-thickness: var(--stroke-1); /* 1 px, the native weight */
 }
 ```
 
@@ -76,10 +76,11 @@ which guidelines §3 rule 3 forbids.
   text-underline-offset: var(--spell-underline-offset);
 }
 
-/* A wiki-link already carries a solid 2 px underline (style.css:3565);
-   the squiggle drops one step lower so the two read as different signals. */
+/* A wiki-link already carries a solid line at a 2 px offset (style.css:3847);
+   the squiggle adds that offset back plus one stroke step of clearance so the
+   two read as different signals. */
 .markdown-body a[data-wikilink]::highlight(nb-spelling) {
-  text-underline-offset: calc(2 * var(--spell-underline-offset));
+  text-underline-offset: calc(var(--spell-underline-offset) + 2 * var(--stroke-2));
 }
 ```
 
@@ -87,7 +88,8 @@ which guidelines §3 rule 3 forbids.
 |---|---|---|
 | Name `nb-spelling` | this doc | one registry entry for the document; `CSS.highlights` is document-global, so the name is the scope |
 | `--danger` `#ff6b6b` dark / `#c0392b` light | foundations §3.2 | 6.20:1 / 5.49:1 on `--surface-page`; 3.74:1 / 4.36:1 over an active selection wash — both clear the 3:1 non-text floor |
-| `--spell-underline-thickness` 1.5 px | this doc | between `--stroke-1` and `--stroke-2`: 2 px reads as a large marker at 14 px, 1 px as too faint. The wave's amplitude follows this value; at device-pixel ratio 1 the engine may snap it to 2 px. User call, 2026-11-20 |
+| `--spell-underline-thickness` `1px` (`var(--stroke-1)`) | this doc | the browser's own spelling mark. 1.5 px and 2 px both read as a large marker at 14 px: the wave's amplitude follows the thickness, so the whole squiggle grows. User call, 2026-12-04 |
+| `--spell-underline-offset` `.1em` | this doc | 1.4 px at 1.0 — the native gap under the baseline. The earlier `.18em` (2.5 px) detached the squiggle from the word and made it read as a separate line |
 | `wavy` | this doc | the shape is the non-colour signal, so the state is never colour alone |
 | no `color`, no `background-color` | this doc | a highlight inherits the originating element's colour; the selection and search washes own the backgrounds |
 
@@ -285,7 +287,7 @@ the phone keeps the browser's spellcheck (`settings-modal.md` §9.4).
 
 | # | State | Underline | Menu on prose | Settings |
 |---|---|---|---|---|
-| 1 | Misspelled, dictionary ready, switch on, pointer right-click | wavy `--danger`, 1.5 px, `.18em` offset | Spelling block above Clipboard | checked, no note |
+| 1 | Misspelled, dictionary ready, switch on, pointer right-click | wavy `--danger`, 1 px, `.1em` offset | Spelling block above Clipboard | checked, no note |
 | 2 | Correct word, or no word under the pointer | none | app menu, first item `Copy` | — |
 | 3 | Misspelled, no suggestions | yes | app menu with the disabled `No spelling suggestions` + Add / Ignore | — |
 | 4 | Dictionary loading (first moment after entering hybrid) | none yet | app menu, no block | — |
@@ -327,14 +329,14 @@ keyboard-reachable. Nothing else changes in the menu's keyboard contract.
 
 | Token | Value | Declared |
 |---|---|---|
-| `--spell-underline-offset` | `.18em` | `#viewer-content` (component token holding `em`, guidelines §3 rule 2) |
-| `--spell-underline-thickness` | `1.5px` | `#viewer-content` |
+| `--spell-underline-offset` | `.1em` | `#viewer-content` (component token holding `em`, guidelines §3 rule 2) |
+| `--spell-underline-thickness` | `var(--stroke-1)` (1 px) | `#viewer-content` |
 | `--danger` (read, not redefined) | `#ff6b6b` / `#c0392b` | theme blocks |
-| `--stroke-2` | `2px` | primitives (used by the menu ring, not the underline) |
+| `--stroke-2` | `2px` | primitives (the menu ring and the wiki-link squiggle's clearance step) |
 
 Rules to land, in order:
 
-1. `--spell-underline-offset` and `--spell-underline-thickness` on `#viewer-content` (`style.css:2793` section).
+1. `--spell-underline-offset` and `--spell-underline-thickness` on `#viewer-content` (`style.css:2982` section).
 2. The `::highlight(nb-spelling)` rule and its wiki-link offset override.
 3. `body > #nb-menu button:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset-inset); }` — exception E1.
 4. The Settings group markup and wiring; no CSS.
@@ -369,7 +371,7 @@ stay as they ship (no `role="menuitem"` until `controls.md` §3.3 step 11).
 
 | # | Criterion | Test |
 |---|---|---|
-| AC1 | Underlined prose uses `--danger`, wavy, `--spell-underline-thickness` (1.5 px), at `--spell-underline-offset`; no other colour or background is introduced | browser visual assertion, T-SPELL-08 |
+| AC1 | Underlined prose uses `--danger`, wavy, `--spell-underline-thickness` (`var(--stroke-1)`), at `.1em`; no other colour or background is introduced | browser visual assertion, T-SPELL-08 |
 | AC2 | A correct word, a word in the personal list, and an ignored word carry no mark | T-SPELL-08 |
 | AC3 | Text inside `code`, a fence, a diagram card and the language chip is never marked | T-SPELL-08 |
 | AC4 | The Spelling block shows at most 5 suggestions, then a separator, `Add to dictionary`, `Ignore`, then a separator, then `Copy` | T-SPELL-04 |
@@ -387,6 +389,7 @@ stay as they ship (no `role="menuitem"` until `controls.md` §3.3 step 11).
 | AC16 | `Shift`+`F10` on a misspelled prose word opens the app menu with the Spelling block, first item focused | browser T-SPELL-14 |
 | AC17 | The Personal words editor round-trips: a pasted list saves normalised, the invalid lines are named in the status, and the words stop being marked without a reload | browser T-SPELL-17 |
 | AC18 | The shape rules hold: an all-caps acronym, a camelCase identifier, a hyphen compound of known parts, and a possessive of a known stem are not marked; `recieve` still is | host T-SPELL-18 (and browser T-SPELL-08) |
+| AC19 | The squiggle keeps the browser's native weight and gap: the thickness equals `--stroke-1` (1 px), the offset is `.1em`, and a wiki-link squiggle clears the link's line by one stroke step | browser T-SPELL-19 |
 
 ---
 

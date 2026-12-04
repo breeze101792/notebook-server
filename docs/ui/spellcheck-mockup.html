@@ -68,13 +68,13 @@
     text-decoration-line: underline;
     text-decoration-style: wavy;
     text-decoration-color: var(--danger);
-    text-decoration-thickness: 1.5px;   /* --spell-underline-thickness */
+    text-decoration-thickness: 1px;     /* --spell-underline-thickness */
     text-decoration-skip-ink: auto;
-    text-underline-offset: .18em;
+    text-underline-offset: .1em;
   }
-  .wikilink { text-decoration: underline; text-decoration-thickness: 2px;
-              color: var(--accent); }
-  .wikilink.miss { text-underline-offset: .36em; }
+  .prose a.wikilink { text-decoration: underline; text-underline-offset: 2px;
+                      color: var(--accent); }
+  .wikilink .miss { text-underline-offset: calc(.1em + 4px); }
 
   /* --- menu: the shipped .context-menu numbers --- */
   .context-menu {
@@ -188,11 +188,12 @@ suggestions, no suggestions, a correct word, the Settings row on and off.</p>
           <p>The <span class="miss">recieve</span> path buffers each sample, then
              the <span class="miss">firmwar</span> hands it to the driver.</p>
           <p>Keep <code>I2C_ADDR</code> and <code>0x20</code> as they are; they are
-             code, not prose. A <a class="wikilink" href="#">wiki link</a> keeps its
-             solid underline, so the squiggle sits one step lower.</p>
+             code, not prose. A misspelled <a class="wikilink" href="#"><span
+             class="miss">wkilink</span></a> keeps its solid underline with the
+             squiggle one step lower.</p>
         </div>
-        <p class="caption">Wavy, <code class="k">--danger</code>, 2&nbsp;px, offset
-          <code class="k">.18em</code> on <code class="k">#viewer-content</code>.
+        <p class="caption">Wavy, <code class="k">--danger</code>, 1&nbsp;px, offset
+          <code class="k">.1em</code> on <code class="k">#viewer-content</code>.
           The rule is <code class="k">::highlight(nb-spelling)</code>.</p>
       </div>
 
@@ -281,8 +282,9 @@ suggestions, no suggestions, a correct word, the Settings row on and off.</p>
           <p>The <span class="miss">recieve</span> path buffers each sample, then
              the <span class="miss">firmwar</span> hands it to the driver.</p>
           <p>Keep <code>I2C_ADDR</code> and <code>0x20</code> as they are; they are
-             code, not prose. A <a class="wikilink" href="#">wiki link</a> keeps its
-             solid underline, so the squiggle sits one step lower.</p>
+             code, not prose. A misspelled <a class="wikilink" href="#"><span
+             class="miss">wkilink</span></a> keeps its solid underline with the
+             squiggle one step lower.</p>
         </div>
         <p class="caption">Same rule, light tokens:
           <code class="k">--danger #c0392b</code>, 5.49:1 on the page.</p>

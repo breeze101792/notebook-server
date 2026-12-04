@@ -3244,13 +3244,51 @@ async function main() {
         const state = await page.evaluate(() => {
           const h = window.CSS && CSS.highlights && CSS.highlights.get("nb-spelling");
           let rule = null;
+          let wikiRule = null;
           for (const sheet of document.styleSheets) {
             let rules;
             try { rules = sheet.cssRules; } catch (_) { continue; }
             for (const r of rules) {
               if (r.selectorText === "::highlight(nb-spelling)") rule = r.cssText;
+              if (r.selectorText ===
+                ".markdown-body a[data-wikilink]::highlight(nb-spelling)") {
+                wikiRule = r.cssText;
+              }
             }
           }
+          const viewer = document.getElementById("viewer-content");
+          const prose = viewer.querySelector("p") || viewer;
+          const offsetTok = getComputedStyle(viewer)
+            .getPropertyValue("--spell-underline-offset").trim();
+          const thicknessTok = getComputedStyle(viewer)
+            .getPropertyValue("--spell-underline-thickness").trim();
+          const rootStyle = getComputedStyle(document.documentElement);
+          const hairline = rootStyle.getPropertyValue("--stroke-1").trim();
+          /* text-decoration geometry is not exposed on ::highlight(), so
+           * resolve the same declarations on a detached probe at the prose
+           * font size: this states the painted px, not just the token. */
+          const probe = document.createElement("span");
+          probe.textContent = "probe";
+          probe.style.position = "absolute";
+          probe.style.visibility = "hidden";
+          probe.style.fontSize = getComputedStyle(prose).fontSize;
+          document.body.appendChild(probe);
+          const resolvedPx = (prop, value) => {
+            probe.style[prop] = value;
+            return parseFloat(getComputedStyle(probe)[prop]);
+          };
+          const plainOffsetPx = resolvedPx("textUnderlineOffset", offsetTok);
+          const thicknessPx = resolvedPx("textDecorationThickness", thicknessTok);
+          const wikiDecl = wikiRule &&
+            (wikiRule.match(/text-underline-offset:\s*([^;]+)/) || [])[1];
+          let wikiOffsetPx = null;
+          if (wikiDecl) {
+            probe.style.setProperty("--spell-underline-offset", offsetTok);
+            probe.style.setProperty("--stroke-2",
+              rootStyle.getPropertyValue("--stroke-2").trim());
+            wikiOffsetPx = resolvedPx("textUnderlineOffset", wikiDecl.trim());
+          }
+          probe.remove();
           return {
             ranges: h ? Array.from(h).map((r) => ({
               text: r.toString(),
@@ -3258,10 +3296,13 @@ async function main() {
                 r.startContainer.parentElement.closest("code, pre")),
             })) : [],
             rule,
-            offset: getComputedStyle(document.getElementById("viewer-content"))
-              .getPropertyValue("--spell-underline-offset").trim(),
-            thickness: getComputedStyle(document.getElementById("viewer-content"))
-              .getPropertyValue("--spell-underline-thickness").trim(),
+            wikiRule,
+            offset: offsetTok,
+            thickness: thicknessTok,
+            hairline,
+            plainOffsetPx,
+            thicknessPx,
+            wikiOffsetPx,
           };
         });
         check("T-SPELL-08: a misspelled prose word carries one range",
@@ -3279,10 +3320,20 @@ async function main() {
         check("AC1: ::highlight(nb-spelling) paints a wavy underline in --danger",
           !!state.rule && /wavy/.test(state.rule) && /--danger/.test(state.rule) &&
           /var\(--spell-underline-thickness\)/.test(state.rule), String(state.rule));
-        check("AC1: the underline thickness token carries 1.5px",
-          state.thickness === "1.5px", state.thickness);
-        check("AC1: the underline offset token carries .18em",
-          /\.18em/.test(state.offset), state.offset);
+        check("AC1: the underline thickness token is the 1px hairline",
+          state.thickness === "1px" && state.hairline === "1px",
+          "thickness=" + state.thickness + " hairline=" + state.hairline);
+        check("AC1: the underline offset token carries .1em",
+          parseFloat(state.offset) === 0.1 && /em$/.test(state.offset),
+          state.offset);
+        check("T-SPELL-19: the squiggle paints a 1 px mark, not a thicker one",
+          state.thicknessPx === 1, String(state.thicknessPx));
+        check("T-SPELL-19: the squiggle sits ~1.4 px under the baseline, not the old 2.5 px",
+          state.plainOffsetPx > 0 && state.plainOffsetPx <= 2,
+          String(state.plainOffsetPx));
+        check("T-SPELL-19: a wiki-link squiggle resolves clear of the link's 2 px-offset line",
+          state.wikiOffsetPx !== null && state.wikiOffsetPx >= 5,
+          String(state.wikiOffsetPx));
 
         await rightClickText("qqqqqq");
         const none = await menuState();
