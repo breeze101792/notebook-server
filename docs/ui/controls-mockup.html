@@ -688,6 +688,49 @@ main { display: block; }
 .menu hr { border: 0; border-top: 1px solid var(--border); margin: var(--space-1) var(--space-2); }
 .menu button[aria-current="page"] { color: var(--accent); font-weight: var(--fw-semibold); }
 
+/* --- right-click menu at the right edge (§2.4, §2.9.1; context-menus.md §5.3)
+ * Static figure. The dashed box is the window. The click is 80px from the right
+ * and 60px from the bottom — too little for the panel — so the panel flips
+ * up-left and the click lands on its bottom-right corner. The flyout keeps the
+ * 4px seam at item.top − 5px. */
+.corner-scene {
+  position: relative;
+  width: 520px;
+  max-width: 100%;
+  height: 240px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+}
+.corner-label {
+  position: absolute;
+  top: var(--space-1);
+  left: var(--space-2);
+  font-size: var(--text-2xs);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.corner-group { position: absolute; right: 80px; bottom: 60px; }
+.corner-menu { width: 240px; }
+.corner-fly {
+  position: absolute;
+  right: calc(100% - 9px);   /* panel padding + border + the 4px seam */
+  top: 32px;                /* item.top − 5px, the shipped offset */
+  width: 190px;
+}
+.menu button.is-open { background: var(--accent-soft); }
+.corner-click {
+  position: absolute;
+  right: 77px;
+  bottom: 57px;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-circle);
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
 /* --- rows (§2.16) ------------------------------------------------ */
 .rowlist { display: flex; flex-direction: column; gap: var(--space-hair); }
 .row {
@@ -1559,8 +1602,8 @@ set tabstop=2</textarea></div>
         <button type="button" role="menuitem" class="danger">Delete</button>
       </div>
       <p class="note">A submenu flyout overlaps its parent item by 4 px so the pointer never
-        crosses a gap that closes it: <code>left: calc(100% - var(--space-1))</code>, never a
-        positive <code>margin-left</code>.</p>
+        crosses a gap that closes it. It opens right by default and left when the window edge is
+        close; the seam stays 4 px either way (<code>context-menus.md</code> §5.3).</p>
     </div>
 
     <div class="cell">
@@ -1589,6 +1632,34 @@ set tabstop=2</textarea></div>
           <button type="button" role="menuitem">New session…</button>
         </div>
       </div>
+    </div>
+
+    <div class="cell" style="grid-column:1 / -1">
+      <div class="cap">Right-click menu at the right edge <span class="tag tag-prop">proposed</span></div>
+      <div class="real">click 80 px from the edge · panel flips up-left · flyout flips left · 4 px seam</div>
+      <div class="corner-scene">
+        <span class="corner-label">window</span>
+        <div class="corner-group">
+          <div class="menu corner-fly" role="menu" aria-label="Sessions">
+            <button type="button" role="menuitem">Notes</button>
+            <button type="button" role="menuitem" aria-current="page"><span class="check">✓</span>Work</button>
+            <button type="button" role="menuitem">Archive</button>
+          </div>
+          <div class="menu corner-menu" role="menu" aria-label="Note actions, right-clicked near the corner">
+            <button type="button" role="menuitem">Open</button>
+            <button type="button" role="menuitem" class="is-open" aria-haspopup="menu" aria-expanded="true">Move to session…<span class="kbd">◂</span></button>
+            <hr>
+            <button type="button" role="menuitem">Export…</button>
+            <button type="button" role="menuitem" class="danger">Delete</button>
+          </div>
+        </div>
+        <span class="corner-click" aria-hidden="true"></span>
+      </div>
+      <p class="note">The dot is the right-click point: the panel does not fit on its right or
+        below, so it flips up-left and the point lands on its bottom-right corner. The flyout
+        flips left for the same reason, keeps the 4 px seam, and points its marker the way it
+        opens. Both are <code>position: fixed</code>; an oversized panel or flyout is capped and
+        scrolls (<code>context-menus.md</code> §5.3).</p>
     </div>
   </div>
 </section>

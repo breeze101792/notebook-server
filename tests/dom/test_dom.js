@@ -4048,7 +4048,7 @@ function check(label, cond, extra) {
     check("menu module: open() throws TypeError without a scope element",
       !!threwScope && threwScope.name === "TypeError", threwScope ? String(threwScope) : "no throw");
 
-    // --- measured-width four-edge clamp ---
+    // --- boundary placement: flip first, clamp only when neither side fits ---
     const restores = [];
     const stubProp = (obj, name, value) => {
       const orig = Object.getOwnPropertyDescriptor(obj, name);
@@ -4064,8 +4064,8 @@ function check(label, cond, extra) {
     stubProp(menuEl, "offsetHeight", 200);
     window.NB.menu.open({ owner: "test", x: 450, y: 390, scope: window.document.body,
       items: [{ label: "Wide", handler: () => {} }] });
-    check("menu module: right/bottom clamp uses the measured size",
-      menuEl.style.left === "190px" && menuEl.style.top === "190px",
+    check("menu module: the panel flips left/up when the anchor's side does not fit",
+      menuEl.style.left === "150px" && menuEl.style.top === "190px",
       "left=" + menuEl.style.left + " top=" + menuEl.style.top);
     window.NB.menu.open({ owner: "test", x: 2, y: 1, scope: window.document.body,
       items: [{ label: "Corner", handler: () => {} }] });
@@ -4073,6 +4073,201 @@ function check(label, cond, extra) {
       menuEl.style.left === "10px" && menuEl.style.top === "10px",
       "left=" + menuEl.style.left + " top=" + menuEl.style.top);
     restores.forEach((fn) => fn());
+
+    // --- panel and flyout boundary cases (context-menus.md §5.3) ---
+    const restores2 = [];
+    const stubProp2 = (obj, name, value) => {
+      const orig = Object.getOwnPropertyDescriptor(obj, name);
+      Object.defineProperty(obj, name, { value, configurable: true, writable: true });
+      restores2.push(() => {
+        if (orig) Object.defineProperty(obj, name, orig);
+        else delete obj[name];
+      });
+    };
+    const vp = { w: 1000, h: 800 };
+    const origW = Object.getOwnPropertyDescriptor(window, "innerWidth");
+    const origH = Object.getOwnPropertyDescriptor(window, "innerHeight");
+    Object.defineProperty(window, "innerWidth", { configurable: true, get: () => vp.w });
+    Object.defineProperty(window, "innerHeight", { configurable: true, get: () => vp.h });
+    restores2.push(() => {
+      if (origW) Object.defineProperty(window, "innerWidth", origW); else delete window.innerWidth;
+      if (origH) Object.defineProperty(window, "innerHeight", origH); else delete window.innerHeight;
+    });
+    stubProp2(menuEl, "offsetWidth", 240);
+    stubProp2(menuEl, "offsetHeight", 200);
+
+    window.NB.menu.open({ owner: "test", x: 900, y: 700, scope: window.document.body,
+      items: [{ label: "Flip", handler: () => {} }] });
+    check("menu module: the flipped panel puts the anchor on its bottom-right corner",
+      menuEl.style.left === "660px" && menuEl.style.top === "500px" &&
+      parseFloat(menuEl.style.left) + menuEl.offsetWidth === 900 &&
+      parseFloat(menuEl.style.top) + menuEl.offsetHeight === 700,
+      "left=" + menuEl.style.left + " top=" + menuEl.style.top);
+
+    window.NB.menu.open({ owner: "test", x: 400, y: 100, scope: window.document.body,
+      items: [{ label: "Resize", handler: () => {} }] });
+    vp.w = 500;
+    window.dispatchEvent(new window.Event("resize"));
+    check("menu module: resize re-places the panel from its stored anchor",
+      menuEl.style.left === "160px", "left=" + menuEl.style.left);
+    vp.w = 1000;
+
+    // Flyout: right seam, size caps, flip, bottom clamp.
+    window.NB.menu.open({ owner: "test", x: 100, y: 100, scope: window.document.body,
+      items: [{ label: "Sub", submenu: [{ label: "A", handler: () => {} }] }] });
+    const subWrap = menuEl.querySelector("button.submenu");
+    const fly = subWrap.querySelector(":scope > .context-menu");
+    const itemBox = { left: 100, right: 300, top: 100, bottom: 132, width: 200, height: 32 };
+    subWrap.getBoundingClientRect = () => itemBox;
+    stubProp2(fly, "offsetWidth", 170);
+    stubProp2(fly, "offsetHeight", 120);
+    subWrap.dispatchEvent(new window.MouseEvent("mouseenter"));
+    check("menu module: the flyout opens right at the 4 px seam",
+      fly.style.left === "296px" && fly.style.top === "95px" &&
+      !subWrap.classList.contains("flip"),
+      "left=" + fly.style.left + " top=" + fly.style.top);
+    check("menu module: the flyout is capped to 260 px and the viewport height",
+      fly.style.maxWidth === "260px" && fly.style.maxHeight === "780px",
+      "maxWidth=" + fly.style.maxWidth + " maxHeight=" + fly.style.maxHeight);
+
+    itemBox.left = 800;
+    itemBox.right = 1000;
+    subWrap.dispatchEvent(new window.MouseEvent("mouseenter"));
+    check("menu module: the flyout flips left at the right edge",
+      subWrap.classList.contains("flip") && fly.style.left === "634px",
+      "left=" + fly.style.left + " flip=" + subWrap.classList.contains("flip"));
+
+    itemBox.left = 100;
+    itemBox.right = 300;
+    itemBox.top = 700;
+    itemBox.bottom = 732;
+    subWrap.dispatchEvent(new window.MouseEvent("mouseenter"));
+    check("menu module: the flyout's top clamps above the bottom edge",
+      fly.style.top === "670px", "top=" + fly.style.top);
+
+    // A nested flyout inherits the side its owning flyout opened on.
+    window.NB.menu.open({ owner: "test", x: 100, y: 100, scope: window.document.body,
+      items: [{ label: "Outer", submenu: [
+        { label: "Inner", submenu: [{ label: "I1", handler: () => {} }] },
+      ] }] });
+    const oWrap = menuEl.querySelector("button.submenu");
+    const oFly = oWrap.querySelector(":scope > .context-menu");
+    oWrap.getBoundingClientRect = () =>
+      ({ left: 800, right: 1000, top: 100, bottom: 132, width: 200, height: 32 });
+    stubProp2(oFly, "offsetWidth", 170);
+    stubProp2(oFly, "offsetHeight", 120);
+    oWrap.dispatchEvent(new window.MouseEvent("mouseenter"));
+    const iWrap = oFly.querySelector("button.submenu");
+    const iFly = iWrap.querySelector(":scope > .context-menu");
+    iWrap.getBoundingClientRect = () =>
+      ({ left: 300, right: 500, top: 100, bottom: 132, width: 200, height: 32 });
+    stubProp2(iFly, "offsetWidth", 170);
+    stubProp2(iFly, "offsetHeight", 120);
+    iWrap.dispatchEvent(new window.MouseEvent("mouseenter"));
+    check("menu module: a nested flyout inherits its flipped parent's side",
+      oFly.classList.contains("flip") && iWrap.classList.contains("flip") &&
+      iFly.style.left === "134px",
+      "oFly.flip=" + oFly.classList.contains("flip") +
+      " inner.flip=" + iWrap.classList.contains("flip") +
+      " left=" + iFly.style.left);
+
+    // Opening a sibling closes the whole nested branch.
+    window.NB.menu.open({ owner: "test", x: 100, y: 100, scope: window.document.body,
+      items: [
+        { label: "A", submenu: [
+          { label: "Inner", submenu: [{ label: "I", handler: () => {} }] },
+        ] },
+        { label: "B", submenu: [{ label: "B1", handler: () => {} }] },
+      ] });
+    const aWrap = menuEl.querySelector("button.submenu");
+    const aFly = aWrap.querySelector(":scope > .context-menu");
+    aWrap.getBoundingClientRect = () =>
+      ({ left: 100, right: 300, top: 100, bottom: 132, width: 200, height: 32 });
+    stubProp2(aFly, "offsetWidth", 170);
+    stubProp2(aFly, "offsetHeight", 120);
+    aWrap.dispatchEvent(new window.MouseEvent("mouseenter"));
+    const nWrap = aFly.querySelector("button.submenu");
+    const nFly = nWrap.querySelector(":scope > .context-menu");
+    nWrap.getBoundingClientRect = () =>
+      ({ left: 300, right: 500, top: 100, bottom: 132, width: 200, height: 32 });
+    stubProp2(nFly, "offsetWidth", 170);
+    stubProp2(nFly, "offsetHeight", 120);
+    nWrap.dispatchEvent(new window.MouseEvent("mouseenter"));
+    const bWrap = Array.from(menuEl.querySelectorAll(":scope > button.submenu"))[1];
+    bWrap.dispatchEvent(new window.MouseEvent("mouseenter"));
+    check("menu module: opening a sibling closes the whole nested branch",
+      !aWrap.classList.contains("open") && !nWrap.classList.contains("open"),
+      "a=" + aWrap.classList.contains("open") +
+      " inner=" + nWrap.classList.contains("open"));
+
+    // Scroll: re-places a visible flyout, closes one whose item left the panel.
+    window.NB.menu.open({ owner: "test", x: 100, y: 100, scope: window.document.body,
+      items: [{ label: "Sub", submenu: [{ label: "A", handler: () => {} }] }] });
+    const sWrap = menuEl.querySelector("button.submenu");
+    const sFly = sWrap.querySelector(":scope > .context-menu");
+    sWrap.getBoundingClientRect = () =>
+      ({ left: 100, right: 300, top: 100, bottom: 132, width: 200, height: 32 });
+    stubProp2(sFly, "offsetWidth", 170);
+    stubProp2(sFly, "offsetHeight", 120);
+    sWrap.dispatchEvent(new window.MouseEvent("mouseenter"));
+    menuEl.getBoundingClientRect = () =>
+      ({ left: 0, right: 200, top: 0, bottom: 400, width: 200, height: 400 });
+    sWrap.getBoundingClientRect = () =>
+      ({ left: 100, right: 300, top: 150, bottom: 182, width: 200, height: 32 });
+    menuEl.dispatchEvent(new window.Event("scroll"));
+    check("menu module: a scroll re-places the open flyout",
+      sFly.style.top === "145px", "top=" + sFly.style.top);
+    sWrap.getBoundingClientRect = () =>
+      ({ left: 100, right: 300, top: 500, bottom: 532, width: 200, height: 32 });
+    menuEl.dispatchEvent(new window.Event("scroll"));
+    check("menu module: a scroll that moves the item out of the panel closes its flyout",
+      !sWrap.classList.contains("open"));
+    delete menuEl.getBoundingClientRect;
+
+    // Grace: mirrored for a left-flipped flyout.
+    window.NB.menu.open({ owner: "test", x: 100, y: 100, scope: window.document.body,
+      items: [{ label: "Grace", submenu: [
+        { label: "G1", handler: () => {} },
+        { label: "G2", handler: () => {} },
+      ] }] });
+    const mWrap = menuEl.querySelector("button.submenu");
+    const mFly = mWrap.querySelector(":scope > .context-menu");
+    mWrap.getBoundingClientRect = () =>
+      ({ left: 200, right: 400, top: 100, bottom: 132, width: 200, height: 32 });
+    mFly.getBoundingClientRect = () =>
+      ({ left: 100, right: 204, top: 95, bottom: 245, width: 104, height: 150 });
+    mWrap.classList.add("flip", "open");
+    mWrap.dispatchEvent(new window.MouseEvent("pointerleave", { clientX: 300, clientY: 132 }));
+    window.document.dispatchEvent(
+      new window.MouseEvent("pointermove", { clientX: 250, clientY: 140, bubbles: true }));
+    check("menu module: a flipped flyout keeps the mirrored grace",
+      mWrap.classList.contains("open"));
+    window.document.dispatchEvent(
+      new window.MouseEvent("pointermove", { clientX: 300, clientY: 300, bubbles: true }));
+    check("menu module: leaving the mirrored grace closes the flyout",
+      !mWrap.classList.contains("open"));
+    restores2.forEach((fn) => fn());
+
+    // A panel that fits on neither side falls back to the clamp.
+    const restores3 = [];
+    const stubProp3 = (obj, name, value) => {
+      const orig = Object.getOwnPropertyDescriptor(obj, name);
+      Object.defineProperty(obj, name, { value, configurable: true, writable: true });
+      restores3.push(() => {
+        if (orig) Object.defineProperty(obj, name, orig);
+        else delete obj[name];
+      });
+    };
+    stubProp3(window, "innerWidth", 500);
+    stubProp3(window, "innerHeight", 400);
+    stubProp3(menuEl, "offsetWidth", 300);
+    stubProp3(menuEl, "offsetHeight", 300);
+    window.NB.menu.open({ owner: "test", x: 250, y: 200, scope: window.document.body,
+      items: [{ label: "Big", handler: () => {} }] });
+    check("menu module: a panel that fits neither side clamps to the corner",
+      menuEl.style.left === "10px" && menuEl.style.top === "10px",
+      "left=" + menuEl.style.left + " top=" + menuEl.style.top);
+    restores3.forEach((fn) => fn());
 
     // --- close paths ---
     window.NB.menu.open({ owner: "test", x: 5, y: 5, scope: window.document.body,

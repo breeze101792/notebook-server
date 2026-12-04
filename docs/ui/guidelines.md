@@ -195,7 +195,7 @@ footer content. Settings and the dialogs reference it; they do not redefine its 
 | Markdown edit bar | 65 px at 704 (2 rows), 92 at 393 (3 rows) |
 | Modal edit bar | 57 px line, 44 px controls |
 | Modal box | `min(1320px, 96vw) × min(85vh, 92vh)` |
-| Menu flyout | overlaps its parent menu item by 4 px (`--space-1`); never a positive gap (`controls.md` §2.9.1) |
+| Menu panel, flyout | A `#nb-menu` panel opens right/down from the pointer and flips left/up when that side does not fit. A flyout overlaps its parent item by 4 px (`--space-1`) — never a positive gap — opens away from its owning panel, and flips when that side does not fit. Every `#nb-menu` panel and flyout stays 10 px inside the window (`context-menus.md` §5.3); the edit-bar flyout keeps the seam only |
 | Settings box | `min(75vw, 96vw) × min(85vh, 92vh)` |
 | Dialog boxes | 420 (auth/workspace/session), 520 (export) |
 | Phone drawer | `min(86vw, 340px)` |

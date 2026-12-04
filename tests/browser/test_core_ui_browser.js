@@ -298,6 +298,216 @@ async function main() {
       !(await flyShown()));
     await page.evaluate(() => NB.menu.close());
 
+    // ---------------------------------------------------------------
+    console.log("== menu module: viewport boundary ==");
+    // Panel flip: a click 60 px from both edges must sit on the panel's
+    // bottom-right corner, with the panel opening up-left.
+    const flipGeom = await page.evaluate(() => {
+      const x = innerWidth - 60, y = innerHeight - 60;
+      NB.menu.open({ owner: "test", x, y, scope: document.body,
+        items: Array.from({ length: 8 }, (_, i) => ({ label: "Row " + i, handler: () => {} })) });
+      const r = document.getElementById("nb-menu").getBoundingClientRect();
+      return { x, y, left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+    });
+    check("the panel flips up-left and keeps the click on its corner",
+      Math.abs(flipGeom.right - flipGeom.x) <= 1 &&
+      Math.abs(flipGeom.bottom - flipGeom.y) <= 1 &&
+      flipGeom.left >= 9 && flipGeom.top >= 9,
+      JSON.stringify(flipGeom));
+    await page.evaluate(() => NB.menu.close());
+
+    // A panel taller than the window is capped and scrolls.
+    const tallGeom = await page.evaluate(() => {
+      const items = Array.from({ length: 30 }, (_, i) => ({ label: "Row " + i, handler: () => {} }));
+      NB.menu.open({ owner: "test", x: 120, y: 120, scope: document.body, items });
+      const el = document.getElementById("nb-menu");
+      const r = el.getBoundingClientRect();
+      const rows = Array.from(el.querySelectorAll(":scope > button"));
+      el.scrollTop = el.scrollHeight;
+      const last = rows[rows.length - 1].getBoundingClientRect();
+      return { right: r.right, bottom: r.bottom, vw: innerWidth, vh: innerHeight,
+        scrollable: el.scrollHeight > el.clientHeight,
+        lastBottom: last.bottom, panelBottom: el.getBoundingClientRect().bottom };
+    });
+    check("a tall menu is capped to the viewport and scrolls",
+      tallGeom.right <= tallGeom.vw - 9 && tallGeom.bottom <= tallGeom.vh - 9 &&
+      tallGeom.scrollable && tallGeom.lastBottom <= tallGeom.panelBottom + 1,
+      JSON.stringify(tallGeom));
+    await page.evaluate(() => NB.menu.close());
+
+    // Flyout flip: a submenu near the right edge opens left, and an unopened
+    // flyout is never painted before menu.js places it.
+    const flipFly = await page.evaluate(() => {
+      const rows = Array.from({ length: 4 }, (_, i) => ({ label: "F" + i, handler: () => {} }));
+      NB.menu.open({ owner: "test", x: innerWidth - 80, y: 200, scope: document.body,
+        items: [{ label: "Sub", submenu: rows }] });
+      const el = document.getElementById("nb-menu");
+      const sub = el.querySelector("button.submenu");
+      const r = sub.getBoundingClientRect();
+      return { x: r.left + 20, y: r.top + r.height / 2,
+        closed: getComputedStyle(sub.querySelector(":scope > .context-menu")).display };
+    });
+    check("a closed flyout stays display:none before it is opened",
+      flipFly.closed === "none", flipFly.closed);
+    await page.mouse.move(flipFly.x, flipFly.y);
+    const flyFlipGeom = await page.evaluate(() => {
+      const item = document.querySelector("#nb-menu > button.submenu");
+      const fly = item.querySelector(":scope > .context-menu");
+      const f = fly.getBoundingClientRect();
+      return { left: f.left, right: f.right, top: f.top, bottom: f.bottom,
+        itemLeft: item.getBoundingClientRect().left,
+        flipped: item.classList.contains("flip"),
+        marker: getComputedStyle(item, "::after").content };
+    });
+    check("a submenu near the right edge flips left with the 4 px seam",
+      flyFlipGeom.flipped &&
+      flyFlipGeom.right <= flyFlipGeom.itemLeft + 8 &&
+      flyFlipGeom.right >= flyFlipGeom.itemLeft - 1 &&
+      flyFlipGeom.left >= 9 && flyFlipGeom.marker.indexOf("◂") >= 0,
+      JSON.stringify(flyFlipGeom));
+    const hit = await page.evaluate(() => {
+      const fly = document.querySelector("#nb-menu > button.submenu > .context-menu");
+      const b = fly.querySelector("button");
+      const q = b.getBoundingClientRect();
+      const panel = document.getElementById("nb-menu").getBoundingClientRect();
+      return { hit: document.elementFromPoint(q.left + 10, q.top + q.height / 2) === b,
+        flyLeft: q.left, panelLeft: panel.left };
+    });
+    check("the fixed flyout escapes the panel's scroll box",
+      hit.hit && hit.flyLeft < hit.panelLeft - 1, JSON.stringify(hit));
+    await page.evaluate(() => NB.menu.close());
+
+    // A flyout taller than the window is capped and scrolls, at 900 x 500.
+    await page.setViewportSize({ width: 900, height: 500 });
+    const tallFly = await page.evaluate(() => {
+      const rows = Array.from({ length: 30 }, (_, i) => ({ label: "T" + i, handler: () => {} }));
+      NB.menu.open({ owner: "test", x: 40, y: 40, scope: document.body,
+        items: [{ label: "Sub", submenu: rows }] });
+      const r = document.querySelector("#nb-menu > button.submenu").getBoundingClientRect();
+      return { x: r.left + 20, y: r.top + r.height / 2 };
+    });
+    await page.mouse.move(tallFly.x, tallFly.y);
+    const tallFlyBox = await page.evaluate(() => {
+      const fly = document.querySelector("#nb-menu > button.submenu > .context-menu");
+      const f = fly.getBoundingClientRect();
+      return { top: f.top, bottom: f.bottom, right: f.right,
+        vw: innerWidth, vh: innerHeight,
+        scrollable: fly.scrollHeight > fly.clientHeight };
+    });
+    await page.evaluate(() => {
+      const fly = document.querySelector("#nb-menu > button.submenu > .context-menu");
+      fly.scrollTop = fly.scrollHeight;
+    });
+    await page.waitForTimeout(60);
+    const tallFlyGeom = await page.evaluate(() => {
+      const fly = document.querySelector("#nb-menu > button.submenu > .context-menu");
+      const rows = fly.querySelectorAll("button");
+      const last = rows[rows.length - 1].getBoundingClientRect();
+      const f = fly.getBoundingClientRect();
+      return { scrollTop: fly.scrollTop, lastBottom: last.bottom,
+        flyBottom: f.bottom };
+    });
+    check("a tall flyout is capped to the viewport and scrolls",
+      tallFlyBox.top >= 9 && tallFlyBox.bottom <= tallFlyBox.vh - 9 &&
+      tallFlyBox.right <= tallFlyBox.vw - 9 && tallFlyBox.scrollable &&
+      tallFlyGeom.scrollTop > 0 &&
+      tallFlyGeom.lastBottom <= tallFlyGeom.flyBottom + 1,
+      JSON.stringify({ tallFlyBox, tallFlyGeom }));
+
+    // Keyboard focus follows the scroll in a capped flyout.
+    const flyReveal = await page.evaluate(() => {
+      const wrap = document.querySelector("#nb-menu > button.submenu");
+      const fly = wrap.querySelector(":scope > .context-menu");
+      const rows = Array.from(fly.querySelectorAll("button"));
+      wrap.focus({ preventScroll: true });
+      wrap.dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+      for (let i = 0; i < rows.length - 1; i++) {
+        document.activeElement.dispatchEvent(
+          new window.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+      }
+      const a = document.activeElement.getBoundingClientRect();
+      const f = fly.getBoundingClientRect();
+      return { inView: a.top >= f.top - 1 && a.bottom <= f.bottom + 1,
+        focusedLast: document.activeElement === rows[rows.length - 1],
+        scrollTop: fly.scrollTop };
+    });
+    check("keyboard focus stays visible in a scrolled flyout",
+      flyReveal.inView && flyReveal.focusedLast && flyReveal.scrollTop > 0,
+      JSON.stringify(flyReveal));
+    await page.evaluate(() => NB.menu.close());
+
+    // Keyboard focus follows the scroll in a capped panel.
+    const panelReveal = await page.evaluate(() => {
+      const items = Array.from({ length: 30 }, (_, i) => ({ label: "K" + i, handler: () => {} }));
+      NB.menu.open({ owner: "test", x: 120, y: 120, scope: document.body, items });
+      const el = document.getElementById("nb-menu");
+      const rows = Array.from(el.querySelectorAll(":scope > button"));
+      rows[0].focus({ preventScroll: true });
+      for (let i = 0; i < rows.length - 1; i++) {
+        document.activeElement.dispatchEvent(
+          new window.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+      }
+      const a = document.activeElement.getBoundingClientRect();
+      const p = el.getBoundingClientRect();
+      return { inView: a.top >= p.top - 1 && a.bottom <= p.bottom + 1,
+        focusedLast: document.activeElement === rows[rows.length - 1],
+        scrollTop: el.scrollTop };
+    });
+    check("keyboard focus stays visible in a scrolled menu",
+      panelReveal.inView && panelReveal.focusedLast && panelReveal.scrollTop > 0,
+      JSON.stringify(panelReveal));
+    await page.evaluate(() => NB.menu.close());
+    await page.setViewportSize(VIEW);
+
+    // Resize re-places from the stored anchor.
+    await page.evaluate(() => {
+      NB.menu.open({ owner: "test", x: innerWidth - 40, y: 120, scope: document.body,
+        items: Array.from({ length: 6 }, (_, i) => ({ label: "R" + i, handler: () => {} })) });
+    });
+    await page.setViewportSize({ width: 900, height: 800 });
+    await page.waitForTimeout(100);
+    const afterResize = await page.evaluate(() => {
+      const r = document.getElementById("nb-menu").getBoundingClientRect();
+      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom,
+        vw: innerWidth, vh: innerHeight, hidden: document.getElementById("nb-menu").hidden };
+    });
+    check("a resize keeps the menu inside the new viewport",
+      !afterResize.hidden && afterResize.left >= 9 && afterResize.top >= 9 &&
+      afterResize.right <= afterResize.vw - 9 && afterResize.bottom <= afterResize.vh - 9,
+      JSON.stringify(afterResize));
+    await page.evaluate(() => NB.menu.close());
+    await page.setViewportSize(VIEW);
+
+    // Scroll: a flyout whose item leaves the panel closes.
+    await page.evaluate(() => {
+      const items = [{ label: "Sub", submenu: [{ label: "S", handler: () => {} }] }];
+      for (let i = 0; i < 30; i++) items.push({ label: "Row " + i, handler: () => {} });
+      NB.menu.open({ owner: "test", x: 120, y: 120, scope: document.body, items });
+    });
+    const subPos = await page.evaluate(() => {
+      const q = document.querySelector("#nb-menu > button.submenu").getBoundingClientRect();
+      return { x: q.left + 20, y: q.top + q.height / 2 };
+    });
+    await page.mouse.move(subPos.x, subPos.y);
+    const beforeScroll = await page.evaluate(() =>
+      document.querySelector("#nb-menu > button.submenu").classList.contains("open"));
+    await page.evaluate(() => {
+      const el = document.getElementById("nb-menu");
+      el.scrollTop = el.scrollHeight;
+    });
+    await page.waitForTimeout(60);
+    const afterScroll = await page.evaluate(() => {
+      const wrap = document.querySelector("#nb-menu > button.submenu");
+      const w = wrap.getBoundingClientRect();
+      return { open: wrap.classList.contains("open"),
+        itemBottom: w.bottom,
+        panelTop: document.getElementById("nb-menu").getBoundingClientRect().top };
+    });
+    check("a scroll that moves the item out of the panel closes its flyout",
+      beforeScroll && !afterScroll.open && afterScroll.itemBottom <= afterScroll.panelTop,
+      JSON.stringify(afterScroll));
+    await page.evaluate(() => NB.menu.close());
+
     // Right-click a folder: its menu renders and a create item works.
     await row("notes").click({ button: "right" });
     await page.waitForFunction(() => !document.getElementById("nb-menu").hidden,

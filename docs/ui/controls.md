@@ -508,9 +508,14 @@ than to a pointer (`workspaces.md` D2); the two inline dropdowns anchor to their
 | Item danger | `--danger` text; hover keeps the face and adds an inset `1px --danger` ring. **Not** a `--danger-soft` fill: `--danger` on `--danger-soft` is ≈3.7:1 in both themes (`sessions.md` Appendix A) |
 | Item current | `--accent` text + 600 + a 14 px check column (`aria-current` — the value the surface uses), no hover fill |
 | Kbd hint | right-aligned, `--text-xs`, `--font-mono`, `--text-muted` |
-| Submenu | same box, `position: absolute; top: -5px; left: calc(100% - var(--space-1))`, a `▸` marker in `--text-muted`, opens on hover and on click (`menu.js:153`). The flyout overlaps the parent item by 4 px (§2.9.1) and survives the diagonal entry path through a grace area (§2.9.2) |
+| Submenu | same box, `position: fixed` with `left`/`top` set by `menu.js` in viewport coordinates: it opens on the side away from its owning panel with a 4 px overlap, flips when that side does not fit, caps at 260 px wide, and clamps/scrolls vertically when taller than the window (§2.9.1, `context-menus.md` §5.3). A `▸` marker in `--text-muted` (`◂` when flipped), opens on hover and on click (`menu.js:153`). The flyout overlaps the parent item by 4 px and survives the diagonal entry path through a grace area (§2.9.2) |
 | Separator | `<hr>`, `1px var(--border)`, margin `var(--space-1) var(--space-2)` |
 | Phone | item `min-height: calc(var(--control-h-touch) + var(--space-1))` (48), `15 px`, padding-x `14 px` (`docs/archive/design/mobile-shell.md` §4.11) |
+
+**Panel placement.** The panel opens right/down from its anchor and flips left/up when that
+side does not fit, so the pointer sits on its bottom-right corner; it is clamped only when
+neither side fits (an oversized panel). Every edge keeps 10 px, and an oversized panel
+scrolls (`context-menus.md` §5.3).
 
 ```html
 <div id="nb-menu" class="context-menu" role="menu" hidden>
@@ -534,25 +539,35 @@ inline instance of this component when that bar is next touched.
 
 #### 2.9.1 Flyout seam — geometry
 
-Status: shipped 2026-11-21 (`context-menus.md` §5.1).
+Status: shipped 2026-11-21 (`context-menus.md` §5.1), placed in viewport coordinates and
+flipped at the window edge 2026-12-04 (`context-menus.md` §5.3). The figure "Right-click menu
+at the right edge" in [`controls-mockup.html`](controls-mockup.html) §9 shows the panel flip and
+the flyout flip.
 
 A flyout is the submenu item's DOM child, so a state on the item — `.open` after §2.9.2 — is
-what CSS tests (`style.css:3512-3519`). Whatever that state is, the item's hit box and the
-flyout's hit box must overlap: a positive gap is a strip where neither part is hovered, the
-flyout hides, and the submenu is gone mid-travel.
+what displays it. Whatever that state is, the item's hit box and the flyout's hit box must
+overlap: a positive gap is a strip where neither part is hovered, the flyout hides, and the
+submenu is gone mid-travel.
 
 | Rule | Value |
 |---|---|
-| Flyout box vs. submenu item box | overlap `--space-1` (4 px): `left: calc(100% - var(--space-1))`, `margin-left: 0` |
-| Never a positive `margin-left` on a flyout | any value above 0 opens a dead strip at the item's edge |
+| Flyout box vs. submenu item box | overlap `--space-1` (4 px) on the leading side: right side `left = item.right − 4`; flipped left side `right = item.left + 4` |
+| Never a positive gap on a flyout | any gap opens a dead strip at the item's edge |
+| Side | the side away from the panel that owns it — right of a top-level item, the parent flyout's side for a nested one — and flipped when that side does not fit; neither fitting clamps it into the window with the seam lost |
+| Vertical | top = item's top − 5 px, clamped into `[10, window − height − 10]`; a taller flyout is capped and scrolls |
+| Container | `position: fixed` — the menu panel scrolls, and a scroll container clips absolute descendants |
+| Size | `max-width` = `min(260 px, window − 20 px)`, `max-height` = window − 20 px, `overflow-y: auto`; the panel's `overscroll-behavior: contain` keeps a wheel over the flyout from scrolling the panel |
 
 4 px, not 1: the item's right padding is 10 px and the `▸` marker ends 10 px inside the
 item, so 4 px covers the panel's own padding and border without touching the marker, and
-it closes the visible seam the old `+2px` gap left next to the hover highlight.
+it closes the visible seam the old `+2px` gap left next to the hover highlight. `menu.js`
+carries the value as `FLYOUT_SEAM`; it must equal `--space-1`.
 
 Both nested menus carry this rule: `body > #nb-menu .submenu > .context-menu`
-(`style.css:3504`) and `#edit-bar .eb-submenu .eb-submenu-menu` (`style.css:884`). A new
-nested menu adopts it before it ships.
+(`style.css:3710`) and `#edit-bar .eb-submenu .eb-submenu-menu` (`style.css:884`). The
+edit-bar flyout keeps the CSS-anchored 4 px seam only — it is a left-click menu inside the
+bar and does not take the viewport flip (`context-menus.md` §5.3). A new nested menu adopts
+the applicable rule before it ships.
 
 #### 2.9.2 Flyout entry — the grace area
 
@@ -570,14 +585,14 @@ after the pointer has chosen another row. The grace must be a **place**, not a t
 | Rule | Value |
 |---|---|
 | Arm | `pointerleave` on an enabled submenu item — **not `mouseleave`** — records the exit point `P` and the flyout's border box `F`. `PointerEvent` carries fractional coordinates; `MouseEvent.clientX/clientY` are integers, and the triangle's apex has zero width, so integer rounding alone decides whether the first `pointermove` falls inside. Do not arm for `pointerType === "touch"`: there is no travel to protect, and a stale grace would clear `.open` on the next tap |
-| Grace area | the triangle `P`, `(F.left, F.top)`, `(F.left, F.bottom)` — the wedge between the item and the flyout's near edge |
+| Grace area | the triangle `P`, `(N, F.top)`, `(N, F.bottom)` — the wedge between the item and the flyout's near edge `N`: `F.left` for a right-side flyout, `F.right` for a flipped one |
 | While inside | the flyout stays open, with no timeout. One `pointermove` test; nothing else runs |
 | Retire | entering the flyout ends the grace (the flyout is then hovered). The first `pointermove` outside the triangle clears `.open` |
 | Without motion | nothing happens. A pointer parked between the item and the flyout keeps the flyout open until it moves again, or until the menu closes |
 | Per level | one grace per submenu item, keyed by the element. A grace armed on a deeper level must not retire the outer level's. `pointerleave` of an ancestor clears its descendants' `.open` as well |
 | Cancel | `mouseenter` on the item, `NB.menu.close()`, and every `open()` retire that item's grace |
-| Show | `mouseenter` on an enabled submenu item → `openOnly(item)`. `.submenu:hover` stays as the immediate-display rule |
-| Click, touch | the parent item's click becomes `openOnly(item)`, not a toggle. `.open` is already set by `mouseenter`, so a toggle would close the flyout on the first click, and phones dispatch `mouseenter` before `click`, so a tap would open and close it in one gesture. `openOnly` reproduces today's touch outcome, where `:hover` kept the flyout displayed after a second tap cleared `.open` |
+| Show | `mouseenter` on an enabled submenu item → `openOnly(item)`, which sets `.open` and places the flyout. `.submenu.open` is the only display state: a fixed flyout must never be painted before `menu.js` gives it coordinates, so the old `:hover` display selector is gone. A menu that opens under a stationary pointer promotes a `:hover`-matched row to `.open` in `open()`; if the browser has not recomputed `:hover`, the first 1 px of movement opens it |
+| Click, touch | the parent item's click becomes `openOnly(item)`, not a toggle. `.open` is already set by `mouseenter`, so a toggle would close the flyout on the first click, and phones dispatch `mouseenter` before `click`, so a tap would open and close it in one gesture. `openOnly` reproduces today's touch outcome: the first tap leaves the flyout displayed |
 | Keyboard | `ArrowRight`/`ArrowLeft` unchanged. `Enter`/`Space` on a parent now open instead of toggling, because they dispatch `click` (`menu.js:206-208`) |
 | Disabled parent | unchanged — `menu.js` returns before attaching listeners, and `:9556` hides the flyout |
 

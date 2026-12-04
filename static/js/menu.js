@@ -12,7 +12,10 @@
 
   const MENU_ID = "nb-menu";
   const MENU_CLASS = "context-menu";
-  const VIEWPORT_EDGE = 10;   // px gap kept between the menu and a viewport edge
+  const VIEWPORT_EDGE = 10;      // px kept between any panel and the viewport
+  const FLYOUT_SEAM = 4;         // = --space-1; the flyout/item overlap (§5.1)
+  const FLYOUT_TOP = 5;          // the flyout's vertical offset from its item
+  const FLYOUT_MAX_WIDTH = 260;  // = style.css:10273; a longer label clips
 
   const el = document.createElement("div");
   el.id = MENU_ID;
@@ -20,15 +23,16 @@
   el.hidden = true;
   document.body.appendChild(el);
 
-  // { owner, scope, onClose } of the open menu; null while closed. `scope`
-  // is the element a right-click must land inside to leave the menu open.
+  // { owner, scope, anchorX, anchorY, onClose } of the open menu; null while
+  // closed. `scope` is the element a right-click must land inside to leave the
+  // menu open; the anchor is where it was opened, for re-place on resize.
   let state = null;
 
-  // Flyout entry grace, keyed by submenu button: { x, y, left, top, bottom }
-  // of the triangle between the pointer's exit point and the flyout's near
-  // edge. A pointer heading for a lower flyout row leaves the item through
-  // its bottom edge while still left of the flyout; inside the triangle the
-  // flyout stays open. `graceMove` is the document listener while armed.
+  // Flyout entry grace, keyed by submenu button: { x, y, near, flipped, top,
+  // bottom } of the triangle between the pointer's exit point and the flyout's
+  // near edge. A pointer heading for a lower flyout row leaves the item through
+  // its bottom edge while still outside the flyout's column; inside the
+  // triangle the flyout stays open. `graceMove` is the listener while armed.
   const graces = new Map();
   let graceMove = null;
 
@@ -49,12 +53,8 @@
     el.innerHTML = "";
     buildItems(el, items);
     el.hidden = false;
-
-    // Measure after unhiding, then clamp on all four edges.
-    const maxLeft = window.innerWidth - el.offsetWidth - VIEWPORT_EDGE;
-    const maxTop = window.innerHeight - el.offsetHeight - VIEWPORT_EDGE;
-    el.style.left = Math.max(VIEWPORT_EDGE, Math.min(opts.x, maxLeft)) + "px";
-    el.style.top = Math.max(VIEWPORT_EDGE, Math.min(opts.y, maxTop)) + "px";
+    el.scrollTop = 0;
+    placePanel(el, opts.x, opts.y);
     el.setAttribute("role", "menu");
 
     // The accessible name belongs to the surface that opened the menu; the
@@ -67,11 +67,21 @@
       owner,
       scope,
       label,
+      anchorX: opts.x,
+      anchorY: opts.y,
       onClose: typeof opts.onClose === "function" ? opts.onClose : null,
     };
+
+    // The menu can open under a stationary pointer. Show that row's flyout
+    // without waiting for mouseenter; it is placed in the same task.
+    const hovered = el.querySelector("button.submenu:hover");
+    if (hovered) openOnly(hovered);
     if (opts.focusFirst) {
       const first = el.querySelector("button:not([disabled])");
-      if (first) first.focus({ preventScroll: true });
+      if (first) {
+        first.focus({ preventScroll: true });
+        revealInPanel(first);
+      }
     }
   }
 
@@ -89,12 +99,111 @@
     if (finished && finished.onClose) finished.onClose(reason || "outside");
   }
 
+  /* --- placement ---------------------------------------------------- */
+
+  // The panel opens right/down from the anchor. When that side does not fit it
+  // flips left/up, so the anchor sits on its bottom-right corner; only when
+  // neither side fits is it clamped into the viewport.
+  function placePanel(panel, x, y) {
+    const vw = window.innerWidth, vh = window.innerHeight;
+    panel.style.maxWidth = (vw - 2 * VIEWPORT_EDGE) + "px";
+    panel.style.maxHeight = (vh - 2 * VIEWPORT_EDGE) + "px";
+    const w = panel.offsetWidth, h = panel.offsetHeight;
+    const left = (w <= vw - VIEWPORT_EDGE - x) ? x : x - w;
+    const top = (h <= vh - VIEWPORT_EDGE - y) ? y : y - h;
+    panel.style.left = Math.max(VIEWPORT_EDGE,
+      Math.min(left, vw - w - VIEWPORT_EDGE)) + "px";
+    panel.style.top = Math.max(VIEWPORT_EDGE,
+      Math.min(top, vh - h - VIEWPORT_EDGE)) + "px";
+  }
+
+  // A flyout prefers the side away from its owning panel; a nested flyout
+  // inherits the parent's side so a cascade does not zig-zag. If that side
+  // does not fit it flips; if neither fits it is clamped, seam included.
+  function placeFlyout(wrap) {
+    const fly = wrap.querySelector(":scope > ." + MENU_CLASS);
+    if (!fly) return;
+    const vw = window.innerWidth, vh = window.innerHeight;
+    fly.style.maxWidth = Math.min(FLYOUT_MAX_WIDTH, vw - 2 * VIEWPORT_EDGE) + "px";
+    fly.style.maxHeight = (vh - 2 * VIEWPORT_EDGE) + "px";
+    // Measure before any position is applied.
+    const w = fly.offsetWidth, h = fly.offsetHeight;
+    const item = wrap.getBoundingClientRect();
+    const rightSide = item.right - FLYOUT_SEAM;
+    const leftSide = item.left + FLYOUT_SEAM;
+    const rightFits = rightSide + w <= vw - VIEWPORT_EDGE;
+    const leftFits = leftSide - w >= VIEWPORT_EDGE;
+    const preferLeft = wrap.parentElement.classList.contains("flip");
+    let flip;
+    if (rightFits && leftFits) flip = preferLeft;
+    else flip = leftFits || (!rightFits && !leftFits && item.left > vw - item.right);
+    // The item carries the marker state; the flyout carries the cascade state
+    // its own nested items read.
+    wrap.classList.toggle("flip", flip);
+    fly.classList.toggle("flip", flip);
+    fly.style.left = Math.max(VIEWPORT_EDGE, Math.min(
+      flip ? leftSide - w : rightSide, vw - w - VIEWPORT_EDGE)) + "px";
+    fly.style.top = Math.max(VIEWPORT_EDGE,
+      Math.min(item.top - FLYOUT_TOP, vh - h - VIEWPORT_EDGE)) + "px";
+  }
+
+  // Keep a focused row visible inside its own panel. scrollIntoView is wrong
+  // here: a focused row inside a fixed flyout is still a DOM descendant of the
+  // panel, so it would scroll the panel and detach the flyout.
+  function revealInPanel(node) {
+    const panel = node.closest("." + MENU_CLASS);
+    if (!panel || !panel.clientHeight) return;
+    const top = node.offsetTop;
+    const bottom = top + node.offsetHeight;
+    if (top < panel.scrollTop) panel.scrollTop = top;
+    else if (bottom > panel.scrollTop + panel.clientHeight) {
+      panel.scrollTop = bottom - panel.clientHeight;
+    }
+  }
+
+  // Re-place every open flyout, outermost first, so a nested flyout measures
+  // its item after the level that holds it has moved.
+  function placeOpenFlyouts() {
+    const walk = (panel) => {
+      const box = panel.getBoundingClientRect();
+      for (const wrap of Array.from(panel.children)) {
+        if (wrap.tagName !== "BUTTON" || !wrap.classList.contains("submenu") ||
+            !wrap.classList.contains("open")) continue;
+        const fly = wrap.querySelector(":scope > ." + MENU_CLASS);
+        const item = wrap.getBoundingClientRect();
+        if (!fly || item.bottom <= box.top || item.top >= box.bottom) {
+          closeFlyout(wrap);
+          continue;
+        }
+        placeFlyout(wrap);
+        walk(fly);
+      }
+    };
+    walk(el);
+  }
+
+  function closeFlyout(wrap) {
+    const fly = wrap.querySelector(":scope > ." + MENU_CLASS);
+    const hadFocus = !!fly && fly.contains(document.activeElement);
+    for (const nested of wrap.querySelectorAll(".submenu.open")) {
+      closeFlyout(nested);
+    }
+    wrap.classList.remove("open");
+    retireGrace(wrap);
+    // Hiding the flyout would drop focus to <body>; return it to the item.
+    if (hadFocus) {
+      wrap.focus({ preventScroll: true });
+      revealInPanel(wrap);
+    }
+  }
+
   /* --- flyout entry grace ------------------------------------------- */
 
   // One listener while at least one grace is armed; nothing runs otherwise.
   function trackGrace(e) {
     for (const [wrap, g] of Array.from(graces)) {
-      if (e.clientX >= g.left && e.clientY >= g.top && e.clientY <= g.bottom) {
+      const reached = g.flipped ? e.clientX <= g.near : e.clientX >= g.near;
+      if (reached && e.clientY >= g.top && e.clientY <= g.bottom) {
         // Reached the flyout's column: its own hover takes over.
         retireGrace(wrap);
         continue;
@@ -108,9 +217,9 @@
   // Point-in-triangle by the sign of three cross products.
   function inGrace(g, x, y) {
     const side = (ax, ay, bx, by) => (x - bx) * (ay - by) - (ax - bx) * (y - by);
-    const d1 = side(g.x, g.y, g.left, g.top);
-    const d2 = side(g.left, g.top, g.left, g.bottom);
-    const d3 = side(g.left, g.bottom, g.x, g.y);
+    const d1 = side(g.x, g.y, g.near, g.top);
+    const d2 = side(g.near, g.top, g.near, g.bottom);
+    const d3 = side(g.near, g.bottom, g.x, g.y);
     const neg = d1 < 0 || d2 < 0 || d3 < 0;
     const pos = d1 > 0 || d2 > 0 || d3 > 0;
     return !(neg && pos);
@@ -123,17 +232,21 @@
     const fly = wrap.querySelector("." + MENU_CLASS);
     if (!fly) return;
     const box = fly.getBoundingClientRect();
+    const flipped = wrap.classList.contains("flip");
+    const near = flipped ? box.right : box.left;
     // A hidden flyout measures 0; a triangle with no width has no interior.
-    if (!box.width || box.left <= e.clientX) return;
+    if (!box.width) return;
+    // The pointer already sits in the flyout's column: moving down enters it.
+    if (flipped ? near >= e.clientX : near <= e.clientX) return;
     // A deeper flyout cannot outlive the level that anchors it.
     for (const nested of fly.querySelectorAll("button.submenu")) {
-      nested.classList.remove("open");
-      retireGrace(nested);
+      closeFlyout(nested);
     }
     graces.set(wrap, {
       x: e.clientX,
       y: e.clientY,
-      left: box.left,
+      near,
+      flipped,
       top: box.top,
       bottom: box.bottom,
     });
@@ -264,11 +377,13 @@
     if (panel) {
       for (const sib of Array.from(panel.children)) {
         if (sib === wrap || !sib.classList.contains("submenu")) continue;
-        retireGrace(sib);
-        sib.classList.remove("open");
+        closeFlyout(sib);
       }
     }
+    const fly = wrap.querySelector(":scope > ." + MENU_CLASS);
+    if (fly) fly.scrollTop = 0;
     wrap.classList.add("open");
+    placeFlyout(wrap);
   }
 
   /* The enabled buttons that are direct children of `container` (the
@@ -319,17 +434,16 @@
         openOnly(active);
         const fly = active.querySelector("." + MENU_CLASS);
         const first = fly ? enabledIn(fly)[0] : null;
-        if (first) first.focus({ preventScroll: true });
+        if (first) {
+          first.focus({ preventScroll: true });
+          revealInPanel(first);
+        }
       }
       return;
     }
     if (e.key === "ArrowLeft") {
       const wrap = active.closest("button.submenu");
-      if (wrap) {
-        retireGrace(wrap);
-        wrap.classList.remove("open");
-        wrap.focus({ preventScroll: true });
-      }
+      if (wrap) closeFlyout(wrap);
       return;
     }
 
@@ -341,8 +455,26 @@
     const next = e.key === "ArrowDown"
       ? items[(i + 1 + items.length) % items.length]
       : items[(i - 1 + items.length) % items.length];
-    if (next) next.focus({ preventScroll: true });
+    if (next) {
+      next.focus({ preventScroll: true });
+      revealInPanel(next);
+    }
   });
+
+  // Placement survives a viewport change and a scrollable panel. Both are
+  // no-ops while the menu is closed.
+  window.addEventListener("resize", () => {
+    if (el.hidden || !state) return;
+    placePanel(el, state.anchorX, state.anchorY);
+    placeOpenFlyouts();
+  });
+
+  el.addEventListener("scroll", (e) => {
+    if (el.hidden || !state) return;
+    if (!e.target || !e.target.classList ||
+        !e.target.classList.contains(MENU_CLASS)) return;
+    placeOpenFlyouts();
+  }, true);
 
   NB.menu = { open, close };
 })();

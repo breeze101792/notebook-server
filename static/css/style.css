@@ -3645,6 +3645,10 @@ body > #nb-menu .context-menu {
   border-radius: 8px;
   box-shadow: 0 8px 24px rgba(0,0,0,.35);
   padding: 4px;
+  /* Menu.js caps the size to the viewport; a longer panel scrolls. A fixed
+   * flyout escapes this scroll box (context-menus.md §5.3). */
+  overflow-y: auto;
+  overscroll-behavior: contain;   /* a flyout's wheel never scrolls its panel */
 }
 body > #nb-menu button {
   display: block;
@@ -3704,16 +3708,20 @@ body > #nb-menu .submenu::after {
   color: var(--fg-muted);
 }
 body > #nb-menu .submenu > .context-menu {
-  position: absolute;
-  left: calc(100% - var(--space-1));
-  top: -5px;
+  /* Fixed so the panel's scroll box cannot clip it; menu.js sets left/top in
+   * viewport coordinates before the flyout can paint. */
+  position: fixed;
+  left: 0;
+  top: 0;
   min-width: 150px;
   margin-left: 0;
   display: none;
 }
-body > #nb-menu .submenu:hover > .context-menu,
 body > #nb-menu .submenu.open > .context-menu {
   display: block;
+}
+body > #nb-menu .submenu.flip::after {
+  content: "◂";   /* a flipped flyout points the way it opens */
 }
 body > #nb-menu .submenu:hover,
 body > #nb-menu .submenu.open {

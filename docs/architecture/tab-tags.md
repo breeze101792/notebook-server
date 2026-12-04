@@ -337,7 +337,7 @@ and acceptance criteria are in
 | Two devices tag the same path differently | Last writer wins per path, the same rule as one session's tab list (`sessions.md` §17.11). |
 | A tag arrives with no definition | Dropped on `set()` and by the server's reconciliation (§5.3). |
 | A stored map is hand-edited to a non-object | Treated as `{}` by `_merge_map` on the next server write and by `plainObject` on the client, never thrown on. |
-| The tag flyout would exceed the window | No flyout scrolls: a scroll container clips the nested flyouts (`Delete tag ▸`, `Tag colour ▸`), so a 24-tag list runs past the bottom on a short window. This is the shipped limit for long menus (`Move to session` reaches 19 rows); the 24 cap bounds it (`context-menus.md` §5.2). |
+| The tag flyout is taller than the window | It is capped and scrolls: every flyout is `position: fixed`, so the panel's scroll box cannot clip the nested `Tag colour ▸`/`Delete tag ▸` (`context-menus.md` §5.3). The 24-tag cap (`TAG_MAX_COUNT`) still bounds the list |
 | A viewer applies a tag | The rows are disabled and the module refuses; nothing is applied and nothing is silently reverted (§7). |
 | The workspace state is at the cap | The write is refused, exactly as today; tags are not exempt and do not retry separately. |
 | `tags.js` is missing from the cache (old service worker) | `tabs.js` must guard every `NB.tags` call (`NB.tags && NB.tags.colorOf`) so a stale precache degrades to uncoloured tabs rather than a boot failure. `sw.js` is bumped in the same change (`sw.js:80`) — `sw.js:18` records this exact bug for `bookmarks.js`. |

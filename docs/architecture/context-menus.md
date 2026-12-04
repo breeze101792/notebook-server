@@ -7,7 +7,8 @@ design-time snapshot and are not re-anchored — and §2 onward is the
 shipped contract, amended where the build differed (the `onClose`
 callback; see §2.2 and §3.3). §4.5 is a later, unbuilt amendment: the hybrid
 prose menu. §2.2.1 and §5.2 are a later, unbuilt amendment: the optional
-`swatch` item field, added for tab tags.
+`swatch` item field, added for tab tags. §5.3 is a later amendment, shipped
+2026-12-04: viewport boundary placement for the panel and every flyout.
 
 Three independent right-click menus existed before the migration: the
 sidebar's (`sidebar.js`, serving tree rows, bookmark rows, and the tree
@@ -257,24 +258,27 @@ The module produces byte-identical DOM to today's menus so the CSS block
   does, `hybrid.js`). Aria-only; invisible to behavior; sidebar and
   tabs gain it for free.
 
-### 2.4 Positioning, centralized
+### 2.4 Positioning, centralized (amended 2026-12-04)
 
-One named constant, measured widths:
+Every panel the module shows — the top-level menu and every flyout at every
+depth — is `position: fixed` and placed in viewport coordinates, so nothing it
+shows can leave the drawing area. §5.3 is the full contract, the constants and
+the verification; this section is the summary.
 
-```js
-const VIEWPORT_EDGE = 10;
-x = Math.min(anchorX, window.innerWidth - el.offsetWidth - VIEWPORT_EDGE);
-y = Math.min(anchorY, window.innerHeight - el.offsetHeight - VIEWPORT_EDGE);
-```
+| Panel | Rule |
+|---|---|
+| Size | `max-width` / `max-height` = viewport − 2 × `VIEWPORT_EDGE` (10 px); a flyout's width is capped at its shipped 260 px or that, whichever is smaller. A panel longer than the viewport scrolls vertically; no item is unreachable |
+| Top-level position | `left`/`top` = the anchor. When the panel does not fit on the anchor's right/bottom, it opens left/up, so the anchor sits on its bottom-right corner; it is clamped into `[10, viewport − size − 10]` only when neither side fits. The anchor is the pointer, or the surface's computed point for a keyboard invocation |
+| Flyout side | the side away from the panel that owns it — right of a top-level item, and the parent flyout's own side for a nested one — with the 4 px seam; it flips when that side does not fit, and clamps into the viewport when neither does |
+| Flyout vertical | top = item's top − 5 px, clamped into `[10, viewport − height − 10]`; a flyout taller than the viewport is capped and scrolls |
+| Re-place | `resize` re-runs placement from the panel's stored anchor and re-places open flyouts; a scroll inside a panel re-places that panel's open flyouts and closes one whose item left the panel's box |
 
-Build → unhide → measure → clamp → set `left/top`, the same order all
-three modules use today (measure after unhide, e.g. `sidebar.js`).
-The 190/200 width guesses die; `offsetWidth` is measured, so wide menus
-no longer overflow the right edge. `VIEWPORT_EDGE = 10` matches today's
-y-margin exactly (`:469`, `:632`, `:675`, `:790`, `:5719`); the x edge
-gains the same 10 px margin (today a guessed-width menu could touch the
-viewport edge). No top/left flipping: menus grow down-right and the
-y-clamp handles bottom overflow, as today.
+Build → unhide → set the max size → measure → clamp → set `left`/`top`; the
+flyout path does the same when `.open` is set. `VIEWPORT_EDGE = 10` keeps
+today's margin on all four edges. Every panel flips: right/down when it fits the
+anchor's side, left/up when it does not, and clamps only when neither side fits
+(an oversized panel). A flyout flips rather than clamps because a clamped flyout
+would land on top of the menu that owns it.
 
 ### 2.5 Keyboard handling
 
@@ -533,7 +537,7 @@ What moves and what stays:
 
 ## 5. Style unification
 
-**The migration required no CSS changes** (amended by §5.1, which adds one CSS rule and one `menu.js` behaviour). All per-menu styling is already shared
+**The migration required no CSS changes** (amended by §5.1, which adds one CSS rule and one `menu.js` behaviour, and by §5.3, which adds viewport boundary placement). All per-menu styling is already shared
 through the one `.context-menu` block (`style.css`), and every
 feature the module renders has class-based rules: hover/danger
 (`:2574-2575`), separators (`:2576-2580`), the submenu flyout geometry
@@ -608,7 +612,7 @@ so a future padding on `.eb-submenu` eats the overlap.
 | Retire | entering the flyout ends the grace. The first `pointermove` outside the triangle clears `.open`. Nothing happens without motion — a pointer parked in the wedge keeps the flyout until it moves again. The listener is attached only while a grace is armed and removed when it retires |
 | Per level | one grace per submenu item, keyed by the element. A grace armed on a deeper level must not retire the outer level's. `pointerleave` of an ancestor clears its descendants' `.open` as well |
 | Cancel | `mouseenter` on the item, `close()`, and `open()` retire that item's grace |
-| Show | `mouseenter` on an enabled submenu item → `openOnly(item)`; `.submenu:hover` (kept, `style.css:3512`) displays the flyout immediately |
+| Show | `mouseenter` on an enabled submenu item → `openOnly(item)`; `.submenu:hover` (kept, `style.css:3512`) displays the flyout immediately (display rule superseded by §5.3) |
 | Click / touch | the parent item's click becomes `openOnly(item)`, not a toggle (`menu.js:153-157`). `.open` is already set by `mouseenter`, so a toggle would close the flyout on the first click, and phones dispatch `mouseenter` before `click`, so a tap would open and close it in one gesture. `openOnly` reproduces today's touch outcome, where `:hover` kept the flyout displayed after a second tap cleared `.open` |
 | Keyboard | `ArrowRight`/`ArrowLeft` unchanged. `Enter`/`Space` on a parent now open instead of toggling (`menu.js:206-208` dispatches `click`) |
 | Unchanged | `focusFirst`, disabled parents (`:9556`), single-open policy, `stopPropagation` on the parent |
@@ -656,8 +660,8 @@ from a panel and are closed by an outside click: the session and workspace picke
 (`POP_GAP = 6`, `sessions.js:44`, `workspaces.js:45`), the table-view popover
 (`POP_GAP = 4`), the emoji panel, the list and table dropdowns, the phone sheet.
 
-**Not changed.** Flyout overflow past the viewport's right edge (§8 risk 2) still has no
-flip or repositioning.
+**Not changed.** The edit-bar Example → Mermaid flyout keeps Rule 1 only (§5.3 out of scope).
+Flyout viewport flipping and clamping were added 2026-12-04 as §5.3.
 
 **Verification.**
 
@@ -728,32 +732,250 @@ Verification: in the `== menu module ==` block, open a menu whose single item ca
 `button.textContent` is still the label, and that the arrow walk visits the same stops as the same
 menu without the swatch.
 
-**The flyout's height, same amendment.**
+**The flyout's height — withdrawn 2026-12-04.** This block stated "no flyout scrolls" and
+"bound: none" because a flyout was absolutely positioned inside the menu's own scroll box.
+§5.3 makes every flyout `position: fixed`, so it escapes that box and the limit is gone. The
+nested `Tag ▸ › Delete tag ▸` and `Insert ▸ › Mermaid ▸ example` cases are the reason §5.3
+keeps flyouts out of the panel's scroll box instead.
 
-No flyout scrolls, and that is now a stated limit. `NB.menu` measures the panel and clamps its
-**position** (`menu.js:54-57`, `VIEWPORT_EDGE` 10 at `menu.js:15`), so a tall panel is pushed up
-until its top edge is 10 px from the viewport top — and its bottom then leaves the viewport.
-`max-height`/`overflow-y` cannot fix that: a flyout is positioned outside its parent's box
-(`left: calc(100% - var(--space-1))`) yet nested inside it (`menu.js:215-222`), and any non-visible
-`overflow` makes the element a scroll container that clips its own child flyout. That would
-silently break `Tag ▸ › Delete tag ▸` and the shipped `Insert ▸ › Mermaid ▸ example`
-(`hybrid.js:9953`).
+### 5.3 Amendment — viewport boundary (2026-12-04)
+
+Status: **shipped 2026-12-04.** Fixes "a menu — or a submenu — opens partly outside the window".
+Every right-click surface is affected, because all of them use `NB.menu` (§4).
+
+**Two defects, one report.**
+
+*The panel.* `menu.js:54-57` measures the panel and clamps `left`/`top`, but the clamp assumes
+the panel is smaller than the viewport. When it is not, the floor wins:
+`maxLeft = winW − width − 10` goes negative, `Math.min(x, maxLeft)` returns it, and
+`Math.max(10, …)` pins the panel to 10 px while its far edge stays off-screen by
+`width + 20 − winW`. Height has no cap at all, so a menu taller than the window loses its
+bottom items with no way to reach them. Reachable today: the hybrid prose menu is ~20 rows,
+the tab menu plus `Move to session` reaches 19 rows.
+
+*The flyout.* A flyout had no viewport math: the shipped rule pinned it at
+`left: calc(100% - var(--space-1))`, so any submenu on a menu that sits near the right edge was
+clipped by the window, and a flyout taller than the window ran past the bottom. §8 risk 2 and
+§5.1 "Not changed" recorded this; §5.2 recorded the height half as an accepted limit. Both
+limits are withdrawn here.
+
+**Rule.**
 
 | Concern | Rule |
-| --- | --- |
-| Bound | none. A flyout longer than the window runs past the bottom; the top stays clamped |
-| Largest case | `Delete tag ▸`, and the `Tag ▸` list, up to 24 rows at 32 px (`../ui/tab-bar.md` §5.5.1). The shipped `Move to session` flyout already reaches 19 rows, so this is an existing limit, not a new one |
-| Why not scroll | any scroll container clips a nested flyout; see above |
-| Mitigation | the 24-tag cap (`../architecture/tab-tags.md` §2) bounds the worst case, and deleting tags shortens the list |
+|---|---|
+| Panel size | `max-width` and `max-height` = viewport − 2 × `VIEWPORT_EDGE`; `overflow-y: auto` |
+| Panel position | right/down from the anchor when it fits, left/up when it does not, so the anchor sits on the panel's bottom-right corner; clamped into `[VIEWPORT_EDGE, viewport − size − VIEWPORT_EDGE]` only when neither side fits |
+| Flyout box | `position: fixed`, so the panel's `overflow` cannot clip it; `max-height` = viewport − 20 and scrolls; `max-width` = `min(FLYOUT_MAX_WIDTH, viewport − 20)` — 260 px, the shipped cap (`style.css:10273`) |
+| Flyout side | the side away from the panel that owns it: right of a top-level item, and the parent flyout's own side for a nested item. It opens there at the 4 px seam; if that side does not fit, it flips. If neither fits (a 260 px flyout beside an item mid-phone), the roomier side wins and the flyout is clamped into the viewport; the seam is lost only in that case |
+| Flyout top | `item.top − FLYOUT_TOP`, clamped into `[VIEWPORT_EDGE, viewport − height − VIEWPORT_EDGE]` |
+| Depth | the same math at every level; a level measures its own item. Inheriting the side means a right cascade keeps opening right and a flipped one keeps opening left, with no zig-zag |
+| Re-place | `resize` re-runs placement from the stored anchor, then re-places open flyouts; a `scroll` inside any panel re-places that panel's open flyouts |
 
-Verification: in a browser on a workspace with 24 tags, open `Tag ▸` and then `Delete tag ▸`; the
-nested flyout must be visible, not clipped, and the list's first rows must stay reachable. jsdom
-cannot see this; it is a browser-sized check.
+**Constants and code.** Four named constants, all in `menu.js`:
 
-Verification, in the browser suite's menu block (the same synthetic fixture §5.1 uses): build a
-30-row flyout, open it at a viewport 500 px tall, then assert the flyout's
-`getBoundingClientRect().bottom <= innerHeight` and `scrollHeight > clientHeight`; scrolling it to
-the end leaves the last row visible, and the parent menu's own box is unchanged.
+```js
+const VIEWPORT_EDGE = 10;      // px kept between any panel and the viewport
+const FLYOUT_SEAM = 4;         // = --space-1; the flyout/item overlap (§5.1, controls.md §2.9.1)
+const FLYOUT_TOP = 5;          // the shipped -5px offset of a flyout from its item
+const FLYOUT_MAX_WIDTH = 260;  // = style.css:10273; labels clip rather than wrap
+
+function placePanel(panel, x, y) {
+  const vw = window.innerWidth, vh = window.innerHeight;
+  panel.style.maxWidth = (vw - 2 * VIEWPORT_EDGE) + "px";
+  panel.style.maxHeight = (vh - 2 * VIEWPORT_EDGE) + "px";
+  const w = panel.offsetWidth, h = panel.offsetHeight;
+  // Right/down when the anchor's side fits; otherwise left/up, so the anchor
+  // sits on the panel's bottom-right corner. Clamp only when neither fits.
+  const left = (w <= vw - VIEWPORT_EDGE - x) ? x : x - w;
+  const top  = (h <= vh - VIEWPORT_EDGE - y) ? y : y - h;
+  panel.style.left = Math.max(VIEWPORT_EDGE, Math.min(left, vw - w - VIEWPORT_EDGE)) + "px";
+  panel.style.top  = Math.max(VIEWPORT_EDGE, Math.min(top, vh - h - VIEWPORT_EDGE)) + "px";
+}
+
+function placeFlyout(wrap) {
+  const fly = wrap.querySelector(":scope > ." + MENU_CLASS);
+  const vw = window.innerWidth, vh = window.innerHeight;
+  fly.style.maxWidth = Math.min(FLYOUT_MAX_WIDTH, vw - 2 * VIEWPORT_EDGE) + "px";
+  fly.style.maxHeight = (vh - 2 * VIEWPORT_EDGE) + "px";
+  // No scrollTop reset here: a re-place must not undo a scroll (invariant 8).
+  // Measure at the natural size, before any position is applied.
+  const w = fly.offsetWidth, h = fly.offsetHeight;
+  const item = wrap.getBoundingClientRect();
+  const rightSide = item.right - FLYOUT_SEAM;       // left edge, opening right
+  const leftSide = item.left + FLYOUT_SEAM;         // right edge, opening left
+  const rightFits = rightSide + w <= vw - VIEWPORT_EDGE;
+  const leftFits = leftSide - w >= VIEWPORT_EDGE;
+  const preferLeft = wrap.parentElement.classList.contains("flip");
+  let flip;
+  if (rightFits && leftFits) flip = preferLeft;     // both fit: keep the cascade
+  else flip = leftFits || (!rightFits && !leftFits && item.left > vw - item.right);
+  // The item carries the marker state; the flyout carries the cascade state
+  // its own nested items read.
+  wrap.classList.toggle("flip", flip);
+  fly.classList.toggle("flip", flip);
+  fly.style.left = Math.max(VIEWPORT_EDGE, Math.min(
+    flip ? leftSide - w : rightSide, vw - w - VIEWPORT_EDGE)) + "px";
+  fly.style.top = Math.max(VIEWPORT_EDGE,
+    Math.min(item.top - FLYOUT_TOP, vh - h - VIEWPORT_EDGE)) + "px";
+}
+```
+
+Order matters: build → unhide → `el.scrollTop = 0` → set the max size → measure → clamp → set
+`left`/`top`. `openOnly` resets the flyout's `scrollTop` to 0, adds `.open`, then calls
+`placeFlyout` in the same task, before the browser can paint — or `offsetWidth` is 0 and every
+coordinate is wrong. Re-place paths (resize/scroll) call `placeFlyout` alone.
+
+**CSS.** The flyout rule keeps its `display: none`, moves to fixed, and the hover display
+selector goes:
+
+```css
+body > #nb-menu,
+body > #nb-menu .context-menu {
+  /* the base rule already says position: fixed; the panels gain scroll */
+  overflow-y: auto;
+  overscroll-behavior: contain;   /* a flyout's wheel never scrolls its panel */
+}
+body > #nb-menu .submenu > .context-menu {
+  position: fixed;   /* escapes the panel's scroll box; menu.js sets left/top */
+  left: 0; top: 0;   /* replaced inline before the first paint */
+  display: none;     /* keep: a closed flyout is never painted */
+  min-width: 150px;
+  margin-left: 0;
+}
+body > #nb-menu .submenu.open > .context-menu { display: block; }
+/* a flipped flyout's affordance points the way it opens */
+body > #nb-menu .submenu.flip::after { content: "◂"; }
+```
+
+`display` for a flyout becomes `.submenu.open` only; the removal of
+`body > #nb-menu .submenu:hover > .context-menu` from the shipped display selector is the
+one behavioural CSS change. A fixed flyout must never be painted before JS gives it
+coordinates, and `:hover` can be true without a `mouseenter` when the menu opens under a
+stationary pointer. That case is handled in `open()`: after the panel is placed, a
+`button.submenu:hover` is promoted to `.open`, placed, and only then can it paint; if the
+browser has not yet recomputed `:hover` under the still pointer, the flyout opens on the
+first 1 px of movement. The hover *fill* on the item
+(`body > #nb-menu .submenu:hover`) is unchanged, and the `::after` glyph change is the only
+visual delta on a flipped item.
+
+Why fixed, not absolute: the panel is now a scroll container, and a scroll container clips
+its absolutely positioned descendants. The flyout is still a DOM child of its item (the close,
+focus and grace models all depend on that); only its containing block changes.
+
+On a phone-width viewport the 170 px panel and a 260 px flyout cannot both fit beside a
+mid-panel item, so the clamp path covers part of the panel. That is the intended fallback:
+the flyout is the result of the tap that opened it, an outside tap closes the menu, and no
+pointer travel is needed to reach it.
+
+**The grace area mirrors.** Three functions assume the flyout is on the right: `armGrace`
+skips arming when `F.left <= clientX`, `inGrace` builds the triangle on
+`F.left`, and `trackGrace` retires the grace as soon as
+`clientX >= F.left`. A flipped flyout sits on the left, so its near edge is
+`F.right`: the triangle is `P, (F.right, F.top), (F.right, F.bottom)`, arming is skipped when
+`F.right >= clientX` (the pointer is already in its column), and `trackGrace` treats
+`clientX <= F.right` as reached. Store `near` and `flipped` with the grace. The rest — the
+per-level map, the single `pointermove` listener, no timer — is unchanged. Missing
+`trackGrace` reintroduces §5.1's "submenu disappears while I move into it" for every
+left-flipped flyout, because the wedge is on the other side of the near edge.
+
+**Re-place on resize and scroll.** `open()` stores `anchorX`/`anchorY` in `state`. Both
+listeners return immediately while `el.hidden` or `state` is null, so the module is still a
+no-op when closed. One `window` `resize` listener re-runs placement from that anchor (not
+from the current pointer), then re-places open flyouts level by level — the panel's direct
+`.submenu.open` children first, then the open children of each placed flyout — so an outer
+flyout is final before an inner one measures its item. One `scroll` listener, capture
+phase on `el`, runs the same pass; capture catches the panel's own scroll and every flyout's,
+and the handler ignores a target that is not a `.context-menu`. The pass also closes a flyout
+(and its open descendants) whose item is no longer vertically inside its parent panel's box
+(`item.top < panel.bottom && item.bottom > panel.top`), so no scroll can leave a fixed flyout
+floating with its anchor out of view. `overscroll-behavior: contain` keeps a wheel over a
+flyout from scrolling the panel at all. §3.1's "three document listeners" stays true: these
+are one `window` listener and one on the host.
+
+**Invariants.**
+
+1. `max-width`/`max-height` are set **before** the size is measured; otherwise the clamp uses
+   the pre-cap size.
+2. A flyout is never displayed without inline `left`/`top`: its base rule is `display: none`,
+   and `openOnly` adds `.open` and calls `placeFlyout` in the same task. `placeFlyout` also
+   resets `fly.scrollTop = 0` on every open, because the flyout element outlives its content.
+3. The seam stays 4 px on both sides. A positive gap opens a dead strip; an overlap larger
+   than the item's own padding hides the marker. `FLYOUT_SEAM` must equal `--space-1`.
+4. Every panel flips: right/down when the anchor's side fits, left/up when it does not, and
+   clamps only when neither side fits. Flyouts flip horizontally and inherit their side from
+   the owning panel.
+5. No flyout may be absolutely positioned inside a scroll container. If a future panel gains
+   `overflow`, its flyouts are still fixed.
+6. `position: fixed` is relative to the viewport only while no ancestor sets `transform`,
+   `filter`, `backdrop-filter`, `perspective`, `contain` or `will-change`. `#nb-menu` is a
+   child of `body`; none of those applies there today (`style.css:344-358`). Adding one to
+   `body` or `#nb-menu` would silently move every menu.
+7. Focus stays visible in a scrolled panel. Every focus move (`focusFirst`, the arrow walk,
+   `ArrowRight`'s first flyout item, `ArrowLeft`) keeps `preventScroll: true` and then calls a
+   `revealInPanel(node)` helper that adjusts the nearest `.context-menu` ancestor's
+   `scrollTop` by `offsetTop`/`offsetHeight`. **Not `scrollIntoView`**: a focused row inside a
+   fixed flyout is a DOM descendant of the panel, so `scrollIntoView` would scroll the panel
+   and detach the flyout. The helper is a no-op when `clientHeight` is 0 (jsdom). Closing a
+   flyout whose row holds focus returns focus to the owning item, or the keyboard would drop
+   to `<body>` when the flyout hides.
+8. Re-place never resets a flyout's `scrollTop`; only `openOnly` does. The scroll listener
+   re-places on every scroll inside the menu, so a reset there would undo wheel scrolling and
+   `revealInPanel` in the same task, and a tall flyout would never scroll at all.
+
+**Verification.**
+
+- jsdom, `== menu module ==` block (`test_dom.js`), stubbing `innerWidth/innerHeight`, the
+  flyout's `offsetWidth/offsetHeight`, and the **item's** `getBoundingClientRect()` (the grace
+  block already stubs the item; `placeFlyout` reads the item's rect, not the flyout's):
+  1. panel near the right edge — `left` = anchor − width, so the right edge is the anchor, not
+     the clamp; near the bottom, `top` = anchor − height, so the bottom edge is the anchor;
+  2. panel larger than the viewport — `maxWidth`/`maxHeight` are `viewport − 20`, and with
+     those caps it opens right/down like any other panel;
+  3. neither side fits (jsdom stubs do not re-lay-out, so the stubbed size can exceed the cap)
+     — `left`/`top` are 10;
+  4. flyout fits right — `left` = `item.right − 4`, top = `item.top − 5`, no `.flip`;
+  5. flyout crosses the right edge — `.flip` set, right edge = `item.left + 4`;
+  6. flyout crosses the bottom — top = `viewport − height − 10`, and `maxHeight` is
+     `viewport − 20`;
+  7. nested flyout — its coordinates come from its own item's rect, and it inherits the
+     parent flyout's side when both fit; opening a sibling submenu closes the whole nested
+     branch;
+  8. `resize` — change the stubbed `innerWidth`, dispatch `resize`, assert the panel
+     re-places from its open anchor and a stub-moved item re-places its flyout;
+  9. `scroll` on `el` — same re-place assertion, with the flyout's `scrollTop` unchanged; a
+     scroll that puts the item outside the panel's box closes the flyout;
+  10. grace on a flipped flyout — the mirrored triangle keeps `.open`, a point outside it
+     clears it, and the first move into the wedge is not treated as "reached" by `trackGrace`.
+- Browser, `test_core_ui_browser.js` menu block (Playwright, real layout):
+  1. open at `(innerWidth − 2, innerHeight − 2)` — `rect.right <= innerWidth − 10` and
+     `rect.bottom <= innerHeight − 10`;
+  2. the panel flip — open with the anchor 60 px from the right edge and 60 px from the
+     bottom: `rect.right` equals the anchor x and `rect.bottom` equals the anchor y (±1), so
+     the panel opened up-left and the pointer sits on its bottom-right corner;
+  3. a 30-row menu at the default viewport — panel `rect` fits, `scrollHeight > clientHeight`,
+     scrolling the panel to the end leaves the last row's rect inside the panel's;
+  4. a submenu anchored near the right edge — flyout `rect.right <= innerWidth − 10` and
+     `flyout.right` within 8 px of `item.left` (the flipped seam); its marker is `◂`;
+  5. the same 30-row flyout at `page.setViewportSize({ width: 900, height: 500 })` —
+     `flyout.bottom <= innerHeight − 10`, `scrollHeight > clientHeight`, and the nested
+     `Tag ▸ › Delete tag ▸` case is visible, not clipped;
+  6. after a `resize`, no panel or flyout edge is outside the viewport;
+  7. keyboard in a scrolled menu — focus the first row, `ArrowDown` to the last, and assert
+     the focused row's rect is inside the panel's rect (invariant 7);
+  8. a flyout that has never been opened computes to `display: none` right after `open()`,
+     and opening a sibling submenu leaves it hidden: an unplaced fixed flyout is never
+     painted (the CRITICAL case the rect checks miss);
+  9. hit test — with a flyout row outside the panel's own rect, `document.elementFromPoint`
+     at that row's centre returns the row, proving `position: fixed` escapes the panel's
+     scroll box rather than being clipped;
+  10. scroll the panel until the open flyout's item leaves the panel — the flyout is hidden.
+
+**Out of scope.** The edit-bar Example → Mermaid flyout (`editbar.js:336-375`) is a
+left-click menu anchored with CSS containment; it keeps §5.1 Rule 1 only. Safe-area insets
+(the phone notch) and pinch-zoom (`visualViewport`) are not modelled: the app's own chrome
+keeps phone menus clear of the notch, and the menu never coexists with a zoom gesture.
+`innerWidth/innerHeight` is the layout viewport; the desktop shell has no body scrollbar
+(`#app { overflow: hidden }`, `style.css:355-358`), so it equals the drawing area.
 
 ---
 
@@ -792,9 +1014,14 @@ directly:
 - item click closes the menu **then** runs the handler (order assert:
   handler observes `hidden === true`).
 - `open()` throws on an item with no `handler`/`submenu`/`disabled`.
-- clamp: jsdom has no layout, so stub `innerWidth/innerHeight` and
-  `offsetWidth/offsetHeight`, then assert the measured-width formula —
-  this is the regression test for the 190/200 magic numbers.
+- placement: jsdom has no layout, so stub `innerWidth/innerHeight` and
+  `offsetWidth/offsetHeight`, then assert the measured-size formula instead of
+  the 190/200 magic numbers. §5.3 changes the shipped expectation: the 190 px
+  case becomes 150 px (the flip), and the corner case stays 10 px.
+- boundary (§5.3): panel max size and floor, flyout right/flip/bottom
+  placement, nested placement, resize and panel-scroll re-place, and the
+  mirrored grace on a flipped flyout. §5.3's verification list is the
+  case list.
 - close paths: outside click; Esc; right-click outside `scope`; **not**
   closed by a right-click inside `scope` (module-level twin of the
   :13217 guard); `close(owner)` leaves other owners alone.
@@ -859,7 +1086,8 @@ step interferes with its neighbors.
   per-level for both. `swatch` (§2.2.1) is neither an icon nor a checked item: it is a palette
   id painted as a dot, and it reports nothing.
 - No focus trap; `focusFirst` stays opt-in (§8).
-- No flyout viewport flipping (§8).
+- No viewport flipping for the edit-bar Example flyout (§5.3 out of scope). Right-click menus
+  and their flyouts are clamped, and flyouts flip, per §2.4/§5.3.
 - No server, `agent.md`, or config changes — menus are pure UI;
   `agent.md` documents the HTTP API.
 - No new consumers forced: `vimnav`, `windows`, `activity` do not open
@@ -875,9 +1103,10 @@ step interferes with its neighbors.
    `offsetHeight` y-clamp, so no regression — but the unit test must
    stub, not skip.
 2. **Submenu flyouts can overflow the right edge** near the viewport
-   border (CSS pins them to the right of the item, §5.1).
-   Pre-existing, hybrid-only, unchanged by this design. Fixing it needs
-   JS flyout repositioning — defer until someone hits it.
+   border. Resolved 2026-12-04 by §5.3: flyouts are `position: fixed`,
+   flip left when they would cross the right edge, and are capped and
+   scrolled when taller than the viewport. The same amendment caps and
+   scrolls oversized panels.
 3. **Esc is not consumed.** With a menu open, Esc also reaches other
    Esc handlers, exactly as today (`hybrid.js` has no
    `stopPropagation`). If the menu should claim Esc when open, that is a
