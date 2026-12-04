@@ -10,6 +10,12 @@
   const AUTOSAVE_DELAY_MIN_S = 1;
   const AUTOSAVE_DELAY_MAX_S = 300;
   const AUTOSAVE_DELAY_DEFAULT_S = 5;
+  // Auto-exit edit mode idle-delay bounds and default, in minutes. When
+  // enabled and the note has no unsaved changes, the app leaves source or
+  // WYSIWYG edit mode after this long without input.
+  const AUTO_EXIT_EDIT_DELAY_MIN_MIN = 1;
+  const AUTO_EXIT_EDIT_DELAY_MAX_MIN = 120;
+  const AUTO_EXIT_EDIT_DELAY_DEFAULT_MIN = 5;
   // Search sort values accepted from config and the panel (server order=).
   const SEARCH_SORTS = ["path", "mtime", "count"];
   // Side-panel search target: note content or file name (server name=1).
@@ -206,6 +212,12 @@
     // word processor. Gated in hybrid.js.
     autosave: true,
     autosaveDelay: AUTOSAVE_DELAY_DEFAULT_S,
+    // Auto-exit edit mode when the app has been idle. The timer runs only
+    // while the open note has no unsaved changes, so a dirty buffer never
+    // disappears on a timer. Covers both source edit mode and WYSIWYG.
+    // Configurable in Settings -> General.
+    autoExitEdit: true,
+    autoExitEditDelay: AUTO_EXIT_EDIT_DELAY_DEFAULT_MIN,
     // Per-action keyboard bindings for the non-vim keymap. See
     // static/js/shortcuts.js for the chord format and the list of
     // actions. Missing keys fall back to that module's DEFAULTS,
@@ -235,6 +247,13 @@
     const n = Math.round(Number(seconds));
     if (!Number.isFinite(n)) return AUTOSAVE_DELAY_DEFAULT_S;
     return Math.min(AUTOSAVE_DELAY_MAX_S, Math.max(AUTOSAVE_DELAY_MIN_S, n));
+  }
+
+  function clampAutoExitDelay(minutes) {
+    const n = Math.round(Number(minutes));
+    if (!Number.isFinite(n)) return AUTO_EXIT_EDIT_DELAY_DEFAULT_MIN;
+    return Math.min(AUTO_EXIT_EDIT_DELAY_MAX_MIN,
+      Math.max(AUTO_EXIT_EDIT_DELAY_MIN_MIN, n));
   }
 
   // Keep only unique view-id strings; anything else in a hand-edited
@@ -712,6 +731,9 @@
     cfg.spellcheck = (typeof cfg.spellcheck === "boolean")
       ? cfg.spellcheck : DEFAULTS.spellcheck;
     cfg.spellcheckWords = normalizeSpellcheckWords(cfg.spellcheckWords);
+    cfg.autoExitEdit = (typeof cfg.autoExitEdit === "boolean")
+      ? cfg.autoExitEdit : DEFAULTS.autoExitEdit;
+    cfg.autoExitEditDelay = clampAutoExitDelay(cfg.autoExitEditDelay);
     // Re-home only the views whose saved side differs from the one the shell
     // already has: setSide() moves the host node, which is not free, and it
     // must never run for every view on a boot that already agrees. The
@@ -2328,6 +2350,18 @@
       persistConfig();
     },
     getAutosaveDelay: () => clampAutosaveDelay(cfg.autosaveDelay),
+    // Auto-exit edit mode (source and WYSIWYG). viewer.js reads the flag and
+    // delay live when it arms the idle timer, so persisting is enough.
+    setAutoExitEdit: (on) => {
+      cfg.autoExitEdit = on !== false;
+      persistConfig();
+    },
+    getAutoExitEdit: () => cfg.autoExitEdit !== false,
+    setAutoExitEditDelay: (minutes) => {
+      cfg.autoExitEditDelay = clampAutoExitDelay(minutes);
+      persistConfig();
+    },
+    getAutoExitEditDelay: () => clampAutoExitDelay(cfg.autoExitEditDelay),
     // The app's en_US spellcheck switch (hybrid mode). Hybrid reads it on
     // every routing decision, so persisting the flag is enough; the
     // config:changed emit repaints an open session.

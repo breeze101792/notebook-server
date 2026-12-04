@@ -417,7 +417,8 @@ viewport (and 598 px at 1280). Both figures are in exception **E12**.
 | Tab / control | Model | What it writes | Source |
 |---|---|---|---|
 | Site title | live on `input`, debounced | `siteTitle` | `settings.js:490-494`, `app.js:521-526` |
-| Autosave + delay | live on `change` | `autosave`, `autosaveDelay` (clamped 1–300) | `settings.js:460-471` |
+| Autosave + delay | live on `change` | `autosave`, `autosaveDelay` (clamped 1–300) | `settings.js` `syncAutosaveToggle()` |
+| Auto-exit + idle delay | live on `change` | `autoExitEdit`, `autoExitEditDelay` (clamped 1–120 min) | `settings.js` `syncAutoExitToggle()`; `viewer.js` `armIdleExit()` |
 | VIM mode | live on `change` | `vimMode` | `settings.js:450-455` |
 | Watch toggle | live on click, after the picker resolves | `watchEnabled` | `settings.js:376-391` |
 | Hide top bar, particles | live on `change` | `hideTopbar`, `graphParticles` | `settings.js:474-487` |
@@ -443,7 +444,7 @@ holds one Close button and says so in the markup comment (`index.html:1227-1232`
 
 | State | Treatment | Example |
 |---|---|---|
-| Disabled field | `opacity: var(--opacity-disabled)`, `cursor: not-allowed` | the autosave delay while autosave is off (`settings.js:431`) |
+| Disabled field | `opacity: var(--opacity-disabled)`, `cursor: not-allowed` | the autosave and idle-exit delay fields while their switch is off (`settings.js` `syncAutosaveToggle()`, `syncAutoExitToggle()`) |
 | Disabled button | `opacity: var(--opacity-disabled)`, face reset, hover inert | Save until passwords match (`settings.js:597-616`) |
 | Disabled row action | `disabled` + a `title` naming the reason | Workspaces Remove for the default or the active workspace (`workspaces.js:877-885`) |
 | Read-only field | `opacity: var(--opacity-disabled)`, `cursor: default`; still selectable and in the tab order | a file-owned ACP profile's model (`style.css:2086-2088`) |
@@ -471,21 +472,24 @@ Controls are listed in shipped document order. "Writes" names the config key or 
 | 6 | Row: label `Native observer` + button | `Enable` / `Disable` | Clicking enables or disables; a cancelled folder picker leaves it off; live → `watchEnabled` |
 | 7 | Row: label `Autosave (WYSIWYG)` + switch | switch, checked by default | live → `autosave` |
 | 8 | Row: label `Autosave delay (s)` + number | `5` | `min=1 max=300 step=1`; right-aligned, 90 px; disabled while autosave is off; live → `autosaveDelay` |
-| 9 | `h3` | `Keyboard` | — |
-| 10 | Help paragraph | "Enable VIM-style keybindings. When on, the sidebar, outline, and editor act as three vim \"windows\" (Ctrl+W to cycle). Inside the editor itself, CodeMirror 6's vim mode gives you full VIM (normal/insert, motions, text objects, `:w` to save, `:q` to exit, etc.). Press `?` from the shell for the full keymap." | two inline `<code>` and one `<kbd>` |
-| 11 | Row: label `VIM mode` + switch | unchecked by default | live → `vimMode` |
-| 12 | Column row: label `VIM initial script`, textarea, actions | placeholder: "# One binding per line. Examples: / # nmap j gj / # imap jj <Esc> / # unmap <leader>w" (four lines) | 8 rows, mono; Save (primary) + status line, below the textarea |
-| 13 | Status line | `Saved (0 bindings; the editor is unchanged)` · `Saved (N binding(s) applied)` · `Line N: <message> (+K more)` · `Save failed: <message>` | Success is `--ok`; a parse or IO error is `--warn`; the status is hidden until a save; a failed parse keeps the last good config |
-| 14 | `h3` | `Spelling` | — |
-| 15 | Help paragraph `#settings-spellcheck-help` | "Underline misspelled words while editing and offer corrections on right-click." | `id` so the switch can name it via `aria-describedby` |
-| 16 | Row: label `Spellcheck` + switch | checked by default | live → `spellcheck`; plain checkbox, not `role="switch"` (§3.5); `aria-describedby` → the help paragraph |
-| 17 | Note `#settings-spellcheck-note` | "Spelling dictionary could not be loaded." · "This browser has no text-highlight API; its own spellcheck is used." | `.settings-note`, `role="status"`, hidden until a failure; `--warn` for the first, `--text-muted` for the second; the second disables the switch. Absent on the phone (§9.4) |
-| 18 | Column: label `Personal words`, textarea `#settings-spellcheck-words`, actions | placeholder `one word per line`; help "One word per line. These words are never marked, and compounds made from them are accepted too." | 10 rows, mono, `spellcheck="false"`; filled from `spellcheckWords` on open; Save + status line below (row 20) |
-| 19 | (help paragraph) | see row 18 | `id="settings-spellcheck-words-help"`, `aria-describedby` on the textarea |
-| 20 | Action row: `Save` (secondary) + status `#settings-spellcheck-words-status` | `Saved 24 words.` · `Saved 22 words; 2 ignored: i2c, foo_bar.` · `Saved 1,000 words; 12 dropped (the list is capped at 1,000).` · `Save failed: <message>` | `role="status"`, hidden until the first save; success `--ok`, otherwise `--warn` |
+| 9 | Row: label `Auto-exit edit mode` + switch | switch, checked by default | live → `autoExitEdit` |
+| 10 | Row: label `Idle exit delay (min)` + number | `5` | `min=1 max=120 step=1`; right-aligned, 90 px; disabled while auto-exit is off; live → `autoExitEditDelay` |
+| 11 | Help paragraph | "Leave edit mode after this many minutes without input, but only while the note has no unsaved changes." | — |
+| 12 | `h3` | `Keyboard` | — |
+| 13 | Help paragraph | "Enable VIM-style keybindings. When on, the sidebar, outline, and editor act as three vim \"windows\" (Ctrl+W to cycle). Inside the editor itself, CodeMirror 6's vim mode gives you full VIM (normal/insert, motions, text objects, `:w` to save, `:q` to exit, etc.). Press `?` from the shell for the full keymap." | two inline `<code>` and one `<kbd>` |
+| 14 | Row: label `VIM mode` + switch | unchecked by default | live → `vimMode` |
+| 15 | Column row: label `VIM initial script`, textarea, actions | placeholder: "# One binding per line. Examples: / # nmap j gj / # imap jj <Esc> / # unmap <leader>w" (four lines) | 8 rows, mono; Save (primary) + status line, below the textarea |
+| 16 | Status line | `Saved (0 bindings; the editor is unchanged)` · `Saved (N binding(s) applied)` · `Line N: <message> (+K more)` · `Save failed: <message>` | Success is `--ok`; a parse or IO error is `--warn`; the status is hidden until a save; a failed parse keeps the last good config |
+| 17 | `h3` | `Spelling` | — |
+| 18 | Help paragraph `#settings-spellcheck-help` | "Underline misspelled words while editing and offer corrections on right-click." | `id` so the switch can name it via `aria-describedby` |
+| 19 | Row: label `Spellcheck` + switch | checked by default | live → `spellcheck`; plain checkbox, not `role="switch"` (§3.5); `aria-describedby` → the help paragraph |
+| 20 | Note `#settings-spellcheck-note` | "Spelling dictionary could not be loaded." · "This browser has no text-highlight API; its own spellcheck is used." | `.settings-note`, `role="status"`, hidden until a failure; `--warn` for the first, `--text-muted` for the second; the second disables the switch. Absent on the phone (§9.4) |
+| 21 | Column: label `Personal words`, textarea `#settings-spellcheck-words`, actions | placeholder `one word per line`; help "One word per line. These words are never marked, and compounds made from them are accepted too." | 10 rows, mono, `spellcheck="false"`; filled from `spellcheckWords` on open; Save + status line below (row 23) |
+| 22 | (help paragraph) | see row 21 | `id="settings-spellcheck-words-help"`, `aria-describedby` on the textarea |
+| 23 | Action row: `Save` (secondary) + status `#settings-spellcheck-words-status` | `Saved 24 words.` · `Saved 22 words; 2 ignored: i2c, foo_bar.` · `Saved 1,000 words; 12 dropped (the list is capped at 1,000).` · `Save failed: <message>` | `role="status"`, hidden until the first save; success `--ok`, otherwise `--warn` |
 
-Sources: `index.html:735-790`; `settings.js:393-414`, `:424-434`, `:436-444`, `:507-555`;
-`watcher.js:81-86`; `style.css:1691-1713`, `:1729-1731`. Rows 14–20 are
+Sources: `index.html:972-1050`; `settings.js` `syncAutosaveToggle()`, `syncAutoExitToggle()`, `syncSpellcheck()`, `saveSpellcheckWords()`, `syncVimrc()`;
+`watcher.js:81-86`; `style.css:1691-1713`, `:1729-1731`. Rows 17–23 are
 shipped: [`spellcheck.md`](spellcheck.md) §3.
 
 The VIM script is deliberately explicit: the parser reports line-level errors and a half-typed line

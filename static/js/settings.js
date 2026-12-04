@@ -54,6 +54,8 @@
   const watchToggleBtn = document.getElementById("settings-watch-toggle");
   const autosaveToggleEl = document.getElementById("settings-autosave-toggle");
   const autosaveDelayEl = document.getElementById("settings-autosave-delay");
+  const autoExitToggleEl = document.getElementById("settings-auto-exit-toggle");
+  const autoExitDelayEl = document.getElementById("settings-auto-exit-delay");
   const vimToggleEl = document.getElementById("settings-vim-toggle");
   const vimrcEl     = document.getElementById("settings-vimrc");
   const vimrcSaveEl = document.getElementById("settings-vimrc-save");
@@ -258,6 +260,7 @@
     syncRadios();
     syncVimToggle();
     syncAutosaveToggle();
+    syncAutoExitToggle();
     syncVimrc();
     syncAppearanceText();
     syncSpellcheck();
@@ -830,6 +833,18 @@
     }
   }
 
+  /* Sync the auto-exit checkbox + idle delay from the live cfg. */
+  function syncAutoExitToggle() {
+    if (!autoExitToggleEl) return;
+    if (NB.app && NB.app.getAutoExitEdit) {
+      autoExitToggleEl.checked = NB.app.getAutoExitEdit();
+      if (autoExitDelayEl) {
+        autoExitDelayEl.value = NB.app.getAutoExitEditDelay();
+        autoExitDelayEl.disabled = !autoExitToggleEl.checked;
+      }
+    }
+  }
+
   /* Sync the hide-top-bar and hide-tab-bar checkboxes + site-title field from
    * the live cfg. */
   function syncAppearanceText() {
@@ -942,6 +957,21 @@
     autosaveDelayEl.addEventListener("change", () => {
       if (NB.app && NB.app.setAutosaveDelay) NB.app.setAutosaveDelay(autosaveDelayEl.value);
       autosaveDelayEl.value = NB.app.getAutosaveDelay();
+    });
+  }
+
+  /* Auto-exit toggle + idle delay: live. viewer.js reads both through
+   * NB.app when it arms the idle timer. */
+  if (autoExitToggleEl) {
+    autoExitToggleEl.addEventListener("change", () => {
+      if (NB.app && NB.app.setAutoExitEdit) NB.app.setAutoExitEdit(autoExitToggleEl.checked);
+      syncAutoExitToggle();
+    });
+  }
+  if (autoExitDelayEl) {
+    autoExitDelayEl.addEventListener("change", () => {
+      if (NB.app && NB.app.setAutoExitEditDelay) NB.app.setAutoExitEditDelay(autoExitDelayEl.value);
+      autoExitDelayEl.value = NB.app.getAutoExitEditDelay();
     });
   }
 

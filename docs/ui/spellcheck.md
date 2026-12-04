@@ -212,7 +212,7 @@ behind the app menu.
 ## 3. The Settings row
 
 General tab, a new `Spelling` group after `Keyboard`
-([`settings-modal.md`](settings-modal.md) §4.1, rows 14–20).
+([`settings-modal.md`](settings-modal.md) §4.1, rows 17–23).
 
 A textarea, not a row list, because the object is a vocabulary: pasting twenty
 words at once is the real gesture, and deleting by editing is faster than a remove

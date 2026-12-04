@@ -46,6 +46,17 @@
   // a Save-then-Close sequence prompted to discard the bytes the user had
   // just saved and reverted the buffer under the write.
   let pendingSave = null;
+  // Auto-exit edit mode: the idle timer and the input events that reset it.
+  // The timer only runs while the open note is clean (see editingClean), so
+  // unsaved bytes never leave edit mode on a timer. Config lives in app.js
+  // (Settings -> General).
+  const IDLE_EXIT_ACTIVITY_EVENTS = [
+    "keydown", "mousedown", "pointerdown", "mousemove",
+    "wheel", "touchstart", "touchmove", "scroll",
+  ];
+  // Only used when cfg provides no delay; app.js owns the real default.
+  const IDLE_EXIT_DELAY_FALLBACK_MIN = 5;
+  let idleExitTimer = null;
 
   function cur() { return active ? cache.get(active) : null; }
 
@@ -606,6 +617,7 @@
 
   function showViewer() {
     clearTimeout(liveTimer);
+    cancelIdleExit();
     editSplit.classList.remove("split");
     if (cmHostEl) cmHostEl.hidden = true;
     // Drop CM focus before hiding the host. Otherwise the contentDOM
@@ -680,6 +692,7 @@
     refreshTopbar();
     NB.cmEditor.focus();
     if (NB.editbar) NB.editbar.show("source");
+    armIdleExit();
   }
 
   /* --- empty state: welcome page ------------------------------------ */
@@ -768,6 +781,58 @@
     NB.evt.emit("viewer:dirty-changed",
       { path: path, dirty: viewer.isDirty(path) });
     NB.evt.emit("file:saved", path);
+  }
+
+  /* --- auto-exit edit mode ------------------------------------------
+   * Leave source or WYSIWYG edit mode after cfg.autoExitEditDelay minutes
+   * without keyboard/pointer/scroll activity. The timer is armed only while
+   * the open note is clean: a dirty buffer clears it, and the save that
+   * makes the note clean arms it again. This keeps an unsaved edit from
+   * ever disappearing on a timer while still returning a forgotten,
+   * already-saved session to preview. */
+  function editingNow() {
+    const t = cur();
+    if (t && t.editMode) return true;
+    return !!(NB.hybrid && NB.hybrid.isActive && NB.hybrid.isActive());
+  }
+
+  function editingClean() {
+    if (NB.hybrid && NB.hybrid.isActive && NB.hybrid.isActive()) {
+      return !(NB.hybrid.isDirty && NB.hybrid.isDirty());
+    }
+    return !!active && !viewer.isDirty(active);
+  }
+
+  function idleExitEnabled() {
+    return !!(NB.app && NB.app.getAutoExitEdit && NB.app.getAutoExitEdit());
+  }
+
+  function idleExitDelayMs() {
+    const minutes = (NB.app && NB.app.getAutoExitEditDelay)
+      ? NB.app.getAutoExitEditDelay() : IDLE_EXIT_DELAY_FALLBACK_MIN;
+    return minutes * 60 * 1000;
+  }
+
+  function cancelIdleExit() {
+    if (!idleExitTimer) return;
+    clearTimeout(idleExitTimer);
+    idleExitTimer = null;
+  }
+
+  function armIdleExit() {
+    cancelIdleExit();
+    if (!idleExitEnabled() || !editingNow() || !editingClean()) return;
+    idleExitTimer = setTimeout(fireIdleExit, idleExitDelayMs());
+  }
+
+  function fireIdleExit() {
+    idleExitTimer = null;
+    if (!idleExitEnabled() || !editingNow() || !editingClean()) return;
+    if (NB.hybrid && NB.hybrid.isActive && NB.hybrid.isActive()) {
+      if (NB.hybrid.requestExit) void NB.hybrid.requestExit();
+      return;
+    }
+    void viewer.closeEdit();
   }
 
   /* --- public API ----------------------------------------------------- */
@@ -982,6 +1047,15 @@
       if (viewer.isDirty(active)) NB.cmEditor.setValue(t.savedContent);
       this.endEdit();
       return true;
+    },
+
+    /* Auto-exit idle timer. Exposed so tests can drive the state machine
+     * without waiting the configured minutes; the UI never calls this. */
+    idleExit: {
+      arm: armIdleExit,
+      cancel: cancelIdleExit,
+      fire: fireIdleExit,
+      isPending: () => !!idleExitTimer,
     },
 
     /* Manually re-fetch the active file from disk and re-render, so the
@@ -1466,6 +1540,21 @@
    * reference resolves at call time. */
 
   NB.viewer = viewer;
+
+  /* Auto-exit idle timer wiring. Any input restarts the countdown; a save
+   * (clean dirty-changed) arms it, a dirty change clears it, and entering or
+   * leaving WYSIWYG starts or stops it. config:changed re-arms so a setting
+   * change applies without a reload. */
+  for (const type of IDLE_EXIT_ACTIVITY_EVENTS) {
+    document.addEventListener(type, armIdleExit, { passive: true, capture: true });
+  }
+  NB.evt.on("viewer:dirty-changed", (evt) => {
+    if (!evt || evt.path !== active) return;
+    armIdleExit();
+  });
+  NB.evt.on("hybrid:entered", () => { armIdleExit(); });
+  NB.evt.on("hybrid:exited", () => { cancelIdleExit(); });
+  NB.evt.on("config:changed", () => { armIdleExit(); });
 
   /* --- keyboard scrolling ------------------------------------------- */
   /* Arrow Up/Down and Page Up/Down scroll the markdown content when the

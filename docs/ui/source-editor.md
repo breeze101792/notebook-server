@@ -501,9 +501,14 @@ the preview stays over the editable page. E8 calls it on enter.
 ### 4.6 Autosave
 
 The source editor has **no autosave.** `cfg.autosave` and `cfg.autosaveDelay` drive WYSIWYG
-mode only (`app.js:132-137`; `hybrid.js:6634-6683`). Save and `:w` are the only writes, so
+mode only (`app.js`; `hybrid.js`). Save and `:w` are the only writes, so
 the dirty dot and the `Save` button persist for as long as the buffer differs from disk. Do
 not describe autosave as an editor feature.
+
+Edit mode itself can close on a timer: with `cfg.autoExitEdit` on, `viewer.js` leaves
+source or WYSIWYG edit mode after `cfg.autoExitEditDelay` minutes without input, but only
+while the active note is clean. A dirty source buffer never closes on that timer; it must be
+saved first, and the save arms the timer again.
 
 ### 4.7 Errors
 

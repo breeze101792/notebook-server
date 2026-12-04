@@ -647,6 +647,19 @@ const html = `<!DOCTYPE html><html><head>
               <input type="number" id="settings-autosave-delay" class="settings-text-input settings-number-input"
                 min="1" max="300" step="1" value="5" inputmode="numeric">
             </div>
+            <div class="settings-row">
+              <label class="settings-label" for="settings-auto-exit-toggle">Auto-exit edit mode</label>
+              <input type="checkbox" id="settings-auto-exit-toggle" checked>
+            </div>
+            <div class="settings-row">
+              <label class="settings-label" for="settings-auto-exit-delay">Idle exit delay (min)</label>
+              <input type="number" id="settings-auto-exit-delay" class="settings-text-input settings-number-input"
+                min="1" max="120" step="1" value="5" inputmode="numeric">
+            </div>
+            <p class="settings-help">
+              Leave edit mode after this many minutes without input, but only while
+              the note has no unsaved changes.
+            </p>
             <h3>Keyboard</h3>
             <div class="settings-row">
               <label class="settings-label" for="settings-vim-toggle">VIM mode</label>
@@ -16690,6 +16703,29 @@ function check(label, cond, extra) {
       !window.NB.hybrid.isDirty());
     check("autosave: Save button hidden after autosave (clean)",
       $("save-btn").hidden);
+
+    // --- auto-exit edit mode -----------------------------------------
+    // A clean session arms the idle timer; a dirty buffer clears it, and
+    // firing the timer while dirty must not leave edit mode.
+    check("auto-exit: a clean WYSIWYG session arms the idle timer",
+      window.NB.viewer.idleExit.isPending() === true);
+    $("viewer-content").innerHTML += "<p>dirty for auto-exit</p>";
+    $("viewer-content").dispatchEvent(new window.Event("input", { bubbles: true }));
+    await tick(300);
+    check("auto-exit: a dirty buffer cancels the idle timer",
+      window.NB.viewer.idleExit.isPending() === false);
+    window.NB.viewer.idleExit.fire();
+    await tick(20);
+    check("auto-exit: firing with unsaved changes stays in edit mode",
+      window.NB.hybrid.isActive() && window.NB.hybrid.isDirty());
+    await window.NB.hybrid.save();
+    check("auto-exit: a save re-arms the idle timer",
+      window.NB.viewer.idleExit.isPending() === true);
+    window.NB.viewer.idleExit.fire();
+    await tick(100);
+    check("auto-exit: firing while clean leaves edit mode",
+      !window.NB.hybrid.isActive());
+
     asCfg.autosaveDelay = delayWas;
     await window.NB.hybrid.exit(false);
   }
@@ -34641,6 +34677,54 @@ function check(label, cond, extra) {
     asDelay.disabled === false);
   asDelay.value = "5";
   asDelay.dispatchEvent(new window.Event("change", { bubbles: true }));
+  await tick(400);
+  window.NB.settings.close();
+  await tick(10);
+
+  // --- auto-exit edit mode toggle (Settings -> General) ---------------
+  // On by default. Toggling it flips cfg.autoExitEdit and persists;
+  // the idle delay mirrors the autosave rows (disabled while off,
+  // clamped to 1..120 minutes).
+  window.NB.settings.open();
+  await tick(20);
+  const aeToggle = $("settings-auto-exit-toggle");
+  const aeDelay = $("settings-auto-exit-delay");
+  check("auto-exit: settings toggle present in General section", !!aeToggle);
+  check("auto-exit: toggle checked by default", aeToggle.checked === true);
+  check("auto-exit: delay input present in General section", !!aeDelay);
+  check("auto-exit: delay defaults to 5 min", aeDelay.value === "5",
+    "value=" + aeDelay.value);
+  aeToggle.checked = false;
+  aeToggle.dispatchEvent(new window.Event("change", { bubbles: true }));
+  await tick(400);
+  const aePosts = fetchLog.filter(l => l.startsWith("POST /api/config"));
+  const lastAePost = aePosts[aePosts.length - 1] || "";
+  check("auto-exit: toggling off -> config POST has autoExitEdit:false",
+    /"autoExitEdit":false/.test(lastAePost), lastAePost);
+  check("auto-exit: getAutoExitEdit() now false",
+    window.NB.app.getAutoExitEdit() === false);
+  check("auto-exit: delay input disabled while off", aeDelay.disabled === true);
+  aeToggle.checked = true;
+  aeToggle.dispatchEvent(new window.Event("change", { bubbles: true }));
+  check("auto-exit: delay input re-enabled with the toggle",
+    aeDelay.disabled === false);
+  aeDelay.value = "12";
+  aeDelay.dispatchEvent(new window.Event("change", { bubbles: true }));
+  await tick(400);
+  const aeDelayPosts = fetchLog.filter(l => l.startsWith("POST /api/config"));
+  const lastAeDelayPost = aeDelayPosts[aeDelayPosts.length - 1] || "";
+  check("auto-exit: delay change -> config POST has autoExitEditDelay:12",
+    /"autoExitEditDelay":12/.test(lastAeDelayPost), lastAeDelayPost);
+  check("auto-exit: getAutoExitEditDelay() now 12",
+    window.NB.app.getAutoExitEditDelay() === 12);
+  aeDelay.value = "9999";
+  aeDelay.dispatchEvent(new window.Event("change", { bubbles: true }));
+  await tick(20);
+  check("auto-exit: delay clamped to 120 min",
+    window.NB.app.getAutoExitEditDelay() === 120 && aeDelay.value === "120",
+    "delay=" + window.NB.app.getAutoExitEditDelay() + " value=" + aeDelay.value);
+  aeDelay.value = "5";
+  aeDelay.dispatchEvent(new window.Event("change", { bubbles: true }));
   await tick(400);
   window.NB.settings.close();
   await tick(10);

@@ -420,6 +420,11 @@ The desktop topbar toggle and `Mod+E` write instead of discarding: they exit thr
 same path, silently when autosave is on and with this prompt when it is off (**P1**,
 applied). The source-mode toggle (`#edit-toggle`, `Mod+Shift+E`) takes that path too.
 
+A clean session also exits without a click: `viewer.js` leaves edit mode after
+`cfg.autoExitEditDelay` minutes without input when `cfg.autoExitEdit` is on (Settings →
+General). The timer clears while the buffer is dirty, so the auto-exit never reaches an
+unsaved WYSIWYG edit; after autosave or an explicit save it starts again.
+
 ### 6.4 Tab switch and draft
 
 | Condition | Result | Source |
