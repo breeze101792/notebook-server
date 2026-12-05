@@ -46,26 +46,35 @@ In hybrid mode only, every **top-level** `<hr>` is wrapped:
 <div class="nb-rule" data-hybrid-rule="1">   chrome wrapper, one per rule
   <hr>                                        content: the rule itself
                                               (hidden by the wrapper's CSS)
+  <span class="nb-rule-start" data-hybrid-rule-start="1">&#8203;</span>
+                                              chrome: the |--- caret host
   <span class="nb-rule-fill" data-hybrid-rule-fill="1">&#8203;</span>
-                                              chrome: the selectable line box;
-                                              caret before (|---) or after (---|)
+                                              chrome: the selectable line box
+  <span class="nb-rule-end" data-hybrid-rule-end="1">&#8203;</span>
+                                              chrome: the ---| caret host
 </div>
 ```
 
 The fill is the rule's line box: a full-width inline-block in the flow holding
-one zero-width space. The caret has exactly two positions, before it (`|---`)
-and after it (`---|`). Because it is a real in-flow line box, the native
-mousedown, the native arrow navigation and the caret paint all see the rule's
-line; the wrapper's `.75em` margins collapse with the neighbouring paragraphs,
-so the rule keeps the shipped 1.5em gap above and below and adds no empty line.
-The zero-width space makes a drag along the line selectable; it is stripped
-from the key and the saved bytes. The mockup draws the caret to show the ends.
+one zero-width space. Each end is its own zero-width text node. It has to be:
+a caret parked on a wrapper offset beside a full-width inline-block has no
+layout box in Chromium and paints nothing, so the ends would be DOM positions
+the user never sees. With the two text hosts the caret has exactly two
+positions, `|---` and `---|`, and both paint on the rule's line. The native
+mousedown, the native arrow navigation and the caret paint all see the line;
+the wrapper's `.75em` margins collapse with the neighbouring paragraphs, so
+the rule keeps the shipped 1.5em gap above and below and adds no empty line.
+The fill's zero-width space makes a drag along the line selectable; all three
+zero-width spaces are stripped from the key and the saved bytes. The mockup
+draws the caret to show the ends.
 
 | Part | Role | Serializer | Change hash |
 |---|---|---|---|
 | `.nb-rule` wrapper | Layout box; replaces the hr's margin box; carries the click band, the visible line and the highlight | Unwrapped (`CHROME_UNWRAP`) — the clone and the key see the bare `<hr>` | Ignored; the key is the inner `<hr>` |
 | `<hr>` | The rule's identity; hidden by the wrapper's CSS; the only node the serializer and the token alignment see | The usual `<hr>` rule, `* * *` | Key source |
-| `.nb-rule-fill` | The in-flow line box; one zero-width space keeps it selectable; the caret sits before (`\|---`) or after (`---\|`) | Removed (`CHROME_REMOVE`); the ZWS is stripped | Ignored |
+| `.nb-rule-start` | The `\|---` caret host; one zero-width space | Removed (`CHROME_REMOVE`); the ZWS is stripped | Ignored |
+| `.nb-rule-fill` | The in-flow line box; its zero-width space keeps a drag along the line selectable | Removed (`CHROME_REMOVE`); the ZWS is stripped | Ignored |
+| `.nb-rule-end` | The `---\|` caret host; one zero-width space | Removed (`CHROME_REMOVE`); the ZWS is stripped | Ignored |
 | `data-hybrid-*` | Chrome markers | Stripped | Ignored |
 
 The visible line is the wrapper's `::before` at the middle of the line box: a
@@ -90,8 +99,8 @@ right half to `---|`; the caret paints at that end and stays after mouseup.
 | Backspace at the after caret | Removes the rule (`---\|`). |
 | Backspace at the before caret | Ordinary previous-block edit; the rule stays. |
 | Delete at the after caret | Ordinary next-block edit; the rule stays. |
-| Delete at the end of the block above, Backspace at the start of the block below | Removes the rule (the shipped block-edge model). |
-| Backspace on an empty opened line | Removes the line; the rule stays. |
+| Delete at the end of the block above, Backspace at the start of the block below | Moves the caret onto the rule's nearer end (`\|---` / `---\|`); the rule stays. The next press on the line removes it. |
+| Backspace on an empty opened line | Removes the line; the rule stays and the caret returns to its own end (`---|`). |
 | Delete/Backspace with the rule as the only block | The note is empty; Undo restores the rule. |
 | Unknown side (a native on-rule caret) | Both keys remove the rule. |
 | ArrowDown / ArrowUp | Native: ArrowDown from the block above lands at the line's start (`\|---`); ArrowUp from the block below lands at its end (`---\|`). The caret leaves to the next/previous block; no root offset, no mode change. |
@@ -143,7 +152,7 @@ pixels are the same in both themes.
 | AC3 | A no-op click on the rule leaves the file byte-identical and the session clean | `T-RULE-05` |
 | AC4 | A click leaves a collapsed caret at the line's start (`\|---`) or end (`---\|`), steady from mousedown through mouseup, in Chromium and Firefox | `T-RULE-06`, `T-RULE-07` |
 | AC5 | The clicked half sets the end: left → `\|---` before, right → `---\|` after; typing/Enter opens the line on that side; the rule is unchanged | `T-RULE-08`, `T-RULE-09` |
-| AC6 | The rule deletes as one unit from either end and from the neighbouring block edges; the wrong-side key edits the neighbour; an empty opened line goes alone; the only rule leaves an empty note; blank runs survive; single and adjacent rules work | `T-RULE-10`, `T-RULE-11` |
+| AC6 | The rule deletes as one unit from either end; the wrong-side key edits the neighbour; a key at a neighbouring block's edge parks on the rule's nearer end first; an empty opened line goes alone; the only rule leaves an empty note; blank runs survive; single and adjacent rules work | `T-RULE-10`, `T-RULE-11` |
 | AC7 | Arrow keys land on, cross and leave the rule: ↑/↓ between blocks, ←/→ between its two ends and out to the neighbours; at a block edge ←/→ enters the rule line; no root offset, no content change | `T-RULE-12`, `T-RULE-13` |
 | AC8 | A drag along the rule selects the whole line (empty selection kept) and marks it; a drag across it from text paints the highlight; copy carries no *visible* fill text (`T-RULE-14` verified; the exact clipboard bytes, `T-RULE-15`, unverified) | `T-RULE-14`, `T-RULE-15` |
 | AC9 | The serializer, the splice alignment and the saved-render check see the inner `<hr>`; an authored `---` is untouched | `T-RULE-04`, `T-RULE-16` |

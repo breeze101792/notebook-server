@@ -1169,8 +1169,8 @@
       "before": "alpha\n\n---\n\ntext\n",
       "position": "S",
       "operation": "Backspace",
-      "after": "alpha\n\ntext\n",
-      "note": "Backspace at the start of the block after a rule removes the rule",
+      "after": "alpha\n\n---\n\ntext\n",
+      "note": "Backspace at the start of the block after a rule parks on ---|; the rule is removed by the next press",
       "index": 1
     },
     {
@@ -1193,8 +1193,8 @@
       "before": "alpha\n\n---\n\ntext\n",
       "position": "E",
       "operation": "Delete",
-      "after": "alpha\n\ntext\n",
-      "note": "Delete at the end of the block before a rule removes the rule"
+      "after": "alpha\n\n---\n\ntext\n",
+      "note": "Delete at the end of the block before a rule parks on |---; the rule is removed by the next press"
     },
     {
       "id": "hr.backspace.E.beforerule",
@@ -1215,8 +1215,8 @@
       "before": "---\n\ntext\n",
       "position": "S",
       "operation": "Backspace",
-      "after": "text\n",
-      "note": "rule at the note start: Backspace on the following block removes it"
+      "after": "---\n\ntext\n",
+      "note": "rule at the note start: Backspace on the following block parks on ---|, then removes it"
     },
     {
       "id": "hr.delete.root.1",

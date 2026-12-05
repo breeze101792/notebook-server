@@ -937,9 +937,12 @@ selection cannot make a save write or canonicalize `---` to `* * *`.
 
 In hybrid mode only, every top-level rule is a `.nb-rule` wrapper around the
 `<hr>` with one in-flow inline-block fill that is the line box, holding a
-zero-width space so a drag along it can select the line. The wrapper and the
-fill are chrome: the serializer and the change key unwrap/remove them, and the
-ZWS is stripped, so the file sees the bare `<hr>` and an untouched `---` stays
+zero-width space so a drag along it can select the line, and a zero-width text
+node at each end to host the two carets: a caret parked on an element offset
+beside the full-width fill has no layout box and paints nothing, so `|---` and
+`---|` are text positions. The wrapper, the fill and the two end hosts are
+chrome: the serializer and the change key unwrap/remove them, and the ZWSs are
+stripped, so the file sees the bare `<hr>` and an untouched `---` stays
 `---`. The fill is a real in-flow line; a click on the rule's left half puts
 the caret at `|---`, the right half at `---|`; the press caret is placed on the
 clicked end in a microtask (Firefox otherwise puts any click on the fill at its
@@ -954,7 +957,11 @@ leave to the neighbours; ↑/↓ land on the rule and leave it; at the block edg
 → from above and ← from below enter the line. Delete at `|---`
 and Backspace at `---|` remove the rule as one character; the wrong-side key
 moves the caret into the neighbouring block and lets the native key edit it.
-An empty opened line goes alone; the only rule leaves an empty note. A nested
+A key at a neighbouring block's edge walks onto the rule's nearer end first,
+so it never removes a rule the caret was not on; the next press on the line
+does. Delete at `|---` and Backspace at `---|` still remove it in one press.
+An empty opened line goes alone and the caret returns to the rule's own end;
+the only rule leaves an empty note. A nested
 rule (`> ---`, in a list or cell) is not wrapped and keeps the native editing.
 
 | Pos | Op | Before | After | Status |
@@ -969,12 +976,12 @@ rule (`> ---`, in a list or cell) is not wrapped and keeps the native editing.
 | `\|---` | ⌫ | same | previous-block character edit; rule kept | ✅ native, browser `rule ends` |
 | `---\|` | ⌦ | same | next-block character edit; rule kept | ✅ same |
 | — | D (rule is only block) | `---` | note empty | ✅ browser `rule ends`, jsdom |
-| — | empty opened line | `---` + an empty `<p>` | the line goes; the rule stays | ✅ browser `rule ends` |
+| — | empty opened line | `---` + an empty `<p>` | the line goes; the rule stays and the caret returns to `---|` | ✅ browser `rule ends` |
 | — | drag along the rule | `alpha\n\n* * *\n\nomega` | the whole line is selected (empty text) and marked | ✅ browser `whole line`, `onContentMouseUp` |
 | — | drag across rule from text | same | native selection spans the rule; marked `nb-hr-selected` | ✅ `onSelectionChange`, browser `rule selection` |
-| S(block after) | ⌫ | `alpha\n\n---\n\ntext` | rule removed; `alpha`, `text` kept | ✅ `ruleForDeleteKey`, test `5200-5214` |
+| S(block after) | ⌫ | `alpha\n\n---\n\ntext` | caret moves to `---|`; rule kept | ✅ `ruleForDeleteKey`, browser `rule ends` |
 | S(block after) | ⌦ | same | rule **kept** (forward edit) | ✅ test `5219-5229` |
-| E(block before) | ⌦ | `alpha\n\n---\n\ntext` | rule removed | ✅ test `5233-5244` |
+| E(block before) | ⌦ | `alpha\n\n---\n\ntext` | caret moves to `\|---`; rule kept | ✅ test `5233-5244` |
 | E(block before) | ⌫ | same | rule kept | ✅ test `5246-5256` |
 | root after rule | ⌫ | `---\n\ntext` | removed | ✅ test `5260-5269` |
 | root before rule | ⌦ | `alpha\n\n---` | removed | ✅ test `5284-5293` |

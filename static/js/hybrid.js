@@ -273,6 +273,15 @@
   const RULE_WRAPPER_SELECTOR = "." + RULE_WRAPPER_CLASS;
   const RULE_FILL_CLASS = "nb-rule-fill";
   const RULE_FILL_SELECTOR = "." + RULE_FILL_CLASS;
+  /* The trailing zero-width text node. It exists only to give `---|` a
+   * caret box: an element offset after a full-width inline-block resolves
+   * to no box, so nothing paints there. Chrome, not content. */
+  const RULE_END_CLASS = "nb-rule-end";
+  const RULE_END_SELECTOR = "." + RULE_END_CLASS;
+  /* The same at the line's start, so `|---` is a text position too: a
+   * wrapper offset beside an inline-block has no box on either side. */
+  const RULE_START_CLASS = "nb-rule-start";
+  const RULE_START_SELECTOR = "." + RULE_START_CLASS;
   // Transient gesture-chrome class tokens, never content: the <hr> selection
   // highlight and the table-select rectangle classes (table-select.js). One
   // list, so every change-hash strip site cannot drift from the others.
@@ -1510,6 +1519,8 @@
     if (!node || node.nodeType !== Node.ELEMENT_NODE) return null;
     if (node.matches && node.matches(CHROME_NODE_SELECTOR)) return CHROME_REMOVE;
     if (node.matches && node.matches(RULE_FILL_SELECTOR)) return CHROME_REMOVE;
+    if (node.matches && node.matches(RULE_END_SELECTOR)) return CHROME_REMOVE;
+    if (node.matches && node.matches(RULE_START_SELECTOR)) return CHROME_REMOVE;
     if (node.matches && node.matches(RULE_WRAPPER_SELECTOR)) return CHROME_UNWRAP;
     if (node.hasAttribute(CARET_BR_ATTR)) return CHROME_REMOVE;
     if (node.hasAttribute(CARET_P_ATTR)) {
@@ -4738,11 +4749,28 @@
     const fill = Array.prototype.find.call(
       wrapper.children, (c) => c.matches && c.matches(RULE_FILL_SELECTOR));
     if (!fill) return null;
+    const end = Array.prototype.find.call(
+      wrapper.children, (c) => c.matches && c.matches(RULE_END_SELECTOR));
+    const start = Array.prototype.find.call(
+      wrapper.children, (c) => c.matches && c.matches(RULE_START_SELECTOR));
     const fillIndex = Array.prototype.indexOf.call(wrapper.childNodes, fill);
-    const before = node === wrapper
-      ? r.startOffset <= fillIndex
-      : !wrapper.contains(node) || node.closest(RULE_FILL_SELECTOR) ? false : true;
-    return { wrapper, side: before ? "before" : "after" };
+    /* `exact` is true only for the two hosts that own a caret box: the
+     * zero-width text node at either end. A caret inside the fill, or a
+     * bare wrapper offset between the hosts, still reports a side but has
+     * no box to paint -- the zero-width space sits at the fill's left edge,
+     * and an element offset beside a full-width inline-block resolves to
+     * nothing -- so the click and key handlers re-place those. */
+    if (node === wrapper) {
+      const before = r.startOffset <= fillIndex;
+      return { wrapper, side: before ? "before" : "after", exact: false };
+    }
+    if (start && (node === start || start.contains(node))) {
+      return { wrapper, side: "before", exact: true };
+    }
+    if (end && (node === end || end.contains(node))) {
+      return { wrapper, side: "after", exact: true };
+    }
+    return { wrapper, side: "after", exact: false };
   }
 
   /* Put the collapsed caret on the rule's line, before or after the fill.
@@ -4753,9 +4781,18 @@
     const fill = Array.prototype.find.call(
       wrapper.children, (c) => c.matches && c.matches(RULE_FILL_SELECTOR));
     if (!fill) return false;
+    const end = Array.prototype.find.call(
+      wrapper.children, (c) => c.matches && c.matches(RULE_END_SELECTOR));
+    const start = Array.prototype.find.call(
+      wrapper.children, (c) => c.matches && c.matches(RULE_START_SELECTOR));
     const idx = Array.prototype.indexOf.call(wrapper.childNodes, fill);
+    const host = side === "after" ? end : start;
     const r = document.createRange();
-    r.setStart(wrapper, side === "after" ? idx + 1 : idx);
+    if (host && host.firstChild) {
+      r.setStart(host.firstChild, 0);
+    } else {
+      r.setStart(wrapper, side === "after" ? idx + 1 : idx);
+    }
     r.collapse(true);
     viewerContentEl.focus({ preventScroll: true });
     const sel = window.getSelection();
@@ -4766,7 +4803,7 @@
 
   /* Wrap one direct-child <hr> in the hybrid-only rule line. Idempotent;
    * returns the wrapper. The inner <hr> is hidden by CSS and stays the
-   * serializer/key identity; the two hosts are chrome. */
+   * serializer/key identity; the fill and the two caret hosts are chrome. */
   function wrapRule(hr) {
     if (!hr || hr.parentElement !== viewerContentEl || hr.tagName !== "HR") return null;
     const existing = hr.closest(RULE_WRAPPER_SELECTOR);
@@ -4783,7 +4820,20 @@
     // a drag along the rule then produces a real (empty-looking) selection
     // instead of collapsing. It is stripped from the key and the save.
     fill.appendChild(document.createTextNode(ZERO_WIDTH_SPACE));
+    // The two ends are real text positions: an element offset beside the
+    // full-width fill has no caret box, so a caret parked there paints
+    // nothing. Both hosts are chrome (removed from the key and the save).
+    const start = document.createElement("span");
+    start.className = RULE_START_CLASS;
+    start.setAttribute("data-hybrid-rule-start", "1");
+    start.appendChild(document.createTextNode(ZERO_WIDTH_SPACE));
+    wrapper.appendChild(start);
     wrapper.appendChild(fill);
+    const end = document.createElement("span");
+    end.className = RULE_END_CLASS;
+    end.setAttribute("data-hybrid-rule-end", "1");
+    end.appendChild(document.createTextNode(ZERO_WIDTH_SPACE));
+    wrapper.appendChild(end);
     return wrapper;
   }
 
@@ -5157,9 +5207,11 @@
       // The fill gives the native press a real line box. Keep the caret the
       // engine already placed when it is on the clicked end: moving it from
       // the press position to the release position is the visible jump the
-      // owner reported.
+      // owner reported. Only an exact wrapper caret paints on that end; a
+      // caret inside the fill still reads "after" but sits at the line's
+      // left edge, so it is re-placed.
       const current = ruleHostAtCaret();
-      if (current && current.wrapper === wrapper && current.side === side) return;
+      if (current && current.wrapper === wrapper && current.side === side && current.exact) return;
       setRuleHostCaret(wrapper, side);
       return;
     }
@@ -5352,11 +5404,13 @@
     const next = top.nextElementSibling;
     if (key === "Backspace" && isRuleElement(prev) &&
         caretDirectlyInTop(top, range) && caretAtBlockStart(top, range)) {
-      return { hr: ruleWrapperOf(prev) || prev, after: true };
+      // Walk onto the rule's own end first; the next press on the line
+      // removes it. Deleting from the edge read as jumping over the rule.
+      return { hr: ruleWrapperOf(prev) || prev, after: true, park: true };
     }
     if (key === "Delete" && isRuleElement(next) &&
         caretDirectlyInTop(top, range) && caretAtBlockEnd(top, range)) {
-      return { hr: ruleWrapperOf(next) || next, after: false };
+      return { hr: ruleWrapperOf(next) || next, after: false, park: true };
     }
     return null;
   }
@@ -5676,15 +5730,29 @@
    * Returns true when the key was claimed. */
   function removeBlankLineAtCaret(p) {
     if (!p || !p.parentElement) return false;
+    const dropAndCaret = (target, toEnd, ruleSide) => {
+      if (ruleSide && !setRuleHostCaret(target, ruleSide)) return false;
+      p.remove();
+      viewerContentEl.focus({ preventScroll: true });
+      if (!ruleSide) caretToEdge(target, toEnd);
+      onContentChange();
+      return true;
+    };
+    // The rule is the line above: park on its own end. caretHostBeside
+    // skips the rule because it cannot take a plain edge caret, so the
+    // blank line would jump over it to the paragraph above.
+    if (isRuleWrapper(p.previousElementSibling)) {
+      return dropAndCaret(p.previousElementSibling, true, "after");
+    }
     const prevHost = caretHostBeside(p, -1);
-    const nextHost = prevHost ? null : caretHostBeside(p, 1);
-    const host = prevHost || nextHost;
-    if (!host) return false;
-    p.remove();
-    viewerContentEl.focus({ preventScroll: true });
-    caretToEdge(host, !!prevHost);
-    onContentChange();
-    return true;
+    if (prevHost) return dropAndCaret(prevHost, true, null);
+    // A leading blank line: the rule below is the nearest line.
+    if (isRuleWrapper(p.nextElementSibling)) {
+      return dropAndCaret(p.nextElementSibling, false, "before");
+    }
+    const nextHost = caretHostBeside(p, 1);
+    if (!nextHost) return false;
+    return dropAndCaret(nextHost, false, null);
   }
 
   /* Remove a task checkbox and its class before the item leaves the list,
@@ -6716,6 +6784,25 @@
       }
     }
     if (ruleHost) {
+      // A caret inside the fill reports "after" but paints at the line's
+      // left edge (the zero-width space is at offset 0), so it is not one
+      // of the two ends. From there → and End go to the end, ← and Home to
+      // the start; the next press leaves from the end it reached.
+      if (!ruleHost.exact && !e.altKey && !e.ctrlKey && !e.metaKey &&
+          (e.key === "Home" || e.key === "End" ||
+           e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+        e.preventDefault();
+        setRuleHostCaret(ruleHost.wrapper,
+          e.key === "End" || e.key === "ArrowRight" ? "after" : "before");
+        return;
+      }
+      // Home and End on the line itself are the line's two ends.
+      if ((e.key === "Home" || e.key === "End") &&
+          !e.altKey && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        setRuleHostCaret(ruleHost.wrapper, e.key === "End" ? "after" : "before");
+        return;
+      }
       if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
         if (e.key === "ArrowRight") {
           if (ruleHost.side === "before") setRuleHostCaret(ruleHost.wrapper, "after");
@@ -6869,7 +6956,16 @@
       const at = ruleForDeleteKey(e.key);
       if (at) {
         e.preventDefault();
-        removeRuleLine(at.hr);
+        if (at.park) {
+          const wrapper = ruleWrapperOf(at.hr) || at.hr;
+          if (isRuleWrapper(wrapper)) {
+            setRuleHostCaret(wrapper, at.after ? "after" : "before");
+          } else {
+            removeRuleLine(at.hr);
+          }
+        } else {
+          removeRuleLine(at.hr);
+        }
         return;
       }
       // Shift+Delete is cut on Linux/Windows: a structural claim must

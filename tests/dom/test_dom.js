@@ -10264,10 +10264,15 @@ function check(label, cond, extra) {
           const idx = Array.prototype.indexOf.call(wrapper.childNodes, fill);
           return r.startOffset <= idx ? "before" : "after";
         }
-        if (el.closest(".nb-rule-fill")) return "after";
+        if (el.closest(".nb-rule-start")) return "before";
+        if (el.closest(".nb-rule-fill") || el.closest(".nb-rule-end")) return "after";
         return "before";
       };
-      const ruleHost = (side) => ruleSide() === side ? ruleEl() : null;
+      const ruleHost = (side) => {
+        const rule = ruleEl();
+        if (!rule || ruleSide() !== side) return null;
+        return rule.querySelector(side === "after" ? ".nb-rule-end" : ".nb-rule-start") || rule;
+      };
       const clickRule = async (below) => {
         const rule = ruleEl();
         if (!rule) return;
@@ -10416,6 +10421,28 @@ function check(label, cond, extra) {
       // the block.
       await loadRuleNote("alpha\n\n---\n\nomega\n");
       {
+        // A blank line opened at ---| is the line after the rule. Deleting
+        // it must return to the rule's own end, not jump over the rule to
+        // the paragraph above.
+        await clickRule(true);
+        const enter = press("Enter");
+        await tick(10);
+        const blank = vc.querySelector("p[data-hybrid-caret]");
+        check("hybrid hr: Enter at ---| opens a blank line after the rule",
+          enter.defaultPrevented && !!blank && !!blank.previousElementSibling &&
+          blank.previousElementSibling.matches(".nb-rule"),
+          "html=" + vc.innerHTML.replace(/\n/g, "").slice(0, 120));
+        const ev = press("Backspace");
+        await tick(20);
+        check("hybrid hr: deleting that blank line returns to ---|",
+          ev.defaultPrevented && ruleSide() === "after" &&
+          vc.querySelectorAll("p[data-hybrid-caret]").length === 0 &&
+          /---\n\nomega/.test(window.NB.hybrid.domToMarkdown()),
+          "side=" + ruleSide() + " html=" + vc.innerHTML.replace(/\n/g, "").slice(0, 120));
+      }
+      await exitRuleNote();
+      await loadRuleNote("alpha\n\n---\n\nomega\n");
+      {
         const omegaP = Array.from(vc.querySelectorAll("p"))
           .find((p) => p.textContent === "omega");
         caretAtStart(omegaP);
@@ -10425,9 +10452,10 @@ function check(label, cond, extra) {
           .find((p) => p.textContent === "alpha");
         const omega = Array.from(vc.querySelectorAll(":scope > p"))
           .find((p) => p.textContent === "omega");
-        check("hybrid hr: Backspace at the next block start removes the rule",
-          ev.defaultPrevented && !vc.querySelector("hr") && alpha && omega,
-          "prevented=" + ev.defaultPrevented +
+        check("hybrid hr: Backspace at the next block start parks at ---| and keeps the rule",
+          ev.defaultPrevented && !!vc.querySelector("hr") && ruleSide() === "after" &&
+          alpha && omega,
+          "prevented=" + ev.defaultPrevented + " side=" + ruleSide() +
           " html=" + vc.innerHTML.replace(/\n/g, "").slice(0, 80));
         check("hybrid hr: removing the rule leaves no placeholder behind",
           vc.querySelectorAll("p[data-hybrid-caret]").length === 0,
@@ -10454,10 +10482,10 @@ function check(label, cond, extra) {
         caretAtEnd(alphaP);
         const ev = press("Delete");
         await tick(20);
-        check("hybrid hr: Delete at the previous block end removes the rule",
-          ev.defaultPrevented && !vc.querySelector("hr") &&
+        check("hybrid hr: Delete at the previous block end parks at |--- and keeps the rule",
+          ev.defaultPrevented && !!vc.querySelector("hr") && ruleSide() === "before" &&
           vc.textContent.includes("alpha") && vc.textContent.includes("omega"),
-          "prevented=" + ev.defaultPrevented +
+          "prevented=" + ev.defaultPrevented + " side=" + ruleSide() +
           " html=" + vc.innerHTML.replace(/\n/g, "").slice(0, 80));
       }
       await loadRuleNote("alpha\n\n---\n\nomega\n");
@@ -10734,9 +10762,17 @@ function check(label, cond, extra) {
           "text=" + vc.textContent.slice(0, 40));
         const ev = press("Backspace");
         await tick(20);
-        check("hybrid hr: Backspace after a trailing rule removes the rule",
-          ev.defaultPrevented && !vc.querySelector("hr") && /alpha/.test(vc.textContent),
-          "prevented=" + ev.defaultPrevented +
+        check("hybrid hr: Backspace at the line after a trailing rule parks at ---|",
+          ev.defaultPrevented && !!vc.querySelector("hr") && ruleSide() === "after" &&
+          /alpha/.test(vc.textContent),
+          "prevented=" + ev.defaultPrevented + " side=" + ruleSide() +
+          " html=" + vc.innerHTML.replace(/\n/g, "").slice(0, 80));
+        const ev2 = press("Backspace");
+        await tick(20);
+        check("hybrid hr: a second Backspace on the line removes the trailing rule",
+          ev2.defaultPrevented && !vc.querySelector("hr") && /alpha/.test(vc.textContent) &&
+          /T/.test(vc.textContent),
+          "prevented=" + ev2.defaultPrevented +
           " html=" + vc.innerHTML.replace(/\n/g, "").slice(0, 80));
       }
 

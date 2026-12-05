@@ -1334,7 +1334,7 @@ async function main() {
         const idx = Array.prototype.indexOf.call(wrapper.childNodes, fill);
         return r.startOffset <= idx ? "before" : "after";
       }
-      if (el.closest(".nb-rule-fill")) return "after";
+      if (el.closest(".nb-rule-fill") || el.closest(".nb-rule-end")) return "after";
       return "before";
     });
     writeNote("notes/rule.md", "first paragraph\n\n---\n\nsecond paragraph\n");
@@ -1651,6 +1651,66 @@ async function main() {
         (await ruleSideFromSelection()) === "after",
         "side=" + (await ruleSideFromSelection()));
 
+      // A click must leave the same caret shape the arrow does, and that
+      // caret must have a box: an element offset after the full-width fill
+      // resolves to nothing, so `---|` painted nowhere. The two ends are
+      // the wrapper before the fill and the trailing zero-width text node.
+      const ruleCaretShape = () => page.evaluate(() => {
+        const sel = window.getSelection();
+        if (!sel || !sel.isCollapsed || !sel.rangeCount) return null;
+        const r = sel.getRangeAt(0);
+        const w = document.querySelector("#viewer-content > .nb-rule");
+        const start = w.querySelector(".nb-rule-start");
+        const end = w.querySelector(".nb-rule-end");
+        const box = w.getBoundingClientRect();
+        const caret = r.getBoundingClientRect();
+        const node = r.startContainer;
+        const inStart = !!(start && (node === start || start.contains(node)));
+        const inEnd = !!(end && (node === end || end.contains(node)));
+        return {
+          side: inStart ? "before" : inEnd ? "after" : null,
+          painted: caret.height > 0,
+          dxLeft: Math.round(caret.x - box.left),
+          dxRight: Math.round(box.right - caret.x),
+        };
+      });
+      const atStart = (shape) => !!shape && shape.side === "before" && shape.painted &&
+        shape.dxLeft >= -2 && shape.dxLeft <= 4;
+      const atEnd = (shape) => !!shape && shape.side === "after" && shape.painted &&
+        shape.dxRight >= 0 && shape.dxRight <= 4;
+      g = await openRuleKeys("alpha\n\n---\n\nomega\n");
+      await page.mouse.click(g.left + 8, g.y);
+      await page.waitForTimeout(120);
+      check("real browser rule ends: a left-half click paints the caret at |---",
+        atStart(await ruleCaretShape()), JSON.stringify(await ruleCaretShape()));
+      await page.mouse.click(g.right - 8, g.y);
+      await page.waitForTimeout(120);
+      check("real browser rule ends: a right-half click paints the caret at ---|",
+        atEnd(await ruleCaretShape()), JSON.stringify(await ruleCaretShape()));
+      await page.mouse.click(g.left + 8, g.y);
+      await page.waitForTimeout(120);
+      await page.keyboard.press("End");
+      await page.waitForTimeout(120);
+      check("real browser rule ends: End parks the caret at ---|",
+        atEnd(await ruleCaretShape()), JSON.stringify(await ruleCaretShape()));
+      await page.keyboard.press("Home");
+      await page.waitForTimeout(120);
+      check("real browser rule ends: Home parks the caret at |---",
+        atStart(await ruleCaretShape()), JSON.stringify(await ruleCaretShape()));
+      // A blank line opened at ---| is the line after the rule; deleting it
+      // returns to the rule's end, not over it to the paragraph above.
+      await page.keyboard.press("End");
+      await page.waitForTimeout(120);
+      await page.keyboard.press("Enter");
+      await page.waitForTimeout(150);
+      const blankAfterRule = await page.evaluate(() =>
+        !!document.querySelector("#viewer-content > .nb-rule + p[data-hybrid-caret]"));
+      await page.keyboard.press("Backspace");
+      await page.waitForTimeout(150);
+      check("real browser rule ends: deleting the blank line after the rule returns to ---|",
+        blankAfterRule && atEnd(await ruleCaretShape()),
+        "blank=" + blankAfterRule + " " + JSON.stringify(await ruleCaretShape()));
+
       g = await openRuleKeys("alpha\n\n---\n\nomega\n");
       await page.mouse.click(g.right - 4, g.y);
       await page.waitForTimeout(120);
@@ -1706,6 +1766,36 @@ async function main() {
       check("real browser rule ends: an empty opened line goes, the rule stays",
         await page.evaluate(() => !!document.querySelector("#viewer-content > .nb-rule")),
         JSON.stringify(await ruleMd()));
+
+      // From a neighbouring block's edge the delete key walks onto the
+      // rule's nearer end; it never removes a rule the caret was not on.
+      const caretInBlock = async (text, atEnd) => page.evaluate(({ text, atEnd }) => {
+        const p = Array.from(document.querySelectorAll("#viewer-content > p"))
+          .find((el) => el.textContent === text);
+        const node = p.firstChild;
+        const r = document.createRange();
+        r.setStart(node, atEnd ? node.nodeValue.length : 0);
+        r.collapse(true);
+        const s = window.getSelection();
+        s.removeAllRanges();
+        s.addRange(r);
+      }, { text, atEnd });
+      const ruleStill = () => page.evaluate(() =>
+        !!document.querySelector("#viewer-content > .nb-rule"));
+      g = await openRuleKeys("alpha\n\n---\n\nomega\n");
+      await caretInBlock("omega", false);
+      await page.keyboard.press("Backspace");
+      await page.waitForTimeout(150);
+      check("real browser rule ends: Backspace at the next block start parks at ---|",
+        (await ruleStill()) && atEnd(await ruleCaretShape()),
+        JSON.stringify(await ruleCaretShape()));
+      g = await openRuleKeys("alpha\n\n---\n\nomega\n");
+      await caretInBlock("alpha", true);
+      await page.keyboard.press("Delete");
+      await page.waitForTimeout(150);
+      check("real browser rule ends: Delete at the previous block end parks at |---",
+        (await ruleStill()) && atStart(await ruleCaretShape()),
+        JSON.stringify(await ruleCaretShape()));
 
       g = await openRuleKeys("---\n");
       await page.mouse.click(g.left + 4, g.y);
