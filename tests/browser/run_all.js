@@ -14,6 +14,7 @@ const { findChromium } = require("./chromium");
 
 const SUITES = [
   { name: "core UI", file: "test_core_ui_browser.js", port: 5080 },
+  { name: "settings scroll", file: "test_settings_browser.js", port: 5076 },
   { name: "auth/export/PWA", file: "test_auth_export_browser.js", port: 5081 },
   { name: "AI/ACP/editor", file: "test_ai_editor_browser.js", port: 5086 },
   { name: "AI blocks", file: "test_ai_blocks_browser.js", port: 5092 },

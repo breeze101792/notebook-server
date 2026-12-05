@@ -2014,6 +2014,9 @@ body[data-theme="light"] #settings-overlay {
   .settings-modal-width-options, .settings-modal-height-options,
   .wallpaper-options, .wallpaper-scroll-options,
   .wallpaper-color-options, .wallpaper-intensity-options) label {
+  /* Anchors the hidden absolute input here; otherwise focusing it scrolls
+   * the overflow: hidden modal and shifts the header off-screen. */
+  position: relative;
   display: inline-flex; align-items: center; gap: var(--space-1);
   padding: var(--space-1) var(--space-3);
   border: var(--stroke-1) solid var(--border-strong); border-radius: var(--radius-pill);

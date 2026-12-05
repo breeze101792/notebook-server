@@ -2,13 +2,14 @@
 
 The frontend is tested in two places. `tests/dom/test_dom.js` is the primary
 suite: 42,685 lines with a hand-rolled harness, no framework, loading the real
-app into jsdom. The seventeen Playwright scripts under `tests/browser/` cover
+app into jsdom. The eighteen Playwright scripts under `tests/browser/` cover
 behavior only a real browser can produce: the hybrid editing engine, the
 hybrid block types (lists, tasks, tables, selection), the fence editor, the
 table-editor modal, the Visimer canvas, the Graphviz and WaveDrom windows, the
 phone shell, the core UI (tree, tabs, search, graph, bookmarks, outline,
 settings), auth/export/PWA, AI/ACP plus the CodeMirror editor, the AI panel's
-rendered reply fences, rendered figure sizing, the chrome type contract, and the
+rendered reply fences, rendered figure sizing, the settings modal's scroll
+invariant, the chrome type contract, and the
 reader's per-syntax style contract.
 
 Run them:
@@ -714,9 +715,10 @@ defaulted to 5099. All use the same
 reaches its summary with a failure. An uncaught Playwright error aborts the
 suite before that summary.
 
-Current status of the browser gate: seventeen suites; `npm run test:browser:all`
-runs them all and exits non-zero if any fails. Latest verified addition: the
-reader style audit, 506 checks over 53 markdown constructs.
+Current status of the browser gate: eighteen suites; `npm run test:browser:all`
+runs them all and exits non-zero if any fails. Latest additions: the reader
+style audit (506 checks over 53 markdown constructs) and the settings modal
+scroll invariant (330 checks, 0 failed, 32 skipped).
 
 It asserts the hybrid (WYSIWYG) write-back contract: byte-identity on a
 clean enter+exit and a clean Save+Exit, that a native paragraph or heading

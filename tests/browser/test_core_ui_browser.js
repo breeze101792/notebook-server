@@ -1873,6 +1873,31 @@ async function main() {
     check("settings: font size persists in config",
       await waitConfig((c) => c.fontSize === "xlarge"));
 
+    // A chip's hidden absolute radio must not scroll the overflow: hidden
+    // modal when focused; the pattern row sits far down the Appearance pane.
+    await page.click('.wallpaper-options label:has-text("Grid")');
+    await page.waitForFunction(() =>
+      document.querySelector("#viewer-content.wallpaper-grid, #viewer-scroll.wallpaper-grid"));
+    const chipState = await page.evaluate(() => {
+      const modal = document.querySelector("#settings-overlay .settings-modal");
+      const header = modal.querySelector(".settings-header");
+      const mr = modal.getBoundingClientRect();
+      const hr = header.getBoundingClientRect();
+      return {
+        scrollTop: modal.scrollTop,
+        headerTop: Math.round(hr.top),
+        modalTop: Math.round(mr.top),
+      };
+    });
+    check("settings: wallpaper chip keeps the modal in place",
+      chipState.scrollTop === 0 && chipState.headerTop >= chipState.modalTop,
+      JSON.stringify(chipState));
+    await page.evaluate(() => {
+      NB.app.setWallpaper("none");
+      NB.app.setWallpaperColor("neutral");
+      NB.app.setWallpaperIntensity("subtle");
+    });
+
     await page.keyboard.press("Escape");
     check("settings: Esc closes the modal",
       await page.evaluate(() => document.getElementById("settings-overlay").hidden));

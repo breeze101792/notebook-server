@@ -10,6 +10,7 @@
     "vendor:visimer": "node_modules/.bin/esbuild static/vendor/visimer.entry.js --bundle --format=iife --global-name=Visimer --minify --outfile=static/vendor/visimer.bundle.js",
     "test:browser:all": "node tests/browser/run_all.js",
     "test:browser:core": "node tests/browser/test_core_ui_browser.js",
+    "test:browser:settings": "node tests/browser/test_settings_browser.js",
     "test:browser:auth": "node tests/browser/test_auth_export_browser.js",
     "test:browser:ai": "node tests/browser/test_ai_editor_browser.js",
     "test:browser:ai-blocks": "node tests/browser/test_ai_blocks_browser.js",
