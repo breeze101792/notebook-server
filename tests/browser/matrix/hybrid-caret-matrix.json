@@ -4,7 +4,7 @@
     "rulings": "docs/product/hybrid-caret-matrix-priority.md \u00a77 (R1-R9)",
     "markerSpec": "docs/product/hybrid-block-marker-backspace.md",
     "sections": "\u00a73 position key, \u00a74 behavior matrix, \u00a75 cross-cutting rules, \u00a78.2 (Chromium harness)",
-    "generated": "2026-11-17",
+    "generated": "2026-12-05",
     "schema": {
       "id": "stable row id; also the note filename",
       "doc": "the section the row was transcribed from",
@@ -58,7 +58,19 @@
       "hr": "#viewer-content > hr",
       "table": "#viewer-content > table",
       "raw-html": "#viewer-content > div / details / section / figure",
-      "plugin-fence": "#viewer-content > pre, [data-hybrid-atomic], .mermaid-container"
+      "plugin-fence": "#viewer-content > pre, [data-hybrid-atomic], .mermaid-container",
+      "image": "#viewer-content > p:has(> img)",
+      "details": "#viewer-content > details",
+      "figure": "#viewer-content > figure",
+      "dl": "#viewer-content > dl",
+      "heading-in-quote": "#viewer-content > blockquote > h1..h3",
+      "heading-in-list": "#viewer-content > ul > li > h1..h3 (and the ol form)",
+      "mermaid": "#viewer-content > .mermaid-container",
+      "wavedrom": "#viewer-content > .wavedrom-container",
+      "dot": "#viewer-content > .viz-container",
+      "katex": "#viewer-content > .katex-container",
+      "html-live": "#viewer-content > .htmlpreview-card",
+      "svg": "#viewer-content > .svg-container"
     }
   },
   "rows": [
@@ -70,7 +82,7 @@
       "position": "M",
       "operation": "Type:X",
       "after": null,
-      "note": "M on a 3-char text is ambiguous: \u00a74.1's byte needs offset 2, the runner's floor(len/2) rule is offset 1",
+      "note": "M on a 3-char text is ambiguous: §4.1's byte needs offset 2, the runner's floor(len/2) rule is offset 1",
       "status": "blocked"
     },
     {
@@ -113,7 +125,7 @@
       "position": "E",
       "operation": "Shift+Enter",
       "after": "one\n\n",
-      "note": "R1: Q15 wins over \u00a74.1's stale one-\\n target; the new top-level <p> writes one blank line",
+      "note": "R1: Q15 wins over §4.1's stale one-\\n target; the new top-level <p> writes one blank line",
       "status": "accepted",
       "reason": "by design: a new empty block after Esc/Enter contributes no bytes (hybrid.js structuralSplice EOF rule; priority doc accepted limitations)"
     },
@@ -125,7 +137,7 @@
       "position": "M",
       "operation": "Enter",
       "after": "alpha\n\nbeta\n",
-      "note": "AC-H4: Enter mid-paragraph is exactly one blank line and no stray space; the \u00a73 M caret lands one offset before AC-H4's (before the space, not after it), so the row also proves the space is not trimmed",
+      "note": "AC-H4: Enter mid-paragraph is exactly one blank line and no stray space; the §3 M caret lands one offset before AC-H4's (before the space, not after it), so the row also proves the space is not trimmed",
       "status": "accepted",
       "reason": "native: the space between the split words stays at the start of the second block; it renders identically and is what the browser produces"
     },
@@ -148,7 +160,7 @@
       "position": "E",
       "operation": "Delete",
       "after": "alphabeta\n",
-      "note": "\u00a75.2 rule 2 / must-pass: Delete at E joins B into A, both texts kept, no word lost",
+      "note": "§5.2 rule 2 / must-pass: Delete at E joins B into A, both texts kept, no word lost",
       "status": "accepted",
       "reason": "by design: the structural-splice path terminates an edited final block with a blank line"
     },
@@ -160,7 +172,7 @@
       "position": "S",
       "operation": "Backspace",
       "after": "alphabeta\n",
-      "note": "\u00a75.2 rule 1 / must-pass: Backspace at S joins B's content to A, both texts kept",
+      "note": "§5.2 rule 1 / must-pass: Backspace at S joins B's content to A, both texts kept",
       "index": 1,
       "status": "accepted",
       "reason": "by design: the structural-splice path terminates an edited final block with a blank line"
@@ -173,7 +185,7 @@
       "position": "B",
       "operation": "Type:X",
       "after": null,
-      "note": "\u00a74.2's B row leaves the result as a question mark (Q3); no expectation is pinned",
+      "note": "§4.2's B row leaves the result as a question mark (Q3); no expectation is pinned",
       "status": "blocked",
       "index": 0
     },
@@ -195,7 +207,7 @@
       "position": "S",
       "operation": "SelectBlock,Delete",
       "after": "",
-      "note": "D on the only block empties the note; \u00a75.3 says a caret <p> writes no bytes"
+      "note": "D on the only block empties the note; §5.3 says a caret <p> writes no bytes"
     },
     {
       "id": "h2.type.EMPTY.h3",
@@ -252,7 +264,7 @@
       "position": "T",
       "operation": "Type:X",
       "after": "## XTitle\n",
-      "note": "\u00a73 T is offset 0 (after the marker and its space); \u00a74.2's '## TitXle' cell is a doc typo"
+      "note": "§3 T is offset 0 (after the marker and its space); §4.2's '## TitXle' cell is a doc typo"
     },
     {
       "id": "h2.type.M.1",
@@ -315,7 +327,7 @@
       "position": "E",
       "operation": "Delete",
       "after": "## Titlebody\n",
-      "note": "\u00a75.2 rule 2 / decision row 3: Delete joins the text, the heading keeps its type",
+      "note": "§5.2 rule 2 / decision row 3: Delete joins the text, the heading keeps its type",
       "status": "accepted",
       "reason": "by design: the structural-splice path terminates an edited final block with a blank line"
     },
@@ -347,7 +359,7 @@
       "position": "S",
       "operation": "SelectBlock,Delete",
       "after": "###\n\nbody\n",
-      "note": "D on the heading text keeps the marker (EMPTY_HEADING_SENTINEL); a neighbour keeps the selection off \u00a75.2's whole-note rule"
+      "note": "D on the heading text keeps the marker (EMPTY_HEADING_SENTINEL); a neighbour keeps the selection off §5.2's whole-note rule"
     },
     {
       "id": "h2.delete.block.2",
@@ -357,7 +369,7 @@
       "position": "EMPTY",
       "operation": "NoOp",
       "after": "###\n\nbody\n",
-      "note": "\u00a74.2's 'D, then save, no other edit' row: an untouched empty heading saves byte-identically"
+      "note": "§4.2's 'D, then save, no other edit' row: an untouched empty heading saves byte-identically"
     },
     {
       "id": "h2.backspace.EMPTY.1",
@@ -400,7 +412,7 @@
       "position": "S",
       "operation": "Backspace",
       "after": null,
-      "note": "\u00a74.2 offers two outcomes ('x Title' or merged '## xTitle'); Q2 has not ruled",
+      "note": "§4.2 offers two outcomes ('x Title' or merged '## xTitle'); Q2 has not ruled",
       "status": "blocked",
       "index": 0
     },
@@ -412,7 +424,7 @@
       "position": "B",
       "operation": "Type:X",
       "after": null,
-      "note": "\u00a74.2's B row ends in a question mark; the native result is undisputed (Q3)",
+      "note": "§4.2's B row ends in a question mark; the native result is undisputed (Q3)",
       "status": "blocked",
       "index": 0
     },
@@ -424,7 +436,7 @@
       "position": "EMPTY",
       "operation": "Backspace",
       "after": null,
-      "note": "\u00a74.2: 'x + caret; marker removed by merge' is prose with no bytes",
+      "note": "§4.2: 'x + caret; marker removed by merge' is prose with no bytes",
       "status": "blocked",
       "index": 0
     },
@@ -492,7 +504,7 @@
       "position": "EMPTY",
       "operation": "Type:+ ",
       "after": "-\n",
-      "note": "R8: the Q5 '+ ' rule is live and must pass; \u00a74.1/\u00a74.4's stale \u2733 marks do not apply",
+      "note": "R8: the Q5 '+ ' rule is live and must pass; §4.1/§4.4's stale ✳ marks do not apply",
       "status": "accepted",
       "reason": "by design: a new note is written by the whole-DOM path, which terminates every block with a blank line"
     },
@@ -592,7 +604,7 @@
       "position": "E",
       "operation": "Delete",
       "after": "Intro\n\n- a\n- b\n",
-      "note": "\u00a75.2 rule 3 / AC19: Delete before a 2+ item list is refused and writes nothing"
+      "note": "§5.2 rule 3 / AC19: Delete before a 2+ item list is refused and writes nothing"
     },
     {
       "id": "bullet.delete.EMPTY.item",
@@ -644,7 +656,7 @@
       "position": "S",
       "operation": "Backspace",
       "after": null,
-      "note": "\u00a74.4 offers 'outdent item / merge into a'; Q2 has not ruled",
+      "note": "§4.4 offers 'outdent item / merge into a'; Q2 has not ruled",
       "status": "blocked",
       "index": 0
     },
@@ -656,7 +668,7 @@
       "position": "E",
       "operation": "Delete",
       "after": null,
-      "note": "\u00a74.4: 'merge next block into item' is prose with no bytes (Q2)",
+      "note": "§4.4: 'merge next block into item' is prose with no bytes (Q2)",
       "status": "blocked"
     },
     {
@@ -793,7 +805,7 @@
       "position": "EMPTY",
       "operation": "Enter",
       "after": null,
-      "note": "\u00a74.6: 'split: outer list, <p>, rest list' is prose with no bytes",
+      "note": "§4.6: 'split: outer list, <p>, rest list' is prose with no bytes",
       "status": "blocked"
     },
     {
@@ -892,7 +904,7 @@
       "position": "E",
       "operation": "Delete",
       "after": "- [ ] ab\n",
-      "note": "\u00a75.2 task edge: the next item's text joins and its checkbox drops (never stranded)"
+      "note": "§5.2 task edge: the next item's text joins and its checkbox drops (never stranded)"
     },
     {
       "id": "task.backspace.EMPTY.1",
@@ -945,7 +957,7 @@
       "position": "EMPTY",
       "operation": "Enter",
       "after": null,
-      "note": "\u00a74.7's After ('-') contradicts the row's own explanation (checkbox stripped, item outdented)",
+      "note": "§4.7's After ('-') contradicts the row's own explanation (checkbox stripped, item outdented)",
       "status": "blocked"
     },
     {
@@ -1053,7 +1065,7 @@
       "position": "EMPTY",
       "operation": "Enter",
       "after": null,
-      "note": "\u00a74.8: 'exits the quote to a paragraph' is prose with no bytes",
+      "note": "§4.8: 'exits the quote to a paragraph' is prose with no bytes",
       "status": "blocked"
     },
     {
@@ -1106,7 +1118,7 @@
       "position": "S",
       "operation": "Backspace",
       "after": "```\nx\n```\n",
-      "note": "\u00a72: Backspace at a non-empty fence's start never deletes the fence (no write)"
+      "note": "§2: Backspace at a non-empty fence's start never deletes the fence (no write)"
     },
     {
       "id": "fence.shiftenter.E.1",
@@ -1184,7 +1196,7 @@
       "note": "Delete at the start of the block after a rule keeps it (no write)",
       "index": 1,
       "status": "accepted",
-      "reason": "native: the key is a character delete next to a rule; the rule itself is kept (\u00a74.11 reads as the rule survives)"
+      "reason": "native: the key is a character delete next to a rule; the rule itself is kept (§4.11 reads as the rule survives)"
     },
     {
       "id": "hr.delete.E.beforerule",
@@ -1206,7 +1218,7 @@
       "after": "alpha\n\n---\n\ntext\n",
       "note": "Backspace at the end of the block before a rule keeps it (no write)",
       "status": "accepted",
-      "reason": "native: the key is a character delete next to a rule; the rule itself is kept (\u00a74.11 reads as the rule survives)"
+      "reason": "native: the key is a character delete next to a rule; the rule itself is kept (§4.11 reads as the rule survives)"
     },
     {
       "id": "hr.backspace.root.1",
@@ -1417,7 +1429,7 @@
       "position": "E",
       "operation": "Shift+Enter",
       "after": "a\n\n\n\nb\n",
-      "note": "R8: Q1 wins; \u00a75.3 pins that the inserted caret block writes no bytes, so the run is unchanged"
+      "note": "R8: Q1 wins; §5.3 pins that the inserted caret block writes no bytes, so the run is unchanged"
     },
     {
       "id": "blank.shiftenter.1",
@@ -1574,7 +1586,7 @@
       "position": "S",
       "operation": "Backspace",
       "after": "text\n",
-      "note": "\u00a75.2 atomic block: Backspace at the neighbouring block's start removes the container and its fence source, and does not join the texts"
+      "note": "§5.2 atomic block: Backspace at the neighbouring block's start removes the container and its fence source, and does not join the texts"
     },
     {
       "id": "inline.bold.type",
@@ -1654,7 +1666,7 @@
       "position": "E",
       "operation": "Type:!",
       "after": "a **b** c!\n",
-      "note": "\u00a72: a text edit keeps the bold run and its neighbours' text"
+      "note": "§2: a text edit keeps the bold run and its neighbours' text"
     },
     {
       "id": "inline.star.midword",
@@ -1664,7 +1676,7 @@
       "position": "M",
       "operation": "Type:*",
       "after": "a\\*b\n",
-      "note": "\u00a72: a * typed mid-word does not start emphasis; it is escaped on save"
+      "note": "§2: a * typed mid-word does not start emphasis; it is escaped on save"
     },
     {
       "id": "inline.wikilink.type",
@@ -1824,6 +1836,1455 @@
       "after": "- a\n    - b\n    - c\n",
       "status": "accepted",
       "reason": "a nested item with a following sibling cannot be lifted past it without reordering the note, so the key is claimed and the note is left alone. Outdenting it one level is the follow-up."
+    },
+    {
+      "id": "image.noop.S",
+      "doc": "4.16",
+      "block": "image",
+      "before": "alpha\n\n![alt](data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4IiBoZWlnaHQ9IjgiPjxyZWN0IHdpZHRoPSI4IiBoZWlnaHQ9IjgiLz48L3N2Zz4=)\n\nomega\n",
+      "position": "S",
+      "operation": "NoOp",
+      "after": "alpha\n\n![alt](data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4IiBoZWlnaHQ9IjgiPjxyZWN0IHdpZHRoPSI4IiBoZWlnaHQ9IjgiLz48L3N2Zz4=)\n\nomega\n",
+      "note": "no edit: byte-identical (the click/no-op row and the save byte-identity row are the same assertion)"
+    },
+    {
+      "id": "image.noop.M",
+      "doc": "4.16",
+      "block": "image",
+      "before": "alpha\n\n![alt](data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4IiBoZWlnaHQ9IjgiPjxyZWN0IHdpZHRoPSI4IiBoZWlnaHQ9IjgiLz48L3N2Zz4=)\n\nomega\n",
+      "position": "M",
+      "operation": "NoOp",
+      "after": "alpha\n\n![alt](data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4IiBoZWlnaHQ9IjgiPjxyZWN0IHdpZHRoPSI4IiBoZWlnaHQ9IjgiLz48L3N2Zz4=)\n\nomega\n",
+      "note": "no edit: byte-identical (the click/no-op row and the save byte-identity row are the same assertion)"
+    },
+    {
+      "id": "image.noop.E",
+      "doc": "4.16",
+      "block": "image",
+      "before": "alpha\n\n![alt](data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4IiBoZWlnaHQ9IjgiPjxyZWN0IHdpZHRoPSI4IiBoZWlnaHQ9IjgiLz48L3N2Zz4=)\n\nomega\n",
+      "position": "E",
+      "operation": "NoOp",
+      "after": "alpha\n\n![alt](data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4IiBoZWlnaHQ9IjgiPjxyZWN0IHdpZHRoPSI4IiBoZWlnaHQ9IjgiLz48L3N2Zz4=)\n\nomega\n",
+      "note": "no edit: byte-identical (the click/no-op row and the save byte-identity row are the same assertion)"
+    },
+    {
+      "id": "image.backspace.S",
+      "doc": "4.16",
+      "block": "image",
+      "before": "alpha\n\n![alt](data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4IiBoZWlnaHQ9IjgiPjxyZWN0IHdpZHRoPSI4IiBoZWlnaHQ9IjgiLz48L3N2Zz4=)\n\nomega\n",
+      "position": "S",
+      "operation": "Backspace",
+      "after": "alpha![alt](data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4IiBoZWlnaHQ9IjgiPjxyZWN0IHdpZHRoPSI4IiBoZWlnaHQ9IjgiLz48L3N2Zz4=)\n\nomega\n\n",
+      "note": "Backspace at the block start",
+      "status": "accepted",
+      "reason": "native: §5.2 declares a general block merge the browser's own and unasserted, so only the observed bytes are pinned; by design: the structural-splice path terminates an edited final block with a blank line (the documented accepted limitation)"
+    },
+    {
+      "id": "image.delete.S",
+      "doc": "4.16",
+      "block": "image",
+      "before": "alpha\n\n![alt](data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4IiBoZWlnaHQ9IjgiPjxyZWN0IHdpZHRoPSI4IiBoZWlnaHQ9IjgiLz48L3N2Zz4=)\n\nomega\n",
+      "position": "S",
+      "operation": "Delete",
+      "after": "alpha\n\n\n\nomega\n",
+      "note": "Delete at the block start"
+    },
+    {
+      "id": "image.backspace.E",
+      "doc": "4.16",
+      "block": "image",
+      "before": "alpha\n\n![alt](data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4IiBoZWlnaHQ9IjgiPjxyZWN0IHdpZHRoPSI4IiBoZWlnaHQ9IjgiLz48L3N2Zz4=)\n\nomega\n",
+      "position": "E",
+      "operation": "Backspace",
+      "after": "alpha\n\n\n\nomega\n",
+      "note": "Backspace at the block end"
+    },
+    {
+      "id": "image.delete.E",
+      "doc": "4.16",
+      "block": "image",
+      "before": "alpha\n\n![alt](data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4IiBoZWlnaHQ9IjgiPjxyZWN0IHdpZHRoPSI4IiBoZWlnaHQ9IjgiLz48L3N2Zz4=)\n\nomega\n",
+      "position": "E",
+      "operation": "Delete",
+      "after": "alpha\n\n![alt](data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4IiBoZWlnaHQ9IjgiPjxyZWN0IHdpZHRoPSI4IiBoZWlnaHQ9IjgiLz48L3N2Zz4=)omega\n\n",
+      "note": "Delete at the block end",
+      "status": "accepted",
+      "reason": "native: §5.2 declares a general block merge the browser's own and unasserted, so only the observed bytes are pinned; by design: the structural-splice path terminates an edited final block with a blank line (the documented accepted limitation)"
+    },
+    {
+      "id": "image.enter.E",
+      "doc": "4.16",
+      "block": "image",
+      "before": "alpha\n\n![alt](data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4IiBoZWlnaHQ9IjgiPjxyZWN0IHdpZHRoPSI4IiBoZWlnaHQ9IjgiLz48L3N2Zz4=)\n\nomega\n",
+      "position": "E",
+      "operation": "Enter",
+      "after": "alpha\n\n![alt](data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4IiBoZWlnaHQ9IjgiPjxyZWN0IHdpZHRoPSI4IiBoZWlnaHQ9IjgiLz48L3N2Zz4=)\n\nomega\n",
+      "note": "Enter at the block end; §5.1: Enter starts the next block, which contributes no bytes while empty"
+    },
+    {
+      "id": "image.shiftenter.E",
+      "doc": "4.16",
+      "block": "image",
+      "before": "alpha\n\n![alt](data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4IiBoZWlnaHQ9IjgiPjxyZWN0IHdpZHRoPSI4IiBoZWlnaHQ9IjgiLz48L3N2Zz4=)\n\nomega\n",
+      "position": "E",
+      "operation": "Shift+Enter",
+      "after": "alpha\n\n![alt](data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4IiBoZWlnaHQ9IjgiPjxyZWN0IHdpZHRoPSI4IiBoZWlnaHQ9IjgiLz48L3N2Zz4=)\n\nomega\n",
+      "note": "Shift+Enter at the block end; §5.1: Shift+Enter inserts one empty block after the top-level block, dropped on save while empty"
+    },
+    {
+      "id": "image.type.M",
+      "doc": "4.16",
+      "block": "image",
+      "before": "alpha\n\n![alt](data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4IiBoZWlnaHQ9IjgiPjxyZWN0IHdpZHRoPSI4IiBoZWlnaHQ9IjgiLz48L3N2Zz4=)\n\nomega\n",
+      "position": "M",
+      "operation": "Type:X",
+      "after": "alpha\n\n![alt](data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4IiBoZWlnaHQ9IjgiPjxyZWN0IHdpZHRoPSI4IiBoZWlnaHQ9IjgiLz48L3N2Zz4=)X\n\nomega\n",
+      "note": "a printable key in the block body"
+    },
+    {
+      "id": "details.noop.S",
+      "doc": "4.14",
+      "block": "details",
+      "before": "alpha\n\n<details><summary>sum</summary>body</details>\n\nomega\n",
+      "position": "S",
+      "operation": "NoOp",
+      "after": "alpha\n\n<details><summary>sum</summary>body</details>\n\nomega\n",
+      "note": "no edit: byte-identical (the click/no-op row and the save byte-identity row are the same assertion)",
+      "allowHtml": true
+    },
+    {
+      "id": "details.noop.M",
+      "doc": "4.14",
+      "block": "details",
+      "before": "alpha\n\n<details><summary>sum</summary>body</details>\n\nomega\n",
+      "position": "M",
+      "operation": "NoOp",
+      "after": "alpha\n\n<details><summary>sum</summary>body</details>\n\nomega\n",
+      "note": "no edit: byte-identical (the click/no-op row and the save byte-identity row are the same assertion)",
+      "allowHtml": true
+    },
+    {
+      "id": "details.noop.E",
+      "doc": "4.14",
+      "block": "details",
+      "before": "alpha\n\n<details><summary>sum</summary>body</details>\n\nomega\n",
+      "position": "E",
+      "operation": "NoOp",
+      "after": "alpha\n\n<details><summary>sum</summary>body</details>\n\nomega\n",
+      "note": "no edit: byte-identical (the click/no-op row and the save byte-identity row are the same assertion)",
+      "allowHtml": true
+    },
+    {
+      "id": "details.backspace.S",
+      "doc": "4.14",
+      "block": "details",
+      "before": "alpha\n\n<details><summary>sum</summary>body</details>\n\nomega\n",
+      "position": "S",
+      "operation": "Backspace",
+      "after": null,
+      "note": "Backspace at the block start; §4.14: an edited raw block writes its own outerHTML",
+      "allowHtml": true,
+      "status": "blocked",
+      "reason": "the native merge pulls the <summary> text into the previous paragraph and drops the rest of the raw block (§5.2 declares merges unspecified)"
+    },
+    {
+      "id": "details.delete.S",
+      "doc": "4.14",
+      "block": "details",
+      "before": "alpha\n\n<details><summary>sum</summary>body</details>\n\nomega\n",
+      "position": "S",
+      "operation": "Delete",
+      "after": "alpha\n\n<details><summary>um</summary>body</details>\n\nomega\n",
+      "note": "Delete at the block start; §4.14: an edited raw block writes its own outerHTML",
+      "allowHtml": true,
+      "status": "known-bug",
+      "reason": "BUG: an edited top-level raw block re-serializes without its nested allow-listed child element (the <summary>/<figcaption> tag is dropped, hybrid.js markRawHtmlBlocks skips descendants of a data-hybrid-raw-html block so the keep rule unwraps them); §4.14/priority row 24 require an edited raw block to keep its tags"
+    },
+    {
+      "id": "details.backspace.E",
+      "doc": "4.14",
+      "block": "details",
+      "before": "alpha\n\n<details><summary>sum</summary>body</details>\n\nomega\n",
+      "position": "E",
+      "operation": "Backspace",
+      "after": "alpha\n\n<details><summary>su</summary>body</details>\n\nomega\n",
+      "note": "Backspace at the block end; §4.14: an edited raw block writes its own outerHTML",
+      "allowHtml": true,
+      "status": "known-bug",
+      "reason": "BUG: an edited top-level raw block re-serializes without its nested allow-listed child element (the <summary>/<figcaption> tag is dropped, hybrid.js markRawHtmlBlocks skips descendants of a data-hybrid-raw-html block so the keep rule unwraps them); §4.14/priority row 24 require an edited raw block to keep its tags"
+    },
+    {
+      "id": "details.delete.E",
+      "doc": "4.14",
+      "block": "details",
+      "before": "alpha\n\n<details><summary>sum</summary>body</details>\n\nomega\n",
+      "position": "E",
+      "operation": "Delete",
+      "after": null,
+      "note": "Delete at the block end; §4.14: an edited raw block writes its own outerHTML",
+      "allowHtml": true,
+      "status": "blocked",
+      "reason": "the native merge pulls omega into the <summary>, the serializer drops the tag, and the edited final block loses its trailing newline"
+    },
+    {
+      "id": "details.enter.E",
+      "doc": "4.14",
+      "block": "details",
+      "before": "alpha\n\n<details><summary>sum</summary>body</details>\n\nomega\n",
+      "position": "E",
+      "operation": "Enter",
+      "after": null,
+      "note": "Enter at the block end; §5.1: Enter starts the next block, which contributes no bytes while empty",
+      "allowHtml": true,
+      "status": "blocked",
+      "reason": "the engine inserts a second <summary> holding a <br> and the serializer drops both; the file would carry a literal <br> (I9)"
+    },
+    {
+      "id": "details.shiftenter.E",
+      "doc": "4.14",
+      "block": "details",
+      "before": "alpha\n\n<details><summary>sum</summary>body</details>\n\nomega\n",
+      "position": "E",
+      "operation": "Shift+Enter",
+      "after": "alpha\n\n<details><summary>sum</summary>body</details>\n\nomega\n",
+      "note": "Shift+Enter at the block end; §5.1: Shift+Enter inserts one empty block after the top-level block, dropped on save while empty",
+      "allowHtml": true
+    },
+    {
+      "id": "details.type.M",
+      "doc": "4.14",
+      "block": "details",
+      "before": "alpha\n\n<details><summary>sum</summary>body</details>\n\nomega\n",
+      "position": "M",
+      "operation": "Type:X",
+      "after": "alpha\n\n<details><summary>sumX</summary>body</details>\n\nomega\n",
+      "note": "a printable key in the block body; §4.14: an edited raw block writes its own outerHTML",
+      "allowHtml": true,
+      "status": "known-bug",
+      "reason": "BUG: an edited top-level raw block re-serializes without its nested allow-listed child element (the <summary>/<figcaption> tag is dropped, hybrid.js markRawHtmlBlocks skips descendants of a data-hybrid-raw-html block so the keep rule unwraps them); §4.14/priority row 24 require an edited raw block to keep its tags"
+    },
+    {
+      "id": "figure.noop.S",
+      "doc": "4.14",
+      "block": "figure",
+      "before": "alpha\n\n<figure><img src=\"x.png\" alt=\"a\"><figcaption>cap</figcaption></figure>\n\nomega\n",
+      "position": "S",
+      "operation": "NoOp",
+      "after": "alpha\n\n<figure><img src=\"x.png\" alt=\"a\"><figcaption>cap</figcaption></figure>\n\nomega\n",
+      "note": "no edit: byte-identical (the click/no-op row and the save byte-identity row are the same assertion)",
+      "allowHtml": true
+    },
+    {
+      "id": "figure.noop.M",
+      "doc": "4.14",
+      "block": "figure",
+      "before": "alpha\n\n<figure><img src=\"x.png\" alt=\"a\"><figcaption>cap</figcaption></figure>\n\nomega\n",
+      "position": "M",
+      "operation": "NoOp",
+      "after": "alpha\n\n<figure><img src=\"x.png\" alt=\"a\"><figcaption>cap</figcaption></figure>\n\nomega\n",
+      "note": "no edit: byte-identical (the click/no-op row and the save byte-identity row are the same assertion)",
+      "allowHtml": true
+    },
+    {
+      "id": "figure.noop.E",
+      "doc": "4.14",
+      "block": "figure",
+      "before": "alpha\n\n<figure><img src=\"x.png\" alt=\"a\"><figcaption>cap</figcaption></figure>\n\nomega\n",
+      "position": "E",
+      "operation": "NoOp",
+      "after": "alpha\n\n<figure><img src=\"x.png\" alt=\"a\"><figcaption>cap</figcaption></figure>\n\nomega\n",
+      "note": "no edit: byte-identical (the click/no-op row and the save byte-identity row are the same assertion)",
+      "allowHtml": true
+    },
+    {
+      "id": "figure.backspace.S",
+      "doc": "4.14",
+      "block": "figure",
+      "before": "alpha\n\n<figure><img src=\"x.png\" alt=\"a\"><figcaption>cap</figcaption></figure>\n\nomega\n",
+      "position": "S",
+      "operation": "Backspace",
+      "after": null,
+      "note": "Backspace at the block start; §4.14: an edited raw block writes its own outerHTML",
+      "allowHtml": true,
+      "status": "blocked",
+      "reason": "the native merge moves the <img> into the previous paragraph, the serializer unwraps <figcaption>, and the splice adds a trailing blank"
+    },
+    {
+      "id": "figure.delete.S",
+      "doc": "4.14",
+      "block": "figure",
+      "before": "alpha\n\n<figure><img src=\"x.png\" alt=\"a\"><figcaption>cap</figcaption></figure>\n\nomega\n",
+      "position": "S",
+      "operation": "Delete",
+      "after": null,
+      "note": "Delete at the block start; §4.14: an edited raw block writes its own outerHTML",
+      "allowHtml": true,
+      "status": "blocked",
+      "reason": "the engine leaves <figure><br><figcaption>cap</figcaption></figure>; the saved file carries a literal <br> (I9) and loses <figcaption>"
+    },
+    {
+      "id": "figure.backspace.E",
+      "doc": "4.14",
+      "block": "figure",
+      "before": "alpha\n\n<figure><img src=\"x.png\" alt=\"a\"><figcaption>cap</figcaption></figure>\n\nomega\n",
+      "position": "E",
+      "operation": "Backspace",
+      "after": "alpha\n\n<figure><img src=\"x.png\" alt=\"a\"><figcaption>ca</figcaption></figure>\n\nomega\n",
+      "note": "Backspace at the block end; §4.14: an edited raw block writes its own outerHTML",
+      "allowHtml": true,
+      "status": "known-bug",
+      "reason": "BUG: an edited top-level raw block re-serializes without its nested allow-listed child element (the <summary>/<figcaption> tag is dropped, hybrid.js markRawHtmlBlocks skips descendants of a data-hybrid-raw-html block so the keep rule unwraps them); §4.14/priority row 24 require an edited raw block to keep its tags"
+    },
+    {
+      "id": "figure.delete.E",
+      "doc": "4.14",
+      "block": "figure",
+      "before": "alpha\n\n<figure><img src=\"x.png\" alt=\"a\"><figcaption>cap</figcaption></figure>\n\nomega\n",
+      "position": "E",
+      "operation": "Delete",
+      "after": null,
+      "note": "Delete at the block end; §4.14: an edited raw block writes its own outerHTML",
+      "allowHtml": true,
+      "status": "blocked",
+      "reason": "the native merge pulls omega into <figcaption>, the serializer unwraps it, and the edited final block loses its trailing newline"
+    },
+    {
+      "id": "figure.enter.E",
+      "doc": "4.14",
+      "block": "figure",
+      "before": "alpha\n\n<figure><img src=\"x.png\" alt=\"a\"><figcaption>cap</figcaption></figure>\n\nomega\n",
+      "position": "E",
+      "operation": "Enter",
+      "after": null,
+      "note": "Enter at the block end; §5.1: Enter starts the next block, which contributes no bytes while empty",
+      "allowHtml": true,
+      "status": "blocked",
+      "reason": "the engine inserts a second <figcaption> holding a <br>; the serializer unwraps both and writes a literal <br> (I9)"
+    },
+    {
+      "id": "figure.shiftenter.E",
+      "doc": "4.14",
+      "block": "figure",
+      "before": "alpha\n\n<figure><img src=\"x.png\" alt=\"a\"><figcaption>cap</figcaption></figure>\n\nomega\n",
+      "position": "E",
+      "operation": "Shift+Enter",
+      "after": "alpha\n\n<figure><img src=\"x.png\" alt=\"a\"><figcaption>cap</figcaption></figure>\n\nomega\n",
+      "note": "Shift+Enter at the block end; §5.1: Shift+Enter inserts one empty block after the top-level block, dropped on save while empty",
+      "allowHtml": true
+    },
+    {
+      "id": "figure.type.M",
+      "doc": "4.14",
+      "block": "figure",
+      "before": "alpha\n\n<figure><img src=\"x.png\" alt=\"a\"><figcaption>cap</figcaption></figure>\n\nomega\n",
+      "position": "M",
+      "operation": "Type:X",
+      "after": "alpha\n\n<figure><img src=\"x.png\" alt=\"a\"><figcaption>cXap</figcaption></figure>\n\nomega\n",
+      "note": "a printable key in the block body; §4.14: an edited raw block writes its own outerHTML",
+      "allowHtml": true,
+      "status": "known-bug",
+      "reason": "BUG: an edited top-level raw block re-serializes without its nested allow-listed child element (the <summary>/<figcaption> tag is dropped, hybrid.js markRawHtmlBlocks skips descendants of a data-hybrid-raw-html block so the keep rule unwraps them); §4.14/priority row 24 require an edited raw block to keep its tags"
+    },
+    {
+      "id": "dl.noop.S",
+      "doc": "4.14",
+      "block": "dl",
+      "before": "alpha\n\n<dl><dt>term</dt><dd>def</dd></dl>\n\nomega\n",
+      "position": "S",
+      "operation": "NoOp",
+      "after": "alpha\n\n<dl><dt>term</dt><dd>def</dd></dl>\n\nomega\n",
+      "note": "no edit: byte-identical (the click/no-op row and the save byte-identity row are the same assertion)",
+      "allowHtml": true
+    },
+    {
+      "id": "dl.noop.M",
+      "doc": "4.14",
+      "block": "dl",
+      "before": "alpha\n\n<dl><dt>term</dt><dd>def</dd></dl>\n\nomega\n",
+      "position": "M",
+      "operation": "NoOp",
+      "after": "alpha\n\n<dl><dt>term</dt><dd>def</dd></dl>\n\nomega\n",
+      "note": "no edit: byte-identical (the click/no-op row and the save byte-identity row are the same assertion)",
+      "allowHtml": true
+    },
+    {
+      "id": "dl.noop.E",
+      "doc": "4.14",
+      "block": "dl",
+      "before": "alpha\n\n<dl><dt>term</dt><dd>def</dd></dl>\n\nomega\n",
+      "position": "E",
+      "operation": "NoOp",
+      "after": "alpha\n\n<dl><dt>term</dt><dd>def</dd></dl>\n\nomega\n",
+      "note": "no edit: byte-identical (the click/no-op row and the save byte-identity row are the same assertion)",
+      "allowHtml": true
+    },
+    {
+      "id": "dl.backspace.S",
+      "doc": "4.14",
+      "block": "dl",
+      "before": "alpha\n\n<dl><dt>term</dt><dd>def</dd></dl>\n\nomega\n",
+      "position": "S",
+      "operation": "Backspace",
+      "after": null,
+      "note": "Backspace at the block start; §4.14: an edited raw block writes its own outerHTML",
+      "allowHtml": true,
+      "status": "blocked",
+      "reason": "the native merge pulls the <dt> text into the previous paragraph, leaving a <dl> with no <dt>, and the splice adds a trailing blank"
+    },
+    {
+      "id": "dl.delete.S",
+      "doc": "4.14",
+      "block": "dl",
+      "before": "alpha\n\n<dl><dt>term</dt><dd>def</dd></dl>\n\nomega\n",
+      "position": "S",
+      "operation": "Delete",
+      "after": "alpha\n\n<dl><dt>erm</dt><dd>def</dd></dl>\n\nomega\n",
+      "note": "Delete at the block start; §4.14: an edited raw block writes its own outerHTML",
+      "allowHtml": true
+    },
+    {
+      "id": "dl.backspace.E",
+      "doc": "4.14",
+      "block": "dl",
+      "before": "alpha\n\n<dl><dt>term</dt><dd>def</dd></dl>\n\nomega\n",
+      "position": "E",
+      "operation": "Backspace",
+      "after": "alpha\n\n<dl><dt>term</dt><dd>de</dd></dl>\n\nomega\n",
+      "note": "Backspace at the block end; §4.14: an edited raw block writes its own outerHTML",
+      "allowHtml": true
+    },
+    {
+      "id": "dl.delete.E",
+      "doc": "4.14",
+      "block": "dl",
+      "before": "alpha\n\n<dl><dt>term</dt><dd>def</dd></dl>\n\nomega\n",
+      "position": "E",
+      "operation": "Delete",
+      "after": "alpha\n\n<dl><dt>term</dt><dd>defomega</dd></dl>",
+      "note": "Delete at the block end; §4.14: an edited raw block writes its own outerHTML",
+      "allowHtml": true,
+      "status": "accepted",
+      "reason": "native: §5.2 declares a general block merge the browser's own and unasserted, so only the observed bytes are pinned; the edited final block ends without a trailing newline (by design: the structural-splice path terminates an edited final block with a blank line (the documented accepted limitation))"
+    },
+    {
+      "id": "dl.enter.E",
+      "doc": "4.14",
+      "block": "dl",
+      "before": "alpha\n\n<dl><dt>term</dt><dd>def</dd></dl>\n\nomega\n",
+      "position": "E",
+      "operation": "Enter",
+      "after": null,
+      "note": "Enter at the block end; §5.1: Enter starts the next block, which contributes no bytes while empty",
+      "allowHtml": true,
+      "status": "blocked",
+      "reason": "Enter in the last <dd> makes a new <dd> holding a <br>; the saved file would carry a literal <br> (I9)"
+    },
+    {
+      "id": "dl.shiftenter.E",
+      "doc": "4.14",
+      "block": "dl",
+      "before": "alpha\n\n<dl><dt>term</dt><dd>def</dd></dl>\n\nomega\n",
+      "position": "E",
+      "operation": "Shift+Enter",
+      "after": "alpha\n\n<dl><dt>term</dt><dd>def</dd></dl>\n\nomega\n",
+      "note": "Shift+Enter at the block end; §5.1: Shift+Enter inserts one empty block after the top-level block, dropped on save while empty",
+      "allowHtml": true
+    },
+    {
+      "id": "dl.type.M",
+      "doc": "4.14",
+      "block": "dl",
+      "before": "alpha\n\n<dl><dt>term</dt><dd>def</dd></dl>\n\nomega\n",
+      "position": "M",
+      "operation": "Type:X",
+      "after": "alpha\n\n<dl><dt>terXm</dt><dd>def</dd></dl>\n\nomega\n",
+      "note": "a printable key in the block body; §4.14: an edited raw block writes its own outerHTML",
+      "allowHtml": true
+    },
+    {
+      "id": "heading-in-quote.noop.S",
+      "doc": "4.8",
+      "block": "heading-in-quote",
+      "before": "alpha\n\n> # Title\n>\n> body\n\nomega\n",
+      "position": "S",
+      "operation": "NoOp",
+      "after": "alpha\n\n> # Title\n>\n> body\n\nomega\n",
+      "note": "no edit: byte-identical (the click/no-op row and the save byte-identity row are the same assertion)"
+    },
+    {
+      "id": "heading-in-quote.noop.M",
+      "doc": "4.8",
+      "block": "heading-in-quote",
+      "before": "alpha\n\n> # Title\n>\n> body\n\nomega\n",
+      "position": "M",
+      "operation": "NoOp",
+      "after": "alpha\n\n> # Title\n>\n> body\n\nomega\n",
+      "note": "no edit: byte-identical (the click/no-op row and the save byte-identity row are the same assertion)"
+    },
+    {
+      "id": "heading-in-quote.noop.E",
+      "doc": "4.8",
+      "block": "heading-in-quote",
+      "before": "alpha\n\n> # Title\n>\n> body\n\nomega\n",
+      "position": "E",
+      "operation": "NoOp",
+      "after": "alpha\n\n> # Title\n>\n> body\n\nomega\n",
+      "note": "no edit: byte-identical (the click/no-op row and the save byte-identity row are the same assertion)"
+    },
+    {
+      "id": "heading-in-quote.backspace.S",
+      "doc": "4.8",
+      "block": "heading-in-quote",
+      "before": "alpha\n\n> # Title\n>\n> body\n\nomega\n",
+      "position": "S",
+      "operation": "Backspace",
+      "after": "alpha\n\n> Title\n> \n> body\n\nomega\n",
+      "note": "Backspace at the block start"
+    },
+    {
+      "id": "heading-in-quote.delete.S",
+      "doc": "4.8",
+      "block": "heading-in-quote",
+      "before": "alpha\n\n> # Title\n>\n> body\n\nomega\n",
+      "position": "S",
+      "operation": "Delete",
+      "after": "alpha\n\n> # itle\n> \n> body\n\nomega\n",
+      "note": "Delete at the block start"
+    },
+    {
+      "id": "heading-in-quote.backspace.E",
+      "doc": "4.8",
+      "block": "heading-in-quote",
+      "before": "alpha\n\n> # Title\n>\n> body\n\nomega\n",
+      "position": "E",
+      "operation": "Backspace",
+      "after": "alpha\n\n> # Titl\n> \n> body\n\nomega\n",
+      "note": "Backspace at the block end"
+    },
+    {
+      "id": "heading-in-quote.delete.E",
+      "doc": "4.8",
+      "block": "heading-in-quote",
+      "before": "alpha\n\n> # Title\n>\n> body\n\nomega\n",
+      "position": "E",
+      "operation": "Delete",
+      "after": "alpha\n\n> # Titlebody\n\nomega\n",
+      "note": "Delete at the block end",
+      "status": "accepted",
+      "reason": "native: §5.2 declares a general block merge the browser's own and unasserted, so only the observed bytes are pinned"
+    },
+    {
+      "id": "heading-in-quote.enter.E",
+      "doc": "4.8",
+      "block": "heading-in-quote",
+      "before": "alpha\n\n> # Title\n>\n> body\n\nomega\n",
+      "position": "E",
+      "operation": "Enter",
+      "after": "alpha\n\n> # Title\n> \n> body\n\nomega\n",
+      "note": "Enter at the block end; §5.1: Enter starts the next block, which contributes no bytes while empty"
+    },
+    {
+      "id": "heading-in-quote.shiftenter.E",
+      "doc": "4.8",
+      "block": "heading-in-quote",
+      "before": "alpha\n\n> # Title\n>\n> body\n\nomega\n",
+      "position": "E",
+      "operation": "Shift+Enter",
+      "after": "alpha\n\n> # Title\n>\n> body\n\nomega\n",
+      "note": "Shift+Enter at the block end; §5.1: Shift+Enter inserts one empty block after the top-level block, dropped on save while empty"
+    },
+    {
+      "id": "heading-in-quote.type.M",
+      "doc": "4.8",
+      "block": "heading-in-quote",
+      "before": "alpha\n\n> # Title\n>\n> body\n\nomega\n",
+      "position": "M",
+      "operation": "Type:X",
+      "after": "alpha\n\n> # TiXtle\n> \n> body\n\nomega\n",
+      "note": "a printable key in the block body"
+    },
+    {
+      "id": "heading-in-list.noop.S",
+      "doc": "4.4",
+      "block": "heading-in-list",
+      "before": "alpha\n\n- # Title\n- second\n\nomega\n",
+      "position": "S",
+      "operation": "NoOp",
+      "after": "alpha\n\n- # Title\n- second\n\nomega\n",
+      "note": "no edit: byte-identical (the click/no-op row and the save byte-identity row are the same assertion)"
+    },
+    {
+      "id": "heading-in-list.noop.M",
+      "doc": "4.4",
+      "block": "heading-in-list",
+      "before": "alpha\n\n- # Title\n- second\n\nomega\n",
+      "position": "M",
+      "operation": "NoOp",
+      "after": "alpha\n\n- # Title\n- second\n\nomega\n",
+      "note": "no edit: byte-identical (the click/no-op row and the save byte-identity row are the same assertion)"
+    },
+    {
+      "id": "heading-in-list.noop.E",
+      "doc": "4.4",
+      "block": "heading-in-list",
+      "before": "alpha\n\n- # Title\n- second\n\nomega\n",
+      "position": "E",
+      "operation": "NoOp",
+      "after": "alpha\n\n- # Title\n- second\n\nomega\n",
+      "note": "no edit: byte-identical (the click/no-op row and the save byte-identity row are the same assertion)"
+    },
+    {
+      "id": "heading-in-list.backspace.S",
+      "doc": "4.4",
+      "block": "heading-in-list",
+      "before": "alpha\n\n- # Title\n- second\n\nomega\n",
+      "position": "S",
+      "operation": "Backspace",
+      "after": "alpha\n\n-   Title\n\n-   second\n\nomega\n",
+      "note": "Backspace at the block start"
+    },
+    {
+      "id": "heading-in-list.delete.S",
+      "doc": "4.4",
+      "block": "heading-in-list",
+      "before": "alpha\n\n- # Title\n- second\n\nomega\n",
+      "position": "S",
+      "operation": "Delete",
+      "after": "alpha\n\n-   # itle\n\n-   second\n\nomega\n",
+      "note": "Delete at the block start"
+    },
+    {
+      "id": "heading-in-list.backspace.E",
+      "doc": "4.4",
+      "block": "heading-in-list",
+      "before": "alpha\n\n- # Title\n- second\n\nomega\n",
+      "position": "E",
+      "operation": "Backspace",
+      "after": "alpha\n\n-   # Titl\n\n-   second\n\nomega\n",
+      "note": "Backspace at the block end"
+    },
+    {
+      "id": "heading-in-list.delete.E",
+      "doc": "4.4",
+      "block": "heading-in-list",
+      "before": "alpha\n\n- # Title\n- second\n\nomega\n",
+      "position": "E",
+      "operation": "Delete",
+      "after": "alpha\n\n-   # Titlesecond\n\nomega\n",
+      "note": "Delete at the block end",
+      "status": "accepted",
+      "reason": "native: §5.2 declares a general block merge the browser's own and unasserted, so only the observed bytes are pinned"
+    },
+    {
+      "id": "heading-in-list.enter.E",
+      "doc": "4.4",
+      "block": "heading-in-list",
+      "before": "alpha\n\n- # Title\n- second\n\nomega\n",
+      "position": "E",
+      "operation": "Enter",
+      "after": "alpha\n\n-   # Title\n\n-\n-   second\n\nomega\n",
+      "note": "Enter at the block end; §5.1: Enter starts the next block, which contributes no bytes while empty"
+    },
+    {
+      "id": "heading-in-list.shiftenter.E",
+      "doc": "4.4",
+      "block": "heading-in-list",
+      "before": "alpha\n\n- # Title\n- second\n\nomega\n",
+      "position": "E",
+      "operation": "Shift+Enter",
+      "after": "alpha\n\n- # Title\n- second\n\nomega\n",
+      "note": "Shift+Enter at the block end; §5.1: Shift+Enter inserts one empty block after the top-level block, dropped on save while empty"
+    },
+    {
+      "id": "heading-in-list.type.M",
+      "doc": "4.4",
+      "block": "heading-in-list",
+      "before": "alpha\n\n- # Title\n- second\n\nomega\n",
+      "position": "M",
+      "operation": "Type:X",
+      "after": "alpha\n\n-   # TiXtle\n\n-   second\n\nomega\n",
+      "note": "a printable key in the block body"
+    },
+    {
+      "id": "mermaid.noop.S",
+      "doc": "4.15",
+      "block": "mermaid",
+      "before": "alpha\n\n```mermaid\ngraph TD;\nA-->B;\n```\n\nomega\n",
+      "position": "S",
+      "operation": "NoOp",
+      "after": "alpha\n\n```mermaid\ngraph TD;\nA-->B;\n```\n\nomega\n",
+      "note": "no edit: byte-identical (the click/no-op row and the save byte-identity row are the same assertion)"
+    },
+    {
+      "id": "mermaid.noop.M",
+      "doc": "4.15",
+      "block": "mermaid",
+      "before": "alpha\n\n```mermaid\ngraph TD;\nA-->B;\n```\n\nomega\n",
+      "position": "M",
+      "operation": "NoOp",
+      "after": "alpha\n\n```mermaid\ngraph TD;\nA-->B;\n```\n\nomega\n",
+      "note": "no edit: byte-identical (the click/no-op row and the save byte-identity row are the same assertion)"
+    },
+    {
+      "id": "mermaid.noop.E",
+      "doc": "4.15",
+      "block": "mermaid",
+      "before": "alpha\n\n```mermaid\ngraph TD;\nA-->B;\n```\n\nomega\n",
+      "position": "E",
+      "operation": "NoOp",
+      "after": "alpha\n\n```mermaid\ngraph TD;\nA-->B;\n```\n\nomega\n",
+      "note": "no edit: byte-identical (the click/no-op row and the save byte-identity row are the same assertion)"
+    },
+    {
+      "id": "mermaid.backspace.S",
+      "doc": "4.15",
+      "block": "mermaid",
+      "before": "alpha\n\n```mermaid\ngraph TD;\nA-->B;\n```\n\nomega\n",
+      "position": "S",
+      "operation": "Backspace",
+      "after": "alpha\n\n```mermaid\ngraph TD;\nA-->B;\n```\n\nomega\n",
+      "note": "Backspace at the block start; the rendered block is atomic (contenteditable=false): the caret cannot enter it, so the key changes no byte (§4.15/§4.11)"
+    },
+    {
+      "id": "mermaid.delete.S",
+      "doc": "4.15",
+      "block": "mermaid",
+      "before": "alpha\n\n```mermaid\ngraph TD;\nA-->B;\n```\n\nomega\n",
+      "position": "S",
+      "operation": "Delete",
+      "after": "alpha\n\n```mermaid\ngraph TD;\nA-->B;\n```\n\nomega\n",
+      "note": "Delete at the block start; the rendered block is atomic (contenteditable=false): the caret cannot enter it, so the key changes no byte (§4.15/§4.11)"
+    },
+    {
+      "id": "mermaid.backspace.E",
+      "doc": "4.15",
+      "block": "mermaid",
+      "before": "alpha\n\n```mermaid\ngraph TD;\nA-->B;\n```\n\nomega\n",
+      "position": "E",
+      "operation": "Backspace",
+      "after": "alpha\n\n```mermaid\ngraph TD;\nA-->B;\n```\n\nomega\n",
+      "note": "Backspace at the block end; the rendered block is atomic (contenteditable=false): the caret cannot enter it, so the key changes no byte (§4.15/§4.11)"
+    },
+    {
+      "id": "mermaid.delete.E",
+      "doc": "4.15",
+      "block": "mermaid",
+      "before": "alpha\n\n```mermaid\ngraph TD;\nA-->B;\n```\n\nomega\n",
+      "position": "E",
+      "operation": "Delete",
+      "after": "alpha\n\n```mermaid\ngraph TD;\nA-->B;\n```\n\nomega\n",
+      "note": "Delete at the block end; the rendered block is atomic (contenteditable=false): the caret cannot enter it, so the key changes no byte (§4.15/§4.11)"
+    },
+    {
+      "id": "mermaid.enter.E",
+      "doc": "4.15",
+      "block": "mermaid",
+      "before": "alpha\n\n```mermaid\ngraph TD;\nA-->B;\n```\n\nomega\n",
+      "position": "E",
+      "operation": "Enter",
+      "after": "alpha\n\n```mermaid\ngraph TD;\nA-->B;\n```\n\nomega\n",
+      "note": "Enter at the block end; the rendered block is atomic (contenteditable=false): the caret cannot enter it, so the key changes no byte (§4.15/§4.11)"
+    },
+    {
+      "id": "mermaid.shiftenter.E",
+      "doc": "4.15",
+      "block": "mermaid",
+      "before": "alpha\n\n```mermaid\ngraph TD;\nA-->B;\n```\n\nomega\n",
+      "position": "E",
+      "operation": "Shift+Enter",
+      "after": "alpha\n\n```mermaid\ngraph TD;\nA-->B;\n```\n\nomega\n",
+      "note": "Shift+Enter at the block end; §5.1: Shift+Enter inserts one empty block after the top-level block, dropped on save while empty"
+    },
+    {
+      "id": "mermaid.type.M",
+      "doc": "4.15",
+      "block": "mermaid",
+      "before": "alpha\n\n```mermaid\ngraph TD;\nA-->B;\n```\n\nomega\n",
+      "position": "M",
+      "operation": "Type:X",
+      "after": "alpha\n\n```mermaid\ngraph TD;\nA-->B;\n```\n\nomega\n",
+      "note": "a printable key in the block body; the rendered block is atomic (contenteditable=false): the caret cannot enter it, so the key changes no byte (§4.15/§4.11)"
+    },
+    {
+      "id": "wavedrom.noop.S",
+      "doc": "4.15",
+      "block": "wavedrom",
+      "before": "alpha\n\n```wavedrom\n{signal: [{name: 'clk', wave: 'p..'}]}\n```\n\nomega\n",
+      "position": "S",
+      "operation": "NoOp",
+      "after": "alpha\n\n```wavedrom\n{signal: [{name: 'clk', wave: 'p..'}]}\n```\n\nomega\n",
+      "note": "no edit: byte-identical (the click/no-op row and the save byte-identity row are the same assertion)"
+    },
+    {
+      "id": "wavedrom.noop.M",
+      "doc": "4.15",
+      "block": "wavedrom",
+      "before": "alpha\n\n```wavedrom\n{signal: [{name: 'clk', wave: 'p..'}]}\n```\n\nomega\n",
+      "position": "M",
+      "operation": "NoOp",
+      "after": "alpha\n\n```wavedrom\n{signal: [{name: 'clk', wave: 'p..'}]}\n```\n\nomega\n",
+      "note": "no edit: byte-identical (the click/no-op row and the save byte-identity row are the same assertion)"
+    },
+    {
+      "id": "wavedrom.noop.E",
+      "doc": "4.15",
+      "block": "wavedrom",
+      "before": "alpha\n\n```wavedrom\n{signal: [{name: 'clk', wave: 'p..'}]}\n```\n\nomega\n",
+      "position": "E",
+      "operation": "NoOp",
+      "after": "alpha\n\n```wavedrom\n{signal: [{name: 'clk', wave: 'p..'}]}\n```\n\nomega\n",
+      "note": "no edit: byte-identical (the click/no-op row and the save byte-identity row are the same assertion)"
+    },
+    {
+      "id": "wavedrom.backspace.S",
+      "doc": "4.15",
+      "block": "wavedrom",
+      "before": "alpha\n\n```wavedrom\n{signal: [{name: 'clk', wave: 'p..'}]}\n```\n\nomega\n",
+      "position": "S",
+      "operation": "Backspace",
+      "after": "alpha\n\n```wavedrom\n{signal: [{name: 'clk', wave: 'p..'}]}\n```\n\nomega\n",
+      "note": "Backspace at the block start; the rendered block is atomic (contenteditable=false): the caret cannot enter it, so the key changes no byte (§4.15/§4.11)"
+    },
+    {
+      "id": "wavedrom.delete.S",
+      "doc": "4.15",
+      "block": "wavedrom",
+      "before": "alpha\n\n```wavedrom\n{signal: [{name: 'clk', wave: 'p..'}]}\n```\n\nomega\n",
+      "position": "S",
+      "operation": "Delete",
+      "after": "alpha\n\n```wavedrom\n{signal: [{name: 'clk', wave: 'p..'}]}\n```\n\nomega\n",
+      "note": "Delete at the block start; the rendered block is atomic (contenteditable=false): the caret cannot enter it, so the key changes no byte (§4.15/§4.11)"
+    },
+    {
+      "id": "wavedrom.backspace.E",
+      "doc": "4.15",
+      "block": "wavedrom",
+      "before": "alpha\n\n```wavedrom\n{signal: [{name: 'clk', wave: 'p..'}]}\n```\n\nomega\n",
+      "position": "E",
+      "operation": "Backspace",
+      "after": "alpha\n\n```wavedrom\n{signal: [{name: 'clk', wave: 'p..'}]}\n```\n\nomega\n",
+      "note": "Backspace at the block end; the rendered block is atomic (contenteditable=false): the caret cannot enter it, so the key changes no byte (§4.15/§4.11)"
+    },
+    {
+      "id": "wavedrom.delete.E",
+      "doc": "4.15",
+      "block": "wavedrom",
+      "before": "alpha\n\n```wavedrom\n{signal: [{name: 'clk', wave: 'p..'}]}\n```\n\nomega\n",
+      "position": "E",
+      "operation": "Delete",
+      "after": "alpha\n\n```wavedrom\n{signal: [{name: 'clk', wave: 'p..'}]}\n```\n\nomega\n",
+      "note": "Delete at the block end; the rendered block is atomic (contenteditable=false): the caret cannot enter it, so the key changes no byte (§4.15/§4.11)"
+    },
+    {
+      "id": "wavedrom.enter.E",
+      "doc": "4.15",
+      "block": "wavedrom",
+      "before": "alpha\n\n```wavedrom\n{signal: [{name: 'clk', wave: 'p..'}]}\n```\n\nomega\n",
+      "position": "E",
+      "operation": "Enter",
+      "after": "alpha\n\n```wavedrom\n{signal: [{name: 'clk', wave: 'p..'}]}\n```\n\nomega\n",
+      "note": "Enter at the block end; the rendered block is atomic (contenteditable=false): the caret cannot enter it, so the key changes no byte (§4.15/§4.11)"
+    },
+    {
+      "id": "wavedrom.shiftenter.E",
+      "doc": "4.15",
+      "block": "wavedrom",
+      "before": "alpha\n\n```wavedrom\n{signal: [{name: 'clk', wave: 'p..'}]}\n```\n\nomega\n",
+      "position": "E",
+      "operation": "Shift+Enter",
+      "after": "alpha\n\n```wavedrom\n{signal: [{name: 'clk', wave: 'p..'}]}\n```\n\nomega\n",
+      "note": "Shift+Enter at the block end; §5.1: Shift+Enter inserts one empty block after the top-level block, dropped on save while empty"
+    },
+    {
+      "id": "wavedrom.type.M",
+      "doc": "4.15",
+      "block": "wavedrom",
+      "before": "alpha\n\n```wavedrom\n{signal: [{name: 'clk', wave: 'p..'}]}\n```\n\nomega\n",
+      "position": "M",
+      "operation": "Type:X",
+      "after": "alpha\n\n```wavedrom\n{signal: [{name: 'clk', wave: 'p..'}]}\n```\n\nomega\n",
+      "note": "a printable key in the block body; the rendered block is atomic (contenteditable=false): the caret cannot enter it, so the key changes no byte (§4.15/§4.11)"
+    },
+    {
+      "id": "dot.noop.S",
+      "doc": "4.15",
+      "block": "dot",
+      "before": "alpha\n\n```dot\ndigraph G { a -> b; }\n```\n\nomega\n",
+      "position": "S",
+      "operation": "NoOp",
+      "after": "alpha\n\n```dot\ndigraph G { a -> b; }\n```\n\nomega\n",
+      "note": "no edit: byte-identical (the click/no-op row and the save byte-identity row are the same assertion)"
+    },
+    {
+      "id": "dot.noop.M",
+      "doc": "4.15",
+      "block": "dot",
+      "before": "alpha\n\n```dot\ndigraph G { a -> b; }\n```\n\nomega\n",
+      "position": "M",
+      "operation": "NoOp",
+      "after": "alpha\n\n```dot\ndigraph G { a -> b; }\n```\n\nomega\n",
+      "note": "no edit: byte-identical (the click/no-op row and the save byte-identity row are the same assertion)"
+    },
+    {
+      "id": "dot.noop.E",
+      "doc": "4.15",
+      "block": "dot",
+      "before": "alpha\n\n```dot\ndigraph G { a -> b; }\n```\n\nomega\n",
+      "position": "E",
+      "operation": "NoOp",
+      "after": "alpha\n\n```dot\ndigraph G { a -> b; }\n```\n\nomega\n",
+      "note": "no edit: byte-identical (the click/no-op row and the save byte-identity row are the same assertion)"
+    },
+    {
+      "id": "dot.backspace.S",
+      "doc": "4.15",
+      "block": "dot",
+      "before": "alpha\n\n```dot\ndigraph G { a -> b; }\n```\n\nomega\n",
+      "position": "S",
+      "operation": "Backspace",
+      "after": "alpha\n\n```dot\ndigraph G { a -> b; }\n```\n\nomega\n",
+      "note": "Backspace at the block start; the rendered block is atomic (contenteditable=false): the caret cannot enter it, so the key changes no byte (§4.15/§4.11)"
+    },
+    {
+      "id": "dot.delete.S",
+      "doc": "4.15",
+      "block": "dot",
+      "before": "alpha\n\n```dot\ndigraph G { a -> b; }\n```\n\nomega\n",
+      "position": "S",
+      "operation": "Delete",
+      "after": "alpha\n\n```dot\ndigraph G { a -> b; }\n```\n\nomega\n",
+      "note": "Delete at the block start; the rendered block is atomic (contenteditable=false): the caret cannot enter it, so the key changes no byte (§4.15/§4.11)"
+    },
+    {
+      "id": "dot.backspace.E",
+      "doc": "4.15",
+      "block": "dot",
+      "before": "alpha\n\n```dot\ndigraph G { a -> b; }\n```\n\nomega\n",
+      "position": "E",
+      "operation": "Backspace",
+      "after": "alpha\n\n```dot\ndigraph G { a -> b; }\n```\n\nomega\n",
+      "note": "Backspace at the block end; the rendered block is atomic (contenteditable=false): the caret cannot enter it, so the key changes no byte (§4.15/§4.11)"
+    },
+    {
+      "id": "dot.delete.E",
+      "doc": "4.15",
+      "block": "dot",
+      "before": "alpha\n\n```dot\ndigraph G { a -> b; }\n```\n\nomega\n",
+      "position": "E",
+      "operation": "Delete",
+      "after": "alpha\n\n```dot\ndigraph G { a -> b; }\n```\n\nomega\n",
+      "note": "Delete at the block end; the rendered block is atomic (contenteditable=false): the caret cannot enter it, so the key changes no byte (§4.15/§4.11)"
+    },
+    {
+      "id": "dot.enter.E",
+      "doc": "4.15",
+      "block": "dot",
+      "before": "alpha\n\n```dot\ndigraph G { a -> b; }\n```\n\nomega\n",
+      "position": "E",
+      "operation": "Enter",
+      "after": "alpha\n\n```dot\ndigraph G { a -> b; }\n```\n\nomega\n",
+      "note": "Enter at the block end; the rendered block is atomic (contenteditable=false): the caret cannot enter it, so the key changes no byte (§4.15/§4.11)"
+    },
+    {
+      "id": "dot.shiftenter.E",
+      "doc": "4.15",
+      "block": "dot",
+      "before": "alpha\n\n```dot\ndigraph G { a -> b; }\n```\n\nomega\n",
+      "position": "E",
+      "operation": "Shift+Enter",
+      "after": "alpha\n\n```dot\ndigraph G { a -> b; }\n```\n\nomega\n",
+      "note": "Shift+Enter at the block end; §5.1: Shift+Enter inserts one empty block after the top-level block, dropped on save while empty"
+    },
+    {
+      "id": "dot.type.M",
+      "doc": "4.15",
+      "block": "dot",
+      "before": "alpha\n\n```dot\ndigraph G { a -> b; }\n```\n\nomega\n",
+      "position": "M",
+      "operation": "Type:X",
+      "after": "alpha\n\n```dot\ndigraph G { a -> b; }\n```\n\nomega\n",
+      "note": "a printable key in the block body; the rendered block is atomic (contenteditable=false): the caret cannot enter it, so the key changes no byte (§4.15/§4.11)"
+    },
+    {
+      "id": "katex.noop.S",
+      "doc": "4.15",
+      "block": "katex",
+      "before": "alpha\n\n```katex\nx^2\n```\n\nomega\n",
+      "position": "S",
+      "operation": "NoOp",
+      "after": "alpha\n\n```katex\nx^2\n```\n\nomega\n",
+      "note": "no edit: byte-identical (the click/no-op row and the save byte-identity row are the same assertion)"
+    },
+    {
+      "id": "katex.noop.M",
+      "doc": "4.15",
+      "block": "katex",
+      "before": "alpha\n\n```katex\nx^2\n```\n\nomega\n",
+      "position": "M",
+      "operation": "NoOp",
+      "after": "alpha\n\n```katex\nx^2\n```\n\nomega\n",
+      "note": "no edit: byte-identical (the click/no-op row and the save byte-identity row are the same assertion)"
+    },
+    {
+      "id": "katex.noop.E",
+      "doc": "4.15",
+      "block": "katex",
+      "before": "alpha\n\n```katex\nx^2\n```\n\nomega\n",
+      "position": "E",
+      "operation": "NoOp",
+      "after": "alpha\n\n```katex\nx^2\n```\n\nomega\n",
+      "note": "no edit: byte-identical (the click/no-op row and the save byte-identity row are the same assertion)"
+    },
+    {
+      "id": "katex.backspace.S",
+      "doc": "4.15",
+      "block": "katex",
+      "before": "alpha\n\n```katex\nx^2\n```\n\nomega\n",
+      "position": "S",
+      "operation": "Backspace",
+      "after": "alpha\n\n```katex\nx^2\n```\n\nomega\n",
+      "note": "Backspace at the block start; the rendered block is atomic (contenteditable=false): the caret cannot enter it, so the key changes no byte (§4.15/§4.11)"
+    },
+    {
+      "id": "katex.delete.S",
+      "doc": "4.15",
+      "block": "katex",
+      "before": "alpha\n\n```katex\nx^2\n```\n\nomega\n",
+      "position": "S",
+      "operation": "Delete",
+      "after": "alpha\n\n```katex\nx^2\n```\n\nomega\n",
+      "note": "Delete at the block start; the rendered block is atomic (contenteditable=false): the caret cannot enter it, so the key changes no byte (§4.15/§4.11)"
+    },
+    {
+      "id": "katex.backspace.E",
+      "doc": "4.15",
+      "block": "katex",
+      "before": "alpha\n\n```katex\nx^2\n```\n\nomega\n",
+      "position": "E",
+      "operation": "Backspace",
+      "after": "alpha\n\n```katex\nx^2\n```\n\nomega\n",
+      "note": "Backspace at the block end; the rendered block is atomic (contenteditable=false): the caret cannot enter it, so the key changes no byte (§4.15/§4.11)"
+    },
+    {
+      "id": "katex.delete.E",
+      "doc": "4.15",
+      "block": "katex",
+      "before": "alpha\n\n```katex\nx^2\n```\n\nomega\n",
+      "position": "E",
+      "operation": "Delete",
+      "after": "alpha\n\n```katex\nx^2\n```\n\nomega\n",
+      "note": "Delete at the block end; the rendered block is atomic (contenteditable=false): the caret cannot enter it, so the key changes no byte (§4.15/§4.11)"
+    },
+    {
+      "id": "katex.enter.E",
+      "doc": "4.15",
+      "block": "katex",
+      "before": "alpha\n\n```katex\nx^2\n```\n\nomega\n",
+      "position": "E",
+      "operation": "Enter",
+      "after": "alpha\n\n```katex\nx^2\n```\n\nomega\n",
+      "note": "Enter at the block end; the rendered block is atomic (contenteditable=false): the caret cannot enter it, so the key changes no byte (§4.15/§4.11)"
+    },
+    {
+      "id": "katex.shiftenter.E",
+      "doc": "4.15",
+      "block": "katex",
+      "before": "alpha\n\n```katex\nx^2\n```\n\nomega\n",
+      "position": "E",
+      "operation": "Shift+Enter",
+      "after": "alpha\n\n```katex\nx^2\n```\n\nomega\n",
+      "note": "Shift+Enter at the block end; §5.1: Shift+Enter inserts one empty block after the top-level block, dropped on save while empty"
+    },
+    {
+      "id": "katex.type.M",
+      "doc": "4.15",
+      "block": "katex",
+      "before": "alpha\n\n```katex\nx^2\n```\n\nomega\n",
+      "position": "M",
+      "operation": "Type:X",
+      "after": "alpha\n\n```katex\nx^2\n```\n\nomega\n",
+      "note": "a printable key in the block body; the rendered block is atomic (contenteditable=false): the caret cannot enter it, so the key changes no byte (§4.15/§4.11)"
+    },
+    {
+      "id": "html-live.noop.S",
+      "doc": "4.15",
+      "block": "html-live",
+      "before": "alpha\n\n```html-live\n<p>hi</p>\n```\n\nomega\n",
+      "position": "S",
+      "operation": "NoOp",
+      "after": "alpha\n\n```html-live\n<p>hi</p>\n```\n\nomega\n",
+      "note": "no edit: byte-identical (the click/no-op row and the save byte-identity row are the same assertion)"
+    },
+    {
+      "id": "html-live.noop.M",
+      "doc": "4.15",
+      "block": "html-live",
+      "before": "alpha\n\n```html-live\n<p>hi</p>\n```\n\nomega\n",
+      "position": "M",
+      "operation": "NoOp",
+      "after": "alpha\n\n```html-live\n<p>hi</p>\n```\n\nomega\n",
+      "note": "no edit: byte-identical (the click/no-op row and the save byte-identity row are the same assertion)"
+    },
+    {
+      "id": "html-live.noop.E",
+      "doc": "4.15",
+      "block": "html-live",
+      "before": "alpha\n\n```html-live\n<p>hi</p>\n```\n\nomega\n",
+      "position": "E",
+      "operation": "NoOp",
+      "after": "alpha\n\n```html-live\n<p>hi</p>\n```\n\nomega\n",
+      "note": "no edit: byte-identical (the click/no-op row and the save byte-identity row are the same assertion)"
+    },
+    {
+      "id": "html-live.backspace.S",
+      "doc": "4.15",
+      "block": "html-live",
+      "before": "alpha\n\n```html-live\n<p>hi</p>\n```\n\nomega\n",
+      "position": "S",
+      "operation": "Backspace",
+      "after": "alpha\n\n```html-live\n<p>hi</p>\n```\n\nomega\n",
+      "note": "Backspace at the block start; the rendered block is atomic (contenteditable=false): the caret cannot enter it, so the key changes no byte (§4.15/§4.11)"
+    },
+    {
+      "id": "html-live.delete.S",
+      "doc": "4.15",
+      "block": "html-live",
+      "before": "alpha\n\n```html-live\n<p>hi</p>\n```\n\nomega\n",
+      "position": "S",
+      "operation": "Delete",
+      "after": "alpha\n\n```html-live\n<p>hi</p>\n```\n\nomega\n",
+      "note": "Delete at the block start; the rendered block is atomic (contenteditable=false): the caret cannot enter it, so the key changes no byte (§4.15/§4.11)"
+    },
+    {
+      "id": "html-live.backspace.E",
+      "doc": "4.15",
+      "block": "html-live",
+      "before": "alpha\n\n```html-live\n<p>hi</p>\n```\n\nomega\n",
+      "position": "E",
+      "operation": "Backspace",
+      "after": "alpha\n\n```html-live\n<p>hi</p>\n```\n\nomega\n",
+      "note": "Backspace at the block end; the rendered block is atomic (contenteditable=false): the caret cannot enter it, so the key changes no byte (§4.15/§4.11)"
+    },
+    {
+      "id": "html-live.delete.E",
+      "doc": "4.15",
+      "block": "html-live",
+      "before": "alpha\n\n```html-live\n<p>hi</p>\n```\n\nomega\n",
+      "position": "E",
+      "operation": "Delete",
+      "after": "alpha\n\n```html-live\n<p>hi</p>\n```\n\nomega\n",
+      "note": "Delete at the block end; the rendered block is atomic (contenteditable=false): the caret cannot enter it, so the key changes no byte (§4.15/§4.11)"
+    },
+    {
+      "id": "html-live.enter.E",
+      "doc": "4.15",
+      "block": "html-live",
+      "before": "alpha\n\n```html-live\n<p>hi</p>\n```\n\nomega\n",
+      "position": "E",
+      "operation": "Enter",
+      "after": "alpha\n\n```html-live\n<p>hi</p>\n```\n\nomega\n",
+      "note": "Enter at the block end; the rendered block is atomic (contenteditable=false): the caret cannot enter it, so the key changes no byte (§4.15/§4.11)"
+    },
+    {
+      "id": "html-live.shiftenter.E",
+      "doc": "4.15",
+      "block": "html-live",
+      "before": "alpha\n\n```html-live\n<p>hi</p>\n```\n\nomega\n",
+      "position": "E",
+      "operation": "Shift+Enter",
+      "after": "alpha\n\n```html-live\n<p>hi</p>\n```\n\nomega\n",
+      "note": "Shift+Enter at the block end; §5.1: Shift+Enter inserts one empty block after the top-level block, dropped on save while empty"
+    },
+    {
+      "id": "html-live.type.M",
+      "doc": "4.15",
+      "block": "html-live",
+      "before": "alpha\n\n```html-live\n<p>hi</p>\n```\n\nomega\n",
+      "position": "M",
+      "operation": "Type:X",
+      "after": "alpha\n\n```html-live\n<p>hi</p>\n```\n\nomega\n",
+      "note": "a printable key in the block body; the rendered block is atomic (contenteditable=false): the caret cannot enter it, so the key changes no byte (§4.15/§4.11)"
+    },
+    {
+      "id": "svg.noop.S",
+      "doc": "4.15",
+      "block": "svg",
+      "before": "alpha\n\n```svg\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"><rect width=\"10\" height=\"10\"/><text x=\"2\" y=\"8\">S</text></svg>\n```\n\nomega\n",
+      "position": "S",
+      "operation": "NoOp",
+      "after": "alpha\n\n```svg\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"><rect width=\"10\" height=\"10\"/><text x=\"2\" y=\"8\">S</text></svg>\n```\n\nomega\n",
+      "note": "no edit: byte-identical (the click/no-op row and the save byte-identity row are the same assertion)"
+    },
+    {
+      "id": "svg.noop.M",
+      "doc": "4.15",
+      "block": "svg",
+      "before": "alpha\n\n```svg\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"><rect width=\"10\" height=\"10\"/><text x=\"2\" y=\"8\">S</text></svg>\n```\n\nomega\n",
+      "position": "M",
+      "operation": "NoOp",
+      "after": "alpha\n\n```svg\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"><rect width=\"10\" height=\"10\"/><text x=\"2\" y=\"8\">S</text></svg>\n```\n\nomega\n",
+      "note": "no edit: byte-identical (the click/no-op row and the save byte-identity row are the same assertion)"
+    },
+    {
+      "id": "svg.noop.E",
+      "doc": "4.15",
+      "block": "svg",
+      "before": "alpha\n\n```svg\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"><rect width=\"10\" height=\"10\"/><text x=\"2\" y=\"8\">S</text></svg>\n```\n\nomega\n",
+      "position": "E",
+      "operation": "NoOp",
+      "after": "alpha\n\n```svg\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"><rect width=\"10\" height=\"10\"/><text x=\"2\" y=\"8\">S</text></svg>\n```\n\nomega\n",
+      "note": "no edit: byte-identical (the click/no-op row and the save byte-identity row are the same assertion)"
+    },
+    {
+      "id": "svg.backspace.S",
+      "doc": "4.15",
+      "block": "svg",
+      "before": "alpha\n\n```svg\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"><rect width=\"10\" height=\"10\"/><text x=\"2\" y=\"8\">S</text></svg>\n```\n\nomega\n",
+      "position": "S",
+      "operation": "Backspace",
+      "after": "alpha\n\n```svg\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"><rect width=\"10\" height=\"10\"/><text x=\"2\" y=\"8\">S</text></svg>\n```\n\nomega\n",
+      "note": "Backspace at the block start; the rendered block is atomic (contenteditable=false): the caret cannot enter it, so the key changes no byte (§4.15/§4.11)"
+    },
+    {
+      "id": "svg.delete.S",
+      "doc": "4.15",
+      "block": "svg",
+      "before": "alpha\n\n```svg\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"><rect width=\"10\" height=\"10\"/><text x=\"2\" y=\"8\">S</text></svg>\n```\n\nomega\n",
+      "position": "S",
+      "operation": "Delete",
+      "after": "alpha\n\n```svg\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"><rect width=\"10\" height=\"10\"/><text x=\"2\" y=\"8\">S</text></svg>\n```\n\nomega\n",
+      "note": "Delete at the block start; the rendered block is atomic (contenteditable=false): the caret cannot enter it, so the key changes no byte (§4.15/§4.11)"
+    },
+    {
+      "id": "svg.backspace.E",
+      "doc": "4.15",
+      "block": "svg",
+      "before": "alpha\n\n```svg\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"><rect width=\"10\" height=\"10\"/><text x=\"2\" y=\"8\">S</text></svg>\n```\n\nomega\n",
+      "position": "E",
+      "operation": "Backspace",
+      "after": "alpha\n\n```svg\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"><rect width=\"10\" height=\"10\"/><text x=\"2\" y=\"8\">S</text></svg>\n```\n\nomega\n",
+      "note": "Backspace at the block end; the rendered block is atomic (contenteditable=false): the caret cannot enter it, so the key changes no byte (§4.15/§4.11)"
+    },
+    {
+      "id": "svg.delete.E",
+      "doc": "4.15",
+      "block": "svg",
+      "before": "alpha\n\n```svg\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"><rect width=\"10\" height=\"10\"/><text x=\"2\" y=\"8\">S</text></svg>\n```\n\nomega\n",
+      "position": "E",
+      "operation": "Delete",
+      "after": "alpha\n\n```svg\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"><rect width=\"10\" height=\"10\"/><text x=\"2\" y=\"8\">S</text></svg>\n```\n\nomega\n",
+      "note": "Delete at the block end; the rendered block is atomic (contenteditable=false): the caret cannot enter it, so the key changes no byte (§4.15/§4.11)"
+    },
+    {
+      "id": "svg.enter.E",
+      "doc": "4.15",
+      "block": "svg",
+      "before": "alpha\n\n```svg\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"><rect width=\"10\" height=\"10\"/><text x=\"2\" y=\"8\">S</text></svg>\n```\n\nomega\n",
+      "position": "E",
+      "operation": "Enter",
+      "after": "alpha\n\n```svg\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"><rect width=\"10\" height=\"10\"/><text x=\"2\" y=\"8\">S</text></svg>\n```\n\nomega\n",
+      "note": "Enter at the block end; the rendered block is atomic (contenteditable=false): the caret cannot enter it, so the key changes no byte (§4.15/§4.11)"
+    },
+    {
+      "id": "svg.shiftenter.E",
+      "doc": "4.15",
+      "block": "svg",
+      "before": "alpha\n\n```svg\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"><rect width=\"10\" height=\"10\"/><text x=\"2\" y=\"8\">S</text></svg>\n```\n\nomega\n",
+      "position": "E",
+      "operation": "Shift+Enter",
+      "after": "alpha\n\n```svg\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"><rect width=\"10\" height=\"10\"/><text x=\"2\" y=\"8\">S</text></svg>\n```\n\nomega\n",
+      "note": "Shift+Enter at the block end; §5.1: Shift+Enter inserts one empty block after the top-level block, dropped on save while empty"
+    },
+    {
+      "id": "svg.type.M",
+      "doc": "4.15",
+      "block": "svg",
+      "before": "alpha\n\n```svg\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"><rect width=\"10\" height=\"10\"/><text x=\"2\" y=\"8\">S</text></svg>\n```\n\nomega\n",
+      "position": "M",
+      "operation": "Type:X",
+      "after": "alpha\n\n```svg\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"><rect width=\"10\" height=\"10\"/><text x=\"2\" y=\"8\">S</text></svg>\n```\n\nomega\n",
+      "note": "a printable key in the block body; the rendered block is atomic (contenteditable=false): the caret cannot enter it, so the key changes no byte (§4.15/§4.11)"
+    },
+    {
+      "id": "table-cell.type.first.E",
+      "doc": "4.12.1",
+      "block": "table",
+      "before": "| a | b |\n| --- | --- |\n| 1 | 2 |\n",
+      "cell": [
+        1,
+        0
+      ],
+      "position": "E",
+      "operation": "Type:X",
+      "after": "| a | b |\n| --- | --- |\n| 1X | 2 |\n",
+      "note": "the first body cell's end: the typed char stays in that cell (§4.12.1)"
+    },
+    {
+      "id": "table-cell.backspace.last.S",
+      "doc": "4.12.1",
+      "block": "table",
+      "before": "| a | b |\n| --- | --- |\n| 1 | 2 |\n",
+      "cell": [
+        1,
+        1
+      ],
+      "position": "S",
+      "operation": "Backspace",
+      "after": "| a | b |\n| --- | --- |\n| 1 | 2 |\n",
+      "note": "the last body cell's start: no cell is merged or dropped (§4.12.1)"
+    },
+    {
+      "id": "table-cell.delete.last.E",
+      "doc": "4.12.1",
+      "block": "table",
+      "before": "| a | b |\n| --- | --- |\n| 1 | 2 |\n",
+      "cell": [
+        1,
+        1
+      ],
+      "position": "E",
+      "operation": "Delete",
+      "after": "| a | b |\n| --- | --- |\n| 1 | 2 |\n",
+      "note": "the last body cell's end: the row keeps its cell count (§4.12.1)"
+    },
+    {
+      "id": "table-cell.type.last.E",
+      "doc": "4.12.1",
+      "block": "table",
+      "before": "| a | b |\n| --- | --- |\n| 1 | 2 |\n",
+      "cell": [
+        1,
+        1
+      ],
+      "position": "E",
+      "operation": "Type:X",
+      "after": "| a | b |\n| --- | --- |\n| 1 | 2X |\n",
+      "note": "the last body cell's end: the typed char stays in that cell (§4.12.1)"
+    },
+    {
+      "id": "hr.adjacent.noop.1",
+      "doc": "4.11",
+      "block": "hr",
+      "before": "alpha\n\n---\n\n---\n\nomega\n",
+      "index": 0,
+      "position": "M",
+      "operation": "NoOp",
+      "after": "alpha\n\n---\n\n---\n\nomega\n",
+      "note": "two adjacent rules, first: no edit, byte-identical"
+    },
+    {
+      "id": "hr.adjacent.noop.2",
+      "doc": "4.11",
+      "block": "hr",
+      "before": "alpha\n\n---\n\n---\n\nomega\n",
+      "index": 1,
+      "position": "M",
+      "operation": "NoOp",
+      "after": "alpha\n\n---\n\n---\n\nomega\n",
+      "note": "two adjacent rules, second: no edit, byte-identical"
+    },
+    {
+      "id": "hr.adjacent.delete.S.1",
+      "doc": "4.11",
+      "block": "hr",
+      "before": "alpha\n\n---\n\n---\n\nomega\n",
+      "index": 0,
+      "position": "S",
+      "operation": "Delete",
+      "after": "alpha\n\n---\n\nomega\n",
+      "note": "Delete at the first rule's start removes only that rule (§4.11)"
+    },
+    {
+      "id": "hr.adjacent.backspace.E.2",
+      "doc": "4.11",
+      "block": "hr",
+      "before": "alpha\n\n---\n\n---\n\nomega\n",
+      "index": 1,
+      "position": "E",
+      "operation": "Backspace",
+      "after": "alpha\n\n---\n\nomega\n",
+      "note": "Backspace at the second rule's end removes only that rule (§4.11)"
+    },
+    {
+      "id": "hr.adjacent.enter.E.1",
+      "doc": "4.11",
+      "block": "hr",
+      "before": "alpha\n\n---\n\n---\n\nomega\n",
+      "index": 0,
+      "position": "E",
+      "operation": "Enter",
+      "after": "alpha\n\n---\n\n---\n\nomega\n",
+      "note": "Enter at the first rule's end opens a line between the two rules; the empty line contributes no bytes"
+    },
+    {
+      "id": "hr.leading.noop",
+      "doc": "4.11",
+      "block": "hr",
+      "before": "---\n\nalpha\n",
+      "index": 0,
+      "position": "S",
+      "operation": "NoOp",
+      "after": "---\n\nalpha\n",
+      "note": "a rule as the first block: no edit, byte-identical"
+    },
+    {
+      "id": "hr.leading.delete.S",
+      "doc": "4.11",
+      "block": "hr",
+      "before": "---\n\nalpha\n",
+      "index": 0,
+      "position": "S",
+      "operation": "Delete",
+      "after": "alpha\n",
+      "note": "Delete at the leading rule's start removes it"
+    },
+    {
+      "id": "hr.leading.backspace.E",
+      "doc": "4.11",
+      "block": "hr",
+      "before": "---\n\nalpha\n",
+      "index": 0,
+      "position": "E",
+      "operation": "Backspace",
+      "after": "alpha\n",
+      "note": "Backspace at the leading rule's end removes it"
+    },
+    {
+      "id": "hr.trailing.noop",
+      "doc": "4.11",
+      "block": "hr",
+      "before": "alpha\n\n---\n",
+      "index": 0,
+      "position": "E",
+      "operation": "NoOp",
+      "after": "alpha\n\n---\n",
+      "note": "a rule as the last block: no edit, byte-identical"
+    },
+    {
+      "id": "hr.trailing.backspace.E",
+      "doc": "4.11",
+      "block": "hr",
+      "before": "alpha\n\n---\n",
+      "index": 0,
+      "position": "E",
+      "operation": "Backspace",
+      "after": "alpha\n\n",
+      "status": "accepted",
+      "reason": "by design: the structural-splice path terminates an edited final block with a blank line (the documented accepted limitation)",
+      "note": "Backspace at the trailing rule's end removes it"
+    },
+    {
+      "id": "hr.trailing.delete.S",
+      "doc": "4.11",
+      "block": "hr",
+      "before": "alpha\n\n---\n",
+      "index": 0,
+      "position": "S",
+      "operation": "Delete",
+      "after": "alpha\n\n",
+      "status": "accepted",
+      "reason": "by design: the structural-splice path terminates an edited final block with a blank line (the documented accepted limitation)",
+      "note": "Delete at the trailing rule's start removes it"
     }
   ],
   "skipped": [

@@ -145,8 +145,29 @@ const MATRIX_SELECTOR = {
   "raw-html": ":scope > div, :scope > details, :scope > section, :scope > figure",
   "plugin-fence": ":scope > pre, :scope > [data-hybrid-atomic]," +
     " :scope > .mermaid-container",
+  // The remaining constructs. `table-cell` rows reuse "table" with their own
+  // `cell: [row, col]`; the rule rows reuse "hr" (`:scope > .nb-rule`).
+  "image": ":scope > p:has(> img)",
+  "details": ":scope > details",
+  "figure": ":scope > figure",
+  "dl": ":scope > dl",
+  "heading-in-quote": ":scope > blockquote > h1, :scope > blockquote > h2," +
+    " :scope > blockquote > h3",
+  "heading-in-list": ":scope > ul > li > h1, :scope > ul > li > h2," +
+    " :scope > ul > li > h3, :scope > ol > li > h1," +
+    " :scope > ol > li > h2, :scope > ol > li > h3",
+  "mermaid": ":scope > .mermaid-container",
+  "wavedrom": ":scope > .wavedrom-container",
+  "dot": ":scope > .viz-container",
+  "katex": ":scope > .katex-container",
+  "html-live": ":scope > .htmlpreview-card",
+  "svg": ":scope > .svg-container",
 };
 const MATRIX_MODE = { "SelectAll": "ALL", "SelectBlock": "BLOCK" };
+/* One expected error class: the sandboxed html-live frame is denied
+ * navigator.serviceWorker (see test_reader_syntax_browser.js). */
+const SANDBOX_SW_RE =
+  /Service worker is disabled because the context is sandboxed/;
 
 /* Runs in the page. Places the collapsed caret for a §3 position, or builds
  * the selection a `SelectAll` / `SelectBlock` step needs. */
@@ -268,6 +289,7 @@ async function runHybridMatrix(page, pageErrors) {
   let acceptedCount = 0;
   let acceptedMatches = 0;
   let knownBugFixed = 0;
+  let sandboxFrameErrors = 0;
   const failures = [];
   const divergences = [];
   const blockedRows = [];
@@ -361,7 +383,18 @@ async function runHybridMatrix(page, pageErrors) {
     }
 
     // Invariants: every row, scored or not.
-    const pageOk = pageErrors.length === baseline;
+    // The html-live frame is sandboxed without allow-same-origin, so its
+    // own serviceWorker access throws one specific SecurityError inside
+    // the frame. That is the sandbox working, not a page fault -- the same
+    // filter test_reader_syntax_browser.js applies to its syntax pass.
+    const rowErrorsAll = pageErrors.slice(baseline);
+    const rowErrorsLive = rowErrorsAll.filter((e) => !SANDBOX_SW_RE.test(e));
+    sandboxFrameErrors += rowErrorsAll.length - rowErrorsLive.length;
+    // A failing row must say WHICH page error it caught; "page error"
+    // alone sent the reader back to the suite log.
+    const rowErrors = rowErrorsLive
+      .map((e) => String(e).split("\n")[0]).join(" / ");
+    const pageOk = rowErrorsLive.length === 0;
     const bytesOk = got != null;
     const htmlOk = !bytesOk ? false
       : row.allowHtml ? JSON.stringify(tagsOf(row.before)) === JSON.stringify(tagsOf(got))
@@ -381,7 +414,7 @@ async function runHybridMatrix(page, pageErrors) {
       (bytesOk && !htmlOk ? " | html invariant" : "") +
       (bytesOk && !chromeOk ? " | chrome in file" : "") +
       (bytesOk && !sentinelOk ? " | sentinel in file" : "") +
-      (!pageOk ? " | page error" : "") +
+      (!pageOk ? " | page error: " + rowErrors : "") +
       (!noPost ? " | wrote " + posts.length + " POST(s) on a no-op row" : "");
 
     if (scored) {
@@ -392,11 +425,13 @@ async function runHybridMatrix(page, pageErrors) {
       blockedCount++;
       blockedRows.push(row.id + " | observed " + JSON.stringify(got) +
         (error ? " | error " + String(error.message || error).split("\n")[0] : "") +
-        (!htmlOk || !chromeOk || !sentinelOk || !pageOk ? " | invariant broken" : ""));
+        (!htmlOk || !chromeOk || !sentinelOk || !pageOk ? " | invariant broken" +
+          (!pageOk ? " (" + rowErrors + ")" : "") : ""));
     } else {
       const line = row.id + " | observed " + JSON.stringify(got) +
         " | expected " + JSON.stringify(row.after) +
-        (!htmlOk || !chromeOk || !sentinelOk || !pageOk ? " | invariant broken" : "") +
+        (!htmlOk || !chromeOk || !sentinelOk || !pageOk ? " | invariant broken" +
+          (!pageOk ? " (" + rowErrors + ")" : "") : "") +
         (error ? " | error " + String(error.message || error).split("\n")[0] : "");
       if (kind === "known-bug") {
         // A real defect the triage recorded. It must move to `assert` once
@@ -451,6 +486,10 @@ async function runHybridMatrix(page, pageErrors) {
   if (failures.length) {
     console.log("  --- failures ---");
     for (const f of failures) console.log("  FAIL " + f);
+  }
+  if (sandboxFrameErrors) {
+    console.log("  note: ignored " + sandboxFrameErrors +
+      " sandboxed html-live frame serviceWorker error(s) (the sandbox working)");
   }
   console.log("MATRIX: " + (failed ? "FAIL" : "PASS") + " (" + ok + " ok, " +
     failed + " failed, " + knownBugRows.length + " known-bug, " +
@@ -1312,6 +1351,181 @@ async function main() {
     check("real browser: no uncaught page errors after spec contract",
       pageErrors.length === 0, pageErrors.join(" | "));
 
+    /* --- audit: docs/ui/hybrid-rule-line.md AC1–AC12, T-RULE-01…20 ---
+     * Every acceptance criterion and test-plan ID mapped to the named
+     * check(s) that prove it. Provenance: [js] tests/dom/test_dom.js, the
+     * "hybrid hr" / "hybrid hr select" / "hybrid hr inline" block; [mx]
+     * tests/browser/matrix/hybrid-caret-matrix.json; everything else is a
+     * check in this file. T-RULE-07 is not a separate check: it is this
+     * suite's whole rule section run under BROWSER=firefox.
+     *
+     * AC  | claim                       | T-RULE   | named checks
+     * ----+-----------------------------+----------+-------------------
+     * AC1 | wrapped exactly once; none   | 01, 02   | T-RULE-01: preview
+     *     | in preview/source            |          | mode carries no rule
+     *     |                              |          | wrapper; T-RULE-01:
+     *     |                              |          | entering hybrid wraps
+     *     |                              |          | each top-level rule
+     *     |                              |          | exactly once; T-RULE-01:
+     *     |                              |          | source mode carries no
+     *     |                              |          | rule wrapper; T-RULE-02:
+     *     |                              |          | a second entry does not
+     *     |                              |          | double-wrap the rule;
+     *     |                              |          | T-RULE-02: the enter/exit
+     *     |                              |          | cycle keeps the bytes
+     *     |                              |          | identical; [mx]
+     *     |                              |          | hr.noop.nested
+     * AC2 | transparent for every marker | 03, 04   | T-RULE-03: '<marker>' is
+     *     | spelling                     |          | wrapped once and saves
+     *     |                              |          | its own bytes (---, ***,
+     *     |                              |          | ___, - - -, * * *, _ _ _,
+     *     |                              |          | *****); [js] "the rule
+     *     |                              |          | was not canonicalized to
+     *     |                              |          | '* * *'"; [mx] the hr
+     *     |                              |          | no-op rows (splice key)
+     * AC3 | a no-op click writes nothing | 05       | T-RULE-05: clicking the
+     *     | and stays clean              |          | rule leaves the debug
+     *     |                              |          | pane unchanged / leaves
+     *     |                              |          | the session clean /
+     *     |                              |          | writes the file not at
+     *     |                              |          | all; [js] "clicking below
+     *     |                              |          | a rule inserts nothing"
+     * AC4 | collapsed caret at the       | 06, 07   | T-RULE-06: mousedown on
+     *     | clicked end, steady from     |          | the rule's left/right
+     *     | mousedown through mouseup    |          | half already paints
+     *     |                              |          | |---/---|, and mouseup
+     *     |                              |          | keeps it; T-RULE-06: a
+     *     |                              |          | shaky 3 px click keeps
+     *     |                              |          | the caret at |---;
+     *     |                              |          | T-RULE-06: a click on a
+     *     |                              |          | scrolled rule's left/
+     *     |                              |          | right half lands at
+     *     |                              |          | |---/---|; T-RULE-06: a
+     *     |                              |          | zoomed click on the left/
+     *     |                              |          | right half lands at
+     *     |                              |          | |---/---|; T-RULE-07 =
+     *     |                              |          | these under firefox
+     * AC5 | clicked half sets the end;   | 08, 09   | T-RULE-06 (both halves,
+     *     | typing/Enter opens there;    |          | both ends); T-RULE-09:
+     *     | the rule is unchanged        |          | '# Title' / '> quote'
+     *     |                              |          | typed at |--- (3+3
+     *     |                              |          | checks); "real browser
+     *     |                              |          | hr: '# ' at ---| makes
+     *     |                              |          | one <h1>, no extra line";
+     *     |                              |          | "real browser rule ends:
+     *     |                              |          | End parks the caret at
+     *     |                              |          | ---|" / "...Home parks
+     *     |                              |          | the caret at |---"
+     * AC6 | one unit from either end;    | 10, 11   | "real browser rule ends:
+     *     | wrong-side key edits the     |          | Backspace at ---| removes
+     *     | neighbour; block edge parks; |          | the rule" / "Delete at
+     *     | empty line; only rule; blank |          | |--- removes the rule" /
+     *     | runs; adjacent rules         |          | "Backspace at |--- edits
+     *     |                              |          | the text above" / "Delete
+     *     |                              |          | at ---| edits the text
+     *     |                              |          | below" / "an empty opened
+     *     |                              |          | line goes, the rule
+     *     |                              |          | stays" / "Backspace at the
+     *     |                              |          | next block start parks at
+     *     |                              |          | ---|" / "Delete at the
+     *     |                              |          | previous block end parks
+     *     |                              |          | at |---" / "deleting the
+     *     |                              |          | only rule leaves an empty
+     *     |                              |          | note"; T-RULE-11: two
+     *     |                              |          | adjacent rules / leading
+     *     |                              |          | rule / trailing rule
+     *     |                              |          | (click, arrows, delete,
+     *     |                              |          | save, bytes); [js] the
+     *     |                              |          | hybrid hr delete block;
+     *     |                              |          | [mx] hr.* rows
+     * AC7 | arrows land on, cross and    | 12, 13   | T-RULE-13: every arrow
+     *     | leave the rule; no root      |          | lands on the expected end
+     *     | offset, no content change    |          | and returns the exact
+     *     |                              |          | host / no step leaves the
+     *     |                              |          | caret at a root offset /
+     *     |                              |          | domToMarkdown unchanged /
+     *     |                              |          | the session clean / no
+     *     |                              |          | mode change / the walk
+     *     |                              |          | writes no bytes; "real
+     *     |                              |          | browser rule ends:
+     *     |                              |          | ArrowRight crosses |---
+     *     |                              |          | to ---|" / "ArrowLeft
+     *     |                              |          | crosses ---| to |---" /
+     *     |                              |          | "ArrowLeft leaves |--- to
+     *     |                              |          | the block above" /
+     *     |                              |          | "ArrowDown lands on
+     *     |                              |          | |---" / "ArrowDown leaves
+     *     |                              |          | the rule below" /
+     *     |                              |          | "ArrowRight at the
+     *     |                              |          | block-above end enters
+     *     |                              |          | |---" / "ArrowLeft at the
+     *     |                              |          | block-below start enters
+     *     |                              |          | ---|"
+     * AC8 | a drag selects and marks the | 14, 15   | "real browser hr: a drag
+     *     | line; copy carries no        |          | along the rule selects
+     *     | visible fill text            |          | and marks the whole
+     *     |                              |          | line" / "the selected
+     *     |                              |          | rule is actually painted"
+     *     |                              |          | / "the file is
+     *     |                              |          | byte-identical after
+     *     |                              |          | selecting a rule";
+     *     |                              |          | T-RULE-14: Shift+click /
+     *     |                              |          | double-click / triple-
+     *     |                              |          | click (selection, mark,
+     *     |                              |          | file) — 9 checks;
+     *     |                              |          | T-RULE-15: copy and cut
+     *     |                              |          | — 6 checks; [js] the
+     *     |                              |          | hybrid hr select block
+     * AC9 | serializer, splice and the   | 04, 16   | "real browser hr: the
+     *     | saved-render check see the   |          | rule wrapper is not
+     *     | inner <hr>; authored '---'   |          | saved"; T-RULE-16: the
+     *     | untouched                    |          | edit bar's hr button
+     *     |                              |          | inserts a wrapped rule /
+     *     |                              |          | saves the serializer's
+     *     |                              |          | own marker / re-enters
+     *     |                              |          | wrapped once / a no-op
+     *     |                              |          | exit is byte-identical /
+     *     |                              |          | a pasted '---' makes no
+     *     |                              |          | rule / saves escaped /
+     *     |                              |          | no-op exit identical;
+     *     |                              |          | [js] "the source bytes
+     *     |                              |          | are unchanged"; [mx] the
+     *     |                              |          | hr no-op rows
+     * AC10| undo, autosave, tab switch,  | 17       | T-RULE-17: undo restores
+     *     | external change, draft leave |          | exactly one wrapper /
+     *     | no wrapper or stale caret    |          | the exact bytes;
+     *     |                              |          | autosave writes the edit
+     *     |                              |          | and keeps one rule /
+     *     |                              |          | leaves no wrapper bytes;
+     *     |                              |          | the tab switch saved /
+     *     |                              |          | re-wraps once; the
+     *     |                              |          | external change leaves
+     *     |                              |          | one wrapper / no wrapper
+     *     |                              |          | after exit / the file
+     *     |                              |          | holds the change; the
+     *     |                              |          | draft restores one
+     *     |                              |          | wrapper / saves once;
+     *     |                              |          | "real browser rule ends:
+     *     |                              |          | Undo brings the rule
+     *     |                              |          | back"
+     * AC11| a nested rule is not wrapped | 18       | [js] "clicking a nested
+     *     |                              |          | rule does not throw" /
+     *     |                              |          | "clicking a nested rule
+     *     |                              |          | leaves the note
+     *     |                              |          | unchanged"; [mx]
+     *     |                              |          | hr.noop.nested
+     * AC12| phone tap places the caret   | 19       | tests/browser/
+     *     | and opens the keyboard       |          | test_mobile_browser.js:
+     *     |                              |          | T-RULE-19 (three
+     *     |                              |          | checks)
+     *     | matrix, all constructs       | 20       | [mx] every row; runner
+     *     |                              |          | runHybridMatrix()
+     *
+     * T-RULE-08 (left/right half → |---/---|) has no check of its own
+     * beyond T-RULE-06's four half checks; T-RULE-10 (the delete matrix)
+     * is the "real browser rule ends" block above plus the jsdom hybrid hr
+     * delete block; T-RULE-12 is the arrow block above plus T-RULE-13.
+     */
     // --- selectable horizontal rule (PLAN — Selectable horizontal rule) -
     // A rule is selectable like a character, using the browser's own
     // selection engine -- the same engine in hybrid and preview mode. A
@@ -1806,6 +2020,910 @@ async function main() {
         !(await page.evaluate(() => !!document.querySelector("#viewer-content > .nb-rule"))) &&
         (await ruleMd()).trim() === "",
         JSON.stringify(await ruleMd()));
+    }
+
+    /* --- T-RULE-06…17: the ends, the unit, the arrows, selection and --
+     * lifecycle, each from a fresh note. The audit table above names the
+     * check that proves each AC and each T-RULE. */
+    const ruleShape = () => page.evaluate(() => {
+      const sel = window.getSelection();
+      const w = document.querySelector("#viewer-content > .nb-rule");
+      if (!sel || !sel.rangeCount || !w) return null;
+      const r = sel.getRangeAt(0);
+      const node = r.startContainer;
+      const el = node.nodeType === 3 ? node.parentElement : node;
+      const start = w.querySelector(".nb-rule-start");
+      const end = w.querySelector(".nb-rule-end");
+      const startText = start && start.firstChild;
+      const endText = end && end.firstChild;
+      const startHost = !!(el && start && (el === start || start.contains(node)));
+      const endHost = !!(el && end && (el === end || end.contains(node)));
+      const box = w.getBoundingClientRect();
+      const caret = sel.isCollapsed ? r.getBoundingClientRect() : null;
+      return {
+        side: startHost ? "before" : endHost ? "after" : null,
+        host: startHost ? "start" : endHost ? "end" : "other",
+        exact: node === startText || node === endText,
+        collapsed: sel.isCollapsed,
+        covered: !!(sel && !sel.isCollapsed && (r.intersectsNode(w) ||
+          sel.containsNode(w, true))),
+        marked: w.classList.contains("nb-hr-selected"),
+        rootCaret: node === document.getElementById("viewer-content"),
+        active: document.getElementById("viewer-content")
+          .getAttribute("contenteditable") === "true",
+        painted: !!caret && caret.height > 0,
+        dxLeft: caret ? Math.round(caret.x - box.left) : null,
+        dxRight: caret ? Math.round(box.right - caret.x) : null,
+      };
+    });
+    const shapeAtStart = (s) => !!s && s.side === "before" &&
+      s.host === "start" && s.exact && s.painted &&
+      s.dxLeft >= -2 && s.dxLeft <= 4;
+    const shapeAtEnd = (s) => !!s && s.side === "after" &&
+      s.host === "end" && s.exact && s.painted &&
+      s.dxRight >= 0 && s.dxRight <= 4;
+    const ruleCount = () => page.evaluate(() =>
+      document.querySelectorAll("#viewer-content > .nb-rule").length);
+    const ruleInnerCount = () => page.evaluate(() =>
+      Array.prototype.filter.call(
+        document.querySelectorAll("#viewer-content > .nb-rule"),
+        (w) => !!w.querySelector(":scope > hr")).length);
+    const ruleMarkdown = () => page.evaluate(() =>
+      window.NB.hybrid.domToMarkdown());
+    const leaveHybrid = async () => {
+      await page.evaluate(() => window.NB.hybrid.exit(false));
+      await page.waitForFunction(() => !window.NB.hybrid.isActive(), null,
+        { timeout: 8000 });
+      await page.waitForTimeout(150);
+    };
+
+
+    // --- T-RULE-01/02: wrap on enter, idempotent, absent elsewhere ---
+    // AC1. Every top-level rule is wrapped exactly once in hybrid; preview
+    // and source mode carry no wrapper; a second entry does not double it.
+    {
+      const rel = "notes/rule-wrap.md";
+      const md = "alpha\n\n---\n\nomega\n";
+      writeNote(rel, md);
+      await gotoNote(page, rel);
+      await page.waitForSelector("#viewer-content hr", { state: "attached", timeout: 15000 });
+      check("T-RULE-01: preview mode carries no rule wrapper",
+        (await page.evaluate(() =>
+          document.querySelectorAll(".nb-rule").length)) === 0,
+        "wrappers=" + (await page.evaluate(() =>
+          document.querySelectorAll(".nb-rule").length)));
+      await page.click("#hybrid-toggle");
+      await page.waitForFunction(() => window.NB.hybrid.isActive(), null, { timeout: 8000 });
+      await page.waitForTimeout(250);
+      check("T-RULE-01: entering hybrid wraps each top-level rule exactly once",
+        (await ruleCount()) === 1 && (await ruleInnerCount()) === 1 &&
+        (await page.evaluate(() =>
+          document.querySelectorAll("#viewer-content > hr").length)) === 0,
+        "rules=" + (await ruleCount()) + " inner=" + (await ruleInnerCount()));
+      await leaveHybrid();
+      await page.click("#edit-toggle");
+      await page.waitForTimeout(200);
+      check("T-RULE-01: source mode carries no rule wrapper",
+        (await page.evaluate(() =>
+          document.querySelectorAll(".nb-rule").length)) === 0 &&
+        await page.evaluate(() => !window.NB.hybrid.isActive()),
+        "wrappers=" + (await page.evaluate(() =>
+          document.querySelectorAll(".nb-rule").length)));
+      await page.click("#edit-toggle");
+      await page.waitForTimeout(150);
+      await page.click("#hybrid-toggle");
+      await page.waitForFunction(() => window.NB.hybrid.isActive(), null, { timeout: 8000 });
+      await page.waitForTimeout(250);
+      check("T-RULE-02: a second entry does not double-wrap the rule",
+        (await ruleCount()) === 1 && (await ruleInnerCount()) === 1,
+        "rules=" + (await ruleCount()) + " inner=" + (await ruleInnerCount()));
+      await leaveHybrid();
+      check("T-RULE-02: the enter/exit cycle keeps the bytes identical",
+        readNote(rel) === md, JSON.stringify(readNote(rel)));
+    }
+
+    // --- T-RULE-03: every marker spelling is transparent ------------
+    // AC2. A rule is a rule whatever the source marker is: the wrapper is
+    // chrome, so a no-op exit writes the original bytes back.
+    {
+      const spellings = ["---", "***", "___", "- - -", "* * *", "_ _ _", "*****"];
+      for (const marker of spellings) {
+        const rel = "notes/rule-marker.md";
+        const md = "alpha\n\n" + marker + "\n\nomega\n";
+        writeNote(rel, md);
+        await gotoNote(page, rel);
+        await page.waitForSelector("#viewer-content hr", { state: "attached", timeout: 15000 });
+        await page.click("#hybrid-toggle");
+        await page.waitForFunction(() => window.NB.hybrid.isActive(), null, { timeout: 8000 });
+        await page.waitForTimeout(250);
+        const wrapped = (await ruleCount()) === 1;
+        await leaveHybrid();
+        check("T-RULE-03: '" + marker + "' is wrapped once and saves its own bytes",
+          wrapped && readNote(rel) === md,
+          "wrapped=" + wrapped + " " + JSON.stringify(readNote(rel)));
+      }
+    }
+
+    // --- T-RULE-05: a click is a no-op -------------------------------
+    // AC3. Enter, click both halves, exit: no write, no dirty session, and
+    // the debug pane still shows the same serialization.
+    {
+      const rel = "notes/rule-noop.md";
+      const md = "alpha\n\n---\n\nomega\n";
+      writeNote(rel, md);
+      await gotoNote(page, rel);
+      await page.waitForSelector("#viewer-content hr", { state: "attached", timeout: 15000 });
+      await page.click("#hybrid-toggle");
+      await page.waitForFunction(() => window.NB.hybrid.isActive(), null, { timeout: 8000 });
+      await page.waitForSelector("#viewer-content > .nb-rule", { state: "attached", timeout: 8000 });
+      await page.waitForTimeout(250);
+      const g = await page.evaluate(() => {
+        const b = document.querySelector("#viewer-content > .nb-rule").getBoundingClientRect();
+        return { left: b.left, right: b.right, y: b.top + b.height / 2 };
+      });
+      await page.click("#hybrid-debug-btn");
+      await page.waitForSelector("#hybrid-debug-pane:not([hidden])", { timeout: 4000 });
+      const paneBefore = await page.evaluate(() =>
+        document.getElementById("hybrid-debug-source").textContent);
+      await page.mouse.click(g.left + 8, g.y);
+      await page.waitForTimeout(120);
+      await page.mouse.click(g.right - 8, g.y);
+      await page.waitForTimeout(120);
+      const paneAfter = await page.evaluate(() =>
+        document.getElementById("hybrid-debug-source").textContent);
+      check("T-RULE-05: clicking the rule leaves the debug pane unchanged",
+        paneAfter === paneBefore, JSON.stringify(paneAfter.slice(0, 40)));
+      check("T-RULE-05: clicking the rule leaves the session clean",
+        !(await page.evaluate(() => window.NB.hybrid.isDirty())),
+        "dirty=" + (await page.evaluate(() => window.NB.hybrid.isDirty())));
+      await page.click("#hybrid-debug-btn");
+      await saveAndExit(page);
+      await page.waitForFunction(() => !window.NB.hybrid.isActive(), null, { timeout: 8000 });
+      await page.waitForTimeout(200);
+      check("T-RULE-05: the click writes the file not at all",
+        readNote(rel) === md, JSON.stringify(readNote(rel)));
+    }
+
+    // --- T-RULE-06: the caret is steady from mousedown to mouseup ----
+    // AC4. The clicked end is the caret's end while the button is still
+    // DOWN, not only after the release: the old handler repaired on
+    // mouseup alone, so the press showed the engine's own caret.
+    for (const [half, side] of [["left", "before"], ["right", "after"]]) {
+      const g = await openRuleKeys("alpha\n\n---\n\nomega\n");
+      await page.waitForTimeout(120);
+      const x = half === "left" ? g.left + 8 : g.right - 8;
+      const name = side === "before" ? "|---" : "---|";
+      await page.mouse.move(x, g.y);
+      await page.mouse.down();
+      await page.waitForTimeout(80);
+      const down = await ruleShape();
+      await page.mouse.up();
+      await page.waitForTimeout(80);
+      const up = await ruleShape();
+      const ok = side === "before"
+        ? shapeAtStart(down) && shapeAtStart(up)
+        : shapeAtEnd(down) && shapeAtEnd(up);
+      check("T-RULE-06: mousedown on the rule's " + half + " half already " +
+        "paints " + name + ", and mouseup keeps it", ok,
+        "down=" + JSON.stringify(down) + " up=" + JSON.stringify(up));
+    }
+
+    // A shaky click: mousedown and mouseup at different points with
+    // nothing selected. Pointer travel is not a selection, so the caret
+    // must stay on the clicked end (the old movement test skipped the
+    // repair and left the engine's caret on the block below). Chromium
+    // starts a line selection at 3 px of travel, so the jitter here is
+    // 2 px -- a click, not a drag.
+    {
+      const g = await openRuleKeys("alpha\n\n---\n\nomega\n");
+      await page.waitForTimeout(120);
+      await page.mouse.move(g.left + 8, g.y);
+      await page.mouse.down();
+      await page.mouse.move(g.left + 10, g.y, { steps: 2 });
+      await page.mouse.up();
+      await page.waitForTimeout(120);
+      const shaky = await ruleShape();
+      check("T-RULE-06: a shaky 2 px click (different press and release " +
+        "points, no selection) keeps the caret at |---", shapeAtStart(shaky),
+        JSON.stringify(shaky));
+    }
+
+    // Scrolled: the rule near the top of the scrollport. The caret band is
+    // the wrapper's box, so the same halves must work after a scroll.
+    {
+      // Content on both sides of the rule, so the note can scroll the
+      // rule to the top of the scrollport and still have room below.
+      const above = Array.from({ length: 30 },
+        (_, i) => "Above " + (i + 1) + ".").join("\n\n");
+      const below = Array.from({ length: 30 },
+        (_, i) => "Below " + (i + 1) + ".").join("\n\n");
+      const scrolledNote = "notes/rule-scrolled.md";
+      const scrolledMd = "alpha\n\n" + above + "\n\n---\n\n" + below +
+        "\n\nomega\n";
+      writeNote(scrolledNote, scrolledMd);
+      await gotoNote(page, scrolledNote);
+      await page.waitForSelector("#viewer-content hr", { state: "attached", timeout: 15000 });
+      await page.click("#hybrid-toggle");
+      await page.waitForFunction(() => window.NB.hybrid.isActive(), null, { timeout: 8000 });
+      await page.waitForSelector("#viewer-content > .nb-rule", { state: "attached", timeout: 8000 });
+      await page.waitForTimeout(300);
+      const geo = await page.evaluate(() => {
+        const sc = document.getElementById("viewer-scroll");
+        const w = document.querySelector("#viewer-content > .nb-rule");
+        const top = w.getBoundingClientRect().top - sc.getBoundingClientRect().top;
+        sc.scrollTop += top - 6;
+        const r = w.getBoundingClientRect();
+        return { scrollTop: Math.round(sc.scrollTop),
+          nearTop: Math.round(r.top - sc.getBoundingClientRect().top),
+          left: r.left, right: r.right, y: r.top + r.height / 2 };
+      });
+      check("T-RULE-06: the scrolled rule sits near the scrollport top",
+        geo.scrollTop > 0 && geo.nearTop >= 0 && geo.nearTop <= 20,
+        JSON.stringify(geo));
+      await page.mouse.click(geo.left + 8, geo.y);
+      await page.waitForTimeout(120);
+      const sLeft = await ruleShape();
+      await page.mouse.click(geo.right - 8, geo.y);
+      await page.waitForTimeout(120);
+      const sRight = await ruleShape();
+      check("T-RULE-06: a click on a scrolled rule's left half lands at |---",
+        shapeAtStart(sLeft), JSON.stringify(sLeft));
+      check("T-RULE-06: a click on a scrolled rule's right half lands at ---|",
+        shapeAtEnd(sRight), JSON.stringify(sRight));
+      await leaveHybrid();
+      check("T-RULE-06: the scrolled clicks write no bytes",
+        readNote(scrolledNote) === scrolledMd,
+        JSON.stringify(readNote(scrolledNote).slice(-40)));
+    }
+
+    // Zoomed: the same halves under a page zoom. getBoundingClientRect is
+    // in the zoomed visual space, and the click must still pick the half.
+    {
+      const g = await openRuleKeys("alpha\n\n---\n\nomega\n");
+      await page.waitForTimeout(120);
+      await page.evaluate(() => { document.documentElement.style.zoom = "1.5"; });
+      await page.waitForTimeout(250);
+      const z = await page.evaluate(() => {
+        const r = document.querySelector("#viewer-content > .nb-rule")
+          .getBoundingClientRect();
+        return { left: r.left, right: r.right, y: r.top + r.height / 2 };
+      });
+      await page.mouse.click(z.left + 8, z.y);
+      await page.waitForTimeout(120);
+      const zLeft = await ruleShape();
+      await page.mouse.click(z.right - 8, z.y);
+      await page.waitForTimeout(120);
+      const zRight = await ruleShape();
+      await page.evaluate(() => { document.documentElement.style.zoom = ""; });
+      await page.waitForTimeout(150);
+      check("T-RULE-06: a zoomed click on the left half lands at |---",
+        shapeAtStart(zLeft), JSON.stringify(zLeft));
+      check("T-RULE-06: a zoomed click on the right half lands at ---|",
+        shapeAtEnd(zRight), JSON.stringify(zRight));
+      await leaveHybrid();
+      check("T-RULE-06: the zoomed clicks write no bytes",
+        readNote("notes/rule-keys.md") === "alpha\n\n---\n\nomega\n",
+        JSON.stringify(readNote("notes/rule-keys.md")));
+    }
+
+    // --- T-RULE-09: typing on the BEFORE end ------------------------
+    // AC5. The after end is covered by the heading block below; the before
+    // end must open its line ABOVE the rule and leave the rule alone.
+    {
+      const g = await openRuleKeys("alpha\n\n---\n\nomega\n");
+      await page.mouse.click(g.left + 8, g.y);
+      await page.waitForTimeout(120);
+      await page.keyboard.type("# Title", { delay: 20 });
+      await page.waitForTimeout(250);
+      const shape = await page.evaluate(() =>
+        Array.from(document.getElementById("viewer-content").children)
+          .map((c) => c.classList.contains("nb-rule") ? "RULE" : c.tagName)
+          .join(","));
+      check("T-RULE-09: '# Title' typed at |--- makes one <h1> before the rule",
+        shape === "P,H1,RULE,P" && (await ruleCount()) === 1, shape);
+      check("T-RULE-09: the before-end title is one heading with the typed text",
+        await page.evaluate(() => {
+          const h = document.querySelectorAll("#viewer-content > h1");
+          return h.length === 1 && h[0].textContent === "Title";
+        }), await page.evaluate(() =>
+          Array.from(document.querySelectorAll("#viewer-content > h1"))
+            .map((h) => h.textContent).join("|")));
+      await saveAndExit(page);
+      await page.waitForFunction(() => !window.NB.hybrid.isActive(), null, { timeout: 8000 });
+      check("T-RULE-09: the before-end title saves above the rule",
+        readNote("notes/rule-keys.md") ===
+          "alpha\n\n# Title\n\n---\n\nomega\n",
+        JSON.stringify(readNote("notes/rule-keys.md")));
+    }
+    {
+      const g = await openRuleKeys("alpha\n\n---\n\nomega\n");
+      await page.mouse.click(g.left + 8, g.y);
+      await page.waitForTimeout(120);
+      await page.keyboard.type("> quote", { delay: 20 });
+      await page.waitForTimeout(250);
+      const shape = await page.evaluate(() =>
+        Array.from(document.getElementById("viewer-content").children)
+          .map((c) => c.classList.contains("nb-rule") ? "RULE" : c.tagName)
+          .join(","));
+      check("T-RULE-09: '> quote' typed at |--- makes one blockquote before the rule",
+        shape === "P,BLOCKQUOTE,RULE,P" && (await ruleCount()) === 1, shape);
+      check("T-RULE-09: the typed quote text lands in the blockquote",
+        await page.evaluate(() => {
+          const q = document.querySelectorAll("#viewer-content > blockquote");
+          return q.length === 1 && q[0].textContent.trim() === "quote";
+        }), await page.evaluate(() =>
+          Array.from(document.querySelectorAll("#viewer-content > blockquote"))
+            .map((q) => q.textContent).join("|")));
+      await saveAndExit(page);
+      await page.waitForFunction(() => !window.NB.hybrid.isActive(), null, { timeout: 8000 });
+      check("T-RULE-09: the before-end quote saves above the rule",
+        readNote("notes/rule-keys.md") ===
+          "alpha\n\n> quote\n\n---\n\nomega\n",
+        JSON.stringify(readNote("notes/rule-keys.md")));
+    }
+
+    // --- T-RULE-11: adjacent, leading and trailing rules ------------
+    // AC6. Two adjacent rules, then a rule as the first block and as the
+    // last: click, walk the arrows across, delete one, save, byte-check.
+    {
+      const adjacent = "alpha\n\n---\n\n---\n\nomega\n";
+      const g = await openRuleKeys(adjacent);
+      await page.waitForTimeout(120);
+      check("T-RULE-11: two adjacent rules are both wrapped, one hr each",
+        (await ruleCount()) === 2 && (await ruleInnerCount()) === 2,
+        "rules=" + (await ruleCount()) + " inner=" + (await ruleInnerCount()));
+      // Each of the two rules is clickable at both ends. The box is
+      // re-measured for every click and the hit-tested element is
+      // recorded, so a miss cannot masquerade as a caret defect.
+      const clickRule = async (index, half) => {
+        const box = await page.evaluate((i) => {
+          const w = document.querySelectorAll("#viewer-content > .nb-rule")[i];
+          const r = w.getBoundingClientRect();
+          return { left: r.left, right: r.right, y: r.top + r.height / 2 };
+        }, index);
+        const x = half === "left" ? box.left + 8 : box.right - 8;
+        const hit = await page.evaluate(({ x, y }) => {
+          const el = document.elementFromPoint(x, y);
+          return el ? String(el.className || el.tagName) : null;
+        }, { x, y: box.y });
+        await page.mouse.click(x, box.y);
+        await page.waitForTimeout(120);
+        return hit;
+      };
+      const hit1L = await clickRule(0, "left");
+      const firstStart = await ruleShape();
+      await page.keyboard.press("End");
+      await page.waitForTimeout(120);
+      const firstEnd = await ruleShape();
+      const hit2L = await clickRule(1, "left");
+      const secondStart = await ruleShape();
+      await page.keyboard.press("End");
+      await page.waitForTimeout(120);
+      const secondEnd = await ruleShape();
+      // The requirement is the painted caret on the clicked half, not the
+      // internal host node: the engine may keep a caret inside the fill,
+      // which paints on the same edge. The caret's *side* is proven by the
+      // typing check below.
+      const atLeftEdge = (s) => !!s && s.collapsed && s.painted && s.dxLeft <= 4;
+      const atRightEdge = (s) => !!s && s.collapsed && s.painted && s.dxRight <= 4;
+      check("T-RULE-11: each of two adjacent rules is clickable at both ends",
+        atLeftEdge(firstStart) && atRightEdge(firstEnd) &&
+        atLeftEdge(secondStart) && atRightEdge(secondEnd),
+        "hit=" + JSON.stringify([hit1L, hit2L]) + " " +
+        JSON.stringify({ firstStart, firstEnd, secondStart, secondEnd }));
+      // The arrow walk across them (AC7): Right from the first rule's end
+      // is the second rule's start -- the adjacent block is the rule.
+      await page.mouse.click(g.left + 8, g.y);
+      await page.waitForTimeout(120);
+      await page.keyboard.press("ArrowRight");
+      await page.waitForTimeout(120);
+      await page.keyboard.press("ArrowRight");
+      await page.waitForTimeout(120);
+      const across = await page.evaluate(() => {
+        const sel = window.getSelection();
+        const r = sel.getRangeAt(0);
+        const node = r.startContainer;
+        const el = node.nodeType === 3 ? node.parentElement : node;
+        const wrappers = Array.from(
+          document.querySelectorAll("#viewer-content > .nb-rule"));
+        const idx = wrappers.findIndex((w) => w.contains(el));
+        return { idx, side: el && el.classList ? el.className : null,
+          collapsed: sel.isCollapsed };
+      });
+      check("T-RULE-11: arrows walk across two adjacent rules",
+        across.idx === 1 && across.side === "nb-rule-start" && across.collapsed,
+        JSON.stringify(across));
+      const gFirst = await page.evaluate(() => {
+        const w = document.querySelectorAll("#viewer-content > .nb-rule")[0];
+        const r = w.getBoundingClientRect();
+        return { left: r.left, y: r.top + r.height / 2 };
+      });
+      await page.mouse.click(gFirst.left + 8, gFirst.y);
+      await page.waitForTimeout(120);
+      await page.keyboard.press("Delete");
+      await page.waitForTimeout(200);
+      check("T-RULE-11: Delete at the first rule's start removes only one rule",
+        (await ruleCount()) === 1 && (await ruleMarkdown()).replace(/\s+/g, " ").trim() ===
+          "alpha --- omega",
+        JSON.stringify(await ruleMarkdown()));
+      await saveAndExit(page);
+      await page.waitForFunction(() => !window.NB.hybrid.isActive(), null, { timeout: 8000 });
+      check("T-RULE-11: deleting one of two adjacent rules saves the survivor",
+        readNote("notes/rule-keys.md") === "alpha\n\n---\n\nomega\n",
+        JSON.stringify(readNote("notes/rule-keys.md")));
+
+      // And the clicked side decides where the typed line opens, for the
+      // second rule as well as the first (AC5 through the adjacent case).
+      await openRuleKeys(adjacent);
+      await page.waitForTimeout(120);
+      const secondBox = await page.evaluate(() => {
+        const w = document.querySelectorAll("#viewer-content > .nb-rule")[1];
+        const r = w.getBoundingClientRect();
+        return { left: r.left, y: r.top + r.height / 2 };
+      });
+      await page.mouse.click(secondBox.left + 8, secondBox.y);
+      await page.waitForTimeout(120);
+      await page.keyboard.type("X", { delay: 20 });
+      await page.waitForTimeout(250);
+      const typedBetween = await page.evaluate(() =>
+        Array.from(document.getElementById("viewer-content").children)
+          .map((c) => c.classList.contains("nb-rule") ? "RULE"
+            : c.tagName + ":" + (c.textContent || "").replace(/\u200B/g, ""))
+          .join("|"));
+      check("T-RULE-11: typing on the second adjacent rule's left half opens the line between them",
+        typedBetween === "P:alpha|RULE|P:X|RULE|P:omega" &&
+        (await ruleCount()) === 2, typedBetween);
+      await leaveHybrid();
+    }
+    {
+      // A rule as the FIRST block: click, arrows, delete, save.
+      const g = await openRuleKeys("---\n\nalpha\n");
+      await page.waitForTimeout(120);
+      check("T-RULE-11: a leading rule is wrapped and clickable",
+        (await ruleCount()) === 1 && !!g, "rules=" + (await ruleCount()));
+      await page.mouse.click(g.left + 8, g.y);
+      await page.waitForTimeout(120);
+      const first = await ruleShape();
+      await page.keyboard.press("End");
+      await page.waitForTimeout(120);
+      const end = await ruleShape();
+      await page.keyboard.press("Backspace");
+      await page.waitForTimeout(200);
+      check("T-RULE-11: a leading rule's ends are reachable and Backspace at ---| removes it",
+        shapeAtStart(first) && shapeAtEnd(end) && (await ruleCount()) === 0,
+        "first=" + JSON.stringify(first) + " end=" + JSON.stringify(end));
+      await saveAndExit(page);
+      await page.waitForFunction(() => !window.NB.hybrid.isActive(), null, { timeout: 8000 });
+      check("T-RULE-11: the leading-rule delete saves 'alpha' only",
+        readNote("notes/rule-keys.md") === "alpha\n",
+        JSON.stringify(readNote("notes/rule-keys.md")));
+    }
+    {
+      // A rule as the LAST block: click, arrows, delete, save.
+      const g = await openRuleKeys("alpha\n\n---\n");
+      await page.waitForTimeout(120);
+      check("T-RULE-11: a trailing rule is wrapped and clickable",
+        (await ruleCount()) === 1 && !!g, "rules=" + (await ruleCount()));
+      await page.mouse.click(g.right - 8, g.y);
+      await page.waitForTimeout(120);
+      const end = await ruleShape();
+      await page.keyboard.press("Home");
+      await page.waitForTimeout(120);
+      const home = await ruleShape();
+      await page.keyboard.press("Delete");
+      await page.waitForTimeout(200);
+      check("T-RULE-11: a trailing rule's ends are reachable and Delete at |--- removes it",
+        shapeAtEnd(end) && shapeAtStart(home) && (await ruleCount()) === 0,
+        "end=" + JSON.stringify(end) + " home=" + JSON.stringify(home));
+      await saveAndExit(page);
+      await page.waitForFunction(() => !window.NB.hybrid.isActive(), null, { timeout: 8000 });
+      check("T-RULE-11: the trailing-rule delete saves the documented bytes",
+        readNote("notes/rule-keys.md") === "alpha\n\n",
+        JSON.stringify(readNote("notes/rule-keys.md")));
+    }
+
+    // --- T-RULE-13: the arrow walk leaves no trace -------------------
+    // AC7. Walking on, across and off the rule must land on the expected
+    // host, change no byte, and keep the session clean.
+    {
+      const g = await openRuleKeys("alpha\n\n---\n\nomega\n");
+      await page.waitForTimeout(120);
+      const base = await ruleMarkdown();
+      await page.mouse.click(g.left + 8, g.y);
+      await page.waitForTimeout(120);
+      const steps = [];
+      const walk = async (key, expectWhere) => {
+        await page.keyboard.press(key);
+        await page.waitForTimeout(120);
+        const s = await ruleShape();
+        let where = "left";
+        if (s && s.side === "before") where = "before";
+        else if (s && s.side === "after") where = "after";
+        steps.push({ key, where, expectWhere, s });
+      };
+      // The documented walk: across the two ends, out to each neighbour,
+      // back in, and ArrowUp/ArrowDown onto the near end from below/above.
+      await walk("ArrowRight", "after");
+      await walk("ArrowLeft", "before");
+      await walk("ArrowLeft", "left");
+      await walk("ArrowRight", "before");
+      await walk("ArrowDown", "left");
+      await walk("ArrowUp", "after");
+      await walk("ArrowLeft", "before");
+      await walk("ArrowUp", "left");
+      await walk("ArrowDown", "before");
+      const exact = (st) => {
+        const s = st.s;
+        if (st.expectWhere === "before") return shapeAtStart(s);
+        if (st.expectWhere === "after") return shapeAtEnd(s);
+        return !!s && s.side === null && !s.rootCaret;
+      };
+      check("T-RULE-13: every arrow lands on the expected end and returns the exact host",
+        steps.every(exact), JSON.stringify(steps.map((s) => ({
+          key: s.key, want: s.expectWhere, got: s.where,
+          host: s.s.host, exact: s.s.exact, root: s.s.rootCaret,
+        }))));
+      check("T-RULE-13: no step leaves the caret at a root offset",
+        steps.every((s) => !s.s.rootCaret),
+        JSON.stringify(steps.map((s) => s.s.rootCaret)));
+      check("T-RULE-13: the whole arrow walk leaves domToMarkdown unchanged",
+        (await ruleMarkdown()) === base, JSON.stringify(await ruleMarkdown()));
+      check("T-RULE-13: the whole arrow walk leaves the session clean",
+        !(await page.evaluate(() => window.NB.hybrid.isDirty())),
+        "dirty=" + (await page.evaluate(() => window.NB.hybrid.isDirty())));
+      check("T-RULE-13: no step leaves hybrid mode or freezes the caret",
+        await page.evaluate(() => window.NB.hybrid.isActive() &&
+          document.getElementById("viewer-content")
+            .getAttribute("contenteditable") === "true"),
+        "active=" + (await page.evaluate(() => window.NB.hybrid.isActive())));
+      await saveAndExit(page);
+      await page.waitForFunction(() => !window.NB.hybrid.isActive(), null, { timeout: 8000 });
+      check("T-RULE-13: the walk writes no bytes",
+        readNote("notes/rule-keys.md") === "alpha\n\n---\n\nomega\n",
+        JSON.stringify(readNote("notes/rule-keys.md")));
+    }
+
+    // --- T-RULE-14: Shift+click, double-click, triple-click ----------
+    // AC8. These are the shipped selection gestures: the caret repair
+    // never runs on a selection, the rule is marked, and nothing is
+    // written to the file.
+    {
+      const gestures = [
+        ["Shift+click", async (g) => {
+          await page.mouse.click(g.left + 8, g.y);
+          await page.waitForTimeout(100);
+          await page.keyboard.down("Shift");
+          await page.mouse.click(g.right - 8, g.y);
+          await page.keyboard.up("Shift");
+          await page.waitForTimeout(150);
+        }, "T-RULE-14: Shift+click extends a selection across the rule"],
+        ["double-click", async (g) => {
+          await page.mouse.dblclick(g.left + 8, g.y);
+          await page.waitForTimeout(150);
+        }, "T-RULE-14: a double-click selects the rule line"],
+        ["triple-click", async (g) => {
+          await page.mouse.click(g.left + 8, g.y, { clickCount: 3 });
+          await page.waitForTimeout(200);
+        }, "T-RULE-14: a triple-click selects across the rule"],
+      ];
+      for (const [label, gesture, name] of gestures) {
+        const g = await openRuleKeys("alpha\n\n---\n\nomega\n");
+        await page.waitForTimeout(120);
+        const before = readNote("notes/rule-keys.md");
+        await gesture(g);
+        const s = await ruleShape();
+        check(name + ", keeps the native selection",
+          !!s && !s.collapsed, JSON.stringify(s));
+        check("T-RULE-14: " + label + " marks the rule nb-hr-selected",
+          !!s && s.marked && s.covered, JSON.stringify(s));
+        check("T-RULE-14: " + label + " leaves the file untouched",
+          readNote("notes/rule-keys.md") === before && !(await page.evaluate(
+            () => window.NB.hybrid.isDirty())),
+          JSON.stringify(readNote("notes/rule-keys.md")) +
+            " dirty=" + (await page.evaluate(() => window.NB.hybrid.isDirty())));
+        await leaveHybrid();
+        check("T-RULE-14: " + label + " saves the rule back byte-identically",
+          readNote("notes/rule-keys.md") === before &&
+            (await page.evaluate(() =>
+              document.querySelectorAll("#viewer-content > hr").length)) === 1,
+          JSON.stringify(readNote("notes/rule-keys.md")));
+      }
+    }
+
+    // --- T-RULE-15: copy and cut with the rule line selected ---------
+    // AC8. The fill is the selectable line box, so a copy must not carry
+    // its text as visible content and the file must stay clean. A cut is
+    // the standard character cut of the line.
+    {
+      await ctx.grantPermissions(["clipboard-read", "clipboard-write"],
+        { origin: BASE });
+      const dragLine = async () => {
+        const g = await openRuleKeys("alpha\n\n---\n\nomega\n");
+        await page.waitForTimeout(120);
+        await page.mouse.move(g.left + 4, g.y);
+        await page.mouse.down();
+        await page.mouse.move(g.right - 4, g.y, { steps: 8 });
+        await page.mouse.up();
+        await page.waitForTimeout(150);
+        return g;
+      };
+      await dragLine();
+      const selected = await ruleShape();
+      await page.keyboard.press("Control+c");
+      await page.waitForTimeout(250);
+      const clip = await page.evaluate(() => navigator.clipboard.readText());
+      check("T-RULE-15: the selected rule line carries a selection that covers it",
+        !!selected && !selected.collapsed && selected.covered && selected.marked,
+        JSON.stringify(selected));
+      check("T-RULE-15: copying the rule line carries no visible text",
+        clip.replace(/[\s\u200B]/g, "") === "", JSON.stringify(clip));
+      const copyBytes = await page.evaluate(() => window.NB.hybrid.domToMarkdown());
+      await saveAndExit(page);
+      await page.waitForFunction(() => !window.NB.hybrid.isActive(), null, { timeout: 8000 });
+      check("T-RULE-15: copying the rule line writes no bytes",
+        readNote("notes/rule-keys.md") === "alpha\n\n---\n\nomega\n" &&
+        copyBytes === "alpha\n\n---\n\nomega\n",
+        JSON.stringify(readNote("notes/rule-keys.md")));
+
+      await dragLine();
+      await page.keyboard.press("Control+x");
+      await page.waitForTimeout(250);
+      const cutMd = await page.evaluate(() => window.NB.hybrid.domToMarkdown());
+      const cutClip = await page.evaluate(() => navigator.clipboard.readText());
+      check("T-RULE-15: cutting the selected rule removes the rule as one unit",
+        cutMd.replace(/\s+/g, " ").trim() === "alpha omega" &&
+        (await ruleCount()) === 0,
+        "md=" + JSON.stringify(cutMd) + " rules=" + (await ruleCount()));
+      check("T-RULE-15: the cut leaves no fill marker or wrapper in the file",
+        !/data-hybrid|\u200B/.test(cutMd), JSON.stringify(cutMd));
+      check("T-RULE-15: the cut keeps both neighbours",
+        /alpha/.test(cutMd) && /omega/.test(cutMd), JSON.stringify(cutMd));
+      check("T-RULE-15: the cut clipboard carries no rule and no visible text",
+        cutClip.replace(/[\s\u200B]/g, "") === "", JSON.stringify(cutClip));
+      await saveAndExit(page);
+      await page.waitForFunction(() => !window.NB.hybrid.isActive(), null, { timeout: 8000 });
+      check("T-RULE-15: the cut saves the bytes of a deleted rule",
+        readNote("notes/rule-keys.md") === "alpha\n\nomega\n",
+        JSON.stringify(readNote("notes/rule-keys.md")));
+    }
+
+    // --- T-RULE-16: toolbar insert and paste -------------------------
+    // AC9. A toolbar or pasted rule is wrapped exactly once, and an
+    // authored `---` in the text is written as the user typed it.
+    {
+      const toolbarNote = "notes/rule-toolbar.md";
+      writeNote(toolbarNote, "one\n\ntwo\n");
+      await gotoNote(page, toolbarNote);
+      await page.waitForSelector("#viewer-content p", { timeout: 15000 });
+      await page.click("#hybrid-toggle");
+      await page.waitForFunction(() => window.NB.hybrid.isActive(), null, { timeout: 8000 });
+      await page.waitForTimeout(250);
+      await caretInBlock(page, "#viewer-content > p", -1);
+      await page.waitForTimeout(100);
+      await page.click('#edit-bar button[data-act="hr"]');
+      await page.waitForTimeout(250);
+      check("T-RULE-16: the edit bar's hr button inserts a wrapped rule",
+        (await ruleCount()) === 1 && (await ruleInnerCount()) === 1 &&
+        (await page.evaluate(() =>
+          document.querySelectorAll("#viewer-content > hr").length)) === 0,
+        "rules=" + (await ruleCount()) + " inner=" + (await ruleInnerCount()));
+      await saveAndExit(page);
+      await page.waitForFunction(() => !window.NB.hybrid.isActive(), null, { timeout: 8000 });
+      check("T-RULE-16: the toolbar rule saves as the serializer's own marker",
+        readNote(toolbarNote) === "one\n\ntwo\n\n* * *\n\n",
+        JSON.stringify(readNote(toolbarNote)));
+      const toolbarBytes = readNote(toolbarNote);
+      await page.click("#hybrid-toggle");
+      await page.waitForFunction(() => window.NB.hybrid.isActive(), null, { timeout: 8000 });
+      await page.waitForTimeout(250);
+      check("T-RULE-16: the saved rule re-enters hybrid wrapped exactly once",
+        (await ruleCount()) === 1 && (await ruleInnerCount()) === 1,
+        "rules=" + (await ruleCount()));
+      await page.click("#close-edit-btn");
+      await page.waitForFunction(() => !window.NB.hybrid.isActive(), null, { timeout: 8000 });
+      await page.waitForTimeout(200);
+      check("T-RULE-16: a no-op exit of the toolbar rule is byte-identical",
+        readNote(toolbarNote) === toolbarBytes,
+        JSON.stringify(readNote(toolbarNote)));
+
+      // Paste a `---` line into a paragraph. It is text, not a rule: no
+      // wrapper appears and the serializer escapes the marker so it
+      // reloads as the text the user pasted.
+      const pasteNote = "notes/rule-paste.md";
+      const pasteBase = "one\n\ntwo\n\n---\n\nomega\n";
+      writeNote(pasteNote, pasteBase);
+      await gotoNote(page, pasteNote);
+      await page.waitForSelector("#viewer-content hr", { state: "attached", timeout: 15000 });
+      await page.click("#hybrid-toggle");
+      await page.waitForFunction(() => window.NB.hybrid.isActive(), null, { timeout: 8000 });
+      await page.waitForSelector("#viewer-content > .nb-rule", { state: "attached", timeout: 8000 });
+      await page.waitForTimeout(250);
+      await caretInBlock(page, "#viewer-content > p", 0);
+      await page.keyboard.press("End");
+      await page.evaluate(() => navigator.clipboard.writeText("\n---\n"));
+      await page.waitForTimeout(100);
+      await page.keyboard.press("Control+v");
+      await page.waitForTimeout(350);
+      const pasteShape = await page.evaluate(() =>
+        Array.from(document.getElementById("viewer-content").children)
+          .map((c) => c.classList.contains("nb-rule") ? "RULE" : c.tagName)
+          .join(","));
+      check("T-RULE-16: a pasted '---' line makes no rule and adds no wrapper",
+        (await ruleCount()) === 1 && pasteShape.indexOf("HR") === -1,
+        pasteShape + " rules=" + (await ruleCount()));
+      const pasteMd = await ruleMarkdown();
+      check("T-RULE-16: the serializer escapes the pasted marker as text",
+        /\\---/.test(pasteMd), JSON.stringify(pasteMd.slice(0, 40)));
+      await saveAndExit(page);
+      await page.waitForFunction(() => !window.NB.hybrid.isActive(), null, { timeout: 8000 });
+      check("T-RULE-16: the pasted line saves the marker the user pasted",
+        /^one\n\n\\---\n\n/.test(readNote(pasteNote)) &&
+        readNote(pasteNote).indexOf("---\n\nomega\n") !== -1,
+        JSON.stringify(readNote(pasteNote)));
+      const pasteBytes = readNote(pasteNote);
+      await page.click("#hybrid-toggle");
+      await page.waitForFunction(() => window.NB.hybrid.isActive(), null, { timeout: 8000 });
+      await page.waitForTimeout(250);
+      await page.click("#close-edit-btn");
+      await page.waitForFunction(() => !window.NB.hybrid.isActive(), null, { timeout: 8000 });
+      await page.waitForTimeout(200);
+      check("T-RULE-16: a no-op exit after the paste is byte-identical",
+        readNote(pasteNote) === pasteBytes, JSON.stringify(readNote(pasteNote)));
+    }
+
+    // --- T-RULE-17: undo, autosave, tab switch, external, draft ------
+    // AC10. None of these leaves a wrapper in the file or a stale caret.
+    {
+      // Undo restores the rule exactly once, wrapped, with its inner <hr>.
+      const g = await openRuleKeys("alpha\n\n---\n\nomega\n");
+      await page.mouse.click(g.left + 4, g.y);
+      await page.waitForTimeout(120);
+      await page.keyboard.press("Delete");
+      await page.waitForTimeout(250);
+      await page.keyboard.press("Control+z");
+      await page.waitForTimeout(300);
+      check("T-RULE-17: undo restores exactly one wrapper holding one <hr>",
+        (await ruleCount()) === 1 && (await ruleInnerCount()) === 1,
+        "rules=" + (await ruleCount()) + " inner=" + (await ruleInnerCount()));
+      check("T-RULE-17: undo restores the exact bytes of the rule",
+        (await ruleMarkdown()) === "alpha\n\n---\n\nomega\n",
+        JSON.stringify(await ruleMarkdown()));
+      await leaveHybrid();
+
+      // Autosave: let the idle timer write the edit.
+      const autoNote = "notes/rule-autosave.md";
+      const autoBase = "alpha\n\n---\n\nomega\n";
+      writeNote(autoNote, autoBase);
+      await gotoNote(page, autoNote);
+      await page.waitForSelector("#viewer-content hr", { state: "attached", timeout: 15000 });
+      await page.evaluate(() => {
+        window.NB.app.setAutosave(true);
+        window.NB.app.setAutosaveDelay(1);
+      });
+      await page.click("#hybrid-toggle");
+      await page.waitForFunction(() => window.NB.hybrid.isActive(), null, { timeout: 8000 });
+      await page.waitForSelector("#viewer-content > .nb-rule", { state: "attached", timeout: 8000 });
+      await page.waitForTimeout(450);
+      await caretInBlock(page, "#viewer-content > p", -1);
+      await page.keyboard.press("End");
+      await page.keyboard.type(" More.");
+      await page.waitForFunction(() => !window.NB.hybrid.isDirty(), null, { timeout: 15000 });
+      await page.waitForTimeout(250);
+      check("T-RULE-17: autosave writes the edit and keeps one rule",
+        readNote(autoNote) === "alpha\n\n---\n\nomega More.\n",
+        JSON.stringify(readNote(autoNote)));
+      check("T-RULE-17: autosave leaves no wrapper bytes and one wrapper in the DOM",
+        !/data-hybrid|nb-rule/.test(readNote(autoNote)) &&
+        (await ruleCount()) === 1, "rules=" + (await ruleCount()));
+      await page.evaluate(() => window.NB.app.setAutosaveDelay(5));
+
+      // Tab switch away and back, autosave on: the switch commits. The
+      // tab strip is full by now (every earlier case leaves its note
+      // open), so make room for one clean tab first.
+      const otherNote = "notes/rule-other.md";
+      writeNote(otherNote, "# Other\n");
+      const makeTabRoom = async () => {
+        await page.evaluate(() => {
+          const active = window.NB.tabs.getActive();
+          window.NB.tabs.getOpen().forEach((p) => {
+            if (p !== active) window.NB.tabs.close(p, { force: true });
+          });
+        });
+        await page.waitForTimeout(150);
+      };
+      await makeTabRoom();
+      await caretInBlock(page, "#viewer-content > p", -1);
+      await page.keyboard.press("End");
+      await page.keyboard.type(" Switched.");
+      await page.waitForTimeout(150);
+      await page.evaluate((p) => window.NB.tabs.open(p), otherNote);
+      await page.waitForFunction((p) => window.NB.tabs.getActive() === p, otherNote,
+        { timeout: 8000 });
+      await page.waitForTimeout(250);
+      await page.evaluate((p) => window.NB.tabs.activate(p), autoNote);
+      await page.waitForFunction((p) => window.NB.tabs.getActive() === p, autoNote,
+        { timeout: 8000 });
+      await page.waitForTimeout(300);
+      check("T-RULE-17: the tab switch saved the edit as one rule",
+        readNote(autoNote) === "alpha\n\n---\n\nomega More. Switched.\n",
+        JSON.stringify(readNote(autoNote)));
+      await page.click("#hybrid-toggle");
+      await page.waitForFunction(() => window.NB.hybrid.isActive(), null, { timeout: 8000 });
+      await page.waitForSelector("#viewer-content > .nb-rule", { state: "attached", timeout: 8000 });
+      check("T-RULE-17: coming back re-wraps the rule exactly once",
+        (await ruleCount()) === 1 && (await ruleInnerCount()) === 1,
+        "rules=" + (await ruleCount()));
+      await leaveHybrid();
+
+      // External file change while hybrid is active and clean.
+      const extNote = "notes/rule-external.md";
+      writeNote(extNote, "alpha\n\n---\n\nomega\n");
+      await gotoNote(page, extNote);
+      await page.waitForSelector("#viewer-content hr", { state: "attached", timeout: 15000 });
+      await page.click("#hybrid-toggle");
+      await page.waitForFunction(() => window.NB.hybrid.isActive(), null, { timeout: 8000 });
+      await page.waitForSelector("#viewer-content > .nb-rule", { state: "attached", timeout: 8000 });
+      await page.waitForTimeout(300);
+      const external = "alpha\n\n---\n\nomega changed on disk\n";
+      writeNote(extNote, external);
+      await page.evaluate((p) => window.NB.evt.emit("file:external-change", { path: p }),
+        extNote);
+      await page.waitForTimeout(350);
+      check("T-RULE-17: the external change leaves one wrapper, not a stale pair",
+        (await ruleCount()) === 1 && (await ruleInnerCount()) === 1,
+        "rules=" + (await ruleCount()) + " inner=" + (await ruleInnerCount()));
+      await leaveHybrid();
+      check("T-RULE-17: after exit no wrapper is left in the rendered note",
+        (await page.evaluate(() =>
+          document.querySelectorAll("#viewer-content > .nb-rule").length)) === 0 &&
+        (await page.evaluate(() =>
+          document.querySelectorAll("#viewer-content > hr").length)) === 1,
+        "wrappers=" + (await page.evaluate(() =>
+          document.querySelectorAll("#viewer-content > .nb-rule").length)));
+      check("T-RULE-17: the external change is what the file holds",
+        readNote(extNote) === external, JSON.stringify(readNote(extNote)));
+
+      // Draft restore with autosave off: switch away, come back, recover.
+      const draftNote = "notes/rule-draft.md";
+      const draftBase = "alpha\n\n---\n\nomega\n";
+      writeNote(draftNote, draftBase);
+      await gotoNote(page, draftNote);
+      await page.waitForSelector("#viewer-content hr", { state: "attached", timeout: 15000 });
+      await page.evaluate(() => window.NB.app.setAutosave(false));
+      await page.click("#hybrid-toggle");
+      await page.waitForFunction(() => window.NB.hybrid.isActive(), null, { timeout: 8000 });
+      await page.waitForSelector("#viewer-content > .nb-rule", { state: "attached", timeout: 8000 });
+      await page.waitForTimeout(300);
+      await caretInBlock(page, "#viewer-content > p", -1);
+      await page.keyboard.press("End");
+      await page.keyboard.type(" Drafted.");
+      await page.waitForTimeout(200);
+      await makeTabRoom();
+      await page.evaluate((p) => window.NB.tabs.open(p), otherNote);
+      await page.waitForFunction((p) => window.NB.tabs.getActive() === p, otherNote,
+        { timeout: 8000 });
+      await page.waitForTimeout(250);
+      check("T-RULE-17: the hybrid buffer is kept as a draft",
+        await page.evaluate((p) => !!window.NB.viewer.getDraft(p), draftNote));
+      await page.evaluate((p) => window.NB.tabs.activate(p), draftNote);
+      await page.waitForFunction((p) => window.NB.tabs.getActive() === p, draftNote,
+        { timeout: 8000 });
+      await page.waitForTimeout(250);
+      await page.click("#draft-recover");
+      await page.waitForFunction(() => window.NB.hybrid.isActive(), null, { timeout: 8000 });
+      await page.waitForSelector("#viewer-content > .nb-rule", { state: "attached", timeout: 8000 });
+      check("T-RULE-17: the recovered draft rebuilds exactly one wrapper",
+        (await ruleCount()) === 1 && (await ruleInnerCount()) === 1,
+        "rules=" + (await ruleCount()) + " inner=" + (await ruleInnerCount()));
+      await saveAndExit(page);
+      await page.waitForFunction(() => !window.NB.hybrid.isActive(), null, { timeout: 8000 });
+      check("T-RULE-17: the recovered draft saves the rule once and the edit",
+        readNote(draftNote) === "alpha\n\n---\n\nomega Drafted.\n",
+        JSON.stringify(readNote(draftNote)));
+      // persistConfig debounces 250 ms; the next case navigates at once, so
+      // wait for the write to land or the whole suite runs with autosave off.
+      await page.evaluate(() => window.NB.app.setAutosave(true));
+      await page.waitForTimeout(400);
     }
 
     // --- "# " typed at a rule's fresh line makes the <h1> ---------------

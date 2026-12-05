@@ -42,6 +42,7 @@ const NOTES = {
   "Second.md": "# Second\n\nAnother root note.\n",
   "notes/a.md": "# File A\n\nTODO fix this bug.\n",
   "notes/b.md": "# File B\n\nAnother TODO fix this here.\n",
+  "Rule.md": "alpha\n\n---\n\nomega\n",
   "Long.md": "# Long\n\n" + Array.from({ length: 200 }, (_, i) =>
     "Paragraph " + (i + 1) + " with enough text to scroll the phone reader past the resume offset.").join("\n\n") + "\n",
 };
@@ -864,6 +865,67 @@ async function main() {
           document.getElementById("viewer-content")
             .getAttribute("contenteditable") === null &&
           window.NB.tabs.getActive() === "Welcome.md"));
+
+      // --- T-RULE-19: the phone tap on a rule's halves (AC12) -------
+      // Hybrid is reachable on the phone through the note menu's "Edit
+      // note" (the top bar has no edit control). A tap on the rule band
+      // must place the caret on the tapped half, open the editor, and
+      // leave no phantom selection; the file is untouched.
+      const RULE_PHONE = "alpha\n\n---\n\nomega\n";
+      await page.evaluate(() => window.NB.tabs.open("Rule.md"));
+      await page.waitForFunction(() => window.NB.tabs.getActive() === "Rule.md",
+        null, { timeout: 8000 });
+      await page.waitForTimeout(300);
+      await page.click("#mobile-more");
+      await page.waitForSelector("#nb-menu:not([hidden])", { timeout: 5000 });
+      await page.locator("#nb-menu button").first().click();
+      await page.waitForFunction(() => document.getElementById("viewer-content")
+        .getAttribute("contenteditable") === "true", null, { timeout: 5000 });
+      await page.waitForSelector("#viewer-content > .nb-rule",
+        { state: "attached", timeout: 8000 });
+      await page.waitForTimeout(300);
+      const phoneRule = await page.evaluate(() => {
+        const b = document.querySelector("#viewer-content > .nb-rule")
+          .getBoundingClientRect();
+        return { left: b.left, right: b.right, y: b.top + b.height / 2 };
+      });
+      const phoneSide = () => page.evaluate(() => {
+        const sel = window.getSelection();
+        const r = sel.rangeCount ? sel.getRangeAt(0) : null;
+        const node = r && r.startContainer;
+        const el = node ? (node.nodeType === 3 ? node.parentElement : node) : null;
+        const w = document.querySelector("#viewer-content > .nb-rule");
+        const start = w && w.querySelector(".nb-rule-start");
+        const end = w && w.querySelector(".nb-rule-end");
+        return {
+          side: start && (el === start || start.contains(node)) ? "before"
+            : end && (el === end || end.contains(node)) ? "after" : null,
+          collapsed: sel.isCollapsed,
+          marked: !!w && w.classList.contains("nb-hr-selected"),
+          focused: document.activeElement ===
+            document.getElementById("viewer-content"),
+        };
+      });
+      await page.touchscreen.tap(phoneRule.left + 10, phoneRule.y);
+      await page.waitForTimeout(250);
+      const tapLeft = await phoneSide();
+      await page.touchscreen.tap(phoneRule.right - 10, phoneRule.y);
+      await page.waitForTimeout(250);
+      const tapRight = await phoneSide();
+      check(size.name + ": T-RULE-19: a tap on the rule's left half places the caret at |---",
+        tapLeft.collapsed && tapLeft.side === "before", JSON.stringify(tapLeft));
+      check(size.name + ": T-RULE-19: a tap on the rule's right half places the caret at ---|",
+        tapRight.collapsed && tapRight.side === "after", JSON.stringify(tapRight));
+      check(size.name + ": T-RULE-19: a tap opens the editor and leaves no phantom selection",
+        tapLeft.focused && tapRight.focused && !tapLeft.marked && !tapRight.marked,
+        JSON.stringify({ left: tapLeft, right: tapRight }));
+      await page.evaluate(() => window.NB.hybrid.save());
+      await page.waitForTimeout(200);
+      check(size.name + ": T-RULE-19: the taps write no bytes",
+        fs.readFileSync(path.join(DATA, "Rule.md"), "utf8") === RULE_PHONE,
+        JSON.stringify(fs.readFileSync(path.join(DATA, "Rule.md"), "utf8")));
+      await page.evaluate(() => window.NB.hybrid.exit(false));
+      await page.waitForTimeout(200);
 
       check(size.name + ": no uncaught page errors", pageErrors.length === 0,
         pageErrors.join(" | "));

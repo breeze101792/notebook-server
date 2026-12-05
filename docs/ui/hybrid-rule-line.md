@@ -125,7 +125,6 @@ typed into the fill; the first printable key opens a block.
 | Caret | The engine's text caret at the fill's start or end (`|---` / `---|`), on the rule's line; `--accent` caret colour as shipped | Reader |
 | Visible line | `1px solid var(--border)`, full content width, at the line's vertical centre | Shipped rule |
 | Selected line | `--accent` border + `0 0 0 2px var(--accent-soft)` | Shipped `#viewer-content hr.nb-hr-selected` (`style.css:4495`) |
-| Caret | The engine's text caret at the fill's start or end (`|---` / `---|`), on the rule's line; `--accent` caret colour as shipped | Reader |
 | Focus | The wrapper is not a separate focus target; the note is the editing surface | `controls.md` §10 |
 | Phone | The band maps to the same left/right halves; a tap places the caret and opens the keyboard | `mobile-shell.md` |
 
@@ -150,15 +149,15 @@ pixels are the same in both themes.
 | AC1 | Every top-level `<hr>` is wrapped exactly once in hybrid; preview and source have none | `T-RULE-01`, `T-RULE-02` |
 | AC2 | The wrapper is transparent: `domToMarkdown()` and the change key are the same as the bare `<hr>` for `---`, `***`, `___`, `- - -`, `* * *`, `_ _ _`, `*****` | `T-RULE-03`, `T-RULE-04` |
 | AC3 | A no-op click on the rule leaves the file byte-identical and the session clean | `T-RULE-05` |
-| AC4 | A click leaves a collapsed caret at the line's start (`\|---`) or end (`---\|`), steady from mousedown through mouseup, in Chromium and Firefox | `T-RULE-06`, `T-RULE-07` |
+| AC4 | A click leaves a collapsed caret at the line's start (`\|---`) or end (`---\|`), steady from mousedown through mouseup, in Chromium at rest, scrolled and zoomed; the Firefox run is blocked by the Playwright/Firefox driver mismatch | `T-RULE-06`, `T-RULE-07` |
 | AC5 | The clicked half sets the end: left → `\|---` before, right → `---\|` after; typing/Enter opens the line on that side; the rule is unchanged | `T-RULE-08`, `T-RULE-09` |
 | AC6 | The rule deletes as one unit from either end; the wrong-side key edits the neighbour; a key at a neighbouring block's edge parks on the rule's nearer end first; an empty opened line goes alone; the only rule leaves an empty note; blank runs survive; single and adjacent rules work | `T-RULE-10`, `T-RULE-11` |
 | AC7 | Arrow keys land on, cross and leave the rule: ↑/↓ between blocks, ←/→ between its two ends and out to the neighbours; at a block edge ←/→ enters the rule line; no root offset, no content change | `T-RULE-12`, `T-RULE-13` |
-| AC8 | A drag along the rule selects the whole line (empty selection kept) and marks it; a drag across it from text paints the highlight; copy carries no *visible* fill text (`T-RULE-14` verified; the exact clipboard bytes, `T-RULE-15`, unverified) | `T-RULE-14`, `T-RULE-15` |
+| AC8 | A drag along the rule selects the whole line (empty selection kept) and marks it; a drag across it from text paints the highlight; copy carries no *visible* fill text, only the three invisible fill characters, and a cut removes the rule as one unit and saves `alpha\n\nomega\n` | `T-RULE-14`, `T-RULE-15` |
 | AC9 | The serializer, the splice alignment and the saved-render check see the inner `<hr>`; an authored `---` is untouched | `T-RULE-04`, `T-RULE-16` |
 | AC10 | Undo, autosave, tab switch and external change do not leave a wrapper in the file or a stale caret | `T-RULE-17` |
 | AC11 | A nested rule is not wrapped and keeps the native editing | `T-RULE-18` |
-| AC12 | The phone tap places the caret and opens the keyboard; no phantom selection — **unverified**, no phone test yet | `T-RULE-19` |
+| AC12 | The phone tap places the caret and opens the keyboard; no phantom selection — verified at 390×844 and 932×430 | `T-RULE-19` |
 
 ## 7. Test plan
 
@@ -173,9 +172,9 @@ IDs are stable; the shipped tests live in the jsdom rule section, the browser `r
 | browser — side | T-RULE-08 left/right half → `\|---`/`---\|`; T-RULE-09 type `# Title`, Enter, Shift+Enter on both sides |
 | browser — unit | T-RULE-10 Delete/Backspace at both ends, the wrong side, the block edges, an empty opened line and the only-rule note; T-RULE-11 single, adjacent and last/first rules |
 | browser — arrows | T-RULE-12 ↑/↓ onto/off the rule, ←/→ across its two ends and at the block edges, then out to the neighbours; T-RULE-13 no oscillation, no mode change, no dirty |
-| browser — selection | T-RULE-14 a drag along the line selects and marks the whole line; drag from the rule, Shift+click, double/triple-click; T-RULE-15 copy/cut across the rule adds no visible fill text |
+| browser — selection | T-RULE-14 a drag along the line selects and marks the whole line; drag from the rule, Shift+click, double/triple-click; T-RULE-15 copy carries no visible fill text and a cut removes the rule as one unit, saving clean bytes |
 | lifecycle | T-RULE-16 toolbar-inserted and pasted rules wrap; T-RULE-17 undo, autosave, tab switch, external change, draft; T-RULE-18 nested rule untouched; T-RULE-19 phone tap |
-| matrix | T-RULE-20 `tests/browser/matrix/hybrid-caret-matrix.json`: move the `hr` selectors to the wrapper, pin the two blocked rows (`hr.enter.S.afterrule`, `hr.shiftenter.E.beforerule`), add the expressible key rows |
+| matrix | T-RULE-20 `tests/browser/matrix/hybrid-caret-matrix.json`: 294 rows over 26 block constructs — every block in `architecture/markdown.md`, with the `hr` rows on the wrapper and the unexpressible cases recorded as `blocked` |
 | real notes | `Syntax.md` (rules after the Mermaid/WaveDrom blocks), `others/test/test.md` (after a list), `Inbox.md`, `automotive_fundamentals.md` — click, type, delete, save, byte check |
 
 Verification is host-only: jsdom (`node tests/dom/test_dom.js`), Chromium
@@ -184,13 +183,7 @@ matrix, and the real-note pass. The mockup's test bench runs the arrow and
 delete cases interactively (A1–A5, L1–L4, D1–D10, U1) against the same rules; it is a
 simulation of the design, not a substitute for the T-RULE cases.
 
-**Verification status.** The jsdom rule suite and the browser `rule ends` and
-`rule selection` tests pass in Chromium (383 browser checks, 86 matrix rows;
-jsdom 6112), including the whole-line drag. A manual Firefox 155 run (the nix
-Playwright build) confirms the left/right clicks (`|---`/`---|`), the absence of
-the press/release jump, the ←/→ block-edge entry and the whole-line drag mark.
-The full Firefox suite, the phone (`T-RULE-19`) and the exact clipboard bytes
-(`T-RULE-15`) remain unverified.
+**Verification status.** Chromium: 596 browser checks and 200 scored matrix rows over 294 rows and 26 block constructs, 0 failures; jsdom 6144; the phone suite 176, including `T-RULE-19` at 390×844 and 932×430. The whole-line drag, the press caret (mousedown and mouseup, at rest, scrolled and zoomed), copy and cut are verified. The suite's Firefox run is blocked: the bundled Playwright Firefox 148 and the Playwright 1.63 driver reject each other's viewport protocol, and a system Firefox is not a Playwright build. A manual Firefox 155 pass covered the left/right clicks, the absence of the press/release jump, the ←/→ block-edge entry and the whole-line drag mark before that.
 
 ## 8. Not building
 

@@ -4621,22 +4621,33 @@
       // the press instead and decide on mouseup -- the caret is repaired
       // only when the gesture stayed a plain click (onContentMouseUp).
       pendingRuleClick = { hr, x: e.clientX, y: e.clientY, shiftKey: e.shiftKey };
+      const press = pendingRuleClick;
       const wrapper = ruleWrapperOf(hr);
       if (wrapper) {
         const rect = wrapper.getBoundingClientRect();
         const side = e.clientX < rect.left + rect.width / 2 ? "before" : "after";
         // Put the press caret on the clicked end after the engine's own
-        // mousedown selection. Firefox places a click anywhere on the
-        // inline-block fill at the block's END, so without this the press
-        // showed ---| and the release |--- (the reported jump). A microtask
-        // runs after the mousedown's default selection but before the next
-        // drag event; a timer can land after the drag's mouseup and collapse
-        // the user's selection.
+        // mousedown selection. A microtask runs BEFORE that default
+        // selection in Chromium and is overwritten, so the press showed
+        // the other end; a zero timer runs after it. The guards keep the
+        // timer from acting on a later gesture: a drag leaves a selection,
+        // and a second press replaces pendingRuleClick.
         const placePress = () => {
-          if (active && wrapper.isConnected) setRuleHostCaret(wrapper, side);
+          if (!active || !wrapper.isConnected) return;
+          if (pendingRuleClick !== press) return;
+          const sel = window.getSelection();
+          if (sel && !sel.isCollapsed) return;
+          setRuleHostCaret(wrapper, side);
         };
-        if (typeof queueMicrotask === "function") queueMicrotask(placePress);
-        else Promise.resolve().then(placePress);
+        // A plain click is placed after the engine's default selection (a
+        // timer); a Shift press seeds the focus endpoint before it, which
+        // is what lets the native extension span the line.
+        if (e.shiftKey) {
+          if (typeof queueMicrotask === "function") queueMicrotask(placePress);
+          else Promise.resolve().then(placePress);
+        } else {
+          setTimeout(placePress, 0);
+        }
       }
     } else {
       // Any other press supersedes an earlier rule press. This also clears
@@ -4709,6 +4720,48 @@
       return;
     }
     placeCaretForRule(press.hr, press.x, press.y);
+  }
+
+  /* Cut with a rule line selected: the engine copies the fill's zero-width
+   * spaces and leaves the wrapper a shell, so the rule would save as blank
+   * lines and the clipboard would carry nothing recoverable. Cut the rule
+   * as one character instead: no clipboard text, the wrappers gone, the
+   * caret on the neighbouring line. A selection that also holds text keeps
+   * the native cut. */
+  function onContentCut(e) {
+    if (!active) return;
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || !sel.rangeCount) return;
+    if (sel.toString().replace(/[\s\u200B]/g, "").length > 0) return;
+    const range = sel.getRangeAt(0);
+    const rules = topLevelRules().filter((rule) =>
+      range.intersectsNode(rule) || sel.containsNode(rule, true));
+    if (!rules.length) return;
+    e.preventDefault();
+    if (e.clipboardData) e.clipboardData.setData("text/plain", "");
+    const first = rules[0];
+    const prevHost = caretHostBeside(first, -1);
+    const nextHost = caretHostBeside(first, 1);
+    const prevRule = isRuleWrapper(first.previousElementSibling)
+      ? first.previousElementSibling : null;
+    const nextRule = isRuleWrapper(first.nextElementSibling)
+      ? first.nextElementSibling : null;
+    rules.forEach((rule) => {
+      const wrapper = ruleWrapperOf(rule) || rule;
+      if (wrapper && wrapper.parentElement) wrapper.remove();
+    });
+    viewerContentEl.focus({ preventScroll: true });
+    if (prevRule) setRuleHostCaret(prevRule, "after");
+    else if (prevHost) caretToEdge(prevHost, true);
+    else if (nextRule) setRuleHostCaret(nextRule, "before");
+    else if (nextHost) caretToEdge(nextHost, false);
+    else {
+      const p = document.createElement("p");
+      p.setAttribute(CARET_P_ATTR, "1");
+      viewerContentEl.appendChild(p);
+      caretToStart(p);
+    }
+    onContentChange();
   }
 
   /* A top-level rule: the hybrid wrapper (.nb-rule) or a raw <hr> (preview,
@@ -6803,26 +6856,46 @@
         setRuleHostCaret(ruleHost.wrapper, e.key === "End" ? "after" : "before");
         return;
       }
+      // An adjacent rule is the nearest line on that side. caretHostBeside
+      // skips it (no plain edge caret), which made the arrows jump past a
+      // second rule to the text beyond it.
+      const ruleBeside = (dir) => {
+        const el = dir > 0 ? ruleHost.wrapper.nextElementSibling
+                           : ruleHost.wrapper.previousElementSibling;
+        return isRuleWrapper(el) ? el : null;
+      };
       if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
         if (e.key === "ArrowRight") {
           if (ruleHost.side === "before") setRuleHostCaret(ruleHost.wrapper, "after");
           else {
-            const next = caretHostBeside(ruleHost.wrapper, 1);
-            if (next) caretToEdge(next, false);
+            const nextRule = ruleBeside(1);
+            if (nextRule) setRuleHostCaret(nextRule, "before");
+            else {
+              const next = caretHostBeside(ruleHost.wrapper, 1);
+              if (next) caretToEdge(next, false);
+            }
           }
         } else if (ruleHost.side === "after") {
           setRuleHostCaret(ruleHost.wrapper, "before");
         } else {
-          const prev = caretHostBeside(ruleHost.wrapper, -1);
-          if (prev) caretToEdge(prev, true);
+          const prevRule = ruleBeside(-1);
+          if (prevRule) setRuleHostCaret(prevRule, "after");
+          else {
+            const prev = caretHostBeside(ruleHost.wrapper, -1);
+            if (prev) caretToEdge(prev, true);
+          }
         }
         e.preventDefault();
         return;
       }
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-        const target = caretHostBeside(ruleHost.wrapper,
-          e.key === "ArrowDown" ? 1 : -1);
-        if (target) caretToEdge(target, e.key === "ArrowUp");
+        const down = e.key === "ArrowDown";
+        const rule = ruleBeside(down ? 1 : -1);
+        if (rule) setRuleHostCaret(rule, down ? "before" : "after");
+        else {
+          const target = caretHostBeside(ruleHost.wrapper, down ? 1 : -1);
+          if (target) caretToEdge(target, !down);
+        }
         e.preventDefault();
         return;
       }
@@ -8685,6 +8758,7 @@
     viewerContentEl.addEventListener("click", onBlockClick);
     viewerContentEl.addEventListener("mousedown", onContentMouseDown);
     viewerContentEl.addEventListener("mouseup", onContentMouseUp);
+    viewerContentEl.addEventListener("cut", onContentCut);
     savedToolbarRange = null;
     editBar.addEventListener("mousedown", onEditBarMouseDown);
     editBar.addEventListener("touchstart", onEditBarTouchStart, { passive: true });

@@ -702,7 +702,11 @@ every suite sequentially on distinct ports. `BROWSER` selects the engine for the
 hybrid suite; `CHROMIUM_PATH` / `FIREFOX_PATH` override the binary. Every
 chromium suite falls back to `tests/browser/chromium.js`, which probes the
 Playwright cache, the system paths, and the Nix store, so no variable is
-needed when a working Chromium is installed. `PORT` overrides the default;
+needed when a working Chromium is installed. The hybrid suite's Firefox run
+is blocked on this host: the bundled Playwright Firefox 148 and the Playwright
+1.63 driver reject each other's `setDefaultViewport` protocol, and a system
+Firefox is not a Playwright build, so `npm run test:browser:firefox` fails
+before the first check. `PORT` overrides the default;
 `run_all.js` assigns a distinct port per suite because hybrid and mobile both
 defaulted to 5099. All use the same
 `check(name, cond, detail)` counter and report `PASS` / `FAIL` with

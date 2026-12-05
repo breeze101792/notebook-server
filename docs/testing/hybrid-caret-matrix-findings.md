@@ -13,7 +13,7 @@ PORT=5090 node tests/browser/test_hybrid_browser.js
 ```
 
 The matrix is a section of that suite, per §8.2 ("extend it; do not add a separate
-runner"). Data: `tests/browser/matrix/hybrid-caret-matrix.json` — 159 rows, plus 31
+runner"). Data: `tests/browser/matrix/hybrid-caret-matrix.json` — 294 rows, plus 31
 rows that cannot be expressed as a key stroke and are listed with a reason.
 
 Each row writes its own note, boots it, enters hybrid through the real `#hybrid-toggle`,
@@ -36,11 +36,17 @@ row at that point, so the suite proves the fix forever.
 
 ## Current result
 
-86 asserted rows pass, 0 fail. 50 accepted, 0 known-bug, 3 engine, 20 blocked,
-31 not expressible. 159 rows in total.
+200 asserted rows pass, 0 fail. 57 accepted, 5 known-bug, 3 engine, 29 blocked,
+31 not expressible. 294 rows in total, over 26 block constructs.
 
-Last full run: 2026-11-17, commit `4f08b9e`, Chromium 156, headless, port 5090.
-`npm test` in the same tree: 5,390 checks pass.
+Last full run: 2026-12-05, Chromium 156, headless, port 5099. `node
+tests/dom/test_dom.js` in the same tree: 6,144 checks pass.
+
+## Known bugs (recorded, not scored)
+
+| Row(s) | Defect |
+|---|---|
+| `details.delete.S`, `details.backspace.E`, `details.type.M`, `figure.backspace.E`, `figure.type.M` | Editing a top-level raw `<details>` or `<figure>` drops its nested `<summary>` / `<figcaption>` on save. `markRawHtmlBlocks` marks the root and its second pass skips every descendant of a raw-marked element, so the nested allow-listed child never gets `data-hybrid-authored` and the keep rule unwraps it. `<dl>`/`<dt>`/`<dd>` survive because they are marked individually. |
 
 ## Fixed against this matrix
 
