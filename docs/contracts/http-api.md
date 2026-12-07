@@ -474,7 +474,12 @@ The server rebuilds each message and the upstream payload from known fields, so
 extra client keys and the `server` selector never reach the provider. The stored key
 is attached server-side. The upstream request always sets `stream: true`. The
 response body is the upstream byte stream relayed unmodified as
-`text/event-stream` with `Cache-Control: no-store`. Upstream HTTP errors and
+`text/event-stream` with `Cache-Control: no-store`. A provider's final chunk may
+carry its own `usage` and `timings` objects (llama.cpp sends both; an
+OpenAI-compatible server sends `usage` only when the request asks for it). They
+pass through unchanged and the panel's token-rate readout uses them when present
+(`docs/ui/ai-panel.md` §3.10); the proxy adds no field and parses nothing.
+Upstream HTTP errors and
 connection failures are re-emitted in-band as `event: error` frames whose data
 is `{"error": true, "status", "message"}`. The upstream read timeout is
 `AI_CHAT_TIMEOUT` = 300 seconds.

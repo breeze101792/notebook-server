@@ -425,6 +425,75 @@ copy buttons come from the same `copy-image.js` owner, and clicking a
 diagram opens its lightbox. The `nb-tool` and `nb-edit` fences are stripped
 before rendering, so a tool call never appears as a block.
 
+### Token rate readout
+
+Each assistant bubble carries one muted line of generation statistics
+(`.ai-turn-stats`, `docs/ui/ai-panel.md` §3.10). The measurement belongs to the
+turn, not to the SSE reader: `runToolLoop()` owns a per-round stats object and
+updates it from the delta callback, while `NB.api.aiChat()` only forwards the
+provider's own numbers.
+
+```js
+// ai.js — one object per assistant round
+{
+  chars,      // content characters delivered (delta.length summed)
+  deltas,     // non-empty content deltas
+  t0,         // performance.now() before the request
+  tFirst,     // at the first delta, null when none arrived
+  tLast,      // at the latest delta, null when none arrived
+  usage,      // provider `usage` object from any chunk, or null
+  timings,    // provider `timings` object (llama.cpp), or null
+}
+```
+
+- `onDelta` is wrapped in `runToolLoop`: it counts `delta.length`, increments
+  `deltas`, and stamps `tFirst` once and `tLast` every delta. The values are
+  therefore in scope when the request aborts or throws — Stop and a mid-stream
+  failure still have a count to show.
+- `aiChat` gains one branch in its SSE loop: a chunk carrying `usage` or
+  `timings` is passed to the existing `onEvent` callback as
+  `{usage, timings}`. The delta path is untouched and `[DONE]` returns as it
+  does today. ACP frames keep the same callback with their `acp` key.
+- The round finalizes the line in a `finally` around the `await`, before the
+  tool-call handling, so every round settles its own line — including a round
+  that ends in Stop or an error. A `Stopped` status row added at abort is
+  inserted before the stats node, keeping the reply's order: prose, status,
+  rate, Regenerate.
+
+`ai.js` derives the display with these constants:
+
+| Constant | Value | Role |
+|---|---|---|
+| `AI_CHARS_PER_TOKEN` | 4 | Estimate when the provider sends no count |
+| `AI_STATS_MIN_DELTAS` | 10 | A rate needs at least ten deltas |
+| `AI_STATS_MIN_MS` | 300 | A rate over a shorter window is noise |
+| `AI_STATS_PAINT_MS` | 250 | Repaint cap while streaming (about 4 Hz) |
+
+Provider numbers win: `timings.predicted_n` and `timings.predicted_per_second`
+(llama.cpp) then `usage.completion_tokens`; the window rate is computed only
+when the provider sends no rate. llama.cpp's rate is over decode steps and
+excludes the first token (asserted by its own
+`test_metrics_generation_rate_excludes_first_token`), so it can read slightly
+lower than the window; the server's value is shown as given. Ollama's
+OpenAI-compatible endpoint reports `usage` only when the request sets
+`stream_options.include_usage`, which this design does not add, so Ollama
+replies stay estimated.
+
+The computed rate is an **arrival average**, not a decode clock: the browser
+timestamps a delta when the SSE reader parses it, and all frames in one read
+share that instant. A coalesced read therefore charges its tokens to one
+moment, which reads high; a reply that arrives in a single read has no window
+and shows no rate. The ten-delta and 300 ms floors gate the computed rate only
+— a provider rate is shown whenever its final chunk carries one. Only a
+provider rate is a real decode measurement.
+
+`renderAssistantContent()` owns the bubble's children and clears them on a
+shape change, so the line is kept on the round's state and re-appended after
+each render pass; the append fast path must select the last direct
+`.ai-prose-span` rather than `bubble.lastChild` (`ai.js:2155-2189`). The line
+is never written to `conversation` or `nb:aiChats`; a restored chat shows the
+prose without it.
+
 ## Conversation memory
 
 `ai.js` owns the full transcript in `conversation`: the system prompt,

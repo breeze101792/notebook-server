@@ -601,6 +601,36 @@ main { display: block; }
   background: var(--text-muted);
 }
 
+.ai-turn-stats {
+  margin-top: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--lh-snug);
+  font-variant-numeric: tabular-nums;
+}
+.ai-stats-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-1);
+}
+.ai-stats-num { white-space: nowrap; }
+.ai-stats-sep { font-variant-numeric: normal; }
+/* The app's global .sr-only (style.css) — repeated so the mockup hides the
+ * rate line's spoken twin exactly as the panel does. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
 .ai-stream-caret {
   display: inline-block;
   width: var(--stroke-2);
@@ -1248,6 +1278,14 @@ Standard mode runs at 100 kHz.</pre>
                 <p>Here is the section, after <strong>Bus recovery</strong> and before
                 <strong>Timing</strong>.</p>
               </span>
+              <span class="ai-turn-stats" title="First token 0.6 s · 29.1 s total">
+                <span class="ai-stats-line" aria-hidden="true">
+                  <span class="ai-stats-num">≈1.2k tok</span>
+                  <span class="ai-stats-sep">·</span>
+                  <span class="ai-stats-num">≈42 tok/s</span>
+                </span>
+                <span class="sr-only">About 1,200 tokens at about 42 tokens per second.</span>
+              </span>
               <button class="ai-turn-control ai-regenerate" type="button" disabled title="Re-run the model on your last question">
                 <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg>Regenerate
               </button>
@@ -1352,6 +1390,12 @@ Standard mode runs at 100 kHz.</pre>
                 <p>Check <code>SPI_SR.OVR</code> after the transfer. If it is set, the fix is to
                 preload two frames and raise the TXE interrupt priority above the DMA
                 completion<span class="ai-stream-caret" aria-hidden="true"></span></p>
+              </span>
+              <span class="ai-turn-stats">
+                <span class="ai-stats-line" aria-hidden="true">
+                  <span class="ai-stats-num">≈42 tok/s</span>
+                </span>
+                <span class="sr-only">About 42 tokens per second.</span>
               </span>
             </div>
           </div>
@@ -1531,6 +1575,14 @@ Standard mode runs at 100 kHz.</pre>
             </div>
             <div class="ai-msg ai-msg-assistant" role="group" aria-label="Assistant reply">
               <span class="ai-prose-span"><p>Renamed to <strong>Bring-up log</strong>.</p></span>
+              <span class="ai-turn-stats" title="First token 0.4 s · 2.9 s total">
+                <span class="ai-stats-line" aria-hidden="true">
+                  <span class="ai-stats-num">≈120 tok</span>
+                  <span class="ai-stats-sep">·</span>
+                  <span class="ai-stats-num">≈41 tok/s</span>
+                </span>
+                <span class="sr-only">About 120 tokens at about 41 tokens per second.</span>
+              </span>
               <button class="ai-turn-control ai-regenerate" type="button" title="Re-run the model on your last question">
                 <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg>Regenerate
               </button>
@@ -1575,6 +1627,74 @@ Standard mode runs at 100 kHz.</pre>
   <p class="note">The chip's name is 11 characters and the card path is four; at 116 px the
   size clips first. The diff's gutter is 1.8 em per number, so the code column scrolls rather
   than shrinking to one character.</p>
+</section>
+
+<!-- ============================ 7 · token rate ===================== -->
+<section class="sec" id="token-rate">
+  <h2>7 · Token rate — provider-exact numbers</h2>
+  <p class="lede">A llama.cpp profile reports its own token count and decode rate in the final
+  chunk, so both numbers drop the <code>≈</code> mark. The line is one muted sentence between
+  the reply and Regenerate; it wraps at the <code>·</code> when the panel is narrow or the
+  type is scaled up, and never clips a number.</p>
+  <div class="frames">
+    <figure class="frame">
+      <figcaption>Dark · 240 px</figcaption>
+      <div class="stage">
+        <div class="panel tall theme-dark">
+          <div class="panel-header">
+            <h2 class="panel-title">AI Assistant</h2>
+            <div class="panel-header-actions">
+              <button class="ai-clear" type="button" title="Clear the conversation (the assistant forgets the context)">Clear</button>
+              <button class="collapse-btn" type="button" aria-label="Collapse panel" title="Collapse panel">
+                <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-chevron-left"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="ai-model-bar">
+            <select class="ai-model-select" aria-label="Model and provider">
+              <option>Dell · qwen3.8-flash-next-iq3_s</option>
+            </select>
+          </div>
+          <div class="ai-chat-log" role="log" aria-label="Conversation" aria-live="off">
+            <div class="ai-msg ai-msg-user" role="group" aria-label="Your message">
+              <div class="ai-user-text">How fast is this model on the Dell box?</div>
+            </div>
+            <div class="ai-msg ai-msg-assistant" role="group" aria-label="Assistant reply">
+              <span class="ai-prose-span">
+                <p>About 42 tokens a second on a 2-bit quant. The first token takes under a
+                second even with the full tool preamble.</p>
+              </span>
+              <span class="ai-turn-stats" title="First token 0.7 s · 28.6 s total">
+                <span class="ai-stats-line" aria-hidden="true">
+                  <span class="ai-stats-num">1,204 tok</span>
+                  <span class="ai-stats-sep">·</span>
+                  <span class="ai-stats-num">41.8 tok/s</span>
+                </span>
+                <span class="sr-only">1,204 tokens at 41.8 tokens per second.</span>
+              </span>
+              <button class="ai-turn-control ai-regenerate" type="button" title="Re-run the model on your last question">
+                <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg>Regenerate
+              </button>
+            </div>
+          </div>
+          <form class="ai-input-row" aria-label="Message composer">
+            <textarea class="ai-input" rows="3" aria-label="Message" placeholder="Ask the AI to write or edit notes; it can list and read files…"></textarea>
+            <button class="ai-attach" type="button" aria-label="Attach files" title="Attach files">
+              <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-paperclip"/></svg>
+            </button>
+            <button class="ai-send" type="submit" aria-label="Send message" title="Send (Enter)">
+              <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-arrow-up"/></svg>
+            </button>
+          </form>
+        </div>
+      </div>
+    </figure>
+  </div>
+  <p class="note">The visible fields are <code>aria-hidden="true"</code>; the hidden twin in
+  the same node reads "1,204 tokens at 41.8 tokens per second" to a screen reader. The
+  <code>title</code> carries the first-token time and the total, which never show on screen.
+  A stopped reply keeps the line unchanged and shows its <code>Stopped</code> status row
+  above it; a failed reply with no streamed text shows no line at all.</p>
 </section>
 
 

@@ -40952,6 +40952,393 @@ function check(label, cond, extra) {
     await beReset();
   }
 
+  console.log("== ai token rate ==");
+  // §3.10: one muted line per assistant reply -- live while the stream is
+  // open, final when the round settles. The clock and the tally live in the
+  // turn (ai.js runToolLoop), provider numbers ride the final SSE frame
+  // through api.js's forwarding branch, and the line is DOM-only and never
+  // announced. Every check below drives the real send path against the
+  // fetch stub and reads the real DOM.
+  {
+    const trLog = () => window.document.getElementById("ai-chat-log");
+    const trBubbles = () =>
+      Array.from(trLog().querySelectorAll(".ai-msg-assistant"));
+    const trLast = () => trBubbles().at(-1) || null;
+    // The line is a direct child of the reply bubble -- never nested in a
+    // prose span, and never a .ai-chat-log child of its own.
+    const directStats = (bubble) => {
+      if (!bubble) return null;
+      for (const child of bubble.children) {
+        if (child.classList.contains("ai-turn-stats")) return child;
+      }
+      return null;
+    };
+    // The visible fields only; the .sr-only twin is this span's sibling.
+    const statsText = (el) => {
+      const line = el && el.querySelector(".ai-stats-line");
+      return line ? line.textContent : "";
+    };
+    const lastProse = (bubble) => {
+      const spans = bubble
+        ? Array.from(bubble.children)
+          .filter((c) => c.classList.contains("ai-prose-span"))
+        : [];
+      return spans.length ? spans[spans.length - 1].textContent : "";
+    };
+    // A provider frame: llama.cpp puts usage/timings on its last chunk, an
+    // OpenAI-compatible relay sends usage. api.js forwards both, as-is.
+    const providerFrame = (obj) => "data: " + JSON.stringify(obj) + "\n\n";
+    // Split a reply into `n` roughly equal deltas so a gapped stub stream
+    // reaches the 10-delta / 300 ms gate.
+    const splitFrames = (text, n) => {
+      const out = [];
+      const step = Math.max(1, Math.ceil(text.length / n));
+      for (let i = 0; i < text.length; i += step) {
+        out.push(sseFrame(text.slice(i, i + step)));
+      }
+      return out;
+    };
+    const follow = (el, other) => !!el && !!other &&
+      !!(el.compareDocumentPosition(other) &
+        window.Node.DOCUMENT_POSITION_FOLLOWING);
+    const trFire = (text) => {
+      aiInput().value = text;
+      aiSend();
+    };
+    const trReset = async () => {
+      const clearBtn = window.document.querySelector("#ai-view .ai-clear");
+      if (clearBtn) {
+        clearBtn.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+      }
+      window.NB.ai._resetForTests();
+      aiChatLog = [];
+      aiChatStreams = [];
+      await tick(10);
+    };
+
+    // Re-sync the provider config (earlier blocks may have rewritten it).
+    aiConfig = { servers: [{ name: "stub", baseUrl: "http://stub",
+      model: "m-1", apiKey: "sk-stub" }], default: "stub",
+      customPrompt: "", searxngUrl: "" };
+    await window.NB.ai.loadAiConfig();
+    await tick(10);
+
+    // (T1) TR-AC1 + TR-AC3 + the §3.10 title rule: a 20-delta / 40 ms
+    // stream shows the live form mid-stream (rate only, no count) and the
+    // final form with a count once it settles; the live form repaints at
+    // most 4x/s, and only the final line carries a title.
+    {
+      await trReset();
+      const frames = [];
+      for (let i = 0; i < 20; i++) {
+        frames.push(sseFrame("abcdefghijklmnopqrstuvwxyz0123456789"));
+      }
+      aiChatStreams.push({ frames, gapMs: 40 });
+      // Count text writes, not mutations: one paint rewrites several nodes
+      // (two fields, a separator and its spaces), so a distinct-text count
+      // is the number of visible repaints.
+      const writes = [];
+      const observer = new window.MutationObserver(() => {
+        const text = statsText(directStats(trLast()));
+        if (!text || text === writes[writes.length - 1]) return;
+        writes.push(text);
+      });
+      observer.observe(trLog(), {
+        childList: true, subtree: true, characterData: true,
+      });
+      trFire("rate: twenty frames, forty milliseconds apart");
+      let liveEl = null;
+      for (let i = 0; i < 240 && !liveEl; i++) {
+        await tick(10);
+        liveEl = directStats(trLast());
+      }
+      const liveText = statsText(liveEl);
+      const stopBtn = window.document.querySelector("#ai-view .ai-stop");
+      const stillStreaming = !!stopBtn && stopBtn.hidden === false;
+      check("ai token rate: a live line appears mid-stream",
+        !!liveEl && stillStreaming,
+        "live=" + JSON.stringify(liveText) + " streaming=" + stillStreaming);
+      check("ai token rate: the live line carries only an estimated rate",
+        /^≈\d+(?:\.\d)? tok\/s$/.test(liveText) &&
+        liveText.indexOf(" tok · ") === -1,
+        JSON.stringify(liveText));
+      check("ai token rate: the live line has no title",
+        !!liveEl && liveEl.getAttribute("title") === null,
+        liveEl ? JSON.stringify(liveEl.getAttribute("title")) : "no line");
+      // Outlast the 20 x 40 ms stream and the final paint.
+      await tick(1200);
+      await tick(40);
+      observer.disconnect();
+      const finalEl = directStats(trLast());
+      const finalText = statsText(finalEl);
+      check("ai token rate: the live line finalizes with a count plus rate",
+        /^≈\d+ tok · ≈\d+(?:\.\d)? tok\/s$/.test(finalText),
+        JSON.stringify(finalText));
+      const liveWrites = writes.length - 1;   // the last write is the final
+      check("ai token rate: the live line repaints at most 4 times a second",
+        liveWrites >= 1 && liveWrites <= 4,
+        "writes=" + writes.length + " live=" + liveWrites +
+        " seq=" + JSON.stringify(writes));
+      check("ai token rate: the final line carries the turn timings in title",
+        /^First token \d+\.\d s · \d+\.\d s total$/.test(
+          (finalEl && finalEl.getAttribute("title")) || ""),
+        finalEl ? JSON.stringify(finalEl.getAttribute("title")) : "no line");
+    }
+
+    // (T2) TR-AC2: the provider's own numbers win per field and drop the
+    // estimate mark; an estimated field keeps it.
+    {
+      await trReset();
+      const frames = splitFrames("Provider timings reply.", 8);
+      frames.push(providerFrame({
+        choices: [{ delta: {} }],
+        timings: { predicted_n: 1204, predicted_per_second: 41.8 },
+      }));
+      frames.push("data: [DONE]\n\n");
+      aiChatStreams.push(frames);
+      trFire("rate: llama.cpp timings");
+      await tick(200);
+      const text = statsText(directStats(trLast()));
+      check("ai token rate: a timings frame renders the exact count and rate",
+        text === "1,204 tok · 41.8 tok/s",
+        JSON.stringify(text));
+      check("ai token rate: a provider number carries no estimate mark",
+        text.indexOf("≈") === -1, JSON.stringify(text));
+
+      await trReset();
+      const frames2 = [];
+      for (let i = 0; i < 12; i++) frames2.push(sseFrame("abcdefghij"));
+      frames2.push(providerFrame({
+        choices: [{ delta: {} }],
+        usage: { completion_tokens: 1204 },
+      }));
+      frames2.push("data: [DONE]\n\n");
+      // A gapped stream so the computed rate's gate passes; usage alone
+      // must not mark the count as an estimate.
+      aiChatStreams.push({ frames: frames2, gapMs: 40 });
+      trFire("rate: usage without timings");
+      await tick(900);
+      const text2 = statsText(directStats(trLast()));
+      check("ai token rate: a usage frame renders an exact count and an estimated rate",
+        /^1,204 tok · ≈\d+(?:\.\d)? tok\/s$/.test(text2),
+        JSON.stringify(text2));
+      check("ai token rate: the usage count is never abbreviated or marked",
+        text2.indexOf("≈1,204") === -1 && text2.indexOf("1.2k") === -1,
+        JSON.stringify(text2));
+    }
+
+    // (T3) TR-AC4: a short reply shows a count and no rate.
+    {
+      await trReset();
+      aiChatStreams.push({
+        frames: [
+          sseFrame("abcd"), sseFrame("efgh"), sseFrame("ijkl"),
+          sseFrame("mnop"), sseFrame("qrst"), "data: [DONE]\n\n",
+        ],
+        gapMs: 40,
+      });
+      trFire("rate: a five-delta answer");
+      await tick(400);
+      const text = statsText(directStats(trLast()));
+      check("ai token rate: a short reply ends with an estimated count only",
+        text === "≈5 tok", JSON.stringify(text));
+      check("ai token rate: a short reply shows no rate",
+        text.indexOf("tok/s") === -1, JSON.stringify(text));
+    }
+
+    // (T4) TR-AC5: the shape change wipes the bubble; the prose keeps
+    // growing and the line survives, still inside the reply bubble and
+    // before the turn control.
+    {
+      await trReset();
+      const reply = "Here is the plan.\n\n" +
+        "First, read the note.\n\n" +
+        "Then check the diff.\n\n" +
+        "The steps are short.\n\n" +
+        "Keep the note open.\n\n" +
+        "Watch the log.\n\n" +
+        "Confirm the result.\n\n" +
+        "Close the turn.\n\n" +
+        "End of the intro.\n\n" +
+        "Still prose here.\n\n" +
+        "## A heading\n\n" +
+        "```\nfenced line\n```\n\n" +
+        "Prose after the fence.\n\n" +
+        "Final prose line.\n";
+      aiChatStreams.push({ frames: splitFrames(reply, 14), gapMs: 40 });
+      trFire("rate: a reply that changes shape");
+      let mid = null;
+      for (let i = 0; i < 240 && !mid; i++) {
+        await tick(10);
+        if (directStats(trLast())) mid = trLast();
+      }
+      const proseAtLine = lastProse(mid);
+      let proseLater = proseAtLine;
+      for (let i = 0; i < 160 && proseLater === proseAtLine; i++) {
+        await tick(10);
+        proseLater = lastProse(trLast());
+      }
+      check("ai token rate: prose keeps streaming after the line exists",
+        !!mid && proseLater !== proseAtLine,
+        JSON.stringify({ before: proseAtLine, after: proseLater }));
+      check("ai token rate: the line survives the mid-stream re-renders",
+        !!mid && directStats(mid) !== null);
+      await tick(600);
+      const bubble = trLast();
+      const line = directStats(bubble);
+      const regen = bubble &&
+        bubble.querySelector(".ai-turn-control.ai-regenerate");
+      check("ai token rate: a shape change keeps the line inside the reply bubble",
+        !!line && !!bubble && bubble.querySelector("h2") !== null &&
+        bubble.querySelector("pre") !== null,
+        "line=" + !!line + " h2=" +
+        (bubble ? bubble.querySelectorAll("h2").length : -1) +
+        " pre=" + (bubble ? bubble.querySelectorAll("pre").length : -1));
+      check("ai token rate: the line sits before the turn control",
+        !!line && line.parentNode === bubble && follow(line, regen),
+        "parent=" + (line ? line.parentNode.className : "none") +
+        " regen=" + !!regen);
+      check("ai token rate: the settled line keeps the final form",
+        /^≈\d+ tok · ≈\d+(?:\.\d)? tok\/s$/.test(statsText(line)),
+        JSON.stringify(statsText(line)));
+    }
+
+    // (T5) TR-AC7: Stop after twenty deltas finalizes the real count and
+    // the last rate; a turn that fails after text keeps its count above
+    // the error block.
+    {
+      await trReset();
+      const frames = [];
+      for (let i = 0; i < 40; i++) {
+        frames.push(sseFrame("abcdefghijklmnopqrstuvwxyz0123456789"));
+      }
+      aiChatStreams.push({ frames, gapMs: 40 });
+      trFire("rate: stop me after twenty deltas");
+      for (let i = 0; i < 240 && !statsText(directStats(trLast())); i++) {
+        await tick(10);
+      }
+      // ~10 more deltas so the line is well past its first paint and the
+      // count is the one the abort must finalize.
+      await tick(440);
+      const stopBtn = window.document.querySelector("#ai-view .ai-stop");
+      const stopShown = !!stopBtn && stopBtn.hidden === false;
+      if (stopShown) {
+        stopBtn.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+      }
+      await tick(150);
+      const stopLine = directStats(trLast());
+      const stopText = statsText(stopLine);
+      check("ai token rate: Stop finalizes the line with the count and last rate",
+        stopShown && /^≈\d+ tok · ≈\d+(?:\.\d)? tok\/s$/.test(stopText),
+        "stop=" + stopShown + " text=" + JSON.stringify(stopText));
+      check("ai token rate: the stopped turn still offers Regenerate",
+        !!trLast() && !!trLast().querySelector(".ai-turn-control.ai-regenerate"));
+
+      await trReset();
+      const failFrames = [];
+      for (let i = 0; i < 12; i++) failFrames.push(sseFrame("partial answer text "));
+      failFrames.push(providerFrame({
+        error: true, message: "upstream exploded", status: 500,
+      }));
+      aiChatStreams.push(failFrames);
+      trFire("rate: the provider fails after text");
+      await tick(250);
+      const bubble = trLast();
+      const line = directStats(bubble);
+      const err = bubble && bubble.querySelector(".ai-error");
+      check("ai token rate: a turn that fails after text keeps its count",
+        !!line && /^≈\d+ tok(?: · ≈\d+(?:\.\d)? tok\/s)?$/.test(statsText(line)),
+        JSON.stringify(statsText(line)));
+      check("ai token rate: the count sits above the error block",
+        !!line && !!err && line.parentNode === bubble && follow(line, err),
+        "line=" + !!line + " err=" + !!err);
+    }
+
+    // (T6) TR-AC8: each tool round settles its own line. Round 1's line
+    // must be final (count plus rate) once round 2 ends.
+    {
+      await trReset();
+      const round1 = "Reading the tree first.\n\n" +
+        "The answer follows below.\n\n" +
+        "```nb-tool\n" + JSON.stringify({ tool: "list" }) + "\n```\n";
+      const round2 = "Here is what the tree holds.\n\n" +
+        "Two notes, both short.\n\n" +
+        "That is all for now.\n";
+      aiChatStreams.push({ frames: splitFrames(round1, 12), gapMs: 40 });
+      aiChatStreams.push({ frames: splitFrames(round2, 12), gapMs: 40 });
+      trFire("rate: a two-round turn");
+      await tick(1600);
+      const bubbles = trBubbles();
+      const first = bubbles[0] || null;
+      const firstLine = directStats(first);
+      const firstText = statsText(firstLine);
+      check("ai token rate: a two-round turn leaves one line per round",
+        bubbles.length === 2 && !!directStats(bubbles[0]) &&
+        !!directStats(bubbles[1]),
+        "bubbles=" + bubbles.length);
+      check("ai token rate: round 1's line is final once round 2 ends",
+        /^≈\d+ tok · ≈\d+(?:\.\d)? tok\/s$/.test(firstText),
+        JSON.stringify(firstText));
+      check("ai token rate: round 1's line is not a live-only line",
+        firstText.indexOf(" tok · ") !== -1,
+        JSON.stringify(firstText));
+    }
+
+    // (T7) TR-AC6: nothing is persisted and nothing is announced.
+    {
+      await trReset();
+      aiChatStreams.push([sseFrame("A stored reply with its line.")]);
+      trFire("rate: persistence check");
+      await tick(150);
+      const el = directStats(trLast());
+      check("ai token rate: the line carries no role and no aria-live",
+        !!el && el.getAttribute("role") === null &&
+        el.getAttribute("aria-live") === null,
+        el ? JSON.stringify({ role: el.getAttribute("role"),
+          live: el.getAttribute("aria-live") }) : "no line");
+      const visible = el && el.querySelector(".ai-stats-line");
+      check("ai token rate: the visible fields are aria-hidden",
+        !!visible && visible.getAttribute("aria-hidden") === "true",
+        visible ? JSON.stringify(visible.getAttribute("aria-hidden")) : "none");
+      const spoken = el && el.querySelector(".sr-only");
+      check("ai token rate: the hidden twin describes the numbers",
+        !!spoken && /tokens/.test(spoken.textContent),
+        spoken ? JSON.stringify(spoken.textContent) : "no twin");
+
+      const raw = window.localStorage.getItem("nb:aiChats");
+      let stored = null;
+      try { stored = raw ? JSON.parse(raw) : null; } catch (_) { stored = null; }
+      const storedMsgs = [];
+      if (stored && Array.isArray(stored.chats)) {
+        for (const c of stored.chats) {
+          for (const m of (c.conversation || [])) storedMsgs.push(m);
+        }
+      }
+      check("ai token rate: the stats are never persisted",
+        !!raw && storedMsgs.length >= 2 &&
+        storedMsgs.every((m) =>
+          Object.keys(m).sort().join(",") === "content,role") &&
+        raw.indexOf("statsEl") === -1 && raw.indexOf("tok/s") === -1 &&
+        raw.indexOf("predicted_") === -1 && raw.indexOf("timings") === -1,
+        "msgs=" + storedMsgs.length + " keys=" +
+        JSON.stringify(storedMsgs.map((m) => Object.keys(m).sort().join(","))));
+
+      const before = trLog().querySelectorAll(".ai-turn-stats").length;
+      window.NB.ai._resetMemoryForTests();
+      window.NB.ai._restoreHistoryForTests(trLog());
+      await tick(100);
+      check("ai token rate: a restored transcript shows no line",
+        before === 1 && trLog().querySelectorAll(".ai-turn-stats").length === 0 &&
+        trBubbles().length === 1,
+        "before=" + before +
+        " after=" + trLog().querySelectorAll(".ai-turn-stats").length +
+        " bubbles=" + trBubbles().length);
+    }
+
+    // Leave the panel idle and the storage clean for later blocks.
+    await trReset();
+  }
+
   console.log("== side-panel AI collapse button ==");
   // The AI view is mounted (with its test config) by the block above;
   // assert its header carries a ‹ collapse button that closes the panel.

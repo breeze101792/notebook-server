@@ -248,6 +248,15 @@
             if (onEvent) onEvent(obj);
             continue;
           }
+          // Provider-supplied token counts and timings (llama.cpp, an
+          // OpenAI-compatible relay) ride the final chunk; forward them
+          // as-is -- this reader measures nothing.
+          if (obj && (obj.usage || obj.timings)) {
+            if (onEvent) onEvent({
+              usage: obj.usage || null,
+              timings: obj.timings || null,
+            });
+          }
           // The relay maps upstream HTTP failures onto an SSE error event
           // (the browser can't read the status of a streaming response
           // once it started), so an in-band {error:true} fails the call.

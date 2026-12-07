@@ -7,9 +7,9 @@ of the two shipped AI design records — `docs/archive/design/ai-composer-redesi
 a recorded reason in §12.
 
 Reference mockup: [`ai-panel-mockup.html`](ai-panel-mockup.html) — dark and light pairs for
-six boards: no provider, a full conversation (user turn, prose, trace, edit card with
-diff, composer with two attachments), streaming with Stop, error with Retry, an ACP turn,
-and the 140 px panel. The phone drawer is not part of this design (§9.2).
+seven boards: no provider, a full conversation with an estimated rate line, streaming with
+Stop and the live rate, a completed reply with provider-exact numbers, the 140 px floor,
+error with Retry, and an ACP turn. The phone drawer is not part of this design (§9.2).
 
 **Normative source.** This document owns the AI view's anatomy, states, copy and CSS
 target. It reads [`foundations.md`](foundations.md) for every token,
@@ -41,7 +41,7 @@ never scrolls (`style.css:296-300`); the view's own log is the scroller.
 │   ├─ .ai-empty                centred, only when the log has no turns
 │   ├─ .ai-msg-user            bubble, right-aligned; sent files below
 │   ├─ .ai-tool-trace          one-line activity row; output is a disclosure
-│   ├─ .ai-msg-assistant       prose; status; turn controls
+│   ├─ .ai-msg-assistant       prose; status; token rate; turn controls
 │   ├─ .ai-error               inside the assistant bubble
 │   ├─ .ai-edit-card           head · description · diff · actions · status
 │   └─ .ai-jump                sticky "Jump to latest", only while scrolled up
@@ -230,6 +230,7 @@ secondary face.
 | Assistant prose | `.ai-msg-assistant` > `.ai-prose-span` | stretch, full measure | none — the page is the surface |
 | Tool trace | `.ai-tool-trace` | stretch | none; a 2 px left rule |
 | Turn status | `.ai-turn-status` | start under the assistant turn | none |
+| Token rate | `.ai-turn-stats` | start, inside the assistant turn, after the prose and status | none |
 | Error | `.ai-error` | inside the assistant bubble | `--danger-soft`, 1 px `--danger` |
 | Edit card | `.ai-edit-card` | stretch | `--surface-raised`, 1 px `--border` |
 | Turn controls | `.ai-turn-control` | Regenerate start, Edit end | none until hover |
@@ -333,6 +334,7 @@ the free width, ellipsizes, and carries the full string in `title`.
 | Stop | 32 px circle, 1 px `--border-strong`, `--surface-raised` face, `--text-primary` glyph; hover `--danger` text and border; `aria-label="Stop generating"` |
 | Stop result | The partial prose stays; a `.ai-turn-status` row "Stopped" appears under it; Regenerate is offered |
 | Live announcement | `.ai-sr-status` announces "Assistant is responding" once at `begin()`, "Reply stopped" at an abort, and "Reply complete" when the stream ends; it never announces deltas (§8) |
+| Token rate | `.ai-turn-stats` under the prose, live while the stream runs (§3.10); it is ordinary text, not a live region |
 
 A completed turn carries no status line: the caret is gone, Stop has become Send, and
 Regenerate is present. A status line appears only for a terminal non-success state.
@@ -411,6 +413,91 @@ which yanks a reader who has scrolled up back to the bottom on every token.
 
 The button is a real `<button>`; it never overlays the composer and never covers the newest
 line for longer than the reader is above the bottom.
+
+### 3.10 Token rate line
+
+A quiet readout of generation speed, one line per assistant reply. It is metadata, not a
+control and not a state: nothing in the panel reads it, and it never announces itself.
+
+**Where.** Inside `.ai-msg-assistant`, after the prose and any cards, after
+`.ai-turn-status` when the turn has one, and before `.ai-turn-control.ai-regenerate`.
+It is part of the reply's group (`aria-label="Assistant reply"`), not a `.ai-chat-log`
+child, because the three meta rows share the turn's `--space-1` rhythm. The log's 12 px
+gap would separate prose from its own readout.
+
+**Why it needs a structural rule.** `renderAssistantContent()` clears the bubble with
+`bubble.innerHTML = ""` on every shape change, and its append fast path updates only the
+last direct `.ai-prose-span` (`ai.js:2155-2189`). The line therefore lives on the round's
+state, is re-appended at the end of every render pass, and the append path must find the
+last direct prose span — never `bubble.lastChild`, which is the rate line once it exists.
+
+**What the numbers are.**
+
+| Value | Source (first match wins) | Rule |
+|---|---|---|
+| Tokens | `timings.predicted_n` → `usage.completion_tokens` → `round(chars / 4)` | The first two are the provider's own count and are shown unmarked; the estimate carries `≈` |
+| Rate | `timings.predicted_per_second` → `tokens / (tLast − tFirst)` | Provider value shown unmarked; the computed rate carries `≈` |
+| First token | `tFirst − t0` | `title` only, never visible |
+| Total time | `tLast − t0` | `title` only |
+
+The window opens at the first content delta, so the queue and prefill wait before the first
+token are not included. The computed rate is an **arrival average**, not a decode clock: the
+browser timestamps a delta when the SSE line is parsed, and every frame delivered in one
+read shares that instant. A coalesced read therefore reads high, and a reply delivered in a
+single read has no window and shows no rate. The floors below gate the computed rate only; a
+provider rate is shown whenever its final chunk carries one, and only that is a real decode
+measurement (`ai-assistant.md`, "Token rate readout").
+
+**Format.**
+
+| Case | Line |
+|---|---|
+| Live, rate available | `≈42 tok/s` |
+| Final, both estimated | `≈1.2k tok · ≈42 tok/s` |
+| Final, exact count, estimated rate | `1,204 tok · ≈42 tok/s` |
+| Final, both from the provider | `1,204 tok · 41.8 tok/s` |
+| Final, no rate (ACP, or a window too short) | `≈14 tok` |
+
+| Rule | Value |
+|---|---|
+| Estimate mark | `≈` glued to the number it qualifies, per field — not once per line |
+| Estimated count < 1000 | integer: `412 tok` |
+| Estimated count ≥ 1000 | one decimal `k`, a trailing `.0` stripped: `1.2k`, `4k`, `12k` |
+| Exact count | grouped integer, never abbreviated: `1,204 tok` |
+| Computed rate | one decimal below 10, integer at 10 and above: `8.4 tok/s`, `42 tok/s` |
+| Provider rate | one decimal below 100, integer above: `41.8 tok/s` |
+| Separator | `·` as its own inline item, so the line may wrap between fields |
+| First paint | when the reply has ≥ 10 deltas and the window is ≥ 300 ms (computed rate only) |
+| Final | the count whenever any text streamed; the rate when the window gate passed, or when the provider reports one |
+| Repaint | at most every 250 ms while streaming |
+| Title (final only) | `First token 0.8 s · 28.6 s total` |
+| Title (live) | none — a tooltip that changes under the pointer is noise |
+
+Two fields never split: each is `white-space: nowrap`, so a wrap happens at the `·` and
+never inside `1.2k` or `tok/s`. A number is never clipped or ellipsized; it wraps.
+
+The line takes the **meta** role — `--text-sm`, `--lh-snug`, `--fw-regular`, `--text-muted`
+(`typography.md` rule 6: a count or a status word is meta). It is not `--text-xs`: that is
+the label role, and this is not a label. The adjacent status row and turn control keep
+their shipped `--text-xs`; the 1 px difference at the default scale is below the visual
+threshold, and this pass does not restyle them.
+
+**State.**
+
+| State | Line |
+|---|---|
+| Before the first delta | absent — no `0 tok/s` placeholder |
+| Streaming below the first-paint threshold | absent |
+| Streaming | the live form; the count is withheld until the turn ends |
+| Completed | the final form; stays for the rest of the session (DOM only) |
+| Stopped | the final form, as on completion: the real count and the last rate; the `Stopped` status row sits above it |
+| Failed | absent when nothing streamed; if deltas arrived first, the count is finalized and the line stays above `.ai-error` |
+| Tool round | each assistant bubble has its own line, before that round's next trace |
+| ACP turn | the count; a rate only if the window qualifies (ACP emits no usage) |
+| Regenerate / Edit | removed with the bubble it annotates |
+| Restored after reload | absent, permanently — never written to `conversation` or `persistHistory()` |
+| 140 px | may wrap to two lines at the separator (measured: `≈120 tok ·` / `≈41 tok/s` in the 116 px content box); no field hidden |
+| Phone | not rendered — the AI view is not on the phone (§9.2) |
 
 ---
 
@@ -713,6 +800,10 @@ its anatomy in [`ai-chat-manager.md`](ai-chat-manager.md) §5.1.
 | `Conversation` (log aria-label) | new | §8.1 |
 | `Your message` / `Assistant reply` (turn group aria-label) | new | §8.1 |
 | `Stopped` | new | §3.5 |
+| `≈1.2k tok · ≈42 tok/s` (token rate, both estimated) | new | §3.10 |
+| `1,204 tok · 41.8 tok/s` (token rate, provider-reported) | new | §3.10 |
+| `First token 0.8 s · 28.6 s total` (rate `title`, final only) | new | §3.10 |
+| `About 1,200 tokens at about 42 tokens per second.` (rate, visually hidden twin) | new | §3.10 |
 | `AI request failed: <message>` | shipped (label split for styling) | `ai.js:1718` |
 | `Retry` (turn control, error state) | new label; same action | §3.6 |
 | `Retry the last request` (title) | new | §3.6 |
@@ -782,12 +873,19 @@ composer is disabled. Keep it as a backstop.
 | Each turn | `role="group"` + `aria-label="Your message"` / `"Assistant reply"` |
 | Composer | `<form>` + `<textarea aria-label="Message">` |
 | Status | `.ai-sr-status.sr-only` `role="status" aria-live="polite"`, visually hidden by the existing `.sr-only` rule (`style.css:4406`) |
+| Token rate | `.ai-turn-stats` is not a control and not a live region. Its visible line is `aria-hidden="true"`; a `.sr-only` twin inside the same node carries a speakable sentence. The twin updates at the paint rate but never announces |
 | Errors | `role="alert"` on `.ai-error` and on attachment error chips |
 | Card | `role="group"` + `aria-label="Proposed patch to <path>"` / `"Proposed new file <path>"` |
 
 The log is `aria-live="off"` deliberately. A live log would announce every streamed token;
 the hidden status region announces the two facts a screen-reader user needs — the reply
 started and it stopped or failed. The reply itself is read on demand.
+
+The rate line is read in place: prose, then the turn status, then the rate, then
+Regenerate. Its visible text (`≈`, `tok/s`) is hidden from assistive technology because
+neither reads acceptably; the hidden twin says "About 1,200 tokens at about 42 tokens per
+second." A reader who lands on it mid-stream hears whatever value is current; no
+announcement interrupts the reply.
 
 ### 8.2 Focus order and keys
 
@@ -1231,6 +1329,22 @@ last AI rule. No existing rule is reordered, and no token block is moved.
   border-radius: var(--radius-circle);
   background: var(--text-muted);
 }
+
+.ai-turn-stats {
+  margin-top: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--lh-snug);
+  font-variant-numeric: tabular-nums;
+}
+.ai-stats-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-1);
+}
+.ai-stats-num { white-space: nowrap; }
+.ai-stats-sep { font-variant-numeric: normal; }
 
 .ai-stream-caret {
   display: inline-block;
@@ -1723,6 +1837,12 @@ deleted:
 | **AC22** | Reduced motion removes every new animation and transition | `style.css` | The caret, trace dot, chevron and button transitions are inert |
 | **AC23** | No dependency or build step is added | repo | No `package.json` dependency change, no new asset, the mockup is one file |
 | **AC24** | A trace with output is a disclosure; an ACP trace is a plain row | `ai.js` | A `read` row is a `<details>` with the summary `read · path · n chars` and the output in `.ai-tool-body`; an ACP row is a `<div>` with `.ai-tool-name` and no chevron; `.ai-tool-trace`, `.ai-tool-name` and `.ai-tool-out` are unchanged (`tests/dom/test_dom.js:30640-30643`, `:33091-33097`) |
+| **AC25** | Each assistant reply carries one rate line in the fixed slot | `ai.js` | `.ai-msg-assistant > .ai-turn-stats` follows the last `.ai-prose-span`, follows `.ai-turn-status` when present, and precedes `.ai-turn-control.ai-regenerate`; absent on the user turn and on a round that streamed no text |
+| **AC26** | The line's copy follows §3.10 exactly | `ai.js` | A 1,204-token stream with no provider numbers renders `≈1.2k tok · ≈42 tok/s`; the estimate mark is per field; live shows the rate only; the separator is its own element |
+| **AC27** | Provider numbers win and drop the mark | `ai.js` | A final chunk carrying `timings` renders `1,204 tok · 41.8 tok/s`; one carrying only `usage` keeps the `≈` on the rate |
+| **AC28** | The line never persists and never announces | `ai.js` | `localStorage["nb:aiChats"]` contains no stats field after a turn; `.ai-turn-stats` has no `role` and no `aria-live`; its visible text is `aria-hidden="true"` and a `.sr-only` twin carries the sentence; a reload shows no line |
+| **AC29** | The line wraps rather than clips | `style.css`, mockup | At 140 px and at `--font-scale` 1.3 the line wraps at the separator; `.ai-stats-num` is `white-space: nowrap`; no `text-overflow` and no field is hidden |
+| **AC30** | The line does not break the streaming renderer | `ai.js` | With the line present, a delta still updates the last prose span; the append path selects the last direct `.ai-prose-span`, not `bubble.lastChild`; a shape change re-appends the line (`tests/dom/test_dom.js`) |
 
 The existing tests that already cover this surface and must stay green:
 `tests/dom/test_dom.js:30549` (mount), `:30640-30643` (read trace), `:30650-30676` (diff,
@@ -1785,6 +1905,10 @@ Two assertions change with this spec, and must be updated in the same commit:
 - **No colour literals in the AI rules.** The diff tints are the two new colour tokens.
 - **No "typing" indicator with three animated dots.** The caret and Stop are the signal;
   a second animation adds noise.
+- **No speed chart, sparkline, colour ramp, icon or history in the rate line.** It is one
+  muted sentence of numbers; a graph would need per-token history the panel does not keep.
+- **No persistence of the rate.** It is derived from a stream that no longer exists after
+  a reload; storing it would invent a number for a reply the client did not measure.
 
 ---
 
@@ -1812,6 +1936,7 @@ Two assertions change with this spec, and must be updated in the same commit:
 | Composer glyphs | 18 (SVG attributes) | `--icon-md` 16 | `ai.js:2330`, `:2365`, `:2375` |
 | Trace output | always open, 9 em | disclosure, 96 max | `style.css:5672-5681` |
 | Turn control | ≈18 high, opacity `.4` | 24 high, `--opacity-disabled`, focus offset 2 | `style.css:5195-5229` |
+| Token rate line | none | `.ai-turn-stats` under the reply: `--text-sm` (meta), `--text-muted`, tabular numerals, live ≤ 4 Hz | new, §3.10 |
 | Reading chip | `opacity: .55` | no opacity; "reading…" in the size cell | `style.css:5569` |
 | Trace name | CSS `text-transform: uppercase` | as given (ACP titles keep case) | `style.css:5656-5665` |
 | Diff code | `--ok` / `--danger` | `--text-primary`; sign carries colour | `style.css:5377-5389` |

@@ -101,6 +101,21 @@
    * enriches immediately. */
   const AI_BLOCK_ENRICH_MS = 400;
 
+  /* Token rate readout (§3.10): the estimate assumes four characters per
+   * token; a live rate needs ten deltas and a 300 ms window, and repaints
+   * no more than about four times a second. */
+  const AI_CHARS_PER_TOKEN = 4;
+  const AI_STATS_MIN_DELTAS = 10;
+  const AI_STATS_MIN_MS = 300;
+  const AI_STATS_PAINT_MS = 250;
+  const AI_STATS_K = 1000;
+  const AI_STATS_GROUP = 3;
+  const AI_STATS_DECIMALS = 1;
+  const AI_STATS_RATE_DECIMAL_BELOW = 10;
+  const AI_STATS_PROVIDER_DECIMAL_BELOW = 100;
+  const AI_STATS_GROUP_RE =
+    new RegExp("\\B(?=(\\d{" + AI_STATS_GROUP + "})+(?!\\d))", "g");
+
   /* Attachments: local text files inlined into the user turn, and local
    * images sent as content parts. The slot count and the per-file source
    * cap are reserved synchronously at selection time so an in-flight read
@@ -2148,6 +2163,167 @@
     return frag;
   }
 
+  /* Token rate line (§3.10): the round's own count and rate, muted and
+   * never announced. The visible fields are aria-hidden and a .sr-only
+   * twin carries the sentence; provider numbers replace the estimate
+   * per field. It is DOM-only and never written to the transcript. */
+
+  function statsGrouped(n) {
+    return String(n).replace(AI_STATS_GROUP_RE, ",");
+  }
+
+  function statsEstimatedCount(n) {
+    if (n < AI_STATS_K) return String(n);
+    return (n / AI_STATS_K).toFixed(AI_STATS_DECIMALS)
+      .replace(/\.0$/, "") + "k";
+  }
+
+  function statsTokenWord(n) {
+    return n === 1 ? "token" : "tokens";
+  }
+
+  function statsTokenCount(stats) {
+    const timing = stats.timings;
+    if (timing && Number.isFinite(timing.predicted_n) &&
+        timing.predicted_n > 0) {
+      return { tokens: Math.round(timing.predicted_n), exact: true };
+    }
+    const usage = stats.usage;
+    if (usage && Number.isFinite(usage.completion_tokens) &&
+        usage.completion_tokens > 0) {
+      return { tokens: Math.round(usage.completion_tokens), exact: true };
+    }
+    return {
+      tokens: Math.max(1, Math.round(stats.chars / AI_CHARS_PER_TOKEN)),
+      exact: false,
+    };
+  }
+
+  function statsRateNumber(rate) {
+    const limit = rate.exact ? AI_STATS_PROVIDER_DECIMAL_BELOW
+      : AI_STATS_RATE_DECIMAL_BELOW;
+    return rate.value < limit
+      ? rate.value.toFixed(AI_STATS_DECIMALS)
+      : String(Math.round(rate.value));
+  }
+
+  function statsRate(stats, tokens, gate) {
+    const timing = stats.timings;
+    if (timing && Number.isFinite(timing.predicted_per_second) &&
+        timing.predicted_per_second > 0) {
+      return { value: timing.predicted_per_second, exact: true };
+    }
+    if (!gate) return null;
+    const ms = stats.tLast - stats.tFirst;
+    if (!(ms > 0)) return null;
+    return { value: tokens / (ms / AI_STATS_K), exact: false };
+  }
+
+  /* The live form carries the rate only; the final form carries the count
+   * and, when its computed window qualified or the provider reported one,
+   * the rate. */
+  function statsView(stats, final) {
+    const gate = stats.deltas >= AI_STATS_MIN_DELTAS &&
+      stats.tFirst !== null && stats.tLast !== null &&
+      stats.tLast - stats.tFirst >= AI_STATS_MIN_MS;
+    const count = statsTokenCount(stats);
+    const rate = statsRate(stats, count.tokens, gate);
+    if (!final && (!gate || !rate)) return null;
+    if (!final) {
+      const value = statsRateNumber(rate);
+      return {
+        fields: [(rate.exact ? "" : "≈") + value + " tok/s"],
+        spoken: (rate.exact ? "" : "About ") + value + " tokens per second.",
+        title: null,
+      };
+    }
+    const countText = count.exact
+      ? statsGrouped(count.tokens)
+      : "≈" + statsEstimatedCount(count.tokens);
+    const word = statsTokenWord(count.tokens);
+    const fields = [countText + " tok"];
+    let spoken = count.exact
+      ? statsGrouped(count.tokens) + " " + word
+      : "About " + statsSpokenEstimate(count.tokens) + " " + word;
+    if (rate) {
+      const value = statsRateNumber(rate);
+      fields.push((rate.exact ? "" : "≈") + value + " tok/s");
+      spoken += " at " + (rate.exact ? "" : "about ") + value +
+        " tokens per second";
+    }
+    return {
+      fields,
+      spoken: spoken + ".",
+      title: statsTitle(stats),
+    };
+  }
+
+  function statsSpokenEstimate(n) {
+    if (n < AI_STATS_K) return String(n);
+    return statsGrouped(
+      Math.round((n / AI_STATS_K).toFixed(AI_STATS_DECIMALS) * AI_STATS_K));
+  }
+
+  function statsTitle(stats) {
+    if (stats.tFirst === null || stats.tLast === null) return null;
+    return "First token " +
+      ((stats.tFirst - stats.t0) / AI_STATS_K).toFixed(AI_STATS_DECIMALS) +
+      " s · " +
+      ((stats.tLast - stats.t0) / AI_STATS_K).toFixed(AI_STATS_DECIMALS) +
+      " s total";
+  }
+
+  function paintStats(bubble, state, stats, final) {
+    const view = statsView(stats, final);
+    if (!view) return null;
+    let el = state.statsEl;
+    if (!el) {
+      el = document.createElement("span");
+      el.className = "ai-turn-stats";
+      state.statsEl = el;
+    }
+    if (view.title) el.title = view.title;
+    else el.removeAttribute("title");
+    const line = document.createElement("span");
+    line.className = "ai-stats-line";
+    line.setAttribute("aria-hidden", "true");
+    view.fields.forEach((text, i) => {
+      if (i) {
+        const sep = document.createElement("span");
+        sep.className = "ai-stats-sep";
+        sep.textContent = "·";
+        line.appendChild(document.createTextNode(" "));
+        line.appendChild(sep);
+        line.appendChild(document.createTextNode(" "));
+      }
+      const num = document.createElement("span");
+      num.className = "ai-stats-num";
+      num.textContent = text;
+      line.appendChild(num);
+    });
+    const spoken = document.createElement("span");
+    spoken.className = "sr-only";
+    spoken.textContent = view.spoken;
+    el.replaceChildren(line, spoken);
+    if (!el.parentNode) {
+      /* A failed turn appends its error before the finally finalizes, so
+       * the line lands above it. */
+      bubble.insertBefore(el, bubble.querySelector(".ai-error"));
+    }
+    return el;
+  }
+
+  function finalizeStats(bubble, state, stats) {
+    if (stats.chars <= 0) {
+      if (state.statsEl) {
+        state.statsEl.remove();
+        state.statsEl = null;
+      }
+      return;
+    }
+    paintStats(bubble, state, stats, true);
+  }
+
   /* Streaming bubble renderer: re-parses the whole text on every delta;
    * when the structure is unchanged, updates only the last prose node.
    * Prose renders as markdown (headings, lists, code fences, tables) and
@@ -2161,10 +2337,14 @@
     if (shape === state.lastShape) {
       const last = parsed.segments[parsed.segments.length - 1];
       if (last && last.type === "text") {
-        const node = bubble.lastChild;
-        if (node && node.classList && node.classList.contains("ai-prose-span")) {
-          node.replaceChildren(renderMarkdown(last.text));
+        let node = null;
+        for (const child of bubble.children) {
+          if (child.classList.contains("ai-prose-span")) node = child;
         }
+        if (node) node.replaceChildren(renderMarkdown(last.text));
+      }
+      if (state.statsEl && state.statsEl !== bubble.lastElementChild) {
+        bubble.appendChild(state.statsEl);
       }
       scrollLog(bubble.parentNode);
       if (!hasOpenFence(fullText)) scheduleEnrich(bubble);
@@ -2184,6 +2364,7 @@
       }
       // tool segments render nothing here; the tool loop handles them
     }
+    if (state.statsEl) bubble.appendChild(state.statsEl);
     scrollLog(bubble.parentNode);
     if (!hasOpenFence(fullText)) scheduleEnrich(bubble);
   }
@@ -2492,14 +2673,38 @@
       }
       const bubble = appendMessage(log, "assistant", "");
       lastBubble = bubble;
-      const state = { lastShape: "" };
+      const state = { lastShape: "", statsEl: null };
       let text = "";
+      const stats = {
+        chars: 0,
+        deltas: 0,
+        t0: performance.now(),
+        tFirst: null,
+        tLast: null,
+        usage: null,
+        timings: null,
+        paintAt: 0,
+      };
       try {
         await NB.api.aiChat(
           { server: currentServer, messages: built.messages },
-          (delta) => { text += delta; renderAssistantContent(bubble, text, state); },
+          (delta) => {
+            const now = performance.now();
+            stats.chars += delta.length;
+            stats.deltas += 1;
+            if (stats.tFirst === null) stats.tFirst = now;
+            stats.tLast = now;
+            text += delta;
+            renderAssistantContent(bubble, text, state);
+            if (now - stats.paintAt >= AI_STATS_PAINT_MS &&
+                paintStats(bubble, state, stats, false)) {
+              stats.paintAt = now;
+            }
+          },
           ui.signal(),
           (frame) => {
+            if (frame.usage) stats.usage = frame.usage;
+            if (frame.timings) stats.timings = frame.timings;
             /* ACP agents run their own tool loop inside one turn, which can
              * take minutes; a trace frame keeps the panel from looking
              * frozen. Insert above the still-growing answer bubble so the
@@ -2534,6 +2739,8 @@
           }
         }
         break;
+      } finally {
+        finalizeStats(bubble, state, stats);
       }
       renderAssistantContent(bubble, text, state);
       /* The stream settled: render its special fences now instead of on

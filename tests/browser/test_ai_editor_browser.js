@@ -142,7 +142,17 @@ function startStubServer() {
         stubRequests.push(body);
         const prompt = lastUserText(body);
         let reply = "ASSISTANT_PROSE_OK from the local stub.";
-        if (prompt.includes("REJECT_PATCH")) {
+        /* The token-rate turn: the reply streams, then a final chunk
+         * carries llama.cpp's own count and rate, which the proxy relays
+         * verbatim and the panel renders unmarked. */
+        let providerFrame = null;
+        if (prompt.includes("TOKEN_RATE")) {
+          reply = "The token rate readout is under this reply.";
+          providerFrame = {
+            choices: [{ delta: {} }],
+            timings: { predicted_n: 1204, predicted_per_second: 41.8 },
+          };
+        } else if (prompt.includes("REJECT_PATCH")) {
           reply = "Proposed change.\n\n" + toolFence({
             tool: "patch",
             path: TARGET,
@@ -181,6 +191,9 @@ function startStubServer() {
         for (const chunk of chunksOf(reply, 24)) {
           res.write("data: " + JSON.stringify(
             { choices: [{ delta: { content: chunk } }] }) + "\n\n");
+        }
+        if (providerFrame) {
+          res.write("data: " + JSON.stringify(providerFrame) + "\n\n");
         }
         res.write("data: [DONE]\n\n");
         res.end();
@@ -939,6 +952,58 @@ async function main() {
     check("ai panel: the proxy sent the configured model upstream",
       stubRequests.length > 0 && stubRequests[stubRequests.length - 1].model === "stub-model",
       JSON.stringify(stubRequests[stubRequests.length - 1] || null));
+
+    /* ---- token rate line: provider numbers through the real proxy --- *
+     * The stub's last chunk carries timings, so the panel must render the
+     * provider's exact count and rate with no estimate mark. The live
+     * cadence is not driven here: the stub writes every frame at once, so
+     * the window is under the 300 ms floor by design. */
+    await sendAi(page, "TOKEN_RATE please");
+    await page.waitForFunction(() => {
+      const els = document.querySelectorAll(
+        "#ai-chat-log .ai-msg-assistant .ai-turn-stats .ai-stats-line");
+      const el = els[els.length - 1];
+      if (!el || el.textContent.indexOf("1,204 tok") === -1) return false;
+      const bubble = el.closest(".ai-msg-assistant");
+      return !!bubble &&
+        !!bubble.querySelector(".ai-turn-control.ai-regenerate");
+    }, null, { timeout: 20000 });
+    const rateLine = await page.evaluate(() => {
+      const els = document.querySelectorAll(
+        "#ai-chat-log .ai-msg-assistant .ai-turn-stats");
+      const el = els[els.length - 1];
+      if (!el) return null;
+      const line = el.querySelector(".ai-stats-line");
+      const spoken = el.querySelector(".sr-only");
+      const bubble = el.closest(".ai-msg-assistant");
+      const regen = bubble && bubble.querySelector(".ai-turn-control.ai-regenerate");
+      return {
+        text: line ? line.textContent : "",
+        hidden: line ? line.getAttribute("aria-hidden") : null,
+        spoken: spoken ? spoken.textContent : "",
+        role: el.getAttribute("role"),
+        live: el.getAttribute("aria-live"),
+        title: el.getAttribute("title") || "",
+        beforeRegen: !!(regen && (el.compareDocumentPosition(regen) &
+          Node.DOCUMENT_POSITION_FOLLOWING)),
+      };
+    });
+    check("ai token rate: the panel renders the provider's exact final line",
+      !!rateLine && rateLine.text === "1,204 tok · 41.8 tok/s",
+      rateLine ? JSON.stringify(rateLine.text) : "no line");
+    check("ai token rate: the final line carries no estimate mark",
+      !!rateLine && rateLine.text.indexOf("≈") === -1,
+      rateLine ? JSON.stringify(rateLine.text) : "no line");
+    check("ai token rate: the line is muted metadata, not a live region",
+      !!rateLine && rateLine.role === null && rateLine.live === null &&
+      rateLine.hidden === "true" && /tokens/.test(rateLine.spoken),
+      rateLine ? JSON.stringify({ role: rateLine.role, live: rateLine.live,
+        hidden: rateLine.hidden, spoken: rateLine.spoken }) : "no line");
+    check("ai token rate: the line sits inside the reply, before Regenerate",
+      !!rateLine && rateLine.beforeRegen === true &&
+      /^First token \d+\.\d s · \d+\.\d s total$/.test(rateLine.title),
+      rateLine ? JSON.stringify({ before: rateLine.beforeRegen,
+        title: rateLine.title }) : "no line");
 
     /* ---- AI tool loop: apply --------------------------------------- */
     const editsBeforeApply = editPosts.length;

@@ -6133,6 +6133,24 @@ body > #nb-menu .submenu.open {
   cursor: default;
 }
 
+/* Token rate readout under the reply (§3.10). Meta role: muted, tabular
+ * numerals, wrapping at the separator rather than clipping a field. */
+.ai-turn-stats {
+  margin-top: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--lh-snug);
+  font-variant-numeric: tabular-nums;
+}
+.ai-stats-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-1);
+}
+.ai-stats-num { white-space: nowrap; }
+.ai-stats-sep { font-variant-numeric: normal; }
+
 .ai-error {
   border: var(--stroke-1) solid var(--danger);
   border-radius: var(--radius-md);

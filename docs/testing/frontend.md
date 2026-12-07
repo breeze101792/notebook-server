@@ -145,6 +145,14 @@ setting the top-level name with no per-profile flag, the add form offering
 only launchable unclaimed agents, a refused save showing the server message
 and rolling the model field back, and the empty/filter cases.
 
+The `== ai token rate ==` block drives the §3.10 readout through gapped
+`{frames, gapMs}` streams: the live form (rate only) and its repaint cap
+(counted as distinct text writes with a `MutationObserver` on the log), the
+final estimated and provider-reported forms, the short-reply count-only case,
+a shape change that keeps the line inside the reply bubble, Stop and a
+mid-stream failure, one line per tool round, and the absence of persistence
+or announcement.
+
 Scroll assertions target `#viewer-scroll` (the only scroll container);
 `#viewer-content` is the non-scrolling page that holds the markdown and, in
 `scroll` mode, the wallpaper. The hybrid checks assert that the page never
@@ -638,8 +646,10 @@ The audit suites cover the rest of the app end to end:
   the login rate limiter, tokens, HTML download, PDF pagination, service
   worker scope/cache/offline reload.
 - `test_ai_editor_browser.js` — CodeMirror editing, undo/redo, per-file
-  draft recovery, VIM mode, the AI tool loop with a local stub provider, and
-  ACP with the stub agent.
+  draft recovery, VIM mode, the AI tool loop with a local stub provider, the
+  token-rate line's final provider form end to end (its live cadence is
+  driven in `tests/dom/test_dom.js`, since this stub writes every frame at
+  once), and ACP with the stub agent.
 - `test_ai_blocks_browser.js` — the AI panel's reply bubbles render the
   shared special fences like a note: one streamed reply carries all six
   (mermaid, wavedrom, math, dot, svg, html-live) and five become their
