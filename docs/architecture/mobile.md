@@ -212,7 +212,7 @@ Edits:
 
 `app.py` gains only the two public icon routes (`/apple-touch-icon.png`,
 `/apple-touch-icon-precomposed.png`); no notebook route changes. The manifest
-gains `id`, `lang`, `dir` and the opaque full-bleed v3 icon set (see
+gains `id`, `lang`, `dir` and the opaque v4 icon set (see
 `docs/ui/app-icon.md` for the geometry). The renderer doc contract
 (`ai.js`/`agent.md`) is untouched — no fence or version change.
 

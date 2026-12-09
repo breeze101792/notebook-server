@@ -375,8 +375,8 @@ and then removed.
 
 `static/manifest.json` declares `display: "standalone"`, name
 `"Notebook"`, `start_url` `/`, and the icon set (192, 512, 1024, all opaque
-full-bleed PNG, declared `any` and `maskable`). The phone Home Screen icon is
-`/static/icons/apple-touch-icon-v3.png` (180 px); the root
+PNG of the brand mark on paper, declared `any` and `maskable`). The phone Home
+Screen icon is `/static/icons/apple-touch-icon-v4.png` (180 px); the root
 `/apple-touch-icon.png` and
 `/apple-touch-icon-precomposed.png` routes serve the same file because iOS
 probes those paths. Without them the SPA catch-all answered with HTML and iOS

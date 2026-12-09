@@ -803,22 +803,22 @@ class TestWebAppManifest(BaseTest):
             self.assertTrue(r.get_data().startswith(self.PNG_MAGIC), path)
             r.close()
 
-    def test_v3_icons_are_served(self):
-        for name in ("apple-touch-icon-v3.png", "icon-192-v3.png",
-                     "icon-512-v3.png", "icon-1024-v3.png"):
+    def test_v4_icons_are_served(self):
+        for name in ("apple-touch-icon-v4.png", "icon-192-v4.png",
+                     "icon-512-v4.png", "icon-1024-v4.png"):
             r = self.client.get("/static/icons/" + name)
             self.assertEqual(r.status_code, 200, name)
             self.assertEqual(r.mimetype, "image/png", name)
             self.assertTrue(r.get_data().startswith(self.PNG_MAGIC), name)
             r.close()
 
-    def test_index_links_the_v3_icon_and_theme_colour(self):
+    def test_index_links_the_v4_icon_and_theme_colour(self):
         body = self.client.get("/").get_data(as_text=True)
         self.assertIn('rel="apple-touch-icon"', body)
-        self.assertIn("/static/icons/apple-touch-icon-v3.png", body)
+        self.assertIn("/static/icons/apple-touch-icon-v4.png", body)
         self.assertIn('name="theme-color"', body)
 
-    def test_manifest_declares_the_v3_icons(self):
+    def test_manifest_declares_the_v4_icons(self):
         r = self.client.get("/static/manifest.json")
         self.assertEqual(r.status_code, 200)
         m = json.loads(r.get_data(as_text=True))
@@ -829,7 +829,7 @@ class TestWebAppManifest(BaseTest):
         self.assertIn("192x192", sizes)
         self.assertIn("512x512", sizes)
         self.assertEqual({i["purpose"] for i in m["icons"]}, {"any", "maskable"})
-        self.assertTrue(all(i["src"].endswith("-v3.png") for i in m["icons"]))
+        self.assertTrue(all(i["src"].endswith("-v4.png") for i in m["icons"]))
 
 
 class TestFileRead(BaseTest):

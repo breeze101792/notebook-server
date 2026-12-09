@@ -86,7 +86,9 @@
 /* Bumped v42 -> v43: the phone Settings sheet is now a full page, and the
  * rail is five views plus More with a side gutter, so the shell, style.css,
  * mobile.js, activity.js and the status-bar meta must refresh together. */
-const CACHE = "notebook-v43";
+/* Bumped v43 -> v44: the app icon is the brand mark on a paper tile now, so
+ * the three precached icon files change name. */
+const CACHE = "notebook-v44";
 // Only the assets needed to boot are precached. The heavy on-demand
 // renderer bundles (mermaid, graphviz, CodeMirror, KaTeX, WaveDrom) are
 // deliberately NOT listed: precaching 6.8MB at install would make the
@@ -97,9 +99,9 @@ const PRECACHE = [
   "/",
   "/static/manifest.json",
   "/static/favicon.svg",
-  "/static/icons/icon-192-v3.png",
-  "/static/icons/icon-512-v3.png",
-  "/static/icons/apple-touch-icon-v3.png",
+  "/static/icons/icon-192-v4.png",
+  "/static/icons/icon-512-v4.png",
+  "/static/icons/apple-touch-icon-v4.png",
   "/static/css/style.css",
   "/static/css/vimnav.css",
   "/static/vendor/marked.min.js",

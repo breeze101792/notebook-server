@@ -1378,7 +1378,7 @@ def index():
 def apple_touch_icon():
     return send_from_directory(
         os.path.join(BASE_DIR, "static", "icons"),
-        "apple-touch-icon-v3.png",
+        "apple-touch-icon-v4.png",
         mimetype="image/png",
     )
 

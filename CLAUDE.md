@@ -655,7 +655,7 @@ browser/hardware back, Esc, and the top-bar back leave editing before they
 navigate; the exit path saves like a tab switch (autosave flush, otherwise a
 stashed draft). No source/CM6 editor, tabs, TOC, AI, export, offline or PWA
 install on the phone (plain HTTP is not a secure context).
-The Home Screen icon is `static/icons/apple-touch-icon-v3.png`; the root
+The Home Screen icon is `static/icons/apple-touch-icon-v4.png`; the root
 `/apple-touch-icon.png` and `/apple-touch-icon-precomposed.png` routes serve it
 because iOS probes those paths, and the SPA catch-all used to answer with HTML.
 Docs: `docs/architecture/mobile.md`, `docs/design/mobile-shell.md`,
