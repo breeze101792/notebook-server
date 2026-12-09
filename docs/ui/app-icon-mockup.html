@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home Screen icon — fix candidates</title>
+<style>
+:root{
+  --font-ui:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --mono:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --page:#0f1013; --panel:#171920; --panel-2:#1e2029; --line:#2b2e38;
+  --text:#e6e8ee; --muted:#8d93a3; --faint:#5f6574; --accent:#7c9cff;
+  --cream:#f7f3e8; --spine:#4a6fa5; --spine-dark:#3b5a8c;
+  --fold:#e07050; --fold-dark:#c0553a; --ink:#7d7568;
+  --squircle:22.37%;            /* iOS corner mask, continuous-corner approx */
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0; padding:40px 32px 96px;
+  background:var(--page); color:var(--text);
+  font:400 15px/1.55 var(--font-ui);
+}
+.wrap{max-width:1240px; margin:0 auto}
+h1{font-size:26px; line-height:1.2; margin:0 0 6px; letter-spacing:-.01em}
+h2{font-size:13px; font-weight:600; letter-spacing:.09em; text-transform:uppercase;
+   color:var(--muted); margin:52px 0 16px; padding-bottom:8px; border-bottom:1px solid var(--line)}
+p{margin:0 0 10px; max-width:74ch; color:var(--muted)}
+p b, li b{color:var(--text); font-weight:600}
+code{font:400 12.5px var(--mono); color:#c8cee0; background:var(--panel-2);
+     padding:1px 5px; border-radius:4px}
+.lede{color:var(--muted); font-size:16px; max-width:78ch}
+.status{display:inline-block; font:600 10.5px/1 var(--mono); letter-spacing:.08em;
+        text-transform:uppercase; color:#0f1013; background:var(--accent);
+        padding:5px 8px; border-radius:3px; margin-bottom:16px}
+
+/* ---- the iOS tile -------------------------------------------------- */
+.tile{border-radius:var(--squircle); overflow:hidden; display:block;
+      flex:0 0 auto; background:#000; position:relative}
+.tile svg, .tile img{display:block; width:100%; height:100%}
+.s180{width:180px; height:180px}
+.s120{width:120px; height:120px}
+.s87 {width:87px;  height:87px}   /* Settings, Spotlight */
+.s80 {width:80px;  height:80px}
+.s60 {width:60px;  height:60px}   /* Home Screen */
+.s40 {width:40px;  height:40px}
+.s29 {width:29px;  height:29px}   /* notifications */
+
+/* ---- 1. what ships now --------------------------------------------- */
+.now{display:flex; gap:36px; align-items:flex-start; flex-wrap:wrap}
+.now figure{margin:0}
+.pair{display:flex; gap:14px; align-items:center}
+.ladder{display:flex; gap:12px; align-items:flex-end; margin-top:16px}
+.cand .ladder{gap:10px}
+
+/* ---- 2. candidates -------------------------------------------------- */
+.cands{display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:20px}
+.cand{background:var(--panel); border:1px solid var(--line); border-radius:12px;
+      padding:20px 20px 18px; display:flex; flex-direction:column; gap:14px}
+.cand--pick{border-color:#3a4a78; box-shadow:0 0 0 1px #26314f inset}
+.cand .pair{flex-direction:column; align-items:flex-start; gap:14px}
+.cand .ladder{margin-top:0}
+.cand h3{font-size:15px; margin:0; display:flex; align-items:center; gap:8px}
+.badge{font:600 10px/1 var(--mono); letter-spacing:.07em; text-transform:uppercase;
+       color:#0f1013; background:#8fe0a8; padding:4px 6px; border-radius:3px}
+.badge.neutral{background:var(--faint); color:#0f1013}
+.cand p{font-size:13.5px; max-width:none}
+.verdict{font-size:13px; color:var(--muted); margin:0; padding-top:2px;
+         border-top:1px solid var(--line)}
+.verdict b{color:var(--text)}
+.against{font:400 12px var(--mono); color:#e0a08f}
+
+/* ---- 3. home screen board ------------------------------------------ */
+.boards{display:flex; gap:24px; flex-wrap:wrap; margin-top:4px}
+.boardwrap{display:flex; flex-direction:column; gap:10px}
+.bcap{font:400 11.5px var(--mono); color:var(--muted); text-align:center}
+.board{width:390px; flex:0 0 auto; border-radius:26px; padding:30px 22px 18px;
+       border:1px solid #34384a;
+       background:
+         radial-gradient(120% 90% at 15% 0%, #2b3a63 0%, transparent 60%),
+         radial-gradient(120% 110% at 90% 100%, #4a2f52 0%, transparent 62%),
+         linear-gradient(160deg, #101320, #1a1c26 55%, #14161f);
+       box-shadow:0 18px 40px -20px #000 inset}
+.grid{display:grid; grid-template-columns:repeat(4, 60px); gap:22px 26px; justify-content:center}
+.app{display:flex; flex-direction:column; align-items:center; gap:7px}
+.app .label{font-size:11px; color:#fff; text-shadow:0 1px 3px #0009; letter-spacing:.01em;
+            white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:72px}
+.ghost{width:60px; height:60px; border-radius:var(--squircle);
+       background:linear-gradient(160deg, #3a3f52, #2a2e3c);
+       border:1px solid #ffffff14}
+.ghost.o{background:linear-gradient(160deg,#5a4530,#3a2f22)}
+.ghost.g{background:linear-gradient(160deg,#2f4a3d,#22302a)}
+.ghost.b{background:linear-gradient(160deg,#33405f,#232a3d)}
+
+/* ---- 4. surfaces + table ------------------------------------------- */
+.surfaces{display:grid; grid-template-columns:repeat(3, minmax(0,1fr));
+          border-radius:10px; overflow:hidden; border:1px solid var(--line)}
+.surf{padding:28px 22px; display:flex; flex-direction:column; align-items:center; gap:12px}
+.surf + .surf{border-left:1px solid var(--line)}
+.surf.white{background:#fff}
+.surf.black{background:#000}
+.surf.check{background-image:
+  linear-gradient(45deg,#2a2d36 25%,transparent 25%,transparent 75%,#2a2d36 75%),
+  linear-gradient(45deg,#2a2d36 25%,transparent 25%,transparent 75%,#2a2d36 75%);
+  background-color:#15171d; background-size:16px 16px; background-position:0 0, 8px 8px}
+.surf span{font:400 11px var(--mono); color:#8d93a3; letter-spacing:.02em}
+.surf.check span{color:#cfd4e2; background:#0f1013cc; padding:3px 7px; border-radius:3px}
+.surf.white span{color:#6b7280}
+table{border-collapse:collapse; width:100%; margin-top:8px; font-size:13.5px}
+th,td{text-align:left; padding:9px 12px; border-bottom:1px solid var(--line); vertical-align:top}
+th{font:600 11px var(--mono); letter-spacing:.06em; text-transform:uppercase; color:var(--muted)}
+td.num{font:400 12.5px var(--mono); color:#c8cee0; white-space:nowrap}
+.foot{margin-top:44px; padding-top:16px; border-top:1px solid var(--line);
+      font:400 12px var(--mono); color:var(--faint)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <span class="status">Decision — variant B · not built yet</span>
+  <h1>Home Screen icon — fix candidates</h1>
+  <p class="lede">Why the installed icon shows a near-black frame on all four sides, and the
+  full-bleed redraw that replaces it — variant B, chosen 2026-12-09. Every tile below is
+  rendered at the true Home Screen size with the iOS corner mask applied.</p>
+
+  <h2>1 · What you see now</h2>
+  <div class="now">
+    <figure>
+      <div class="pair">
+        <span class="tile s180"><img src="data:image/png;base64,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" alt="shipped v2 icon"></span>
+        <div class="ladder">
+          <span class="tile s120"><img src="data:image/png;base64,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" alt=""></span>
+          <span class="tile s80"><img src="data:image/png;base64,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" alt=""></span>
+          <span class="tile s60"><img src="data:image/png;base64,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" alt=""></span>
+          <span class="tile s40"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAIAAACyr5FlAAAHsElEQVR42u2dTagkVxXHzzm3qrqrP+e9HonOYGbICMqIH1EGBEVwoQs1KC40xiEIOoxGGIUEFSLETSAIbtwouHQQxY1BNAgxEoS41JAYoi40SmZidPLe6+7XH1X3nuOizRCH995U9XT3q5f+/+hFL4rq4tSvz7n3nvrgO86cJQD2QhACADkA5ACQA0AOADkA5ACQA0AOADnA2hIt+weYGVEuitmydrx0OeY69KA277GtH8xEvKwdX/++DDnYzZNmak4YdhSKL5EqqS4tJf3vJHhbrBxm7KJT7/98nHZMQ0FVfaB2I3rkS+daaeQDobwchAZptodPPjZ87GfS7FCxIBevKVdf2c5DiJ28Mg0P/6mfW6H8USIZxGknbhwz9UUyEzNxsKQZnzjxxnYa+2CQ42A5XNrt97r9NJJGTCqLlSPfdXmwxAmXGRuUkMPUzz6FyhaTqZlylmWZM8hx88yRZFnuMzVRI7UFy2GWG7FRXmbHpYYR/JpP8cnKDJSVgnFayoh0jjOHdQ4AOQDkAJADQA4AOQDkAJADQA4AOQDkAAByAMgBIAeAHABygMoRrfLHVNVwqfE+obEQrGLRWakcjVaTxOFa9L3kCCSdUK/1q+TH6uRwTp544qn/XNuK4siQQP4fNvNx/eQLz59OktyM10oOM3POPf7b3z/73F8bjboq5Lhx6DdQ/mh7/NZukqmulxzMnGX5g1+/aGZLuqnrqJcVaXV2H//54NHL0uou9r6VozHmiKMIF6HvI4dIkkycW+PZipmpInNgtrJvfYEJe8WlipHBIhiAHAByAMgBIAeAHABygCPGqlv2iPh+oTHV9W7ZN1JyjtCS3UOOQFHL15I1bdmLyB/++NzOYBg5h5b9DbBpqDW7f/tnL47DGrbso8hd/skvnn72z0207Pca+vWVP7mZnz9e74f1a9nnuf/m/Rdy79Fe2bOscKPtf/erwa8X/6jJI1BWzGxjowMz9pND0u5Oq7FVmZqy6gFpnntosK8cSe59IFn84sJrbbPKyoG0cVBomCWKbDyiZoeYFzWnY6JcVWcJySh2woV3jkWwioxInY5303MfbH3kUzbeNZ+TuEVZl+V5UGVmM6vFsQhbseIFOSqDKcfJsc9c2Lz4DdfZ0GGfnLvFqypnL6wYTqazvbBws14rnpIgR4VKC5npsF9/+3t7X/lWeuf7dNi34G9lFCLMkzzfnU5FxKs2a0maJFr4Gm/IUTGc02HfbfQ2vnD/sXvuk3rDJuO5S4yZXRsMycjMYud6raaWmQ1Bjir6YXluk3HzAx/uffXb8e1ndNifVYVSBUWEh5PJeJqLiKp2G2kSx6XWpiFHRScvxKzDnWjjDb1LD7U/fjepWjahwvcuMHEIur07EmFVTeKonaah5AwIclR6CmM+p+A7H/t079JD8ZverP1tErnpKHWWNrZ2R1nuhdnMeu1W5MRKrrCtdJ3DzNbyjjd79W0Zc6UQIh3sxLef2bzvwcEvfzp66jfkIk5qByyxC3Puw3A8EZGgWk+SRq0W1CJX7hhWKketlogIrZUeRsTkffB5Pv+81EU23pVa/dhnL9bOvmfw6I/yl69I2jxgLevaYBBUWUSIjnfa873GZXVyMPPfX3hxPJ6IyPr0ZJkpeN3c7B7vbYSg8y9biLMQbHeYvvNccvot2z/+QfaXZ2j2T7uhoDCPJtPhaCQswftumtadaAhERMqlXjC4upZ9HMff+/7lp595vtlI16dl75xsbw/u/dwnLly4Z3en75zckmjMOhpI2tj84gP51X/QXjWamboh3KZGzLMZ7KyimVmSxNOX/k1Pfo18RnLzq65W2rK/9OXza5s5stFIFtJUE2feE1F84tR+m8RM16W5Pnc1szhJIq4Vr24rbdmfPnVyncccC+s7zjJBNj3gN/eeDZBZllV0QDqdZpitLDIpzVWYKirHUmJ0FGrLUV1nwVITgBwAcgDIASAHgBwAcoCjxapb9oh4WQ5xZWi1D6mNI9y6UhbvD+35pCtt2W9t9XGvbNlc22m34kN6lcBKW/aPfPeHuMu+1N9pOs2+8/AD73rH20ajsYi8PuVgZu/D+bvvumvwITyfo3jUNOjJE7flC+zoVrOsqOqd7z6LJ/uU9IOy8dR7fZ3LQUSj0Rinu3z6kMMapK1UjtVXTXBL5wshAJADQA4AOQDkAJADQA4AOQDkAJADQA4AIAeAHAByAMgBIAeAHAByAMgBIAeAHABADgA5AOQAkANADgA5AOQAkANADgA5AIAcAHIAyAEgB4AcAHIAyAEgB4AcAHIAyAEA5ACQA0AOADkA5ACQA0AOADkA5ACQAwDIASAHgBwAcgDIASAHgBwAcgDIASAHAJADQA4AOQDkAJADQA4AOQDkAJADQA4AOQCAHAByAMgBlkpUZmN79VNi++sg1ofLHCeihBwsEctse775xkxsxhIlSZIksQRjxgk6ZDmiJEmSeCly5OM+EZmGQiYx+UAZRVeuvNRKIx8Ichy6HEkcX/3Xy8WTB99x5mzhzOHmqVtOuEwpAsuDiYwsz/3iM4cFP8cBTT3BjUoZIsKLl2O+wuAE5aRq5WUps5UlHwuoGFjnAJADQA4AOQDkAJADQA4AOQDkAJADrC//BcFEGOtjYGbUAAAAAElFTkSuQmCC" alt=""></span>
+        </div>
+      </div>
+      <figcaption class="against" style="margin-top:12px">the shipped file: apple-touch-icon-v2.png</figcaption>
+    </figure>
+    <figure>
+      <div class="pair">
+        <span class="tile s180"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAYAAAA9zQYyAAACYUlEQVR4nO3aIW4CURhGURbGCqqq2UQrWQSmGs0+upTK+opKyMgmDZiBN3M5X3LM0zdP/ZuNmZmZmZmZmZmZmZmZmZmZmZmZmd1pL2+n8xx+f75ZmK/314f73G3/EDSCFjSCFnSeoAWdImhBpwha0CmCFnSKoAWdImhBpwha0CmCFnSKoAWdImhBpwha0CmCFnSKoAWdImhBpwha0CmCFnSKoAWdImhBpwh6xqAPH8c9YwnaD50iaEGnCFrQKYIWdIqgBZ0iaEGnCFrQKYIWdIqgBZ0iaEGnCFrQKYIWdIqgBZ0iaEGnCHrGoEefTuJ81A8dI2hBpwha0CmCFnSKoAWdImhBp4yOeXoTNKuNWtCkohY0qbAFTSbq/2IWNKsNW9AMd++YBc3qwr4Ws6BZXdRPE/To08mSpYZ9K+ZU0DARNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTkgl69MklyzhHzQQNE0GTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE3Kw4M2MzMzMzMzMzMzMzMzMzMzMzMze5pdAOoEby98xQjYAAAAAElFTkSuQmCC" alt="old transparent icon on black"></span>
+        <div class="ladder">
+          <span class="tile s120"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAYAAAA9zQYyAAACYUlEQVR4nO3aIW4CURhGURbGCqqq2UQrWQSmGs0+upTK+opKyMgmDZiBN3M5X3LM0zdP/ZuNmZmZmZmZmZmZmZmZmZmZmZmZmd1pL2+n8xx+f75ZmK/314f73G3/EDSCFjSCFnSeoAWdImhBpwha0CmCFnSKoAWdImhBpwha0CmCFnSKoAWdImhBpwha0CmCFnSKoAWdImhBpwha0CmCFnSKoAWdImhBpwh6xqAPH8c9YwnaD50iaEGnCFrQKYIWdIqgBZ0iaEGnCFrQKYIWdIqgBZ0iaEGnCFrQKYIWdIqgBZ0iaEGnCHrGoEefTuJ81A8dI2hBpwha0CmCFnSKoAWdImhBp4yOeXoTNKuNWtCkohY0qbAFTSbq/2IWNKsNW9AMd++YBc3qwr4Ws6BZXdRPE/To08mSpYZ9K+ZU0DARNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTkgl69MklyzhHzQQNE0GTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE3Kw4M2MzMzMzMzMzMzMzMzMzMzMzMze5pdAOoEby98xQjYAAAAAElFTkSuQmCC" alt=""></span>
+          <span class="tile s80"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAYAAAA9zQYyAAACYUlEQVR4nO3aIW4CURhGURbGCqqq2UQrWQSmGs0+upTK+opKyMgmDZiBN3M5X3LM0zdP/ZuNmZmZmZmZmZmZmZmZmZmZmZmZmd1pL2+n8xx+f75ZmK/314f73G3/EDSCFjSCFnSeoAWdImhBpwha0CmCFnSKoAWdImhBpwha0CmCFnSKoAWdImhBpwha0CmCFnSKoAWdImhBpwha0CmCFnSKoAWdImhBpwh6xqAPH8c9YwnaD50iaEGnCFrQKYIWdIqgBZ0iaEGnCFrQKYIWdIqgBZ0iaEGnCFrQKYIWdIqgBZ0iaEGnCHrGoEefTuJ81A8dI2hBpwha0CmCFnSKoAWdImhBp4yOeXoTNKuNWtCkohY0qbAFTSbq/2IWNKsNW9AMd++YBc3qwr4Ws6BZXdRPE/To08mSpYZ9K+ZU0DARNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTkgl69MklyzhHzQQNE0GTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE3Kw4M2MzMzMzMzMzMzMzMzMzMzMzMze5pdAOoEby98xQjYAAAAAElFTkSuQmCC" alt=""></span>
+          <span class="tile s60"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAYAAAA9zQYyAAACYUlEQVR4nO3aIW4CURhGURbGCqqq2UQrWQSmGs0+upTK+opKyMgmDZiBN3M5X3LM0zdP/ZuNmZmZmZmZmZmZmZmZmZmZmZmZmd1pL2+n8xx+f75ZmK/314f73G3/EDSCFjSCFnSeoAWdImhBpwha0CmCFnSKoAWdImhBpwha0CmCFnSKoAWdImhBpwha0CmCFnSKoAWdImhBpwha0CmCFnSKoAWdImhBpwh6xqAPH8c9YwnaD50iaEGnCFrQKYIWdIqgBZ0iaEGnCFrQKYIWdIqgBZ0iaEGnCFrQKYIWdIqgBZ0iaEGnCHrGoEefTuJ81A8dI2hBpwha0CmCFnSKoAWdImhBp4yOeXoTNKuNWtCkohY0qbAFTSbq/2IWNKsNW9AMd++YBc3qwr4Ws6BZXdRPE/To08mSpYZ9K+ZU0DARNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTkgl69MklyzhHzQQNE0GTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE3Kw4M2MzMzMzMzMzMzMzMzMzMzMzMze5pdAOoEby98xQjYAAAAAElFTkSuQmCC" alt=""></span>
+          <span class="tile s40"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAYAAAA9zQYyAAACYUlEQVR4nO3aIW4CURhGURbGCqqq2UQrWQSmGs0+upTK+opKyMgmDZiBN3M5X3LM0zdP/ZuNmZmZmZmZmZmZmZmZmZmZmZmZmd1pL2+n8xx+f75ZmK/314f73G3/EDSCFjSCFnSeoAWdImhBpwha0CmCFnSKoAWdImhBpwha0CmCFnSKoAWdImhBpwha0CmCFnSKoAWdImhBpwha0CmCFnSKoAWdImhBpwh6xqAPH8c9YwnaD50iaEGnCFrQKYIWdIqgBZ0iaEGnCFrQKYIWdIqgBZ0iaEGnCFrQKYIWdIqgBZ0iaEGnCHrGoEefTuJ81A8dI2hBpwha0CmCFnSKoAWdImhBp4yOeXoTNKuNWtCkohY0qbAFTSbq/2IWNKsNW9AMd++YBc3qwr4Ws6BZXdRPE/To08mSpYZ9K+ZU0DARNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTkgl69MklyzhHzQQNE0GTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE3Kw4M2MzMzMzMzMzMzMzMzMzMzMzMze5pdAOoEby98xQjYAAAAAElFTkSuQmCC" alt=""></span>
+        </div>
+      </div>
+      <figcaption class="against" style="margin-top:12px">the older file: icon-180.png / apple-touch-icon.png (transparent)</figcaption>
+    </figure>
+  </div>
+
+  <p style="margin-top:22px">The cause is the asset, not iOS. The shipped PNG paints
+  <code>#22232a</code> across the whole 180&nbsp;px tile and insets the notebook by
+  <b>14&nbsp;px — 7.8% — on every side</b>. iOS masks the full tile and never crops or
+  scales the art, so that frame is exactly what reaches the screen. The older icon is
+  worse: its margins are transparent, and iOS paints transparency black.</p>
+  <p>Both files are also <b>cached by URL</b>, so a phone that installed the old app keeps
+  the old icon until the file name changes and the icon is deleted and re-added.</p>
+
+  <h2>2 · Candidates</h2>
+  <div class="cands" id="cands"></div>
+
+  <h2>3 · On the Home Screen, actual size</h2>
+  <div class="boards" id="boards"></div>
+
+  <h2>4 · On other surfaces</h2>
+  <div class="surfaces" id="surfaces"></div>
+
+  <h2>5 · What each one costs to ship</h2>
+  <table>
+    <tr><th>Change</th><th>File</th><th>Note</th></tr>
+    <tr><td>New 1024 / 512 / 192 / 180 full-bleed PNGs, no alpha</td><td class="num">static/icons/*-v3.png</td><td>Same art at four sizes; RGB, no alpha channel.</td></tr>
+    <tr><td>Icon links, one size each</td><td class="num">templates/index.html:28–31</td><td>Drop the 167/152 links that point at a 180 file.</td></tr>
+    <tr><td>Manifest icon list</td><td class="num">static/manifest.json:16–20</td><td>Add <code>"purpose":"maskable"</code> for Android, same art.</td></tr>
+    <tr><td>iOS probe routes</td><td class="num">app.py:1371–1378</td><td>Point at the new 180 file.</td></tr>
+    <tr><td>Precache list</td><td class="num">static/sw.js:99</td><td>Bump <code>CACHE</code> (line 86) with it.</td></tr>
+    <tr><td>Assertions</td><td class="num">tests/test_app.py:799–818</td><td>The icon-name strings move to v3.</td></tr>
+    <tr><td>Reinstall on the phone</td><td class="num">manual</td><td>Delete the web clip, re-add it. iOS will not refetch an unchanged URL.</td></tr>
+  </table>
+
+  <p class="foot">docs/ui/app-icon-mockup.html · the doc beside it is
+  docs/ui/app-icon.md</p>
+</div>
+
+<script>
+/* ------------------------------------------------------------------ *
+ * The art. All three candidates share one geometry; they differ only
+ * in what fills the tile and where the folded corner sits. Units are
+ * 0-100 of the tile, so the same numbers hold from 29 px to 1024 px.
+ * ------------------------------------------------------------------ */
+const CREAM = "#f7f3e8", SPINE = "#4a6fa5", SPINE_DARK = "#3b5a8c",
+      FOLD = "#e07050", FOLD_DARK = "#c0553a", INK = "#7d7568",
+      TILE_DARK = "#22232a";
+
+/* spine flush left, four text lines, one folded corner */
+function page(fold) {
+  return `
+    <rect width="100" height="100" fill="${CREAM}"/>
+    <rect x="0" y="0" width="14.5" height="100" fill="${SPINE}"/>
+    <rect x="14.5" y="0" width="2" height="100" fill="${SPINE_DARK}" opacity=".5"/>
+    <g stroke="${INK}" stroke-width="2.8" stroke-linecap="round">
+      <line x1="27" y1="31" x2="77" y2="31"/>
+      <line x1="27" y1="43" x2="77" y2="43"/>
+      <line x1="27" y1="55" x2="68" y2="55"/>
+      <line x1="27" y1="67" x2="77" y2="67"/>
+    </g>
+    ${fold}`;
+}
+
+/* the fold pulled 12% in from the edges, so the mask cannot touch it */
+const FOLD_INSET = `
+    <path d="M74 12 H88 V26 Z" fill="${FOLD}"/>
+    <path d="M88 26 L74 12" stroke="${FOLD_DARK}" stroke-width="1.6"/>`;
+
+/* the fold on the true corner: the mask rounds it, it never cuts it away */
+const FOLD_CORNER = `
+    <path d="M70 0 H100 V30 Z" fill="${FOLD}"/>
+    <path d="M100 30 L70 0" stroke="${FOLD_DARK}" stroke-width="1.6"/>`;
+
+const ART = {
+  A: `<svg viewBox="0 0 100 100">${page(FOLD_INSET)}</svg>`,
+  B: `<svg viewBox="0 0 100 100">${page(FOLD_CORNER)}</svg>`,
+  /* C keeps the dark tile but grows the page to the edges: the tile colour
+     survives only in the four corners the mask cuts away */
+  C: `<svg viewBox="0 0 100 100">
+        <rect width="100" height="100" fill="${TILE_DARK}"/>
+        <rect x="11.5" y="0" width="88.5" height="100" fill="${CREAM}"/>
+        <rect x="0" y="0" width="11.5" height="100" fill="${SPINE}"/>
+        <rect x="11.5" y="0" width="2" height="100" fill="${SPINE_DARK}" opacity=".5"/>
+        <g stroke="${INK}" stroke-width="2.8" stroke-linecap="round">
+          <line x1="24" y1="31" x2="78" y2="31"/>
+          <line x1="24" y1="43" x2="78" y2="43"/>
+          <line x1="24" y1="55" x2="69" y2="55"/>
+          <line x1="24" y1="67" x2="78" y2="67"/>
+        </g>
+        ${FOLD_CORNER}
+      </svg>`
+};
+
+const CANDIDATES = [
+  {
+    key: "B", pick: true,
+    name: "B — the fold owns the corner",
+    note: "The page fills the tile and the folded corner sits on the real top-right " +
+          "corner, exactly where today's art puts it. iOS rounds that corner instead of " +
+          "cutting it, so the fold becomes the corner. Nothing is framed.",
+    verdict: "<b>Recommended.</b> Keeps the current look and its orange accent, and the " +
+             "fold survives at 60 px, where an inset fold would shrink to 5 px."
+  },
+  {
+    key: "A", rejected: true,
+    name: "A — the fold pulled clear of the mask",
+    note: "Identical geometry, but the folded corner is moved 12% in from the edges so the " +
+          "corner mask can never touch it. The fold reads as a turned corner sitting " +
+          "inside the page.",
+    verdict: "Safest against any future mask change, but the accent all but disappears at " +
+             "60 px and below, and the triangle floats off the corner."
+  },
+  {
+    key: "C", rejected: true,
+    name: "C — keep the dark tile",
+    note: "The tile stays <code>#22232a</code> and the page grows to touch three edges. The " +
+          "dark survives only in the four corners the mask removes, so the icon reads as " +
+          "a full-bleed page while keeping a trace of the app's dark chrome.",
+    verdict: "Keeps the dark chrome, but the paper no longer owns the shape, and the cut " +
+             "corners leave a black notch on a light wallpaper."
+  }
+];
+
+const LADDER = ["s87", "s60", "s40", "s29"];   /* real iOS rendered sizes */
+
+const t = (art, size) => `<span class="tile ${size}">${art}</span>`;
+
+document.getElementById("cands").innerHTML = CANDIDATES.map(c => `
+  <div class="cand${c.pick ? " cand--pick" : ""}">
+    <h3>${c.name}${c.pick ? '<span class="badge">chosen</span>'
+        : '<span class="badge neutral">rejected</span>'}</h3>
+    <div class="pair">
+      ${t(ART[c.key], "s180")}
+      <div class="ladder">
+        ${LADDER.map(sz => t(ART[c.key], sz)).join("")}
+      </div>
+    </div>
+    <p>${c.note}</p>
+    <p class="verdict">${c.verdict}</p>
+  </div>
+`).join("");
+
+const GHOSTS = [
+  ["o", "Mail"], ["g", "Photos"], ["b", "Notes"],
+  ["o", "Files"], ["g", "Maps"], ["b", "Clock"], ["o", "Settings"]
+];
+
+function app(iconHTML, label) {
+  return `<div class="app">${iconHTML}<span class="label">${label}</span></div>`;
+}
+
+function board(iconHTML) {
+  const rest = GHOSTS.map(([c, n]) =>
+    `<div class="app"><div class="ghost ${c}"></div><span class="label">${n}</span></div>`).join("");
+  return `<div class="board"><div class="grid">${app(iconHTML, "Notebook")}${rest}</div></div>`;
+}
+
+const IMG = {
+  v2: `<span class="tile s60"><img src="data:image/png;base64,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" alt=""></span>`,
+  v1: `<span class="tile s60"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAYAAAA9zQYyAAACYUlEQVR4nO3aIW4CURhGURbGCqqq2UQrWQSmGs0+upTK+opKyMgmDZiBN3M5X3LM0zdP/ZuNmZmZmZmZmZmZmZmZmZmZmZmZmd1pL2+n8xx+f75ZmK/314f73G3/EDSCFjSCFnSeoAWdImhBpwha0CmCFnSKoAWdImhBpwha0CmCFnSKoAWdImhBpwha0CmCFnSKoAWdImhBpwha0CmCFnSKoAWdImhBpwh6xqAPH8c9YwnaD50iaEGnCFrQKYIWdIqgBZ0iaEGnCFrQKYIWdIqgBZ0iaEGnCFrQKYIWdIqgBZ0iaEGnCHrGoEefTuJ81A8dI2hBpwha0CmCFnSKoAWdImhBp4yOeXoTNKuNWtCkohY0qbAFTSbq/2IWNKsNW9AMd++YBc3qwr4Ws6BZXdRPE/To08mSpYZ9K+ZU0DARNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTkgl69MklyzhHzQQNE0GTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE2KoEkRNCmCJkXQpAiaFEGTImhSBE3Kw4M2MzMzMzMzMzMzMzMzMzMzMzMze5pdAOoEby98xQjYAAAAAElFTkSuQmCC" alt=""></span>`
+};
+
+const BOARDS = [
+  ["shipped v2 — the frame you see", IMG.v2],
+  ["the older cached icon — transparent margin", IMG.v1],
+  ["B — chosen", t(ART.B, "s60")],
+  ["A — rejected", t(ART.A, "s60")],
+  ["C — rejected", t(ART.C, "s60")]
+];
+
+document.getElementById("boards").innerHTML = BOARDS.map(([cap, html]) => `
+  <div class="boardwrap">${board(html)}<div class="bcap">${cap}</div></div>
+`).join("");
+
+document.getElementById("surfaces").innerHTML = [
+  ["white", "on white"],
+  ["black", "on black"],
+  ["check", "no alpha — checkerboard"]
+].map(([cls, label]) => `
+  <div class="surf ${cls}">
+    ${t(ART.B, "s120")}
+    <span>variant B · ${label}</span>
+  </div>
+`).join("");
+</script>
+</body>
+</html>
