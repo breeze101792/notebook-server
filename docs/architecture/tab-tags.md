@@ -318,7 +318,7 @@ exist or how many notes carry each.
 | Header `+` | The same two-step create as the strip (name, then colour) with no assignment: a tag may exist before any note carries it |
 | Row menu | `Rename…` (`renameTag`), `Colour ▸` (`setColor`), `Delete` (`deleteTag`). The pick is the confirmation, the shipped rule |
 | Read-only | The `+` is hidden and the mutating rows are disabled with the reason; expansion still works. `tags.js` refuses the mutation anyway |
-| Phone | Tenth registration, so it lands in the More sheet, not one of the six rail slots (`activity.js:96`). Rows expand on tap; the row menu opens from a kebab button, not `contextmenu` |
+| Phone | Tenth registration, so it lands in the More sheet, not one of the five rail slots (`activity.js:96`). Rows expand on tap; the row menu opens from a kebab button, not `contextmenu` |
 | Config | `tags` is a view id like any other: it flows through `activeViewLeft/Right`, `sidebarSide`, `activity-bar-order` and the hidden-view list. An older build ignores an unknown id, so there is no migration |
 
 The view adds no server route, no state key and no cap. Pixels, row anatomy and

@@ -628,7 +628,7 @@ request) is unchanged.
 
 **Activity bar and phone**
 
-60. **AC60** — The phone shell renders a Sessions rail icon in the first six slots;
+60. **AC60** — The phone shell renders a Sessions rail icon in the first five slots;
     with a saved `activeView` of `sessions`, the first drawer open shows that list and
     no drawer opens on load. *Observe:* rail icons, the view the drawer shows, network
     log.

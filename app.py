@@ -247,6 +247,11 @@ def _no_store_gated_reads(resp):
     """
     if request.path in _GATED_READ_PATHS:
         resp.headers["Cache-Control"] = "no-store, private"
+    # The shell is the asset manifest: it names the ?v= of every script and
+    # stylesheet. A cached shell therefore pins a client to the previous
+    # build; an installed web app can keep it for a long time. Never store it.
+    if resp.mimetype == "text/html":
+        resp.headers["Cache-Control"] = "no-store"
     if request.path.startswith("/api/"):
         vary = resp.headers.get("Vary")
         if not vary:
@@ -1373,7 +1378,7 @@ def index():
 def apple_touch_icon():
     return send_from_directory(
         os.path.join(BASE_DIR, "static", "icons"),
-        "apple-touch-icon-v2.png",
+        "apple-touch-icon-v3.png",
         mimetype="image/png",
     )
 

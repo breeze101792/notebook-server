@@ -153,6 +153,11 @@
     if (NB.app && NB.app.notify) NB.app.notify(message, 2400, cls);
   }
 
+  // A denied write is the default: with auth.js missing, nobody can write.
+  function canWrite() {
+    return !!(NB.auth && NB.auth.canWrite && NB.auth.canWrite());
+  }
+
   /* --- title --------------------------------------------------------- */
   function setTitle(path) {
     const el = shell.title;
@@ -262,7 +267,9 @@
       if (sheet) sheet.hidden = true;
     } else if (kind === "settings") {
       const sheet = shell.settings;
-      if (sheet) sheet.hidden = true;
+      // The page is rebuilt on every open, so nothing phone-only may survive
+      // a close -- a mode flip to desktop would leave the nodes in the DOM.
+      if (sheet) { sheet.hidden = true; sheet.innerHTML = ""; }
     } else if (kind === "views") {
       const sheet = shell.viewsSheet;
       if (sheet) sheet.hidden = true;
@@ -724,10 +731,22 @@
     return dot;
   }
 
-  function segmented(options, current, onPick) {
+  // The four segments, in tab order. Each id names its tab and panel.
+  const SETTINGS_TABS = [
+    { id: "appearance", label: "Appearance" },
+    { id: "rail", label: "Rail" },
+    { id: "wallpaper", label: "Wallpaper" },
+    { id: "server", label: "Server" },
+  ];
+  // The selected segment outlives a close, so reopening within the page lands
+  // where the user left off. A reload rebuilds this module and resets it.
+  let settingsTab = "appearance";
+
+  function segmented(label, options, current, onPick) {
     const wrap = document.createElement("div");
     wrap.className = "mobile-settings-seg";
     wrap.setAttribute("role", "group");
+    wrap.setAttribute("aria-label", label);
     for (const opt of options) {
       const btn = document.createElement("button");
       btn.type = "button";
@@ -757,11 +776,16 @@
 
   // The grabber and the head every bottom sheet shares: a drag hint, the
   // title, and the 44 px close. Only the head class, title and close label
-  // differ between the sheets.
-  function sheetHead(headClass, titleText, titleId, closeLabel) {
-    const grab = document.createElement("div");
-    grab.className = "capture-grabber";
-    grab.setAttribute("aria-hidden", "true");
+  // differ between the sheets. The settings page is not a sheet, so it omits
+  // the grabber with `{ grabber: false }`.
+  function sheetHead(headClass, titleText, titleId, closeLabel, opts) {
+    const nodes = [];
+    if (!(opts && opts.grabber === false)) {
+      const grab = document.createElement("div");
+      grab.className = "capture-grabber";
+      grab.setAttribute("aria-hidden", "true");
+      nodes.push(grab);
+    }
     const head = document.createElement("div");
     head.className = headClass;
     const h = document.createElement("h2");
@@ -774,71 +798,151 @@
     close.textContent = "\u00D7";
     close.addEventListener("click", requestCloseLayer);
     head.append(h, close);
-    return [grab, head];
+    nodes.push(head);
+    return nodes;
   }
 
-  function buildSettings() {
-    const sheet = shell.settings;
-    if (!sheet) return;
-    const canWrite = !(NB.auth && NB.auth.canWrite) || NB.auth.canWrite();
-    sheet.innerHTML = "";
-    const [grab, head] = sheetHead(
-      "mobile-settings-head", "Settings", "mobile-settings-title", "Close settings");
+  function settingsRow(labelText) {
+    const row = document.createElement("div");
+    row.className = "mobile-settings-row";
+    const label = document.createElement("span");
+    label.className = "mobile-settings-label";
+    label.textContent = labelText;
+    row.appendChild(label);
+    return row;
+  }
 
-    const body = document.createElement("div");
-    body.className = "mobile-settings-body";
+  // A row whose control occupies the fixed right column, so every strip and
+  // the select share one left edge and one width.
+  function controlRow(labelText) {
+    const row = settingsRow(labelText);
+    row.classList.add("is-control");
+    return row;
+  }
 
-    const themeRow = document.createElement("div");
-    themeRow.className = "mobile-settings-row";
-    const themeLabel = document.createElement("span");
-    themeLabel.className = "mobile-settings-label";
-    themeLabel.textContent = "Theme";
-    const cfg = (NB.app && NB.app.getCfg) ? NB.app.getCfg() : {};
-    if (canWrite) {
-      themeRow.append(themeLabel, segmented([
-        { label: "Auto", value: "auto" },
-        { label: "Dark", value: "dark" },
-        { label: "Light", value: "light" },
-      ], cfg.theme || "auto", (v) => NB.app.setTheme(v)));
-    } else {
-      themeRow.append(themeLabel, adminOnly());
+  function settingsPanel(name) {
+    const panel = document.createElement("div");
+    panel.id = "mobile-panel-" + name;
+    panel.className = "mobile-settings-body";
+    panel.setAttribute("role", "tabpanel");
+    panel.setAttribute("aria-labelledby", "mobile-tab-" + name);
+    panel.tabIndex = 0;
+    return panel;
+  }
+
+  // Read an NB.app getter that may not exist yet (mobile.js loads before
+  // app.js); the caller supplies the same default the getter uses.
+  function appGetter(name, fallback) {
+    return (NB.app && NB.app[name]) ? NB.app[name]() : fallback;
+  }
+
+  function appearancePanel() {
+    const panel = settingsPanel("appearance");
+    const cfg = appGetter("getCfg", {});
+    const theme = controlRow("Theme");
+    theme.appendChild(canWrite() ? segmented("Theme", [
+      { label: "Auto", value: "auto" },
+      { label: "Dark", value: "dark" },
+      { label: "Light", value: "light" },
+    ], cfg.theme || "auto", (v) => NB.app.setTheme(v)) : adminOnly());
+    const size = controlRow("Text size");
+    size.appendChild(canWrite() ? segmented("Text size", [
+      { label: "S", value: "small" },
+      { label: "M", value: "medium" },
+      { label: "L", value: "large" },
+      { label: "XL", value: "xlarge" },
+    ], cfg.fontSize || "medium", (v) => NB.app.setFontSize(v)) : adminOnly());
+    panel.append(theme, size);
+    return panel;
+  }
+
+  function wallpaperPanel() {
+    const panel = settingsPanel("wallpaper");
+    const group = document.createElement("div");
+    group.className = "mobile-settings-group";
+    group.textContent = "Wallpaper";
+    panel.appendChild(group);
+    if (!canWrite()) {
+      for (const label of ["Pattern", "Colour", "Intensity", "Scroll"]) {
+        const row = controlRow(label);
+        row.appendChild(adminOnly());
+        panel.appendChild(row);
+      }
+      return panel;
     }
+    const pattern = controlRow("Pattern");
+    pattern.appendChild(segmented("Wallpaper pattern", [
+      { label: "None", value: "none" },
+      { label: "Lines", value: "lines" },
+      { label: "Grid", value: "grid" },
+    ], appGetter("getWallpaper", "none"), (v) => NB.app.setWallpaper(v)));
+    panel.appendChild(pattern);
 
-    const sizeRow = document.createElement("div");
-    sizeRow.className = "mobile-settings-row";
-    const sizeLabel = document.createElement("span");
-    sizeLabel.className = "mobile-settings-label";
-    sizeLabel.textContent = "Text size";
-    if (canWrite) {
-      sizeRow.append(sizeLabel, segmented([
-        { label: "S", value: "small" },
-        { label: "M", value: "medium" },
-        { label: "L", value: "large" },
-        { label: "XL", value: "xlarge" },
-      ], cfg.fontSize || "medium", (v) => NB.app.setFontSize(v)));
-    } else {
-      sizeRow.append(sizeLabel, adminOnly());
+    // A native select, not a five-option strip: five options need more width
+    // than the body has at 320 and 375.
+    const colour = document.createElement("div");
+    colour.className = "mobile-settings-row is-control";
+    const colourLabel = document.createElement("label");
+    colourLabel.className = "mobile-settings-label";
+    colourLabel.setAttribute("for", "mobile-wallpaper-colour");
+    colourLabel.textContent = "Colour";
+    const select = document.createElement("select");
+    select.id = "mobile-wallpaper-colour";
+    select.className = "mobile-settings-select";
+    select.setAttribute("aria-label", "Wallpaper colour");
+    const currentColour = appGetter("getWallpaperColor", "neutral");
+    for (const opt of [
+      { label: "Neutral", value: "neutral" },
+      { label: "Blue", value: "blue" },
+      { label: "Green", value: "green" },
+      { label: "Purple", value: "purple" },
+      { label: "Amber", value: "amber" },
+    ]) {
+      const option = document.createElement("option");
+      option.value = opt.value;
+      option.textContent = opt.label;
+      if (opt.value === currentColour) option.selected = true;
+      select.appendChild(option);
     }
+    select.addEventListener("change", () => NB.app.setWallpaperColor(select.value));
+    colour.append(colourLabel, select);
+    panel.appendChild(colour);
 
-    const serverRow = document.createElement("div");
-    serverRow.className = "mobile-settings-row";
-    const serverLabelEl = document.createElement("span");
-    serverLabelEl.className = "mobile-settings-label";
-    serverLabelEl.textContent = "Server";
-    const serverWrap = document.createElement("span");
-    serverWrap.className = "mobile-settings-server";
-    serverWrap.append(statusDot());
-    const serverWord = document.createElement("span");
-    serverWord.className = "server-word";
-    serverWord.textContent = location.host + " \u00B7 " + serverLabel();
-    serverWrap.appendChild(serverWord);
-    serverRow.append(serverLabelEl, serverWrap);
+    const intensity = controlRow("Intensity");
+    intensity.appendChild(segmented("Wallpaper intensity", [
+      { label: "Subtle", value: "subtle" },
+      { label: "Medium", value: "medium" },
+      { label: "Bold", value: "bold" },
+    ], appGetter("getWallpaperIntensity", "subtle"), (v) => NB.app.setWallpaperIntensity(v)));
+    panel.appendChild(intensity);
+
+    const scroll = controlRow("Scroll");
+    scroll.appendChild(segmented("Wallpaper scroll", [
+      { label: "Scroll", value: "scroll" },
+      { label: "Fixed", value: "fixed" },
+    ], appGetter("getWallpaperScroll", "scroll"), (v) => NB.app.setWallpaperScroll(v)));
+    panel.appendChild(scroll);
+    return panel;
+  }
+
+  function serverPanel() {
+    const panel = settingsPanel("server");
+    const row = settingsRow("Server");
+    const wrap = document.createElement("span");
+    wrap.className = "mobile-settings-server";
+    wrap.append(statusDot());
+    const word = document.createElement("span");
+    word.className = "server-word";
+    word.textContent = location.host + " \u00B7 " + serverLabel();
+    wrap.appendChild(word);
+    row.appendChild(wrap);
+    panel.appendChild(row);
 
     const note = document.createElement("p");
     note.className = "mobile-settings-note";
-    note.textContent = "Theme and text size are saved on this server and apply to every device.";
-
-    body.append(themeRow, sizeRow, serverRow, note);
+    note.textContent =
+      "Appearance and rail settings are saved on this server and apply to every device.";
+    panel.appendChild(note);
 
     const auth = (NB.auth && NB.auth.status) ? NB.auth.status() : null;
     if (auth && auth.enabled) {
@@ -850,10 +954,303 @@
         requestCloseLayer();
         if (NB.auth && NB.auth.logout) NB.auth.logout();
       });
-      body.appendChild(out);
+      panel.appendChild(out);
+    }
+    return panel;
+  }
+
+  /* --- the rail editor ----------------------------------------------- */
+  function railItems() {
+    return (NB.activity && NB.activity.phoneBarItems) ? NB.activity.phoneBarItems() : [];
+  }
+
+  function railSlots() {
+    return (NB.activity && NB.activity.railSlotLimit) || 5;
+  }
+
+  function railSection() {
+    return shell.settings
+      ? shell.settings.querySelector(".mobile-rail-section") : null;
+  }
+
+  // Where a hidden view would land if shown, recomputed on every rebuild so a
+  // move across it corrects the line.
+  function railDestination(items, item, slots) {
+    let before = 0;
+    for (const other of items) {
+      if (other.id === item.id) break;
+      if (!other.hidden) before++;
+    }
+    return before < slots ? "Shows on the rail" : "Shows in More";
+  }
+
+  function railButton(act, name, text, handler, disabled) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "mobile-rail-btn";
+    btn.dataset.act = act;
+    btn.setAttribute("aria-label", name);
+    btn.title = name;
+    btn.disabled = !!disabled;
+    if (text) btn.textContent = text;
+    else btn.appendChild(glyphEl("nb-icon-arrow-" + act, "mobile-rail-glyph"));
+    btn.addEventListener("click", handler);
+    return btn;
+  }
+
+  function railSeparator() {
+    const sep = document.createElement("div");
+    sep.className = "mobile-rail-sep";
+    sep.setAttribute("role", "separator");
+    sep.setAttribute("aria-label", "Rail ends here; the rest are in More");
+    const word = document.createElement("span");
+    word.setAttribute("aria-hidden", "true");
+    word.textContent = "More";
+    sep.appendChild(word);
+    return sep;
+  }
+
+  function railRow(item, visible, index, items, slots) {
+    const label = item.label || item.id;
+    const row = document.createElement("div");
+    row.className = "mobile-settings-row mobile-rail-row";
+    row.dataset.view = item.id;
+    row.appendChild(glyphEl(item.icon, "mobile-more-icon"));
+    const name = document.createElement("span");
+    name.className = "mobile-settings-label mobile-more-label";
+    const actions = document.createElement("span");
+    actions.className = "mobile-rail-actions";
+    if (item.hidden) {
+      row.classList.add("is-hidden");
+      const text = document.createElement("span");
+      text.className = "mobile-rail-name";
+      text.textContent = label;
+      const destination = document.createElement("span");
+      destination.className = "mobile-rail-dest";
+      destination.textContent = railDestination(items, item, slots);
+      name.append(text, destination);
+      actions.appendChild(railButton("show", "Show " + label, "Show",
+        () => toggleRailView(item.id)));
+    } else {
+      name.textContent = label;
+      const up = () => {
+        const target = visible[index - 1];
+        if (target) moveRailView(item.id, target.id, true, "up");
+      };
+      const down = () => {
+        const target = visible[index + 1];
+        if (target) moveRailView(item.id, target.id, false, "down");
+      };
+      actions.append(
+        railButton("up", "Move " + label + " up", "", up, index === 0),
+        railButton("down", "Move " + label + " down", "", down,
+          index === visible.length - 1),
+        railButton("hide", "Hide " + label, "Hide", () => toggleRailView(item.id))
+      );
+    }
+    row.append(name, actions);
+    return row;
+  }
+
+  // Rebuilds the list, the divider and the Hidden group in place. The panel
+  // around it, its scroll position and #mobile-rail-status are untouched.
+  function renderRailSection() {
+    const section = railSection();
+    if (!section) return;
+    const items = railItems();
+    const visible = items.filter(entry => !entry.hidden);
+    const slots = railSlots();
+    section.innerHTML = "";
+
+    const list = document.createElement("div");
+    list.className = "mobile-rail-list";
+    list.setAttribute("role", "group");
+    list.setAttribute("aria-label", "Activity bar");
+    visible.forEach((item, index) => {
+      if (index === slots) list.appendChild(railSeparator());
+      list.appendChild(railRow(item, visible, index, items, slots));
+    });
+    section.appendChild(list);
+
+    const hidden = items.filter(entry => entry.hidden);
+    if (!hidden.length) return;
+    const group = document.createElement("div");
+    group.className = "mobile-settings-group is-sub";
+    group.textContent = "Hidden";
+    section.appendChild(group);
+    for (const item of hidden) {
+      section.appendChild(railRow(item, visible, -1, items, slots));
+    }
+  }
+
+  // A disabled arrow takes no focus: a no-op focus() drops the ring to <body>
+  // and the next Tab leaves the modal.
+  function focusRailControl(viewId, act) {
+    const section = railSection();
+    const btn = section ? section.querySelector(
+      '.mobile-rail-row[data-view="' + viewId + '"] [data-act="' + act + '"]') : null;
+    if (!btn || btn.disabled) return false;
+    try { btn.focus({ preventScroll: true }); } catch (_) { return false; }
+    return true;
+  }
+
+  function writeRailStatus(text) {
+    const el = shell.settings
+      ? shell.settings.querySelector("#mobile-rail-status") : null;
+    if (el) el.textContent = text;
+  }
+
+  function moveRailView(viewId, targetId, before, dir) {
+    if (!(NB.app && NB.app.moveSidebarView)) return;
+    const item = railItems().find(entry => entry.id === viewId);
+    if (!item) return;
+    if (!NB.app.moveSidebarView(viewId, targetId, before)) return;
+    renderRailSection();
+    const after = railItems().filter(entry => !entry.hidden);
+    const index = after.findIndex(entry => entry.id === viewId);
+    if (!focusRailControl(viewId, dir)) {
+      if (!focusRailControl(viewId, dir === "up" ? "down" : "up")) {
+        focusRailControl(viewId, "hide");
+      }
+    }
+    writeRailStatus((item.label || viewId) + " moved to position " +
+      (index + 1) + " of " + after.length + ", " +
+      (index >= 0 && index < railSlots() ? "on the rail" : "in More") + ".");
+  }
+
+  function toggleRailView(viewId) {
+    if (!(NB.app && NB.app.toggleSidebarHidden)) return;
+    const items = railItems();
+    const item = items.find(entry => entry.id === viewId);
+    if (!item) return;
+    const slots = railSlots();
+    const visible = items.filter(entry => !entry.hidden);
+    const index = visible.findIndex(entry => entry.id === viewId);
+    const hiding = !item.hidden;
+    if (!NB.app.toggleSidebarHidden(viewId)) return;
+    renderRailSection();
+    focusRailControl(viewId, hiding ? "show" : "hide");
+    const label = item.label || viewId;
+    if (!hiding) {
+      const after = railItems().filter(entry => !entry.hidden);
+      const at = after.findIndex(entry => entry.id === viewId);
+      writeRailStatus(label + " shown, " +
+        (at >= 0 && at < slots ? "on the rail." : "in More."));
+      return;
+    }
+    let message = label + " hidden.";
+    // The freed slot promotes the first view below the rail, when there is one.
+    if (index >= 0 && index < slots) {
+      const after = railItems().filter(entry => !entry.hidden);
+      const promoted = after[slots - 1];
+      const previous = visible[slots - 1];
+      if (promoted && (!previous || promoted.id !== previous.id)) {
+        message += " " + (promoted.label || promoted.id) + " is now on the rail.";
+      }
+    }
+    writeRailStatus(message);
+  }
+
+  function railPanel() {
+    const panel = settingsPanel("rail");
+    const note = document.createElement("p");
+    note.className = "mobile-settings-note";
+    note.textContent = "The first five are on the rail; the rest are in More.";
+    panel.appendChild(note);
+    if (!canWrite()) {
+      const row = settingsRow("Rail");
+      row.appendChild(adminOnly());
+      panel.appendChild(row);
+      return panel;
+    }
+    const section = document.createElement("div");
+    section.className = "mobile-rail-section";
+    panel.appendChild(section);
+    return panel;
+  }
+
+  /* --- settings segments --------------------------------------------- */
+  function settingsTabButtons() {
+    return shell.settings
+      ? Array.from(shell.settings.querySelectorAll(".mobile-settings-tab")) : [];
+  }
+
+  function selectSettingsTab(name, opts) {
+    settingsTab = name;
+    const tabs = settingsTabButtons();
+    for (const tab of tabs) {
+      const on = tab.dataset.tab === name;
+      tab.classList.toggle("on", on);
+      tab.setAttribute("aria-selected", on ? "true" : "false");
+      tab.tabIndex = on ? 0 : -1;
+      const panel = shell.settings.querySelector(
+        "#" + tab.getAttribute("aria-controls"));
+      if (panel) panel.hidden = !on;
+    }
+    if (!(opts && opts.focus)) return;
+    const tab = tabs.find(entry => entry.dataset.tab === name);
+    if (tab) { try { tab.focus({ preventScroll: true }); } catch (_) {} }
+  }
+
+  function onSettingsTabKey(e) {
+    const tab = (e.target && e.target.closest)
+      ? e.target.closest(".mobile-settings-tab") : null;
+    if (!tab) return;
+    const tabs = settingsTabButtons();
+    const from = tabs.indexOf(tab);
+    if (from < 0) return;
+    let to = from;
+    if (e.key === "ArrowRight") to = (from + 1) % tabs.length;
+    else if (e.key === "ArrowLeft") to = (from - 1 + tabs.length) % tabs.length;
+    else if (e.key === "Home") to = 0;
+    else if (e.key === "End") to = tabs.length - 1;
+    else return;
+    e.preventDefault();
+    selectSettingsTab(tabs[to].dataset.tab, { focus: true });
+  }
+
+  function buildSettings() {
+    const sheet = shell.settings;
+    if (!sheet) return;
+    sheet.innerHTML = "";
+
+    const tabs = document.createElement("div");
+    tabs.className = "mobile-settings-tabs";
+    tabs.setAttribute("role", "tablist");
+    tabs.setAttribute("aria-label", "Settings sections");
+    tabs.addEventListener("keydown", onSettingsTabKey);
+    for (const seg of SETTINGS_TABS) {
+      const tab = document.createElement("button");
+      tab.type = "button";
+      tab.className = "mobile-settings-tab";
+      tab.id = "mobile-tab-" + seg.id;
+      tab.dataset.tab = seg.id;
+      tab.textContent = seg.label;
+      tab.setAttribute("role", "tab");
+      tab.setAttribute("aria-label", seg.label);
+      tab.setAttribute("aria-controls", "mobile-panel-" + seg.id);
+      tab.addEventListener("click", () => selectSettingsTab(seg.id));
+      tabs.appendChild(tab);
     }
 
-    sheet.append(grab, head, body);
+    // Outside every panel, so a hidden panel can never swallow a rail
+    // announcement.
+    const status = document.createElement("p");
+    status.id = "mobile-rail-status";
+    status.className = "sr-only";
+    status.setAttribute("role", "status");
+
+    sheet.append(
+      ...sheetHead("mobile-settings-head", "Settings",
+        "mobile-settings-title", "Close settings", { grabber: false }),
+      tabs, status,
+      appearancePanel(),
+      railPanel(),
+      wallpaperPanel(),
+      serverPanel()
+    );
+    selectSettingsTab(settingsTab);
+    if (canWrite()) renderRailSection();
   }
 
   function openSettings(opener) {
@@ -866,8 +1263,12 @@
     setLayer("settings");
     checkServer();
     setTimeout(() => {
-      const close = shell.settings
-        ? shell.settings.querySelector(".mobile-sheet-close") : null;
+      // A pick or a tap in this window already owns focus; only an untouched
+      // open lands on the close button.
+      if (layer !== "settings" || !shell.settings) return;
+      const active = document.activeElement;
+      if (active && active !== document.body && shell.settings.contains(active)) return;
+      const close = shell.settings.querySelector(".mobile-sheet-close");
       if (close) { try { close.focus({ preventScroll: true }); } catch (_) {} }
     }, 220);
   }
@@ -902,7 +1303,7 @@
     const sheet = shell.viewsSheet;
     if (!sheet) return;
     sheet.innerHTML = "";
-    const [grab, head] = sheetHead(
+    const headNodes = sheetHead(
       "mobile-more-head", "More", "mobile-views-title", "Close");
     const body = document.createElement("div");
     body.className = "mobile-more-body";
@@ -942,7 +1343,7 @@
       }));
     }
 
-    sheet.append(grab, head, body);
+    sheet.append(...headNodes, body);
   }
 
   function openViews() {
@@ -968,9 +1369,8 @@
     const closeMenu = () => {
       if (more) more.setAttribute("aria-expanded", "false");
     };
-    const canWrite = !(NB.auth && NB.auth.canWrite) || NB.auth.canWrite();
     const items = [];
-    if (canWrite && NB.hybrid && NB.hybrid.enter) {
+    if (canWrite() && NB.hybrid && NB.hybrid.enter) {
       items.push({ label: "Edit note", handler: () => {
         closeMenu();
         NB.hybrid.enter();
@@ -1046,8 +1446,7 @@
   function updateCaptureButton() {
     const btn = shell.captureBtn;
     if (!btn) return;
-    const canWrite = !(NB.auth && NB.auth.canWrite) || NB.auth.canWrite();
-    btn.hidden = !canWrite;
+    btn.hidden = !canWrite();
   }
 
   function syncChrome() {

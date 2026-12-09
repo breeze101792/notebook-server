@@ -47,7 +47,7 @@ hide the strip without losing the open set.
 | Count | every row in the list, pinned included | §3 |
 
 No migration writes a default slot: a user who never opened the Activity-bar list sees Tabs eighth,
-and a user with a saved order sees it appended. The phone's rail is the first six views of that order,
+and a user with a saved order sees it appended. The phone's rail is the first five views of that order,
 so in the default order Tabs is a **More** row until it is promoted (`mobile-more-sheet.md` §1.2).
 
 A path may be open in several sessions; the list never merges them. Switching session changes the
@@ -594,7 +594,7 @@ than claimed green:
 | `tests/dom/test_dom.js:37663` | `views()` is exactly the seven ids | `tabs` appended; the template `data-view` list matches |
 | `tests/dom/test_dom.js:28396`, `:28428` | bar order string, and `Unhide` restoring it | `tabs` appended |
 | `tests/browser/test_mobile_browser.js:228-232` | desktop rail carries every view; `railViews() === 7` | eight views, `railViews() === 8` |
-| `tests/browser/test_mobile_browser.js:371-377` | phone rail is six views + More | unchanged slots; Tabs must now be the More sheet's Views row |
+| `tests/browser/test_mobile_browser.js:371-377` | phone rail is five views + More | slots changed 6 → 5; Tabs must be the More sheet's Views row |
 | `tests/browser/test_mobile_browser.js:678-682` | More sheet rows `Demo\|Settings` | `Tabs` joins the Views group |
 | `tests/dom/test_dom.js:27771` | 9 shortcut rows | 10, plus the labels list at `:27757` |
 | `tests/dom/test_dom.js:51428-51444` | "the … row keeps the four columns in order": `kids.length === 3` and mark / name / state in that order | five columns: the tag box is `kids[0]`, the mark `kids[1]`, the name `kids[2]`, the state `kids[3]`; the wrapper still holds the row plus its close or gap |

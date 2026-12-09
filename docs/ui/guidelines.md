@@ -200,7 +200,7 @@ footer content. Settings and the dialogs reference it; they do not redefine its 
 | Dialog boxes | 420 (auth/workspace/session), 520 (export) |
 | Phone drawer | `min(86vw, 340px)` |
 | Phone sheet | 72 dvh cap, 560 max, radius 16 top |
-| Phone rail | 56 + inset, first six views of the saved order + More |
+| Phone rail | 48 + inset, first five views of the saved order + More, 12 px gutter each side |
 | Phone targets | 44 × 44 |
 | Phone fields | 16 px type (stops iOS zoom) |
 
@@ -228,7 +228,7 @@ recording the decision.
 | Settings switch | 36 × 20, native checkbox | The shipped switch contract |
 | Content cards | Own tokens on the block | Diagram libraries own their skin |
 | Graph canvas | `--graph-*-rgb` triples | Canvas needs full colour strings |
-| Phone rail | The first six views of the saved bar order, then More | AI has no phone surface; Settings and Log out are More rows (`mobile-more-sheet.md`) |
+| Phone rail | The first five views of the saved bar order, then More | AI has no phone surface; Settings and Log out are More rows (`mobile-more-sheet.md`) |
 | AI phone | Not present | The user rejected it |
 
 ---

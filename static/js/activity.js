@@ -90,10 +90,10 @@
     return raw.split(",").filter(Boolean);
   }
 
-  // The phone rail is one row of equal columns: the first six visible views
-  // in the saved bar order, then the More action. 7 x 44 = 308 px, so seven
-  // slots still clear the 44 px floor at 320 px.
-  const PHONE_RAIL_SLOTS = 6;
+  // The phone rail is one row of equal columns: the first five visible views
+  // in the saved bar order, then the More action. Five 44 px slots plus More
+  // and the 12 px side gutters still clear the 44 px floor at 320 px.
+  const PHONE_RAIL_SLOTS = 5;
   // Views with no phone surface at all. They take neither a rail slot nor a
   // More row, because a row that opens an empty drawer is worse than no row.
   // The Outline is one of them: sides are a desktop concept, so its host has
@@ -236,7 +236,7 @@
   }
 
   // What one rail draws. Off the phone it is every visible view homed on
-  // that side; on the phone there is one rail, holding the first six views
+  // that side; on the phone there is one rail, holding the first five views
   // of the saved order whatever their home.
   function railViews(side) {
     if (isPhone()) {
@@ -280,7 +280,11 @@
     if (stillValid) return;
     if (!current) return;              // never adopted; nothing to reconcile
     st.activeId = null;
-    const visible = visibleOnSide(side);
+    // The phone cannot host AI or the Outline, so activating one of them
+    // here would be refused and leave no active view at all.
+    const visible = isPhone()
+      ? phoneViews().filter(v => v.side === side)
+      : visibleOnSide(side);
     if (visible.length) {
       activate(visible[0].id, false);
       return;
@@ -823,6 +827,15 @@
       : null;
   }
 
+  /* The public shape of one bar row: the settings lists and the phone editor
+   * both read it, so the two never drift. */
+  function barItem(v) {
+    return {
+      id: v.id, label: v.label || v.id, icon: v.icon || "",
+      hidden: hiddenViews.has(v.id), side: v.side,
+    };
+  }
+
   NB.activity = {
     register,
     activate,
@@ -841,10 +854,14 @@
     // Every view in bar order, with its hidden flag and its side. Settings
     // lists all rows so a hidden view can be unhidden, and each row shows
     // which rail the view lives on.
-    barItems: () => orderedViews().map(v => ({
-      id: v.id, label: v.label || v.id, icon: v.icon || "",
-      hidden: hiddenViews.has(v.id), side: v.side,
-    })),
+    barItems: () => orderedViews().map(barItem),
+    // The same shape with the views the phone cannot host left out, so the
+    // phone editor never lists a row that changes nothing on this device.
+    phoneBarItems: () => orderedViews()
+      .filter(v => PHONE_OFF_VIEWS.indexOf(v.id) < 0)
+      .map(barItem),
+    // How many views the phone rail holds before More takes over.
+    railSlotLimit: PHONE_RAIL_SLOTS,
     setBarOrder,
     setHidden,
     // The views the phone can host, or every visible view off the phone. A
@@ -1967,7 +1984,7 @@
   });
   // Tabs: the open files of the active session as a list. The host
   // (#tabs-view) ships empty; tabs-view.js fills it at load, so mount is not
-  // needed. Registered before the Outline so the phone rail keeps its six
+  // needed. Registered before the Outline so the phone rail keeps its five
   // slots and Tabs stays a More row until the user promotes it.
   register({ id: "tabs", icon: "nb-icon-tabs", label: "Tabs" });
   // Tags: the manager for the tag set (docs/ui/tags-view.md). The host

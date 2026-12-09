@@ -139,7 +139,8 @@ Every `persistConfig()` path a phone can trigger (all verified):
 | `outline-collapse`/`outline-toggle` (`app.js`) | `outlineCollapsed` | no (outline hidden) | n/a |
 | `search-case-changed` (`app.js`) | `searchCaseSensitive` | yes (panel Aa emits) | allow (keyed) |
 | panel search options (`activity.js` → `NB.app.setSearchUnique`/`setSearchSort`) | `searchUnique`, `searchSort` | yes (Search drawer) | allow (keyed) |
-| `setTheme`/`setFontSize` etc. (`app.js`) | `theme`, `fontSize`, … | only via Settings modal | allow (server-wide by design) |
+| `setTheme`/`setFontSize` (`app.js`) | `theme`, `fontSize` | yes (Settings page) | allow (keyed, server-wide by design) |
+| phone Settings page (`mobile.js`) | `wallpaper`, `wallpaperColor`, `wallpaperIntensity`, `wallpaperScroll`, `sidebarOrder`, `sidebarHidden` | yes | allow (keyed). The four wallpaper setters are keyless today (`app.js`, `:2284-2290`) and must become keyed, or the phone writes nothing |
 | resize `endDrag` (`app.js`) | `sidebarWidth`, `outlineWidth` | no (handle hidden, mouse-only) | n/a |
 
 **Minimal gate — one mechanism in `app.js`:** `persistConfig(keys?)` gains a mobile branch. On mobile, a keyless `persistConfig()` is a no-op (nothing is safe to write); a keyed persist does a **read-merge-write**: `GET /api/config` fresh, copy only the named keys from `cfg`, `POST` the merged *complete* blob. The POST replaces the file verbatim (`app.py`), so the body must be complete — a partial POST would drop every other key and the desktop would fall back to `DEFAULTS` (`app.js`). `updateRecent` calls `persistConfig(["recentFiles"])` and skips `cfg.lastFile = path` while in mobile mode. If the fresh GET fails, skip the save — a stale-blob write is exactly the clobber being prevented.
@@ -148,14 +149,14 @@ Every `persistConfig()` path a phone can trigger (all verified):
 
 **No server change in v1.** `GET/POST /api/config` (`app.py`, `:882-898`) already carry the whole blob; the v1 merge is client-side. The residual race is the GET→POST gap across devices. Cross-device sync later adds `GET/POST /api/workspace-state` and takes every session and tab key out of this path (`sessions.md` §17).
 
-**Mobile last-note/scroll:** localStorage `nb:mobileResume` = `{v:1, path, scroll}` — written debounced on `file:open` and rAF-throttled on `#viewer-content` scroll (the viewer's own `scrollPositions` map, `viewer.js`, is in-memory only). The capture draft lives in `nb:captureDraft` and is saved while the sheet is open or the field is dirty. Both keys survive a 401/auth lock (the sheet text is cleared from the DOM but the stored draft remains); they are removed only on explicit sign-out or a confirmed send. **iOS home-screen storage isolation:** an installed web app has separate cookies and storage from Safari (research §5), so Continue and the draft do not cross Safari ↔ installed app, and auth-on deployments get a second login inside the installed app — accepted, documented. Storage eviction after long non-use: **not verified**; the designed fallback (Continue absent, draft gone) degrades gracefully per M2.1/M5.2. Per-device theme/text size: cut — theme and size stay server-wide, and the phone settings sheet disables them for a viewer.
+**Mobile last-note/scroll:** localStorage `nb:mobileResume` = `{v:1, path, scroll}` — written debounced on `file:open` and rAF-throttled on `#viewer-content` scroll (the viewer's own `scrollPositions` map, `viewer.js`, is in-memory only). The capture draft lives in `nb:captureDraft` and is saved while the sheet is open or the field is dirty. Both keys survive a 401/auth lock (the sheet text is cleared from the DOM but the stored draft remains); they are removed only on explicit sign-out or a confirmed send. **iOS home-screen storage isolation:** an installed web app has separate cookies and storage from Safari (research §5), so Continue and the draft do not cross Safari ↔ installed app, and auth-on deployments get a second login inside the installed app — accepted, documented. Storage eviction after long non-use: **not verified**; the designed fallback (Continue absent, draft gone) degrades gracefully per M2.1/M5.2. Per-device theme/text size: cut — theme, text size, wallpaper and the rail order stay server-wide, and the phone Settings page shows `Admin only` for a viewer. Every one of those controls is a `POST /api/config` write, which is `@admin_required` (`app.py`, `:2164-2166`); `canWrite()` (`auth.js`) is the one gate, so a viewer's tap can never reach the 403 path.
 
 ## 6. Touch menus
 
 - **Tree rows:** `renderNode` (`sidebar.js`) appends one `…` button per row (file and dir), after the star/pin spans, CSS-visible only in the phone arm. Click: `stopPropagation()` + `preventDefault()`, then open a read-only menu (Open / Copy link / Copy path) — file management is not in v1. `menu.js` clamps to the viewport edges (`menu.js`).
 - **Why `stopPropagation` is required twice over:** (1) the row's own click opens the file (`sidebar.js`) — without stopping, tapping `…` would also navigate; (2) `menu.js`'s close dispatcher listens on document click (`menu.js`) — a trigger click that opens the menu synchronously and bubbles to document immediately re-closes it (the target is not inside `#nb-menu`). Both mirror the star/pin handlers (`sidebar.js`); also `dragstart` `preventDefault()` like the star (`sidebar.js`).
 - **Phone gates:** every tree/pin/bookmark `contextmenu` handler returns early in phone mode, tree rows are not draggable, and the drag/drop move path bails. Android long-press therefore does not open the desktop file-management menu; the `…` button is the only phone entry.
-- **Note header:** `#mobile-more` opens a 3-item menu built in mobile.js: Reload → `NB.viewer.reload()`; Copy link → `NB.app.copyLink(path)` (`app.js`); Show in Browse → open drawer + `NB.sidebar.revealFile(path)` (`sidebar.js`). On Home the same button opens the settings sheet. Same `NB.menu` anchoring.
+- **Note header:** `#mobile-more` opens a 3-item menu built in mobile.js: Reload → `NB.viewer.reload()`; Copy link → `NB.app.copyLink(path)` (`app.js`); Show in Browse → open drawer + `NB.sidebar.revealFile(path)` (`sidebar.js`). On Home the same button opens the Settings page. Same `NB.menu` anchoring.
 
 ## 7. Quick capture
 
@@ -190,7 +191,7 @@ New files (kept to two shipped code files + this doc):
 
 | File | Contents |
 | --- | --- |
-| `static/js/mobile.js` | mode mirror (`data-ui-mode`) + `mobile:mode` event; drawer (open/close, scrim, history entries, `popstate` owner); mobile Home + settings sheet; title text + `…` menu; capture sheet (draft, guard, append, retry); resume read/write (`nb:mobileResume`); builds the sheet/scrim/state DOM at boot |
+| `static/js/mobile.js` | mode mirror (`data-ui-mode`) + `mobile:mode` event; drawer (open/close, scrim, history entries, `popstate` owner); mobile Home + the Settings page (four segments: appearance, rail editor, wallpaper, server); title text + `…` menu; capture sheet (draft, guard, append, retry); resume read/write (`nb:mobileResume`); builds the sheet/scrim/state DOM at boot |
 | `tests/browser/test_mobile_browser.js` | Playwright mobile harness (temp notebook via `NOTEBOOK_DATA_DIR`/`NOTEBOOK_CONFIG_DIR`, pattern of `test_designer_browser.js`) |
 
 Edits:
@@ -199,8 +200,9 @@ Edits:
 | --- | --- |
 | `templates/index.html` | add `interactive-widget=resizes-content` to the viewport (`index.html`); add `#mobile-title`, `#mobile-capture`, `#mobile-more` to `#topbar`; add `#mobile-scrim`, `#capture-sheet`, `#mobile-state`, `#mobile-home`, and the settings-sheet host before `#app` closes; `<script defer src="/static/js/mobile.js">` before `app.js` (`index.html`) |
 | `static/css/style.css` | one appended section **inside the phone media query** (§2, §3, §6, §8), plus the `:root { --ui-mode: … }` declarations; no edits above it |
-| `static/js/app.js` | delete the inline position write in `setupResize` (`app.js`; CSS covers it, `style.css`); skip `setupResize` in phone mode; boot gate for `NB.tabs.restore` (`app.js`); `persistConfig(keys)` mobile branch + `updateRecent` `lastFile` guard (§5) |
-| `static/js/activity.js` | `collapse()`/`expand()`/`activate()` become mode-aware (`activity.js`): on phone they call `NB.mobile.closeDrawer()`/`openDrawer()` and return without touching `.collapsed`, the width var, or `activity:collapsed`/`expanded` |
+| `static/js/app.js` | delete the inline position write in `setupResize` (`app.js`; CSS covers it, `style.css`); skip `setupResize` in phone mode; boot gate for `NB.tabs.restore` (`app.js`); `persistConfig(keys)` mobile branch + `updateRecent` `lastFile` guard (§5); `NB.app.moveSidebarView` / `NB.app.toggleSidebarHidden` moved down from `settings.js`; key the four wallpaper setters (§5) |
+| `static/js/activity.js` | `collapse()`/`expand()`/`activate()` become mode-aware (`activity.js`): on phone they call `NB.mobile.closeDrawer()`/`openDrawer()` and return without touching `.collapsed`, the width var, or `activity:collapsed`/`expanded`; expose `phoneBarItems()` and `railSlotLimit` for the phone editor |
+| `static/js/settings.js` | the two order mutations become calls to `NB.app`; the desktop render, focus and announcements are unchanged |
 | `static/js/viewer.js` | one-line early return at the top of the `popstate` handler (`viewer.js`); set `#mobile-title` on every activate |
 | `static/js/sidebar.js` | `…` button per tree row in `renderNode` (`sidebar.js`), CSS-hidden on desktop |
 | `static/js/api.js` | `appendFile` wrapper (`api.js` block) |
@@ -210,14 +212,15 @@ Edits:
 
 `app.py` gains only the two public icon routes (`/apple-touch-icon.png`,
 `/apple-touch-icon-precomposed.png`); no notebook route changes. The manifest
-gains `id`, `lang`, `dir` and the opaque v2 icon set. The renderer doc contract
+gains `id`, `lang`, `dir` and the opaque full-bleed v3 icon set (see
+`docs/ui/app-icon.md` for the geometry). The renderer doc contract
 (`ai.js`/`agent.md`) is untouched — no fence or version change.
 
 ## 10. Test plan
 
-**jsdom** (extend `tests/dom/test_dom.js`): set `document.documentElement.dataset.uiMode = "phone"` before boot (the mode reader's fallback; `getComputedStyle` returns no custom property without `style.css`). Assert: mode mirroring; drawer open/close classes + scrim; the capture sheet posts stubbed `/api/file/append` with `create: true` and the `"\n\n"` separator, Send disabled in flight, draft save/restore/clear; `canWrite()` across the four auth states; the persist gate — opening a file in mobile mode issues a merged global-config POST whose body equals fresh-config + `recentFiles` and never contains phone `openFiles` (tab and session changes go to `/api/workspace-state`); the `…` click opens `NB.menu` with sidebar items AND does not open the file; `popstate` order (drawer close, then `NB.viewer.goBack`); activity-bar taps do not write `sidebarCollapsed`.
+**jsdom** (extend `tests/dom/test_dom.js`): set `document.documentElement.dataset.uiMode = "phone"` before boot (the mode reader's fallback; `getComputedStyle` returns no custom property without `style.css`). Assert: mode mirroring; drawer open/close classes + scrim; the capture sheet posts stubbed `/api/file/append` with `create: true` and the `"\n\n"` separator, Send disabled in flight, draft save/restore/clear; `canWrite()` across the four auth states; the persist gate — opening a file in mobile mode issues a merged global-config POST whose body equals fresh-config + `recentFiles` and never contains phone `openFiles` (tab and session changes go to `/api/workspace-state`); the `…` click opens `NB.menu` with sidebar items AND does not open the file; `popstate` order (drawer close, then `NB.viewer.goBack`); activity-bar taps do not write `sidebarCollapsed`. The settings block (`tests/dom/test_dom.js`, `:47880-47935`) adds: the four segments swap panels and the selected tab survives a close/reopen; the four wallpaper strips write their four named keys through a merged blob; the rail editor lists eight rows and never `ai`/`outline`; ↓ on row 1 posts `sidebarOrder` and the rail re-renders; ↑ on row 1 and ↓ on the last are disabled; Hide posts `sidebarHidden` and moves the row into the `Hidden` group; Show returns it at its saved position; focus and `scrollTop` survive a rebuild; a viewer gets `Admin only` and posts nothing; the sheet still contains no `<input>`.
 
-**Playwright** (real browser, real layout): viewports 390×844 (portrait), 932×430 (iPhone landscape), 1280×800 (desktop regression, C4); touch context (`hasTouch`, `isMobile`) for the mobile two. Assert: no horizontal overflow (`scrollWidth ≤ innerWidth`), `#viewer` width > 0, tab strip hidden at mobile widths / visible at 1280, 44 px target measurement, drawer lifecycle, hardware back via `page.goBack()` closes the drawer then returns the note, desktop four-column parity at 1280×800. Isolation: the harness copies the designer pattern — `mkdtemp` + `NOTEBOOK_DATA_DIR`/`NOTEBOOK_CONFIG_DIR` env + `app.py` from `.venv_<hostname>` (`test_designer_browser.js`); the real `notebook/`/`config/` are never touched (jsdom stubs `fetch` entirely; `tests/test_app.py` redirects dirs before import).
+**Playwright** (real browser, real layout): viewports 390×844 (portrait), 932×430 (iPhone landscape), 1280×800 (desktop regression, C4); touch context (`hasTouch`, `isMobile`) for the mobile two. Assert: no horizontal overflow (`scrollWidth ≤ innerWidth`), `#viewer` width > 0, tab strip hidden at mobile widths / visible at 1280, 44 px target measurement, drawer lifecycle, the Settings page's rail editor (scroll to it, tap ↓, the rail order changes, Hide then Show), hardware back via `page.goBack()` closes the drawer then returns the note, desktop four-column parity at 1280×800 plus the desktop order list unchanged after the `NB.app` extraction. Isolation: the harness copies the designer pattern — `mkdtemp` + `NOTEBOOK_DATA_DIR`/`NOTEBOOK_CONFIG_DIR` env + `app.py` from `.venv_<hostname>` (`test_designer_browser.js`); the real `notebook/`/`config/` are never touched (jsdom stubs `fetch` entirely; `tests/test_app.py` redirects dirs before import).
 
 **Real iPhone [H]** (manual, spec device matrix): iOS fires no `contextmenu` — the `…` path is the only menu (C1); keyboard: `visualViewport` re-anchor + no zoom on focus (C2); rotation keeps drawer/draft/scroll (C6); safe-area insets; Add to Home Screen standalone launch + separate storage (second login when auth on; Continue/draft do not cross into the installed app).
 
@@ -284,16 +287,17 @@ drags), the right-click formatting menu, and the source editor.
 Behaviour: [`../product/mobile.md`](../product/mobile.md) M10. Visual contract:
 [`../ui/mobile-more-sheet.md`](../ui/mobile-more-sheet.md).
 
-The phone rail gains Sessions and one overflow control. Nothing else about the rail changes: same
-DOM, same 56 px bottom bar, same `activate()` path.
+The phone rail gains Sessions and one overflow control. Nothing else about the rail's path changes:
+same DOM, same `activate()` route; the bar is 48 px plus the home-indicator inset, with a 12 px gutter
+inside the safe area at each end.
 
 ### 14.1 One disposition table, no CSS decision
 
 ```js
 // activity.js — the rail is a slice of the user's saved order, not a set.
-const PHONE_RAIL_SLOTS = 6;
+const PHONE_RAIL_SLOTS = 5;
 // Views with no phone surface: no rail slot and no More row.
-const PHONE_OFF_VIEWS = ["ai"];
+const PHONE_OFF_VIEWS = ["ai", "outline"];
 
 function phoneViews() {
   return visibleViews().filter(v => PHONE_OFF_VIEWS.indexOf(v.id) < 0);
@@ -422,12 +426,12 @@ carry the phone exception.
 
 | Suite | Assertion |
 |---|---|
-| `tests/dom/test_dom.js` | With `dataset.uiMode = "phone"`: the rail builds six view buttons + More (default order: Explorer, Sessions, Pinned, Bookmarks, Recent, Search); `offRailViews()` is empty and never contains AI; the sheet renders no `Views` group, then Settings and Log out only when auth is enabled; tapping a view row opens the drawer and adds no second history entry; Esc and back close the sheet and re-enable the back button on Home |
-| `tests/dom/test_dom.js` | A bar order that pushes a view to position 7 moves it into `offRailViews()` and out of the rail |
+| `tests/dom/test_dom.js` | With `dataset.uiMode = "phone"`: the rail builds five view buttons + More (default order: Explorer, Sessions, Pinned, Bookmarks, Recent files); `offRailViews()` is `Search, Tabs, Tags` and never contains AI; the sheet renders a `Views` group, then Settings and Log out only when auth is enabled; tapping a view row opens the drawer and adds no second history entry; Esc and back close the sheet and re-enable the back button on Home |
+| `tests/dom/test_dom.js` | A bar order that pushes a view to position 6 moves it into `offRailViews()` and out of the rail |
 | `tests/dom/test_dom.js` | `app.js` boot with a saved `activeView: "sessions"` leaves the active view as Sessions on the phone (the `PHONE_HIDDEN_VIEWS` change) |
-| `tests/browser/test_mobile_browser.js` | At 390 × 844: seven rail slots, each ≥44 wide, no horizontal overflow; tap Sessions → drawer with 44 px rows; tap a row → session switches and the drawer closes (same-note and empty-session cases included); tap More → sheet with Settings and Log out; back walks drawer → note |
+| `tests/browser/test_mobile_browser.js` | At 390 × 844: six rail controls (five views + More), each ≥44 wide, a 12 px gutter each side, no horizontal overflow; tap Sessions → drawer with 44 px rows; tap a row → session switches and the drawer closes (same-note and empty-session cases included); tap More → sheet with Settings and Log out; back walks drawer → note |
 | `tests/dom/test_dom.js` | Home rows carry `<svg><use href="#nb-icon-…"/>` and no emoji text; `#hybrid-toggle` is not rendered on the phone; the note menu's first item is `Edit note` for a writer and absent for a viewer |
-| Desktop regression | At 1280 × 800: seven views, no `#activity-more-btn`, `railViews()` unfiltered, `#hybrid-toggle` shown for a writable note, Home rows untouched |
+| Desktop regression | At 1280 × 800: ten views, no `#activity-more-btn`, `railViews()` unfiltered, `#hybrid-toggle` shown for a writable note, Home rows untouched |
 
 ### 14.6 Wiring the spec did not spell out
 
@@ -443,5 +447,5 @@ Found while building; each is one line in the shipped code and none changes a co
 | `sheetHead()` factors the grabber + head + close out of `buildSettings()` | The More sheet needs the same three nodes; a copy would drift |
 | The group label is `var(--text-xs)` (≈11.5 px), not `12px` | The typography ratchet (`tests/static/test_typography.js`) counts literals; `.72rem` is the smallest existing role |
 | `#welcome.welcome { display: none }` on the phone | `#welcome.welcome { display: flex }` outranked the phone's `#welcome { display: none }`, so the desktop welcome painted above Home — the same specificity class as the edit buttons above |
-| `Sign out` is the More row's label | The phone settings sheet already says `Sign out`; the desktop rail says `Log out`. One device, one word |
+| `Sign out` is the More row's label | The phone Settings page already says `Sign out`; the desktop rail says `Log out`. One device, one word |
 | The sheet body is `padding: 0` | The host already applies `calc(12px + safe-area-inset-bottom)`; a body inset doubled it |

@@ -244,7 +244,7 @@ only; and the right rail is hidden when no visible view is homed right.
 | 6 | views | `recent` | `nb-icon-clock` | lazy | shown |
 | 7 | views | `search` | `nb-icon-search` | lazy | shown |
 | 8 | views | `ai` | `nb-icon-sparkle` | lazy | **hidden** (`:7189-7196`) |
-| 9 | views | `tabs` | `nb-icon-tabs` | host ships, filled by `tabs-view.js` | More sheet (first six of the saved order) |
+| 9 | views | `tabs` | `nb-icon-tabs` | host ships, filled by `tabs-view.js` | More sheet (first five of the saved order) |
 | — | spacer | `.activity-bar-spacer` | — | — | hidden (`:7189`) |
 | 10 | bottom | `#topbar-show-btn` | `nb-icon-topbar` | topbar hidden only | hidden |
 | 11 | bottom | `#activity-graph-btn` | `nb-icon-graph` | action | hidden |
@@ -257,11 +257,11 @@ registration order (`static/js/activity.js:96-168`). `hiddenViews` removes
 icons from the strip; hiding the active view switches to the first visible
 one, and hiding every view collapses the panel. `renderBar()` renders into
 `.activity-bar-views` after the pin (`activity.js:170-200`). The static actions live in the
-markup (`templates/index.html:198-214`). The nine views are the set; a new view appends.
+markup (`templates/index.html:198-214`). The ten views are the set; a new view appends.
 
-The Tabs view ([`tabs-view.md`](tabs-view.md)) registers last, so with an empty `sidebarOrder` it is
-the eighth view and, on the phone, the first view past the six-slot rail — a More row until the user
-promotes it ([`mobile-more-sheet.md`](mobile-more-sheet.md) §1.2, `activity.js:43-46`, `:148-162`).
+The Tabs view ([`tabs-view.md`](tabs-view.md)) registers after AI, so with an empty `sidebarOrder` it
+is the eighth view and, on the phone, the first view past the six-slot rail — a More row until the
+user promotes it ([`mobile-more-sheet.md`](mobile-more-sheet.md) §1.2, `activity.js:43-46`, `:148-162`).
 
 `#activity-bar-right` is the second rail: view icons only, no actions, no topbar mount. It is
 hidden while no visible view is homed right ([`secondary-sidebar.md`](secondary-sidebar.md) §4).
@@ -706,7 +706,7 @@ is a number, not a colour, so none needs a second theme declaration.
 | `--shell-pane-min` | `140px` | The pane floor, today a JS literal (`app.js:860`). Used by both the CSS clamp and the keyboard step. |
 | `--side-panel-max` | `480px` | The panel's absolute cap. The shipped cap is half the viewport (`app.js:819-820`), which grows without bound on a wide monitor. |
 | `--aux-panel-max` | `480px` | The right panel's absolute cap, the same value as the left: a navigation panel does not need to grow with the monitor. Replaces `--outline-max` 520 — the right pane is a full panel now, not a minimap. |
-| `--icon-xl` | `22px` | Phone chrome glyphs are 20–22 px today (`style.css:7042`, `:7186`); the 14/16/17 ladder is desktop-only and cannot carry a 56 px rail. |
+| `--icon-xl` | `22px` | Phone chrome glyphs are 20–22 px today (`style.css:7042`, `:7186`); the 14/16/17 ladder is desktop-only and cannot carry a 48 px rail. |
 
 Shell-local variables declared on `#layout`, in the `--te-*` model, not global tokens:
 
@@ -817,7 +817,7 @@ gone (AC19).
 | **AC13** | The outline marks the current heading for assistive tech | `outline.js` | Scrolling the reader moves `aria-current="location"` to exactly one link and scrolls it into view; focus does not move. |
 | **AC14** | The outline toggle reports its state | `index.html`, `app.js` | `#outline-toggle` has `aria-pressed`, which flips with the pane; its `aria-label` does not promise the wrong action. |
 | **AC15** | The phone drawer is modal | `mobile.js`, `style.css` | With the drawer open `#side-panel` has `role="dialog"` and `aria-modal="true"`; `Tab` from the last control lands on the first; the topbar, rail and editor are `inert`; closing returns focus to the opener. |
-| **AC16** | The phone rail has six view icons and More | `style.css`, `activity.js` | At 390 in the default order the bottom bar shows Explorer, Sessions, Pinned, Bookmarks, Recent, Search and More; AI is not a view button and graph/settings/logout have no slot (`mobile-more-sheet.md` §1). |
+| **AC16** | The phone rail has five view icons and More | `style.css`, `activity.js` | At 390 in the default order the bottom bar shows Explorer, Sessions, Pinned, Bookmarks, Recent files and More; AI is not a view button and graph/settings/logout have no slot (`mobile-more-sheet.md` §1). |
 | **AC17** | Every phone topbar target is 44 px | `style.css` | The workspace chip, back, capture and more each measure 44 × 44; the title takes the remainder and ellipsizes. Neither `#edit-toggle` nor `#hybrid-toggle` is shown on a phone. |
 | **AC18** | A viewer sees no write entry and no write shortcut | `viewer.js`, `app.js`, `mobile.js`, `shortcuts.js` | With `role="viewer"`, `#edit-toggle` and `#mobile-capture` are hidden, the note menu has no `Edit note`, and `Mod+Shift+E` / `Mod+E` do not enter an editor. |
 | **AC19** | Every visible shell control draws the ring | `style.css` | Tabbing at 1280 and at 390 never lands on an unstyled control. At 1280 that includes brand, chips, rail, header actions, separator, outline links and the outline toggle; at 390 the outline controls are not rendered. |

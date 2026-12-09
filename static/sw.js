@@ -83,7 +83,10 @@
  * shell that registers the view and the module itself refresh together. */
 /* Bumped v41 -> v42: the tag dialog joins the precache, so an installed
  * worker refreshes the shell that opens it. */
-const CACHE = "notebook-v42";
+/* Bumped v42 -> v43: the phone Settings sheet is now a full page, and the
+ * rail is five views plus More with a side gutter, so the shell, style.css,
+ * mobile.js, activity.js and the status-bar meta must refresh together. */
+const CACHE = "notebook-v43";
 // Only the assets needed to boot are precached. The heavy on-demand
 // renderer bundles (mermaid, graphviz, CodeMirror, KaTeX, WaveDrom) are
 // deliberately NOT listed: precaching 6.8MB at install would make the
@@ -94,9 +97,9 @@ const PRECACHE = [
   "/",
   "/static/manifest.json",
   "/static/favicon.svg",
-  "/static/icons/icon-192-v2.png",
-  "/static/icons/icon-512-v2.png",
-  "/static/icons/apple-touch-icon-v2.png",
+  "/static/icons/icon-192-v3.png",
+  "/static/icons/icon-512-v3.png",
+  "/static/icons/apple-touch-icon-v3.png",
   "/static/css/style.css",
   "/static/css/vimnav.css",
   "/static/vendor/marked.min.js",

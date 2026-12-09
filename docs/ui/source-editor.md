@@ -478,7 +478,7 @@ Exiting renders `savedContent`, not the discarded buffer (`viewer.js:924-932`).
 
 | Property | Value | Source |
 |---|---|---|
-| Position | `fixed; left: 50%; translateX(-50%)`; desktop `bottom: calc(24px + env(safe-area-inset-bottom))`; phone bottom clears the 56 px rail: `calc(var(--m-rail-h) + var(--space-4) + env(safe-area-inset-bottom))` | `style.css:7791-7795` |
+| Position | `fixed; left: 50%; translateX(-50%)`; desktop `bottom: calc(24px + env(safe-area-inset-bottom))`; phone bottom clears the 48 px rail: `calc(var(--m-rail-h) + var(--space-4) + env(safe-area-inset-bottom))` | `style.css:7791-7795` |
 | Band | `--z-draft` 80 | `:7796` |
 | Box | `max-width: min(560px, 100vw − 32px)`, padding `10px 12px`, gap 10, radius 8, `--bg-elev`, `1px --border`, `--shadow-pop`, `.85rem` | `:7800-7806` |
 | Message | `--fg-muted`, nowrap + ellipsis | `:7809-7814` |

@@ -419,16 +419,23 @@ async function main() {
         layout.railButtons.length > 0 &&
         layout.railButtons.every((b) => b.w >= 44 && b.h >= 44),
         JSON.stringify(layout.railButtons));
-      check(size.name + ": the rail is six views plus More, in bar order",
+      check(size.name + ": the rail is five views plus More, in bar order",
         layout.railButtons.map((b) => b.view).join(",") ===
-          "explorer,sessions,pinned,bookmarks,recent,search" &&
+          "explorer,sessions,pinned,bookmarks,recent" &&
         layout.moreBtn.display === "flex" && layout.moreBtn.expanded === "false",
         layout.railButtons.map((b) => b.view).join(",") +
           " more=" + layout.moreBtn.display);
-      check(size.name + ": seven rail slots, each 44 px or wider",
-        layout.railButtons.length + 1 === 7 &&
+      check(size.name + ": six rail slots, each 44 px or wider",
+        layout.railButtons.length + 1 === 6 &&
         layout.moreBtn.w >= 44 && layout.moreBtn.h >= 44,
         JSON.stringify(layout.railButtons.map((b) => Math.round(b.w))));
+      // (width - 24 px gutter - 44 px More) / 5, the rail's own split.
+      const slotMath = (size.width - 24 - 44) / 5;
+      check(size.name + ": the five view slots split the rail after the gutter and More",
+        layout.railButtons.every((b) => Math.abs(b.w - slotMath) <= 1) &&
+        Math.abs(layout.moreBtn.w - 44) <= 1,
+        JSON.stringify(layout.railButtons.map((b) => Math.round(b.w))) +
+          " expect=" + slotMath + " more=" + layout.moreBtn.w);
       check(size.name + ": the rail adds no horizontal overflow",
         layout.overflow <= 1, String(layout.overflow));
       // The static five in order; the optional Continue row sits between
@@ -474,7 +481,12 @@ async function main() {
         !(await page.evaluate(() => document.body.classList.contains("drawer-open"))));
 
       // Search drawer: the clear × is a full 44 px target and refocuses.
-      await page.click('#activity-bar .activity-btn[data-view="search"]');
+      // Search is a More row on the five-slot rail, so open it from the sheet.
+      await page.click("#activity-more-btn");
+      await page.waitForFunction(
+        () => !document.getElementById("mobile-views-sheet").hidden, null, { timeout: 5000 });
+      await page.locator("#mobile-views-sheet .mobile-more-row")
+        .filter({ hasText: "Search" }).first().click();
       await page.waitForFunction(
         () => document.body.classList.contains("drawer-open"), null, { timeout: 5000 });
       await page.waitForTimeout(300);
@@ -727,7 +739,7 @@ async function main() {
         sheet.expanded === "true", sheet.expanded);
       check(size.name + ": the sheet lists Views (the overflow) then App (Settings)",
         sheet.groups.join("|") === "Views|App" &&
-        sheet.rows.join("|") === "Tabs|Tags|Demo|Settings",
+        sheet.rows.join("|") === "Search|Tabs|Tags|Demo|Settings",
         sheet.groups.join(",") + " / " + sheet.rows.join(","));
       check(size.name + ": the sheet rows are 52 px",
         sheet.rowH >= 52, String(sheet.rowH));
@@ -742,7 +754,7 @@ async function main() {
       check(size.name + ": a More view row opens the drawer and hides the sheet",
         await page.evaluate(() =>
           document.getElementById("mobile-views-sheet").hidden &&
-          document.body.dataset.drawerView === "tabs" &&
+          document.body.dataset.drawerView === "search" &&
           document.getElementById("activity-more-btn").getAttribute("aria-expanded") === "false"));
       await page.goBack();
       await page.waitForFunction(
@@ -934,6 +946,736 @@ async function main() {
       await ctx.close();
     }
 
+    // --- Phone settings: four segments, the rail editor, wallpaper --
+    // docs/ui/mobile-settings.md §8 (AC1-AC7, AC9-AC13, AC15-AC19).
+    {
+      const ctx = await browser.newContext({
+        viewport: { width: 390, height: 844 },
+        isMobile: true,
+        hasTouch: true,
+        deviceScaleFactor: 2,
+        serviceWorkers: "block",
+      });
+      const page = await ctx.newPage();
+      const pageErrors = [];
+      const cfgPosts = [];
+      page.on("pageerror", (e) => pageErrors.push(String(e)));
+      page.on("request", (r) => {
+        if (r.method() !== "POST") return;
+        const u = new URL(r.url());
+        if (u.pathname !== "/api/config") return;
+        try { cfgPosts.push(JSON.parse(r.postData() || "{}")); }
+        catch (_) { cfgPosts.push({}); }
+      });
+      await page.goto(BASE + "/");
+      await bootApp(page);
+
+      const openSettings = async () => {
+        await page.evaluate(() => window.NB.mobile.openSettings());
+        await page.waitForFunction(
+          () => !document.getElementById("mobile-settings").hidden,
+          null, { timeout: 5000 });
+        // openSettings focuses the close button at 220 ms; let it land.
+        await page.waitForTimeout(320);
+      };
+      const settingsState = () => page.evaluate(() => {
+        const host = document.getElementById("mobile-settings");
+        const tabs = Array.from(host.querySelectorAll(".mobile-settings-tab"));
+        const panels = ["appearance", "rail", "wallpaper", "server"]
+          .map((n) => document.getElementById("mobile-panel-" + n));
+        const visible = panels.filter((p) => !p.hidden);
+        return {
+          hostHidden: host.hidden,
+          position: getComputedStyle(host).position,
+          tablistRole: host.querySelector(".mobile-settings-tabs")
+            .getAttribute("role"),
+          tablistLabel: host.querySelector(".mobile-settings-tabs")
+            .getAttribute("aria-label"),
+          labels: tabs.map((t) => t.textContent),
+          tabRoles: tabs.map((t) => t.getAttribute("role")),
+          controls: tabs.map((t) => t.getAttribute("aria-controls")),
+          selected: tabs.filter((t) => t.getAttribute("aria-selected") === "true")
+            .map((t) => t.dataset.tab),
+          tabindex: tabs.map((t) => t.tabIndex),
+          visibleIds: visible.map((p) => p.id),
+          panels: panels.map((p) => ({
+            id: p.id,
+            role: p.getAttribute("role"),
+            labelledby: p.getAttribute("aria-labelledby"),
+            tabindex: p.tabIndex,
+            labels: Array.from(p.querySelectorAll(".mobile-settings-label"))
+              .map((e) => e.textContent),
+            note: (p.querySelector(".mobile-settings-note") || {}).textContent,
+          })),
+          focused: document.activeElement && document.activeElement.id,
+        };
+      });
+      const geometry = () => page.evaluate(() => {
+        const host = document.getElementById("mobile-settings");
+        const head = host.querySelector(".mobile-settings-head");
+        const tabs = host.querySelector(".mobile-settings-tabs");
+        const panel = host.querySelector('[role="tabpanel"]:not([hidden])');
+        const rect = (el) => {
+          const r = el.getBoundingClientRect();
+          return { top: r.top, bottom: r.bottom, left: r.left, h: r.height,
+            w: r.width };
+        };
+        const tabRects = Array.from(tabs.querySelectorAll(".mobile-settings-tab"))
+          .map(rect);
+        const railBtns = Array.from(panel.querySelectorAll(".mobile-rail-btn"))
+          .map(rect);
+        return {
+          vw: window.innerWidth,
+          vh: window.innerHeight,
+          pageScrollX: document.documentElement.scrollWidth - window.innerWidth,
+          pageScrollY: window.scrollY,
+          pageScrollH: document.documentElement.scrollHeight,
+          host: rect(host),
+          hostPosition: getComputedStyle(host).position,
+          head: rect(head),
+          tabs: rect(tabs),
+          tabRects,
+          panelId: panel.id,
+          panel: rect(panel),
+          panelClientH: panel.clientHeight,
+          panelScrollH: panel.scrollHeight,
+          panelOverflowX: panel.scrollWidth - panel.clientWidth,
+          panelScrollTop: panel.scrollTop,
+          railBtns,
+        };
+      });
+      const activePanelOverflow = () => page.evaluate(() => {
+        const panel = document.querySelector(
+          '#mobile-settings [role="tabpanel"]:not([hidden])');
+        return {
+          id: panel.id,
+          x: panel.scrollWidth - panel.clientWidth,
+          pageX: document.documentElement.scrollWidth - window.innerWidth,
+          scrollH: panel.scrollHeight,
+          clientH: panel.clientHeight,
+        };
+      });
+      const controlGeom = () => page.evaluate(() => {
+        const panel = document.querySelector(
+          '#mobile-settings [role="tabpanel"]:not([hidden])');
+        return Array.from(panel.querySelectorAll(
+          ".mobile-settings-row.is-control")).map((row) => {
+          const ctl = row.lastElementChild;
+          const r = ctl.getBoundingClientRect();
+          return {
+            label: row.querySelector(".mobile-settings-label").textContent,
+            tag: ctl.tagName,
+            left: Math.round(r.left),
+            w: Math.round(r.width),
+            h: Math.round(r.height),
+          };
+        });
+      });
+      const tabClick = async (name) => {
+        await page.click("#mobile-tab-" + name);
+        await page.waitForFunction((n) => {
+          const p = document.getElementById("mobile-panel-" + n);
+          return p && !p.hidden;
+        }, name, { timeout: 5000 });
+      };
+
+      await openSettings();
+
+      // --- AC1/AC3: four segments, a real tablist ------------------
+      const s = await settingsState();
+      check("settings AC1: four segments, each owning its panel",
+        s.labels.join("|") === "Appearance|Rail|Wallpaper|Server" &&
+        s.controls.join(",") === "mobile-panel-appearance,mobile-panel-rail," +
+          "mobile-panel-wallpaper,mobile-panel-server",
+        s.labels.join(","));
+      check("settings AC1: exactly one panel is visible",
+        s.visibleIds.length === 1 && s.visibleIds[0] === "mobile-panel-appearance",
+        s.visibleIds.join(","));
+      check("settings AC1: every panel holds the rows of §1",
+        s.panels[0].labels.join(",") === "Theme,Text size" &&
+        s.panels[1].note ===
+          "The first five are on the rail; the rest are in More." &&
+        s.panels[2].labels.join(",") === "Pattern,Colour,Intensity,Scroll" &&
+        s.panels[3].labels.join(",") === "Server",
+        JSON.stringify(s.panels.map((p) => p.labels)));
+      check("settings AC3: role=tablist labelled Settings sections",
+        s.tablistRole === "tablist" && s.tablistLabel === "Settings sections" &&
+        s.tabRoles.every((r) => r === "tab"),
+        s.tablistRole + " " + s.tablistLabel);
+      check("settings AC3: panels are tabpanels labelled by their tab, tabindex 0",
+        s.panels.every((p) => p.role === "tabpanel" &&
+          p.labelledby === "mobile-tab-" + p.id.replace("mobile-panel-", "") &&
+          p.tabindex === 0),
+        JSON.stringify(s.panels.map((p) => p.labelledby + ":" + p.tabindex)));
+      check("settings AC3: roving tabindex 0 on the selected tab, -1 on the rest",
+        s.selected.join(",") === "appearance" &&
+        s.tabindex.join(",") === "0,-1,-1,-1",
+        s.selected.join(",") + " " + s.tabindex.join(","));
+
+      await page.focus("#mobile-tab-appearance");
+      await page.keyboard.press("ArrowRight");
+      let k = await settingsState();
+      check("settings AC3: → selects Rail, shows it and keeps focus on the tab",
+        k.selected.join(",") === "rail" &&
+        k.visibleIds.join(",") === "mobile-panel-rail" &&
+        k.focused === "mobile-tab-rail" &&
+        k.tabindex.join(",") === "-1,0,-1,-1",
+        k.selected.join(",") + " focus=" + k.focused);
+      await page.keyboard.press("ArrowLeft");
+      k = await settingsState();
+      check("settings AC3: ← returns to Appearance and keeps focus",
+        k.selected.join(",") === "appearance" &&
+        k.visibleIds.join(",") === "mobile-panel-appearance" &&
+        k.focused === "mobile-tab-appearance",
+        k.selected.join(",") + " focus=" + k.focused);
+      await page.keyboard.press("ArrowLeft");
+      k = await settingsState();
+      check("settings AC3: ← wraps from the first tab to the last",
+        k.selected.join(",") === "server" && k.focused === "mobile-tab-server",
+        k.selected.join(","));
+      await page.keyboard.press("ArrowRight");
+      k = await settingsState();
+      check("settings AC3: → wraps from the last tab to the first",
+        k.selected.join(",") === "appearance" &&
+        k.focused === "mobile-tab-appearance",
+        k.selected.join(","));
+      await page.focus("#mobile-tab-wallpaper");
+      await page.keyboard.press("Home");
+      k = await settingsState();
+      check("settings AC3: Home selects the first tab and keeps focus",
+        k.selected.join(",") === "appearance" &&
+        k.focused === "mobile-tab-appearance");
+      await page.keyboard.press("End");
+      k = await settingsState();
+      check("settings AC3: End selects the last tab and keeps focus",
+        k.selected.join(",") === "server" && k.focused === "mobile-tab-server");
+
+      // --- AC2: the page is 100dvh and the Rail panel fits at 390 ---
+      await tabClick("rail");
+      let g = await geometry();
+      check("settings AC2: the page is fixed to the viewport at 390",
+        g.hostPosition === "fixed" &&
+        Math.abs(g.host.h - g.vh) <= 1 &&
+        Math.abs(g.host.top) <= 1 && Math.abs(g.host.bottom - g.vh) <= 1,
+        JSON.stringify({ h: g.host.h, vh: g.vh, top: g.host.top }));
+      check("settings AC2: the head is 52 and the tab strip 44",
+        Math.abs(g.head.h - 52) <= 1 && Math.abs(g.tabs.h - 44) <= 1,
+        "head=" + g.head.h + " tabs=" + g.tabs.h);
+      check("settings AC2: the body is 748 and the Rail panel does not scroll",
+        g.panelId === "mobile-panel-rail" &&
+        Math.abs(g.panelClientH - (g.vh - 52 - 44)) <= 1 &&
+        g.panelScrollH <= g.panelClientH + 1 && g.panelScrollTop === 0,
+        JSON.stringify({ client: g.panelClientH, scrollH: g.panelScrollH }));
+      check("settings AC2: the page itself never scrolls at 390",
+        g.pageScrollY === 0 &&
+        g.pageScrollH <= g.vh + 1 && g.pageScrollX <= 1,
+        "scrollH=" + g.pageScrollH + " vh=" + g.vh);
+      check("settings AC19: every tab is 44 high",
+        g.tabRects.length === 4 &&
+        g.tabRects.every((r) => Math.abs(r.h - 44) <= 1 && r.w > 0),
+        JSON.stringify(g.tabRects.map((r) => Math.round(r.h))));
+      check("settings AC19: every rail control is at least 44 x 44",
+        g.railBtns.length >= 8 &&
+        g.railBtns.every((r) => r.w >= 44 && r.h >= 44),
+        JSON.stringify(g.railBtns.map((r) => Math.round(r.w) + "x" +
+          Math.round(r.h))));
+      const railStatus = await page.evaluate(() => {
+        const st = document.getElementById("mobile-rail-status");
+        return { role: st.getAttribute("role"), cls: st.className,
+          outside: st.parentElement === document.getElementById("mobile-settings") &&
+            st.closest('[role="tabpanel"]') === null,
+          text: st.textContent };
+      });
+      check("settings AC17: the status region is an sr-only status outside the panels",
+        railStatus.role === "status" && /sr-only/.test(railStatus.cls) &&
+        railStatus.outside === true,
+        JSON.stringify(railStatus));
+
+      // --- AC7/AC19: the select and the 198 px control column -------
+      await tabClick("wallpaper");
+      let controls = await controlGeom();
+      const sel = await page.evaluate(() => {
+        const el = document.getElementById("mobile-wallpaper-colour");
+        const r = el.getBoundingClientRect();
+        const label = document.querySelector(
+          'label[for="mobile-wallpaper-colour"]');
+        return { tag: el.tagName, w: Math.round(r.width), h: Math.round(r.height),
+          left: Math.round(r.left), name: el.getAttribute("aria-label"),
+          labelText: label && label.textContent,
+          options: Array.from(el.options).map((o) => o.textContent) };
+      });
+      check("settings AC7: colour is a 44 px select filling the 198 px column",
+        sel.tag === "SELECT" && Math.abs(sel.h - 44) <= 1 &&
+        Math.abs(sel.w - 198) <= 1 && Math.abs(sel.left - 176) <= 1 &&
+        sel.labelText === "Colour" && sel.name === "Wallpaper colour",
+        JSON.stringify(sel));
+      check("settings AC7: the select offers the five colours in desktop order",
+        sel.options.join(",") === "Neutral,Blue,Green,Purple,Amber",
+        sel.options.join(","));
+      check("settings AC19: every Wallpaper control shares one x and one 198 width",
+        controls.length === 4 &&
+        controls.every((c) => Math.abs(c.left - 176) <= 1 &&
+          Math.abs(c.w - 198) <= 1),
+        JSON.stringify(controls));
+      let ov = await activePanelOverflow();
+      check("settings AC7: the Wallpaper panel has no horizontal overflow at 390",
+        ov.x <= 1 && ov.pageX <= 1, JSON.stringify(ov));
+      await tabClick("appearance");
+      const appControls = await controlGeom();
+      check("settings AC19: every Appearance control shares one x and one 198 width",
+        appControls.length === 2 &&
+        appControls.every((c) => Math.abs(c.left - 176) <= 1 &&
+          Math.abs(c.w - 198) <= 1),
+        JSON.stringify(appControls));
+      await tabClick("wallpaper");
+
+      // --- AC5/AC6: a wallpaper pick applies and persists ----------
+      const cfgBefore = await (await fetch(BASE + "/api/config")).json();
+      await fetch(BASE + "/api/config", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(Object.assign({}, cfgBefore, {
+          theme: "dark",
+          openFiles: ["Welcome.md"],
+          activeFile: "Welcome.md",
+          sidebarWidth: 300,
+          siteTitle: "Notebook",
+        })),
+      });
+      await page.waitForTimeout(600);
+      const postsBefore = cfgPosts.length;
+      await page.click('#mobile-panel-wallpaper [role="group"]' +
+        '[aria-label="Wallpaper pattern"] button:has-text("Grid")');
+      const gridApplied = await page.waitForFunction(
+        () => document.getElementById("viewer-content")
+          .classList.contains("wallpaper-grid"),
+        null, { timeout: 5000 }).then(() => true).catch(() => false);
+      check("settings AC5: picking Grid paints #viewer-content", gridApplied,
+        await page.evaluate(() => document.getElementById("viewer-content")
+          .className));
+      const postedGrid = await (async () => {
+        const deadline = Date.now() + 4000;
+        while (Date.now() < deadline) {
+          if (cfgPosts.slice(postsBefore).some((b) => b.wallpaper === "grid")) {
+            return true;
+          }
+          await page.waitForTimeout(100);
+        }
+        return false;
+      })();
+      const pickPosts = cfgPosts.slice(postsBefore);
+      check("settings AC6: one named keyed write, never a keyless POST",
+        postedGrid && pickPosts.length === 1 &&
+        Object.prototype.hasOwnProperty.call(pickPosts[0], "wallpaper"),
+        "posts=" + pickPosts.length + " " + JSON.stringify(pickPosts.map((b) =>
+          Object.keys(b).filter((k) => /^wallpaper/.test(k)))));
+      // The blob is the fresh server config with the named keys merged over
+      // it: every global desktop key survives, and the workspace-owned keys
+      // never enter it (they belong to /api/workspace-state).
+      check("settings AC5: the blob is a complete merged write",
+        pickPosts.length === 1 && pickPosts[0].wallpaper === "grid" &&
+        pickPosts[0].theme === "dark" &&
+        pickPosts[0].sidebarWidth === 300 &&
+        pickPosts[0].siteTitle === "Notebook" &&
+        pickPosts[0].openFiles === undefined &&
+        pickPosts[0].activeFile === undefined,
+        JSON.stringify({ t: pickPosts[0] && pickPosts[0].theme,
+          w: pickPosts[0] && pickPosts[0].sidebarWidth,
+          site: pickPosts[0] && pickPosts[0].siteTitle,
+          open: pickPosts[0] && pickPosts[0].openFiles }));
+      const stored = await (await fetch(BASE + "/api/config")).json();
+      check("settings AC5: the server holds wallpaper=grid and keeps the desktop key",
+        stored.wallpaper === "grid" && stored.theme === "dark",
+        "wallpaper=" + stored.wallpaper + " theme=" + stored.theme);
+
+      // A pick keeps focus on the picked button.
+      const focusAfterPick = await page.evaluate(() => {
+        const on = document.querySelector(
+          '#mobile-panel-wallpaper [role="group"]' +
+          '[aria-label="Wallpaper pattern"] button.on');
+        return { text: on && on.textContent,
+          focused: document.activeElement === on };
+      });
+      check("settings AC18: a pick keeps focus on the picked button",
+        focusAfterPick.text === "Grid" && focusAfterPick.focused === true,
+        JSON.stringify(focusAfterPick));
+
+      // --- AC7/AC19: the control column at 320 ---------------------
+      // (measured in the 320 pass below.)
+
+      // --- AC9/AC10/AC11/AC12/AC13/AC18: the rail editor -----------
+      await tabClick("rail");
+      const railState = () => page.evaluate(() => {
+        const list = document.querySelector(
+          '#mobile-panel-rail .mobile-rail-list');
+        const rows = Array.from(list.querySelectorAll(".mobile-rail-row"));
+        const hidden = Array.from(document.querySelectorAll(
+          '#mobile-panel-rail .mobile-rail-row.is-hidden'));
+        const kids = Array.from(list.children).map((k) =>
+          k.dataset.view || "|sep|");
+        return {
+          rows: rows.map((r) => r.dataset.view),
+          hidden: hidden.map((r) => r.dataset.view),
+          kids,
+          sep: (() => {
+            const el = list.querySelector('[role="separator"]');
+            return el ? { label: el.getAttribute("aria-label"),
+              text: el.textContent } : null;
+          })(),
+          group: (() => {
+            const el = document.querySelector(
+              '#mobile-panel-rail .mobile-settings-group.is-sub');
+            return el ? el.textContent : null;
+          })(),
+          status: document.getElementById("mobile-rail-status").textContent,
+          railIds: Array.from(document.querySelectorAll(
+            "#activity-bar .activity-btn[data-view]"))
+            .map((b) => b.dataset.view),
+          active: document.activeElement &&
+            (document.activeElement.getAttribute("aria-label") ||
+              document.activeElement.textContent),
+          firstUp: (() => {
+            const r = list.querySelector('.mobile-rail-row');
+            const b = r && r.querySelector('[data-act="up"]');
+            return b ? b.disabled : null;
+          })(),
+          lastDown: (() => {
+            const rowsAll = Array.from(list.querySelectorAll(
+              ".mobile-rail-row"));
+            const b = rowsAll[rowsAll.length - 1] &&
+              rowsAll[rowsAll.length - 1].querySelector('[data-act="down"]');
+            return b ? b.disabled : null;
+          })(),
+          names: rows.map((r) => ({
+            up: r.querySelector('[data-act="up"]').getAttribute("aria-label"),
+            down: r.querySelector('[data-act="down"]').getAttribute("aria-label"),
+            hide: r.querySelector('[data-act="hide"]').getAttribute("aria-label"),
+            label: r.querySelector(".mobile-settings-label").textContent,
+          })),
+        };
+      });
+      let rs = await railState();
+      check("settings AC9: eight rows in registration order, never AI or Outline",
+        rs.rows.join(",") ===
+          "explorer,sessions,pinned,bookmarks,recent,search,tabs,tags" &&
+        rs.hidden.length === 0 &&
+        !/AI Assistant|Outline/.test(
+          await page.textContent("#mobile-panel-rail")),
+        rs.rows.join(","));
+      check("settings AC10: the divider follows the fifth visible row",
+        rs.kids.join(",") ===
+          "explorer,sessions,pinned,bookmarks,recent,|sep|,search,tabs,tags" &&
+        rs.sep && rs.sep.label === "Rail ends here; the rest are in More" &&
+        rs.sep.text === "More",
+        rs.kids.join(","));
+      check("settings AC12: the first ↑ and the last ↓ are disabled",
+        rs.firstUp === true && rs.lastDown === true,
+        "firstUp=" + rs.firstUp + " lastDown=" + rs.lastDown);
+      check("settings AC18: every rail button names its view and action",
+        rs.names.every((n) => n.up === "Move " + n.label + " up" &&
+          n.down === "Move " + n.label + " down" &&
+          n.hide === "Hide " + n.label),
+        JSON.stringify(rs.names[0]));
+
+      // ↓ on row 1 swaps it with row 2, re-renders the rail and posts.
+      const postsBeforeMove = cfgPosts.length;
+      await page.click('.mobile-rail-row[data-view="explorer"] [data-act="down"]');
+      await page.waitForFunction(() => {
+        const rows = Array.from(document.querySelectorAll(
+          '#mobile-panel-rail .mobile-rail-list .mobile-rail-row'));
+        return rows[0] && rows[0].dataset.view === "sessions";
+      }, null, { timeout: 5000 });
+      rs = await railState();
+      check("settings AC11: ↓ on row 1 swaps it with row 2 on the rail",
+        rs.rows.slice(0, 2).join(",") === "sessions,explorer" &&
+        rs.railIds.slice(0, 2).join(",") === "sessions,explorer",
+        rs.rows.join(",") + " rail=" + rs.railIds.join(","));
+      const postedOrder = await (async () => {
+        const deadline = Date.now() + 3000;
+        while (Date.now() < deadline) {
+          const hit = cfgPosts.slice(postsBeforeMove).find((b) =>
+            (b.sidebarOrder || []).slice(0, 2).join(",") ===
+              "sessions,explorer");
+          if (hit) return hit;
+          await page.waitForTimeout(100);
+        }
+        return null;
+      })();
+      check("settings AC11: the move posts sidebarOrder",
+        rs.status === "Explorer moved to position 2 of 8, on the rail." &&
+        !!postedOrder && cfgPosts.length === postsBeforeMove + 1,
+        "status=" + rs.status + " posts=" +
+          (cfgPosts.length - postsBeforeMove));
+      await page.click('.mobile-rail-row[data-view="explorer"] [data-act="up"]');
+      await page.waitForFunction(() => {
+        const rows = Array.from(document.querySelectorAll(
+          '#mobile-panel-rail .mobile-rail-list .mobile-rail-row'));
+        return rows[0] && rows[0].dataset.view === "explorer";
+      }, null, { timeout: 5000 });
+
+      // ↑ on row 2: focus lands on its ↓, never on the disabled ↑.
+      await page.click('.mobile-rail-row[data-view="sessions"] [data-act="up"]');
+      await page.waitForFunction(() => {
+        const rows = Array.from(document.querySelectorAll(
+          '#mobile-panel-rail .mobile-rail-list .mobile-rail-row'));
+        return rows[0] && rows[0].dataset.view === "sessions";
+      }, null, { timeout: 5000 });
+      rs = await railState();
+      check("settings AC12: after ↑ focus is the row's ↓, not <body>",
+        rs.active === "Move Sessions down",
+        "active=" + rs.active);
+      const trap = await page.evaluate(() => {
+        const host = document.getElementById("mobile-settings");
+        const items = Array.from(host.querySelectorAll(
+          'button:not([disabled]), [href], input:not([disabled]), ' +
+          'select:not([disabled]), textarea:not([disabled]), ' +
+          '[tabindex]:not([tabindex="-1"])')).filter((el) => el.offsetParent !== null);
+        return { first: items[0] && items[0].className,
+          last: items[items.length - 1] && items[items.length - 1].className };
+      });
+      await page.evaluate(() => {
+        const host = document.getElementById("mobile-settings");
+        const items = Array.from(host.querySelectorAll(
+          'button:not([disabled]), [href], input:not([disabled]), ' +
+          'select:not([disabled]), textarea:not([disabled]), ' +
+          '[tabindex]:not([tabindex="-1"])')).filter((el) => el.offsetParent !== null);
+        items[items.length - 1].focus();
+      });
+      await page.keyboard.press("Tab");
+      check("settings AC12: the trap still wraps Tab to the first control",
+        await page.evaluate(() => document.activeElement ===
+          document.querySelector("#mobile-settings .mobile-sheet-close")),
+        "first=" + trap.first + " last=" + trap.last + " active=" +
+          (await page.evaluate(() => document.activeElement.className)));
+
+      // Hide: the row leaves the list, the icon leaves the rail, and the
+      // row reappears under Hidden with Show focused. Recent is the last of
+      // the five rail slots, so the hide also promotes the first More view.
+      await page.click('.mobile-rail-row[data-view="recent"] [data-act="hide"]');
+      await page.waitForFunction(() =>
+        !!document.querySelector(
+          '#mobile-panel-rail .mobile-rail-row.is-hidden[data-view="recent"]'),
+        null, { timeout: 5000 });
+      rs = await railState();
+      check("settings AC13: Hide moves the row into the Hidden group",
+        !rs.rows.includes("recent") && rs.hidden.join(",") === "recent" &&
+        rs.group === "Hidden" &&
+        rs.status === "Recent files hidden. Search is now on the rail." &&
+        !rs.railIds.includes("recent"),
+        JSON.stringify({ hidden: rs.hidden, status: rs.status,
+          rail: rs.railIds }));
+      const showFocused = await page.evaluate(() =>
+        document.activeElement === document.querySelector(
+          '.mobile-rail-row.is-hidden[data-view="recent"] [data-act="show"]'));
+      check("settings AC16: after Hide focus is that row's Show button",
+        showFocused === true, "active=" + rs.active);
+      const hiddenPosted = await (async () => {
+        const deadline = Date.now() + 3000;
+        while (Date.now() < deadline) {
+          const hit = cfgPosts.find((b) => Array.isArray(b.sidebarHidden) &&
+            b.sidebarHidden.join(",") === "recent");
+          if (hit) return hit;
+          await page.waitForTimeout(100);
+        }
+        return null;
+      })();
+      check("settings AC13: Hide posts sidebarHidden", !!hiddenPosted,
+        JSON.stringify(cfgPosts.map((b) => b.sidebarHidden).filter(Boolean)));
+      const postsBeforeShow = cfgPosts.length;
+      await page.click('.mobile-rail-row.is-hidden[data-view="recent"] ' +
+        '[data-act="show"]');
+      await page.waitForFunction(() => {
+        const rows = Array.from(document.querySelectorAll(
+          '#mobile-panel-rail .mobile-rail-list .mobile-rail-row'));
+        return rows.some((r) => r.dataset.view === "recent") &&
+          !document.querySelector(
+            '#mobile-panel-rail .mobile-rail-row.is-hidden[data-view="recent"]');
+      }, null, { timeout: 5000 });
+      rs = await railState();
+      const shownPosted = await (async () => {
+        const deadline = Date.now() + 3000;
+        while (Date.now() < deadline) {
+          const hit = cfgPosts.slice(postsBeforeShow).find((b) =>
+            Array.isArray(b.sidebarHidden) && b.sidebarHidden.length === 0);
+          if (hit) return hit;
+          await page.waitForTimeout(100);
+        }
+        return null;
+      })();
+      check("settings AC13: Show posts sidebarHidden without the view",
+        !!shownPosted,
+        JSON.stringify(cfgPosts.map((b) => b.sidebarHidden).filter(Boolean)));
+      check("settings AC13: Show restores the row and the icon at its position",
+        rs.rows.indexOf("recent") === 4 && rs.railIds.includes("recent") &&
+        rs.status === "Recent files shown, on the rail.",
+        rs.rows.join(",") + " rail=" + rs.railIds.join(",") +
+          " status=" + rs.status);
+
+      // --- AC4: the segment survives a close and resets on reload ---
+      await tabClick("rail");
+      await page.evaluate(() => {
+        document.getElementById("mobile-settings").querySelector(
+          ".mobile-sheet-close").click();
+      });
+      await page.waitForFunction(() =>
+        document.getElementById("mobile-settings").hidden, null, { timeout: 5000 });
+      await openSettings();
+      let reopened = await settingsState();
+      check("settings AC4: closing on Rail and reopening returns to Rail",
+        reopened.selected.join(",") === "rail" &&
+        reopened.visibleIds.join(",") === "mobile-panel-rail",
+        reopened.selected.join(","));
+      await page.evaluate(() => {
+        document.getElementById("mobile-settings").querySelector(
+          ".mobile-sheet-close").click();
+      });
+      await page.waitForFunction(() =>
+        document.getElementById("mobile-settings").hidden, null, { timeout: 5000 });
+      await page.reload();
+      await bootApp(page);
+      await openSettings();
+      reopened = await settingsState();
+      check("settings AC4: a reload resets the segment to Appearance",
+        reopened.selected.join(",") === "appearance" &&
+        reopened.visibleIds.join(",") === "mobile-panel-appearance",
+        reopened.selected.join(","));
+
+      // --- AC19: a tab label ellipsizes at XL without losing its name ---
+      await tabClick("appearance");
+      await page.click('#mobile-panel-appearance [role="group"]' +
+        '[aria-label="Text size"] button:has-text("XL")');
+      await page.waitForFunction(() =>
+        document.documentElement.style.getPropertyValue("--font-scale") === "1.3",
+        null, { timeout: 5000 });
+      await page.waitForTimeout(100);
+      const xlTab = await page.evaluate(() => {
+        const t = document.getElementById("mobile-tab-appearance");
+        return { label: t.getAttribute("aria-label"),
+          scroll: t.scrollWidth, client: t.clientWidth,
+          text: t.textContent };
+      });
+      check("settings AC19: a selected tab keeps its aria-label at XL",
+        xlTab.label === "Appearance" && xlTab.text === "Appearance",
+        JSON.stringify(xlTab));
+      await page.click('#mobile-panel-appearance [role="group"]' +
+        '[aria-label="Text size"] button:has-text("M")');
+      await page.evaluate(() => {
+        document.getElementById("mobile-settings").querySelector(
+          ".mobile-sheet-close").click();
+      });
+      await page.waitForFunction(() =>
+        document.getElementById("mobile-settings").hidden, null, { timeout: 5000 });
+
+      // --- AC21: one layer and one history entry --------------------
+      const beforeOpen = await page.evaluate(() => ({
+        state: window.history.state, hidden: document.getElementById(
+          "mobile-settings").hidden,
+      }));
+      await openSettings();
+      const afterOpen = await page.evaluate(() => ({
+        state: window.history.state,
+        surfaces: Array.from(document.querySelectorAll('[aria-modal="true"]'))
+          .filter((el) => !el.hidden && el.getBoundingClientRect().width > 0)
+          .map((el) => el.id),
+      }));
+      check("settings AC21: opening pushes one layer entry",
+        !!afterOpen.state && afterOpen.state.nbLayer === "settings" &&
+        (!beforeOpen.state || !beforeOpen.state.nbLayer),
+        JSON.stringify({ before: beforeOpen.state, after: afterOpen.state }));
+      check("settings AC21: no tab opens a second surface",
+        afterOpen.surfaces.join(",") === "mobile-settings",
+        afterOpen.surfaces.join(","));
+      // One back is the whole step: if the page had pushed two entries the
+      // first back would leave it open.
+      await page.goBack();
+      await page.waitForFunction(() =>
+        document.getElementById("mobile-settings").hidden, null, { timeout: 5000 });
+      check("settings AC21: one back closes the page and stays in the app",
+        await page.evaluate(() => !!window.NB &&
+          document.getElementById("mobile-settings").hidden &&
+          window.location.pathname === "/"),
+        await page.evaluate(() => window.location.pathname));
+
+      // --- AC7/AC2: the same page at 320x568 ------------------------
+      await page.setViewportSize({ width: 320, height: 568 });
+      await page.waitForFunction(() =>
+        document.documentElement.dataset.uiMode === "phone", null,
+        { timeout: 8000 });
+      await openSettings();
+      await tabClick("rail");
+      g = await geometry();
+      check("settings AC2: at 320 the page is 100dvh and only the panel scrolls",
+        Math.abs(g.host.h - g.vh) <= 1 && g.panelClientH < g.panelScrollH &&
+        g.pageScrollH <= g.vh + 1 && g.pageScrollY === 0,
+        JSON.stringify({ host: g.host.h, vh: g.vh, client: g.panelClientH,
+          scrollH: g.panelScrollH, page: g.pageScrollH }));
+      await page.evaluate(() => {
+        const p = document.querySelector(
+          '#mobile-settings [role="tabpanel"]:not([hidden])');
+        p.scrollTop = 60;
+      });
+      const scrolled = await page.evaluate(() => ({
+        panel: document.querySelector(
+          '#mobile-settings [role="tabpanel"]:not([hidden])').scrollTop,
+        page: window.scrollY,
+      }));
+      check("settings AC2: at 320 scrolling the Rail panel moves the panel, not the page",
+        scrolled.panel > 0 && scrolled.page === 0, JSON.stringify(scrolled));
+      const railBtn320 = await page.evaluate(() => Array.from(
+        document.querySelectorAll("#mobile-panel-rail .mobile-rail-btn"))
+        .map((b) => {
+          const r = b.getBoundingClientRect();
+          return [Math.round(r.width), Math.round(r.height)];
+        }));
+      check("settings AC19: at 320 every rail control still clears 44 x 44",
+        railBtn320.length >= 8 &&
+        railBtn320.every(([w, h]) => w >= 44 && h >= 44),
+        JSON.stringify(railBtn320));
+      for (const name of ["appearance", "rail", "wallpaper", "server"]) {
+        await tabClick(name);
+        ov = await activePanelOverflow();
+        check("settings AC7: no " + name + " panel overflows sideways at 320",
+          ov.x <= 1 && ov.pageX <= 1, JSON.stringify(ov));
+      }
+      // At 320 the four 80 px tab columns cannot hold "Appearance" at XL, so
+      // the label ellipsizes and the aria-label carries the full name.
+      await tabClick("appearance");
+      await page.click('#mobile-panel-appearance [role="group"]' +
+        '[aria-label="Text size"] button:has-text("XL")');
+      await page.waitForFunction(() =>
+        document.documentElement.style.getPropertyValue("--font-scale") === "1.3",
+        null, { timeout: 5000 });
+      await page.waitForTimeout(100);
+      const xl320 = await page.evaluate(() => {
+        const t = document.getElementById("mobile-tab-appearance");
+        return { label: t.getAttribute("aria-label"),
+          scroll: t.scrollWidth, client: t.clientWidth };
+      });
+      check("settings AC19: at 320 the tab label ellipsizes and keeps its aria-label",
+        xl320.label === "Appearance" && xl320.scroll > xl320.client,
+        JSON.stringify(xl320));
+      await page.click('#mobile-panel-appearance [role="group"]' +
+        '[aria-label="Text size"] button:has-text("M")');
+      const app320 = await controlGeom();
+      check("settings AC19: at 320 every Appearance control shares x=106 and 198 wide",
+        app320.length === 2 &&
+        app320.every((c) => Math.abs(c.left - 106) <= 1 &&
+          Math.abs(c.w - 198) <= 1),
+        JSON.stringify(app320));
+      await tabClick("wallpaper");
+      controls = await controlGeom();
+      check("settings AC19: at 320 every Wallpaper control shares x=106 and 198 wide",
+        controls.length === 4 &&
+        controls.every((c) => Math.abs(c.left - 106) <= 1 &&
+          Math.abs(c.w - 198) <= 1),
+        JSON.stringify(controls));
+
+      check("settings: no uncaught page errors", pageErrors.length === 0,
+        pageErrors.join(" | "));
+      await page.screenshot({ path: path.join(tmp, "phone-settings-320.png") });
+      await ctx.close();
+    }
+
     // --- Sharing: desktop sessions and tabs reach the phone ----------
     {
       await resetWorkspaceState();
@@ -1115,7 +1857,9 @@ async function main() {
         () => !document.body.classList.contains("drawer-open"), null, { timeout: 5000 });
       // AC17: no Outline slot in the rail, nor a row in the More sheet.
       const phoneOutline = await page.evaluate(() => {
-        const rail = NB.activity.railViews().slice();
+        // railViews() returns view objects; map to ids so the check can
+        // actually find a phone-off view.
+        const rail = NB.activity.railViews().map((v) => v.id);
         const hostVisible = !document.getElementById("outline-view").hidden;
         const refused = NB.activity.activate("outline", false) === false;
         return { rail, hostVisible, refused };
@@ -1140,7 +1884,7 @@ async function main() {
       await setCfg({});
     }
 
-    // --- The narrow floor: seven slots still clear 44 px at 320 ----
+    // --- The narrow floor: five view slots plus More at 320 -------
     {
       const ctx = await browser.newContext({
         viewport: { width: 320, height: 568 },
@@ -1154,19 +1898,36 @@ async function main() {
       await bootApp(page);
       const rail = await page.evaluate(() => {
         const bar = document.getElementById("activity-bar");
-        const btns = Array.from(bar.querySelectorAll(".activity-btn"))
+        const all = Array.from(bar.querySelectorAll(".activity-btn"))
           .filter((b) => b.offsetParent !== null);
+        const views = all.filter((b) => b.dataset.view);
+        const more = document.getElementById("activity-more-btn");
+        const vw = views.map((b) => b.getBoundingClientRect().width);
+        const vh = views.map((b) => b.getBoundingClientRect().height);
+        const mr = more.getBoundingClientRect();
         return {
-          count: btns.length,
-          minW: btns.length ? Math.round(Math.min(...btns.map((b) => b.getBoundingClientRect().width))) : 0,
-          minH: btns.length ? Math.round(Math.min(...btns.map((b) => b.getBoundingClientRect().height))) : 0,
+          count: all.length,
+          views: views.length,
+          minW: vw.length ? Math.min(...vw) : 0,
+          minH: vh.length ? Math.min(...vh) : 0,
+          moreW: mr.width,
+          moreH: mr.height,
           overflow: document.documentElement.scrollWidth - window.innerWidth,
         };
       });
-      check("320x568: the rail is six views plus More",
-        rail.count === 7, String(rail.count));
+      // (320 - 24 px gutter - 44 px More) / 5 = 50.4 px per view slot.
+      const slotMath = (320 - 24 - 44) / 5;
+      check("320x568: the rail is five views plus More",
+        rail.count === 6 && rail.views === 5,
+        rail.count + " buttons, " + rail.views + " views");
       check("320x568: every rail slot clears the 44 px floor",
-        rail.minW >= 44 && rail.minH >= 44, rail.minW + "x" + rail.minH);
+        rail.minW >= 44 && rail.minH >= 44 &&
+        rail.moreW >= 44 && rail.moreH >= 44,
+        Math.round(rail.minW) + "x" + Math.round(rail.minH) +
+          " more=" + Math.round(rail.moreW) + "x" + Math.round(rail.moreH));
+      check("320x568: the five view slots take the width the 24 px gutter and 44 px More leave",
+        Math.abs(rail.minW - slotMath) <= 1,
+        rail.minW + " expect=" + slotMath);
       check("320x568: no horizontal overflow", rail.overflow <= 1, String(rail.overflow));
       await ctx.close();
     }
@@ -1312,6 +2073,177 @@ async function main() {
         await page.evaluate(() => window.location.search.indexOf("file=Welcome.md") !== -1),
         await page.evaluate(() => window.location.search));
       await ctx.close();
+    }
+
+    // --- AC22: desktop never grows a phone-settings element ----------
+    {
+      const dctx = await browser.newContext({
+        viewport: { width: 1280, height: 800 },
+        serviceWorkers: "block",
+      });
+      const desktop = await dctx.newPage();
+      const pageErrors = [];
+      const cfgPosts = [];
+      desktop.on("pageerror", (e) => pageErrors.push(String(e)));
+      desktop.on("request", (r) => {
+        if (r.method() !== "POST") return;
+        const u = new URL(r.url());
+        if (u.pathname !== "/api/config") return;
+        try { cfgPosts.push(JSON.parse(r.postData() || "{}")); } catch (_) {}
+      });
+      await desktop.goto(BASE + "/");
+      await bootApp(desktop);
+      await desktop.evaluate(() => {
+        window.NB.app.setSidebarHidden([]);
+        window.NB.app.setSidebarOrder(["explorer", "sessions", "pinned",
+          "bookmarks", "recent", "search", "ai", "tabs", "tags", "outline"]);
+      });
+      await desktop.waitForTimeout(700);
+
+      const leftovers = await desktop.evaluate(() => ({
+        rail: document.querySelectorAll('[class*="mobile-rail-"]').length,
+        tabs: document.querySelectorAll(".mobile-settings-tabs").length,
+        settingsChildren: document.getElementById("mobile-settings").children.length,
+      }));
+      check("AC22: no .mobile-rail-* or .mobile-settings-tabs exists at 1280",
+        leftovers.rail === 0 && leftovers.tabs === 0 &&
+        leftovers.settingsChildren === 0,
+        JSON.stringify(leftovers));
+
+      await desktop.evaluate(() => window.NB.settings.open());
+      await desktop.click('.settings-nav-item[data-tab="appearance"]');
+      await desktop.waitForSelector(
+        '#settings-sidebar-order .sidebar-order-row',
+        { state: "visible", timeout: 5000 });
+      const order = () => desktop.$$eval(
+        "#settings-sidebar-order .sidebar-order-row",
+        (rows) => rows.map((r) => r.dataset.view));
+      const status = () => desktop.textContent("#settings-sidebar-order-status");
+      const rows = await order();
+      check("AC22: the desktop order list still lists ten rows",
+        rows.length === 10, rows.join(","));
+
+      // A no-op drop writes nothing and says nothing.
+      const postsBefore = cfgPosts.length;
+      await desktop.locator(
+        '#settings-sidebar-order .sidebar-order-row[data-view="explorer"] ' +
+        ".sidebar-order-grip")
+        .dragTo(desktop.locator(
+          '#settings-sidebar-order .sidebar-order-row[data-view="sessions"]'),
+        { targetPosition: { x: 40, y: 4 } });
+      await desktop.waitForTimeout(700);
+      check("AC22: a no-op drop stays silent and writes nothing",
+        (await status()) === "" && (await order())[0] === "explorer" &&
+        cfgPosts.length === postsBefore,
+        "status=" + JSON.stringify(await status()) + " posts=" +
+          (cfgPosts.length - postsBefore));
+
+      // A real drag moves the row, re-renders the rail and announces.
+      await desktop.locator(
+        '#settings-sidebar-order .sidebar-order-row[data-view="search"] ' +
+        ".sidebar-order-grip")
+        .dragTo(desktop.locator(
+          '#settings-sidebar-order .sidebar-order-row[data-view="explorer"]'),
+        { targetPosition: { x: 40, y: 4 } });
+      await desktop.waitForTimeout(900);
+      const dragged = await order();
+      check("AC22: a drag moves the row and announces its position",
+        dragged.slice(0, 2).join(",") === "search,explorer" &&
+        (await status()) ===
+          "Search moved to position 1 of 9 on the left rail." &&
+        (await desktop.evaluate(() =>
+          Array.from(document.querySelectorAll(
+            "#activity-bar .activity-btn[data-view]"))
+            .map((b) => b.dataset.view).slice(0, 2).join(","))) ===
+          "search,explorer",
+        dragged.slice(0, 3).join(",") + " status=" +
+          JSON.stringify(await status()));
+      check("AC22: the drag posts sidebarOrder",
+        cfgPosts.some((b) => (b.sidebarOrder || []).slice(0, 2).join(",") ===
+          "search,explorer"));
+
+      // Hide, then Unhide, still works from the desktop list.
+      await desktop.click(
+        '#settings-sidebar-order .sidebar-order-row[data-view="search"] ' +
+        ".sidebar-order-toggle");
+      await desktop.waitForTimeout(400);
+      const hidden = await desktop.evaluate(() => ({
+        row: document.querySelector(
+          '#settings-sidebar-order .sidebar-order-row[data-view="search"]')
+          .classList.contains("is-hidden"),
+        icon: !!document.querySelector(
+          '#activity-bar .activity-btn[data-view="search"]'),
+        status: document.getElementById("settings-sidebar-order-status").textContent,
+      }));
+      check("AC22: Hide removes the icon and announces",
+        hidden.row === true && hidden.icon === false &&
+        hidden.status === "Search hidden.",
+        JSON.stringify(hidden));
+      await desktop.click(
+        '#settings-sidebar-order .sidebar-order-row[data-view="search"] ' +
+        ".sidebar-order-toggle");
+      await desktop.waitForTimeout(600);
+      const shown = await desktop.evaluate(() => ({
+        icon: !!document.querySelector(
+          '#activity-bar .activity-btn[data-view="search"]'),
+        status: document.getElementById("settings-sidebar-order-status").textContent,
+      }));
+      check("AC22: Unhide restores the icon and announces",
+        shown.icon === true && shown.status === "Search shown.",
+        JSON.stringify(shown));
+
+      // Leave the shared config at the registration order.
+      await desktop.evaluate(() => {
+        window.NB.app.setSidebarOrder(["explorer", "sessions", "pinned",
+          "bookmarks", "recent", "search", "ai", "tabs", "tags", "outline"]);
+        window.NB.app.setSidebarHidden([]);
+      });
+      await desktop.waitForTimeout(700);
+      check("AC22: no uncaught page errors", pageErrors.length === 0,
+        pageErrors.join(" | "));
+      await dctx.close();
+    }
+
+    // --- AC23: the mockup is self-contained -------------------------
+    {
+      const mctx = await browser.newContext({
+        viewport: { width: 390, height: 844 },
+        serviceWorkers: "block",
+      });
+      const mpage = await mctx.newPage();
+      const errors = [];
+      const external = [];
+      mpage.on("pageerror", (e) => errors.push(String(e)));
+      mpage.on("request", (r) => {
+        if (r.url().indexOf("file:") !== 0) external.push(r.url());
+      });
+      const mockPath = path.join(PROJ, "docs", "ui", "mobile-shell-mockup.html");
+      await mpage.goto("file://" + mockPath);
+      await mpage.waitForTimeout(400);
+      const mock = await mpage.evaluate(() => {
+        const lists = Array.from(document.querySelectorAll('[role="tablist"]'))
+          .filter((el) => el.getAttribute("aria-label") === "Settings sections");
+        const pages = Array.from(document.querySelectorAll(".set-page"))
+          .map((el) => Math.round(el.getBoundingClientRect().width));
+        const tabCounts = lists.map((l) =>
+          l.querySelectorAll('[role="tab"]').length);
+        return {
+          dark: document.documentElement.classList.contains("theme-dark"),
+          lightBoards: document.querySelectorAll(".phone.is-light").length,
+          lists: lists.length,
+          tabCounts,
+          pages,
+        };
+      });
+      check("AC23: the mockup opens offline, dark and light, at 390",
+        errors.length === 0 && external.length === 0 && mock.dark === true &&
+        mock.lightBoards >= 4 && mock.lists === mock.pages.length &&
+        mock.lists >= 8 && mock.tabCounts.every((n) => n === 4) &&
+        mock.pages.every((w) => w > 0),
+        JSON.stringify({ errors: errors, external: external,
+          dark: mock.dark, light: mock.lightBoards, lists: mock.lists,
+          tabs: mock.tabCounts, pages: mock.pages }));
+      await mctx.close();
     }
 
     // --- Quick capture against the real server --------------------

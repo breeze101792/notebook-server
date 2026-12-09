@@ -2250,6 +2250,23 @@
       persistConfig(["sidebarOrder"]);
     },
     getSidebarOrder: () => normalizeViewIdList(cfg.sidebarOrder),
+    // Move one view beside another in the saved order. The desktop drag and
+    // the phone editor share this splice; it returns false when the resolved
+    // list is identical so a no-op drop stays silent and writes nothing.
+    moveSidebarView: (viewId, targetId, before) => {
+      const items = (NB.activity && NB.activity.barItems) ? NB.activity.barItems() : [];
+      const from = items.findIndex(item => item.id === viewId);
+      if (from < 0 || items.findIndex(item => item.id === targetId) < 0) return false;
+      const previous = items.map(item => item.id);
+      const ids = previous.slice();
+      ids.splice(from, 1);
+      let target = ids.indexOf(targetId);
+      if (!before) target += 1;
+      ids.splice(target, 0, viewId);
+      if (ids.join(",") === previous.join(",")) return false;
+      NB.app.setSidebarOrder(ids);
+      return true;
+    },
     // Hidden activity-bar views. Hiding or showing re-renders the bar live;
     // the order list keeps every row so a hidden view can be restored.
     setSidebarHidden: (ids) => {
@@ -2264,6 +2281,20 @@
       persistConfig(["sidebarHidden"]);
     },
     getSidebarHidden: () => normalizeViewIdList(cfg.sidebarHidden),
+    // Hide or restore one view. The order list keeps its row, so a restore
+    // lands the view back at its saved position. Only an unknown view is a
+    // no-op, and the caller then leaves the desktop list silent.
+    toggleSidebarHidden: (viewId) => {
+      const items = (NB.activity && NB.activity.barItems) ? NB.activity.barItems() : [];
+      const item = items.find(entry => entry.id === viewId);
+      if (!item) return false;
+      const hidden = items.filter(entry => entry.hidden).map(entry => entry.id);
+      const next = item.hidden
+        ? hidden.filter(id => id !== viewId)
+        : hidden.concat(viewId);
+      NB.app.setSidebarHidden(next);
+      return true;
+    },
     // Which rail hosts a view. The live move is NB.activity.setSide (it moves
     // the host node and re-renders both rails); this records the applied side
     // in the saved map and persists it with an explicit key list, which is
@@ -2281,13 +2312,19 @@
     getSettingsModalWidth: () => cfg.settingsModalWidth || "medium",
     setSettingsModalHeight: (name) => { applySettingsModalHeight(name); persistConfig(); },
     getSettingsModalHeight: () => cfg.settingsModalHeight || "medium",
-    setWallpaper: (name) => { applyWallpaper(name); persistConfig(); },
+    // Wallpaper is keyed like every other setting the phone can change: a
+    // keyless save writes nothing on a phone.
+    setWallpaper: (name) => { applyWallpaper(name); persistConfig(["wallpaper"]); },
     getWallpaper: () => cfg.wallpaper || "none",
-    setWallpaperColor: (name) => { applyWallpaperColor(name); persistConfig(); },
+    setWallpaperColor: (name) => { applyWallpaperColor(name); persistConfig(["wallpaperColor"]); },
     getWallpaperColor: () => cfg.wallpaperColor || "neutral",
-    setWallpaperIntensity: (name) => { applyWallpaperIntensity(name); persistConfig(); },
+    setWallpaperIntensity: (name) => {
+      applyWallpaperIntensity(name);
+      persistConfig(["wallpaperIntensity"]);
+    },
     getWallpaperIntensity: () => cfg.wallpaperIntensity || "subtle",
-    setWallpaperScroll: (mode) => { applyWallpaperScroll(mode); persistConfig(); },
+    setWallpaperScroll: (mode) => { applyWallpaperScroll(mode); persistConfig(["wallpaperScroll"]); },
+    getWallpaperScroll: () => cfg.wallpaperScroll || "scroll",
     setHideTopbar: (on) => { applyTopbar(!!on); persistConfig(); },
     getHideTopbar: () => !!cfg.hideTopbar,
     setHideTabBar: (on) => { applyTabBar(!!on); persistConfig(); },
@@ -2382,7 +2419,6 @@
     // The Personal words editor validates each line before it saves, so the
     // same normaliser must be reachable from settings.js.
     normalizeSpellcheckWords: (list) => normalizeSpellcheckWords(list),
-    getWallpaperScroll: () => cfg.wallpaperScroll || "scroll",
     // Replace the full bookmark list. The bookmarks module is the only
     // caller on the user-mutation path; the config load path also
     // calls it, but that goes via NB.bookmarks.set directly

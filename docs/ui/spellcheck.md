@@ -278,7 +278,7 @@ spellchecker marking the same page. The browser's *menu* does come back on prose
 (architecture §3.1), without its spelling suggestions. The note must never imply
 that turning the switch off restores the browser's spellcheck.
 
-The switch is absent from the phone settings sheet: the feature is desktop-only and
+The switch is absent from the phone Settings page: the feature is desktop-only and
 the phone keeps the browser's spellcheck (`settings-modal.md` §9.4).
 
 ---

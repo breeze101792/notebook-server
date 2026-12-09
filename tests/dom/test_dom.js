@@ -47893,11 +47893,21 @@ function check(label, cond, extra) {
       settingsText.slice(0, 120));
     const settingsButtons = () => Array.from(
       $("mobile-settings").querySelectorAll("button"));
+    // The tab strip names the four segments; no panel carries an AI, export,
+    // graph, token or admin control.
+    const settingsPanelButtons = () => settingsButtons().filter(
+      (b) => !b.classList.contains("mobile-settings-tab"));
     check("mobile: settings omits AI, export, graph, admin, and token surfaces",
-      !settingsButtons().some((b) =>
-        /AI|Export|Graph|Token|Admin/i.test(b.textContent)) &&
+      !settingsPanelButtons().some((b) =>
+        /\bAI\b|Export|Graph|Token|Admin/i.test(b.textContent)) &&
       $("mobile-settings").querySelectorAll("input").length === 0,
-      settingsButtons().map((b) => b.textContent).join(","));
+      settingsPanelButtons().map((b) => b.textContent).join(","));
+    check("mobile: settings is a four-segment tablist with one visible panel",
+      $("mobile-settings").querySelectorAll('[role="tab"]').length === 4 &&
+      $("mobile-settings").querySelectorAll('[role="tabpanel"]:not([hidden])').length === 1,
+      $("mobile-settings").querySelectorAll('[role="tab"]').length + " tabs, " +
+        $("mobile-settings").querySelectorAll('[role="tabpanel"]:not([hidden])').length +
+        " visible panels");
     check("mobile: sign out is absent when auth is off",
       !$("mobile-settings").querySelector(".mobile-signout"));
 
@@ -47927,6 +47937,567 @@ function check(label, cond, extra) {
     check("mobile: text size persists through a merged blob",
       !!sizeCfg && sizeCfg.fontSize === "xlarge" && sizeCfg.theme === "light",
       sizeCfg && JSON.stringify({ f: sizeCfg.fontSize, t: sizeCfg.theme }));
+
+    // --- AC1/AC3: the four segments are a real tablist -------------
+    const sTab = (name) => $("mobile-settings")
+      .querySelector('.mobile-settings-tab[data-tab="' + name + '"]');
+    const sPanel = (name) => $("mobile-panel-" + name);
+    const sTabs = () => Array.from(
+      $("mobile-settings").querySelectorAll(".mobile-settings-tab"));
+    const sVisiblePanels = () => Array.from(
+      $("mobile-settings").querySelectorAll('[role="tabpanel"]:not([hidden])'));
+    const panelLabels = (name) => Array.from(
+      sPanel(name).querySelectorAll(".mobile-settings-label"))
+      .map((el) => el.textContent);
+    const selectedTabName = () => {
+      const on = sTabs().find((t) => t.getAttribute("aria-selected") === "true");
+      return on ? on.dataset.tab : "(none)";
+    };
+    const tabClick = async (name) => {
+      sTab(name).focus();
+      sTab(name).dispatchEvent(new window.Event("click", { bubbles: true }));
+      await tick(20);
+    };
+    const tabKey = async (from, key) => {
+      sTab(from).focus();
+      sTab(from).dispatchEvent(new window.KeyboardEvent("keydown",
+        { key, bubbles: true, cancelable: true }));
+      await tick(20);
+    };
+    const tabsEl = $("mobile-settings").querySelector(".mobile-settings-tabs");
+    check("mobile AC1: four segments name themselves and their panels",
+      sTabs().map((t) => t.textContent).join("|") ===
+        "Appearance|Rail|Wallpaper|Server" &&
+      sTabs().map((t) => t.getAttribute("aria-controls")).join("|") ===
+        "mobile-panel-appearance|mobile-panel-rail|" +
+        "mobile-panel-wallpaper|mobile-panel-server",
+      sTabs().map((t) => t.textContent).join(","));
+    check("mobile AC1: exactly one panel is visible and it is Appearance",
+      sVisiblePanels().length === 1 &&
+      sVisiblePanels()[0].id === "mobile-panel-appearance" &&
+      !sPanel("appearance").hidden && sPanel("rail").hidden &&
+      sPanel("wallpaper").hidden && sPanel("server").hidden,
+      "visible=" + sVisiblePanels().map((p) => p.id).join(","));
+    check("mobile AC1: each panel holds the rows of §1",
+      panelLabels("appearance").join(",") === "Theme,Text size" &&
+      (sPanel("rail").querySelector(".mobile-settings-note") || {}).textContent ===
+        "The first five are on the rail; the rest are in More." &&
+      !!sPanel("rail").querySelector(".mobile-rail-list") &&
+      panelLabels("wallpaper").join(",") === "Pattern,Colour,Intensity,Scroll" &&
+      /Appearance and rail settings are saved on this server/.test(
+        sPanel("server").textContent),
+      panelLabels("appearance").join(",") + " / " +
+        panelLabels("wallpaper").join(","));
+    check("mobile AC3: role=tablist labelled Settings sections, each tab role=tab",
+      tabsEl.getAttribute("role") === "tablist" &&
+      tabsEl.getAttribute("aria-label") === "Settings sections" &&
+      sTabs().every((t) => t.getAttribute("role") === "tab"));
+    check("mobile AC3: every panel is role=tabpanel labelled by its tab, tabindex 0",
+      ["appearance", "rail", "wallpaper", "server"].every((n) => {
+        const p = sPanel(n);
+        return p.getAttribute("role") === "tabpanel" &&
+          p.getAttribute("aria-labelledby") === "mobile-tab-" + n &&
+          p.tabIndex === 0;
+      }),
+      ["appearance", "rail", "wallpaper", "server"].map((n) =>
+        sPanel(n).getAttribute("aria-labelledby") + ":" + sPanel(n).tabIndex).join(","));
+    check("mobile AC3: the selected tab is aria-selected with the roving tabindex 0",
+      selectedTabName() === "appearance" &&
+      sTabs().map((t) => t.tabIndex).join(",") === "0,-1,-1,-1",
+      selectedTabName() + " " + sTabs().map((t) => t.tabIndex).join(","));
+    await tabKey("appearance", "ArrowRight");
+    check("mobile AC3: → selects the next tab, shows its panel and keeps focus",
+      selectedTabName() === "rail" &&
+      window.document.activeElement === sTab("rail") &&
+      !sPanel("rail").hidden && sVisiblePanels().length === 1 &&
+      sTabs().map((t) => t.tabIndex).join(",") === "-1,0,-1,-1",
+      selectedTabName() + " focus=" +
+        (window.document.activeElement && window.document.activeElement.dataset.tab));
+    await tabKey("rail", "ArrowLeft");
+    check("mobile AC3: ← returns to the previous tab and keeps focus",
+      selectedTabName() === "appearance" &&
+      window.document.activeElement === sTab("appearance"),
+      selectedTabName());
+    await tabKey("appearance", "ArrowLeft");
+    check("mobile AC3: ← wraps from the first tab to the last",
+      selectedTabName() === "server" &&
+      window.document.activeElement === sTab("server"),
+      selectedTabName());
+    await tabKey("server", "ArrowRight");
+    check("mobile AC3: → wraps from the last tab to the first",
+      selectedTabName() === "appearance" &&
+      window.document.activeElement === sTab("appearance"),
+      selectedTabName());
+    await tabKey("wallpaper", "Home");
+    check("mobile AC3: Home selects the first tab and keeps focus",
+      selectedTabName() === "appearance" &&
+      window.document.activeElement === sTab("appearance"),
+      selectedTabName());
+    await tabKey("appearance", "End");
+    check("mobile AC3: End selects the last tab and keeps focus",
+      selectedTabName() === "server" &&
+      window.document.activeElement === sTab("server"),
+      selectedTabName());
+    await tabClick("appearance");
+    check("mobile AC3: a tap selects its panel and leaves the other three hidden",
+      selectedTabName() === "appearance" &&
+      sVisiblePanels().length === 1 &&
+      window.document.activeElement === sTab("appearance"),
+      selectedTabName());
+
+    // --- AC4: the segment survives a reopen, not a reload ----------
+    await tabClick("rail");
+    $("mobile-settings").querySelector(".mobile-sheet-close")
+      .dispatchEvent(new window.Event("click", { bubbles: true }));
+    await tick(90);
+    window.NB.mobile.openSettings();
+    await tick(300);
+    check("mobile AC4: closing on Rail and reopening returns to Rail",
+      !$("mobile-settings").hidden && selectedTabName() === "rail" &&
+      !sPanel("rail").hidden && sVisiblePanels().length === 1,
+      selectedTabName());
+    check("mobile AC4: the segment is page state, never storage, and resets at build",
+      /let settingsTab = "appearance";/.test(read("static/js/mobile.js")) &&
+      !Object.keys(ls).some((k) =>
+        /settingsTab|settings-tab|mobileSettings/i.test(k)),
+      Object.keys(ls).join(","));
+
+    // --- AC5/AC6/AC7: the wallpaper rows write named keys ----------
+    await tabClick("wallpaper");
+    const wSeg = (label) => sPanel("wallpaper")
+      .querySelector('[role="group"][aria-label="' + label + '"]');
+    const wPick = async (label, text) => {
+      const before = cfgPosts().length;
+      const btn = Array.from((wSeg(label) || { querySelectorAll: () => [] })
+        .querySelectorAll("button")).find((b) => b.textContent === text);
+      if (!btn) return { before, after: before, btn: null };
+      btn.focus();
+      btn.dispatchEvent(new window.Event("click", { bubbles: true }));
+      await tick(360);
+      return { before, after: cfgPosts().length, btn };
+    };
+    const wCfg = (key) => {
+      const c = lastCfg();
+      return c ? c[key] : undefined;
+    };
+    const wSelect = sPanel("wallpaper").querySelector("select");
+    const wLabel = sPanel("wallpaper")
+      .querySelector('label[for="mobile-wallpaper-colour"]');
+    check("mobile AC7: colour is a native select filling the label's column",
+      !!wSelect && wSelect.id === "mobile-wallpaper-colour" &&
+      wSelect.className === "mobile-settings-select" &&
+      !!wLabel && wLabel.textContent === "Colour" &&
+      wLabel.control === wSelect &&
+      wSelect.closest(".mobile-settings-row").classList.contains("is-control"),
+      wSelect ? wSelect.id + " label=" + (wLabel && wLabel.textContent) : "no select");
+    check("mobile AC7: the select offers the five colours in desktop order",
+      !!wSelect && Array.from(wSelect.options).map((o) => o.textContent).join(",") ===
+        "Neutral,Blue,Green,Purple,Amber",
+      wSelect ? Array.from(wSelect.options).map((o) => o.value).join(",") : "no select");
+    check("mobile AC18: every strip is a role=group with its full setting name",
+      ["Theme", "Text size"].every((n) => !!$("mobile-settings").querySelector(
+        '#mobile-panel-appearance [role="group"][aria-label="' + n + '"]')) &&
+      ["Wallpaper pattern", "Wallpaper intensity", "Wallpaper scroll"]
+        .every((n) => !!wSeg(n)) &&
+      !$("mobile-settings").querySelector(
+        '#mobile-panel-wallpaper [role="group"][aria-label="Wallpaper colour"]'),
+      Array.from($("mobile-settings").querySelectorAll('[role="group"][aria-label]'))
+        .map((g) => g.getAttribute("aria-label")).join(","));
+    check("mobile AC18: the select is named Wallpaper colour, containing the visible word",
+      !!wSelect && wSelect.getAttribute("aria-label") === "Wallpaper colour" &&
+      /colour/i.test(wSelect.getAttribute("aria-label")),
+      wSelect && wSelect.getAttribute("aria-label"));
+
+    const gridPick = await wPick("Wallpaper pattern", "Grid");
+    check("mobile AC5: a Pattern pick paints #viewer-content",
+      $("viewer-content").classList.contains("wallpaper-grid"),
+      Array.from($("viewer-content").classList).join(" "));
+    check("mobile AC6: a wallpaper pick is one named keyed write",
+      gridPick.after === gridPick.before + 1 &&
+      gridPick.btn !== null && wCfg("wallpaper") === "grid" &&
+      Object.prototype.hasOwnProperty.call(lastCfg() || {}, "wallpaper"),
+      "delta=" + (gridPick.after - gridPick.before) + " wallpaper=" + wCfg("wallpaper"));
+    check("mobile AC5: the merged blob keeps every desktop key",
+      !!lastCfg() && lastCfg().openFiles.join(",") === "desktop.md" &&
+      lastCfg().activeFile === "desktop.md" && lastCfg().sidebarWidth === 300 &&
+      lastCfg().theme === "light" && lastCfg().fontSize === "xlarge",
+      JSON.stringify({ o: lastCfg() && lastCfg().openFiles,
+        t: wCfg("theme"), f: wCfg("fontSize") }));
+    check("mobile AC18: a pick keeps focus on the picked button",
+      gridPick.btn === window.document.activeElement &&
+      gridPick.btn.getAttribute("aria-pressed") === "true",
+      window.document.activeElement &&
+        window.document.activeElement.textContent);
+
+    const boldPick = await wPick("Wallpaper intensity", "Bold");
+    check("mobile AC6: the Intensity strip writes wallpaperIntensity",
+      boldPick.after === boldPick.before + 1 &&
+      wCfg("wallpaperIntensity") === "bold" &&
+      $("viewer-content").classList.contains("wallpaper-intensity-bold"),
+      "delta=" + (boldPick.after - boldPick.before) +
+        " key=" + wCfg("wallpaperIntensity"));
+    const fixedPick = await wPick("Wallpaper scroll", "Fixed");
+    check("mobile AC6: the Scroll strip writes wallpaperScroll",
+      fixedPick.after === fixedPick.before + 1 &&
+      wCfg("wallpaperScroll") === "fixed",
+      "delta=" + (fixedPick.after - fixedPick.before) +
+        " key=" + wCfg("wallpaperScroll"));
+    check("mobile AC5: Scroll Fixed moves the pattern to #viewer-scroll",
+      $("viewer-scroll").classList.contains("wallpaper-grid") &&
+      !$("viewer-content").classList.contains("wallpaper-grid"),
+      "scroll=" + Array.from($("viewer-scroll").classList).join(" ") +
+        " content=" + Array.from($("viewer-content").classList).join(" "));
+    const colourBefore = cfgPosts().length;
+    wSelect.value = "blue";
+    wSelect.dispatchEvent(new window.Event("change", { bubbles: true }));
+    await tick(360);
+    check("mobile AC6: the select writes wallpaperColor",
+      cfgPosts().length === colourBefore + 1 && wCfg("wallpaperColor") === "blue",
+      "delta=" + (cfgPosts().length - colourBefore) +
+        " key=" + wCfg("wallpaperColor"));
+    check("mobile AC5: the colour lands on the active wallpaper host",
+      $("viewer-scroll").classList.contains("wallpaper-color-blue"),
+      Array.from($("viewer-scroll").classList).join(" "));
+    window.NB.app.setWallpaper("none");
+    window.NB.app.setWallpaperIntensity("subtle");
+    window.NB.app.setWallpaperScroll("scroll");
+    window.NB.app.setWallpaperColor("neutral");
+    await tick(400);
+
+    // --- AC9/AC10: the list is the phone's views, divider included ---
+    const RAIL_ORDER = ["explorer", "sessions", "pinned", "bookmarks", "recent",
+      "search", "ai", "tabs", "tags", "outline"];
+    window.NB.app.setSidebarOrder(RAIL_ORDER);
+    window.NB.app.setSidebarHidden([]);
+    await tick(360);
+    await tabClick("rail");
+    const railSection = () => sPanel("rail").querySelector(".mobile-rail-section");
+    const railList = () => sPanel("rail").querySelector(".mobile-rail-list");
+    const railRows = () => Array.from(
+      railList().querySelectorAll(".mobile-rail-row"));
+    const hiddenRows = () => Array.from(
+      railSection().querySelectorAll(".mobile-rail-row.is-hidden"));
+    const railRow = (id) => sPanel("rail")
+      .querySelector('.mobile-rail-row[data-view="' + id + '"]');
+    const railAct = (id, act) => railRow(id)
+      .querySelector('[data-act="' + act + '"]');
+    const railKids = () => Array.from(railList().children)
+      .map((k) => k.dataset.view || "|sep|");
+    const railActClick = async (id, act) => {
+      const b = railAct(id, act);
+      b.focus();
+      b.dispatchEvent(new window.Event("click", { bubbles: true }));
+      await tick(360);
+      return b;
+    };
+    check("mobile AC9: eight visible rows in registration order",
+      railRows().map((r) => r.dataset.view).join(",") ===
+        "explorer,sessions,pinned,bookmarks,recent,search,tabs,tags",
+      railRows().map((r) => r.dataset.view).join(","));
+    check("mobile AC9: AI and Outline appear in neither the list nor Hidden",
+      !railRows().some((r) => r.dataset.view === "ai" || r.dataset.view === "outline") &&
+      hiddenRows().length === 0 &&
+      !/AI Assistant|Outline/.test(railSection().textContent),
+      railSection().textContent.replace(/\s+/g, " ").slice(0, 100));
+    check("mobile AC10: the divider follows the fifth visible row",
+      railList().children.length === 9 &&
+      railList().children[5].getAttribute("role") === "separator" &&
+      railList().children[5].querySelector("span").textContent === "More" &&
+      railList().children[5].getAttribute("aria-label") ===
+        "Rail ends here; the rest are in More",
+      railKids().join(","));
+    for (const id of ["tags", "tabs", "search"]) await railActClick(id, "hide");
+    const idsOf = (views) => views.map((v) => (typeof v === "string" ? v : v.id));
+    check("mobile AC10: with five visible rows the divider is absent",
+      railRows().length === 5 &&
+      !railList().querySelector('[role="separator"]') &&
+      hiddenRows().map((r) => r.dataset.view).join(",") === "search,tabs,tags",
+      railKids().join(",") + " hidden=" +
+        hiddenRows().map((r) => r.dataset.view).join(","));
+    for (const id of ["search", "tabs", "tags"]) await railActClick(id, "show");
+    check("mobile AC10: showing them back restores the divider after row five",
+      railKids().join(",") ===
+        "explorer,sessions,pinned,bookmarks,recent,|sep|,search,tabs,tags",
+      railKids().join(","));
+
+    // --- AC11: a move is one visible row and posts sidebarOrder -----
+    const swapPostsBefore = cfgPosts().length;
+    await railActClick("explorer", "down");
+    check("mobile AC11: ↓ on row 1 swaps it with row 2 on the rail",
+      railRows().map((r) => r.dataset.view).slice(0, 2).join(",") ===
+        "sessions,explorer" &&
+      idsOf(window.NB.activity.railViews()).slice(0, 2).join(",") ===
+        "sessions,explorer",
+      railRows().map((r) => r.dataset.view).join(","));
+    check("mobile AC11: the move posts sidebarOrder",
+      cfgPosts().length === swapPostsBefore + 1 &&
+      !!lastCfg() && lastCfg().sidebarOrder.slice(0, 2).join(",") ===
+        "sessions,explorer",
+      "delta=" + (cfgPosts().length - swapPostsBefore) + " order=" +
+        (lastCfg() && lastCfg().sidebarOrder.slice(0, 3).join(",")));
+    await railActClick("explorer", "up");
+    check("mobile AC11: ↑ restores the row and the saved order",
+      railRows().map((r) => r.dataset.view).slice(0, 2).join(",") ===
+        "explorer,sessions" &&
+      !!lastCfg() && lastCfg().sidebarOrder.slice(0, 2).join(",") ===
+        "explorer,sessions",
+      railRows().map((r) => r.dataset.view).join(","));
+
+    // --- AC12/AC16: ends disabled, focus never on a disabled arrow --
+    railAct("sessions", "up").focus();
+    await railActClick("sessions", "up");
+    check("mobile AC12: ↑ on row 2 moves it to the top",
+      railRows().map((r) => r.dataset.view).slice(0, 2).join(",") ===
+        "sessions,explorer",
+      railRows().map((r) => r.dataset.view).slice(0, 2).join(","));
+    check("mobile AC12: the first ↑ and the last ↓ are disabled",
+      railAct("sessions", "up").disabled === true &&
+      railAct("tags", "down").disabled === true &&
+      railAct("explorer", "down").disabled === false,
+      "firstUp=" + railAct("sessions", "up").disabled +
+        " lastDown=" + railAct("tags", "down").disabled);
+    check("mobile AC12: after ↑ focus is that row's ↓, not <body>",
+      window.document.activeElement === railAct("sessions", "down") &&
+      window.document.activeElement !== window.document.body,
+      "active=" + (window.document.activeElement &&
+        (window.document.activeElement.getAttribute("aria-label") ||
+          window.document.activeElement.tagName)));
+    // jsdom has no layout, so offsetParent is stubbed for the visible
+    // focusables, the same way the table-editor trap test does.
+    const trapTargets = () => Array.from($("mobile-settings").querySelectorAll(
+      'button:not([disabled]), [href], input:not([disabled]), ' +
+      'select:not([disabled]), textarea:not([disabled]), ' +
+      '[tabindex]:not([tabindex="-1"])'))
+      .filter((el) => {
+        const panel = el.closest('[role="tabpanel"]');
+        return !(panel && panel.hidden);
+      })
+      .filter((el) => {
+        if (el.offsetParent !== null) return true;
+        Object.defineProperty(el, "offsetParent",
+          { get: () => window.document.body, configurable: true });
+        return el.offsetParent !== null;
+      });
+    const trapList = trapTargets();
+    const trapFirst = trapList[0];
+    const trapLast = trapList[trapList.length - 1];
+    trapLast.focus();
+    trapLast.dispatchEvent(new window.KeyboardEvent("keydown",
+      { key: "Tab", bubbles: true, cancelable: true }));
+    await tick(20);
+    check("mobile AC12: the sheet trap still wraps Tab to the first control",
+      window.document.activeElement === trapFirst,
+      "active=" + (window.document.activeElement &&
+        window.document.activeElement.className));
+    trapFirst.focus();
+    trapFirst.dispatchEvent(new window.KeyboardEvent("keydown",
+      { key: "Tab", shiftKey: true, bubbles: true, cancelable: true }));
+    await tick(20);
+    check("mobile AC12: Shift+Tab from the first control wraps to the last",
+      window.document.activeElement === trapLast,
+      "active=" + (window.document.activeElement &&
+        window.document.activeElement.className));
+
+    // --- AC16: the panel's scroll survives a rebuild -----------------
+    const railPanelEl = sPanel("rail");
+    railPanelEl.scrollTop = 120;
+    await railActClick("pinned", "down");
+    check("mobile AC16: the panel keeps its scrollTop across a rebuild",
+      sPanel("rail") === railPanelEl && sPanel("rail").scrollTop === 120,
+      "scrollTop=" + sPanel("rail").scrollTop);
+    check("mobile AC16: after ↓ focus is the moved row's ↓",
+      window.document.activeElement === railAct("pinned", "down"),
+      "active=" + (window.document.activeElement &&
+        window.document.activeElement.getAttribute("aria-label")));
+
+    // --- AC13/AC16/AC17: Hide, focus and the live region -------------
+    const statusNode = $("mobile-rail-status");
+    check("mobile AC17: the status region sits outside every panel",
+      !!statusNode && statusNode.getAttribute("role") === "status" &&
+      statusNode.classList.contains("sr-only") &&
+      statusNode.parentElement === $("mobile-settings") &&
+      statusNode.closest('[role="tabpanel"]') === null,
+      statusNode && statusNode.parentElement.className);
+    // Recent is the last of the five rail slots, so hiding it exercises the
+    // icon leaving the rail and the sixth view (Search) being promoted.
+    await railActClick("recent", "hide");
+    check("mobile AC13: Hide moves the row into the Hidden group",
+      !railRows().some((r) => r.dataset.view === "recent") &&
+      hiddenRows().map((r) => r.dataset.view).join(",") === "recent" &&
+      (railSection().querySelector(".mobile-settings-group.is-sub") || {})
+        .textContent === "Hidden",
+      railRows().map((r) => r.dataset.view).join(","));
+    check("mobile AC13: Hide removes the icon from the phone rail",
+      idsOf(window.NB.activity.railViews()).indexOf("recent") < 0 &&
+      idsOf(window.NB.activity.railViews()).join(",") ===
+        "sessions,explorer,bookmarks,pinned,search" &&
+      !window.document.querySelector('#activity-bar .activity-btn[data-view="recent"]'),
+      idsOf(window.NB.activity.railViews()).join(","));
+    check("mobile AC16: after Hide focus is that row's Show button",
+      window.document.activeElement === railAct("recent", "show"),
+      "active=" + (window.document.activeElement &&
+        window.document.activeElement.textContent));
+    check("mobile AC13: Hide posts sidebarHidden",
+      Array.isArray((lastCfg() || {}).sidebarHidden) &&
+      lastCfg().sidebarHidden.join(",") === "recent",
+      JSON.stringify(lastCfg() && lastCfg().sidebarHidden));
+    check("mobile AC17: the hide announcement names the promoted view",
+      statusNode.textContent === "Recent files hidden. Search is now on the rail.",
+      statusNode.textContent);
+    check("mobile AC17: the rebuild replaces the status text, never the node",
+      $("mobile-rail-status") === statusNode &&
+      statusNode.isConnected === true);
+    await railActClick("recent", "show");
+    check("mobile AC13: Show restores the row and the icon at its saved position",
+      railRows().map((r) => r.dataset.view).join(",") ===
+        "sessions,explorer,bookmarks,pinned,recent,search,tabs,tags" &&
+      idsOf(window.NB.activity.railViews()).indexOf("recent") === 4 &&
+      idsOf(window.NB.activity.offRailViews()).join(",") === "search,tabs,tags",
+      railRows().map((r) => r.dataset.view).join(",") + " rail=" +
+        idsOf(window.NB.activity.railViews()).join(",") + " more=" +
+        idsOf(window.NB.activity.offRailViews()).join(","));
+    check("mobile AC13: Show posts sidebarHidden without the view",
+      Array.isArray((lastCfg() || {}).sidebarHidden) &&
+      lastCfg().sidebarHidden.length === 0,
+      JSON.stringify(lastCfg() && lastCfg().sidebarHidden));
+    check("mobile AC15/AC16: after Show focus is that row's Hide button",
+      window.document.activeElement === railAct("recent", "hide"),
+      "active=" + (window.document.activeElement &&
+        window.document.activeElement.textContent));
+    check("mobile AC17: the show announcement names the destination",
+      statusNode.textContent === "Recent files shown, on the rail.",
+      statusNode.textContent);
+    check("mobile AC18: the rail controls name the view and the action",
+      railRows().every((r) => {
+        const id = r.dataset.view;
+        const label = r.querySelector(".mobile-settings-label").textContent;
+        return railAct(id, "up").getAttribute("aria-label") ===
+            "Move " + label + " up" &&
+          railAct(id, "down").getAttribute("aria-label") ===
+            "Move " + label + " down" &&
+          railAct(id, "hide").getAttribute("aria-label") === "Hide " + label &&
+          railAct(id, "up").title === "Move " + label + " up";
+      }) &&
+      hiddenRows().every((r) => {
+        const id = r.dataset.view;
+        const label = r.querySelector(".mobile-rail-name").textContent;
+        return railAct(id, "show").getAttribute("aria-label") === "Show " + label &&
+          railAct(id, "show").title === "Show " + label;
+      }),
+      railRows().map((r) => railAct(r.dataset.view, "up").getAttribute("aria-label"))
+        .join(","));
+
+    // --- AC15: the destination line, eviction and the move across ----
+    $("mobile-settings").querySelector(".mobile-sheet-close")
+      .dispatchEvent(new window.Event("click", { bubbles: true }));
+    await tick(90);
+    window.NB.app.setSidebarOrder(RAIL_ORDER);
+    window.NB.app.setSidebarHidden([]);
+    await tick(360);
+    window.NB.mobile.openSettings();
+    await tick(300);
+    await railActClick("sessions", "hide");
+    check("mobile AC15: a hidden view below the slots reads Shows on the rail",
+      railRow("sessions").querySelector(".mobile-rail-dest").textContent ===
+        "Shows on the rail",
+      railRow("sessions").querySelector(".mobile-rail-dest").textContent);
+    const railBeforeShow = idsOf(window.NB.activity.railViews());
+    await railActClick("sessions", "show");
+    check("mobile AC15: showing it evicts the last rail view into More",
+      railBeforeShow.join(",") === "explorer,pinned,bookmarks,recent,search" &&
+      idsOf(window.NB.activity.railViews()).join(",") ===
+        "explorer,sessions,pinned,bookmarks,recent" &&
+      idsOf(window.NB.activity.offRailViews()).indexOf("search") !== -1,
+      "before=" + railBeforeShow.join(",") + " after=" +
+        idsOf(window.NB.activity.railViews()).join(",") + " more=" +
+        idsOf(window.NB.activity.offRailViews()).join(","));
+    await railActClick("tags", "hide");
+    check("mobile AC15: a view past the slots reads Shows in More",
+      railRow("tags").querySelector(".mobile-rail-dest").textContent ===
+        "Shows in More",
+      railRow("tags").querySelector(".mobile-rail-dest").textContent);
+    await railActClick("tags", "show");
+    check("mobile AC15/AC17: showing it into More is announced with its destination",
+      $("mobile-rail-status").textContent === "Tags shown, in More.",
+      $("mobile-rail-status").textContent);
+    // Hide the first More view, then move a rail view past it. The saved
+    // order holds Search then AI between Recent and Tabs, so one down-move
+    // crosses a hidden view and a phone-off view and drops Search's
+    // destination line back onto the rail.
+    await railActClick("search", "hide");
+    check("mobile AC15: the first More view, hidden, reads Shows in More",
+      railRow("search").querySelector(".mobile-rail-dest").textContent ===
+        "Shows in More",
+      railRow("search").querySelector(".mobile-rail-dest").textContent);
+    await railActClick("recent", "down");
+    check("mobile AC15: a move across a hidden view corrects the destination line",
+      railRow("search").querySelector(".mobile-rail-dest").textContent ===
+        "Shows on the rail" &&
+      lastCfg().sidebarOrder.join(",") ===
+        "explorer,sessions,pinned,bookmarks,search,ai,tabs,recent,tags,outline",
+      railRow("search").querySelector(".mobile-rail-dest").textContent + " order=" +
+        lastCfg().sidebarOrder.join(","));
+    check("mobile AC11: a hidden or phone-off view between the pair is skipped",
+      railRows().map((r) => r.dataset.view).join(",") ===
+        "explorer,sessions,pinned,bookmarks,tabs,recent,tags" &&
+      lastCfg().sidebarOrder.slice(0, 5).join(",") ===
+        "explorer,sessions,pinned,bookmarks,search",
+      railRows().map((r) => r.dataset.view).join(","));
+    await railActClick("search", "show");
+    check("mobile AC15: Search returns at its saved position, still on the rail",
+      railRows().map((r) => r.dataset.view).slice(0, 6).join(",") ===
+        "explorer,sessions,pinned,bookmarks,search,tabs" &&
+      $("mobile-rail-status").textContent === "Search shown, on the rail.",
+      railRows().map((r) => r.dataset.view).join(",") + " " +
+        $("mobile-rail-status").textContent);
+
+    // --- AC11: a phone-off view between the pair is skipped too ------
+    window.NB.app.setSidebarOrder(["explorer", "ai", "sessions", "pinned",
+      "bookmarks", "recent", "search", "tabs", "tags", "outline"]);
+    window.NB.app.setSidebarHidden([]);
+    await tick(360);
+    $("mobile-settings").querySelector(".mobile-sheet-close")
+      .dispatchEvent(new window.Event("click", { bubbles: true }));
+    await tick(90);
+    window.NB.mobile.openSettings();
+    await tick(300);
+    await railActClick("explorer", "down");
+    check("mobile AC11: a phone-off view between the pair never absorbs the tap",
+      lastCfg().sidebarOrder.slice(0, 3).join(",") ===
+        "ai,sessions,explorer" &&
+      railRows().map((r) => r.dataset.view).slice(0, 2).join(",") ===
+        "sessions,explorer",
+      lastCfg().sidebarOrder.slice(0, 4).join(","));
+
+    // --- AC13/AC14: hiding the active view lands on a phone view -----
+    window.NB.app.setSidebarOrder(RAIL_ORDER);
+    window.NB.app.setSidebarHidden([]);
+    await tick(360);
+    window.NB.activity.activate("search", false);
+    await tick(30);
+    for (const id of ["explorer", "sessions", "pinned", "bookmarks", "recent"]) {
+      window.NB.app.toggleSidebarHidden(id);
+    }
+    await tick(40);
+    check("mobile AC13: every earlier view is hidden and Search stays active",
+      window.NB.activity.getActive() === "search" &&
+      window.NB.app.getSidebarHidden().join(",") ===
+        "explorer,sessions,pinned,bookmarks,recent",
+      "active=" + window.NB.activity.getActive() + " hidden=" +
+        window.NB.app.getSidebarHidden().join(","));
+    window.NB.app.toggleSidebarHidden("search");
+    await tick(40);
+    check("mobile AC14: hiding the active Search lands on Tabs, not AI",
+      window.NB.activity.getActive() === "tabs" &&
+      idsOf(window.NB.activity.railViews()).indexOf("tabs") !== -1 &&
+      idsOf(window.NB.activity.railViews()).indexOf("ai") < 0 &&
+      !window.document.body.classList.contains("drawer-open"),
+      "active=" + window.NB.activity.getActive() + " rail=" +
+        idsOf(window.NB.activity.railViews()).join(","));
+    window.NB.app.setSidebarHidden([]);
+    window.NB.app.setSidebarOrder(RAIL_ORDER);
+    window.NB.activity.activate("explorer", false);
+    await tick(400);
 
     $("mobile-settings").querySelector(".mobile-sheet-close")
       .dispatchEvent(new window.Event("click", { bubbles: true }));
@@ -47974,6 +48545,44 @@ function check(label, cond, extra) {
     await tick(50);
     check("mobile: sign out is present with auth on",
       !!$("mobile-settings").querySelector(".mobile-signout"));
+    // AC8: one writer gate. With auth on and role viewer, the three
+    // server-wide segments read Admin only and carry no control at all.
+    const vTab = (n) => $("mobile-settings")
+      .querySelector('.mobile-settings-tab[data-tab="' + n + '"]');
+    const vPanel = (n) => $("mobile-panel-" + n);
+    const vSeg = {};
+    for (const name of ["appearance", "rail", "wallpaper"]) {
+      vTab(name).dispatchEvent(new window.Event("click", { bubbles: true }));
+      await tick(20);
+      vSeg[name] = {
+        admin: Array.from(vPanel(name).querySelectorAll(".mobile-settings-admin"))
+          .map((el) => el.textContent),
+        buttons: vPanel(name).querySelectorAll("button").length,
+        selects: vPanel(name).querySelectorAll("select").length,
+        segs: vPanel(name).querySelectorAll(".mobile-settings-seg").length,
+        section: !!vPanel(name).querySelector(".mobile-rail-section"),
+        note: (vPanel(name).querySelector(".mobile-settings-note") || {}).textContent,
+      };
+    }
+    const vPostBefore = cfgPosts().length;
+    await tick(360);
+    check("mobile AC8: a viewer sees Admin only on Appearance, with no control",
+      vSeg.appearance.admin.join(",") === "Admin only,Admin only" &&
+      vSeg.appearance.buttons === 0 && vSeg.appearance.segs === 0,
+      vSeg.appearance.admin.join(",") + " buttons=" + vSeg.appearance.buttons);
+    check("mobile AC8: a viewer sees Admin only on Rail, with the note and no list",
+      vSeg.rail.admin.join(",") === "Admin only" && vSeg.rail.buttons === 0 &&
+      vSeg.rail.section === false &&
+      vSeg.rail.note === "The first five are on the rail; the rest are in More.",
+      vSeg.rail.admin.join(",") + " section=" + vSeg.rail.section);
+    check("mobile AC8: a viewer sees Admin only on Wallpaper, with no select",
+      vSeg.wallpaper.admin.join(",") ===
+        "Admin only,Admin only,Admin only,Admin only" &&
+      vSeg.wallpaper.buttons === 0 && vSeg.wallpaper.selects === 0,
+      vSeg.wallpaper.admin.join(",") + " selects=" + vSeg.wallpaper.selects);
+    check("mobile AC8: a viewer's settings page issues no config write",
+      cfgPosts().length === vPostBefore,
+      "delta=" + (cfgPosts().length - vPostBefore));
     $("mobile-settings").querySelector(".mobile-sheet-close")
       .dispatchEvent(new window.Event("click", { bubbles: true }));
     await tick(90);
@@ -48213,8 +48822,8 @@ function check(label, cond, extra) {
       root.dataset.uiMode === "phone" && window.NB.mobile.isOn() === true);
 
     // --- The rail slice and the More sheet --------------------------
-    // One extra view makes the overflow real: with the shipped seven, AI is
-    // the only one off the rail and it takes no More row. The harness sets
+    // The shipped eight phone views already overflow a five-slot rail. A
+    // later registration makes the overflow one row wider. The harness sets
     // the mirror directly (refreshMode sees no change), so the event that a
     // real rotation emits is what re-slices the rail here.
     window.NB.evt.emit("mobile:mode", { mode: "phone" });
@@ -48222,8 +48831,8 @@ function check(label, cond, extra) {
     const railIds = () => Array.from(
       window.document.querySelectorAll("#activity-bar .activity-btn[data-view]"))
       .map((b) => b.dataset.view);
-    check("mobile more: the rail is the first six views in bar order",
-      railIds().join(",") === "explorer,sessions,pinned,bookmarks,recent,search",
+    check("mobile more: the rail is the first five views in bar order",
+      railIds().join(",") === "explorer,sessions,pinned,bookmarks,recent",
       railIds().join(","));
     check("mobile more: the More button ships in the rail",
       !!$("activity-more-btn") && $("activity-more-btn").getAttribute("aria-haspopup") === "dialog",
@@ -48235,9 +48844,10 @@ function check(label, cond, extra) {
 
     window.NB.activity.register({ id: "demo", icon: "nb-icon-file", label: "Demo" });
     await tick(20);
-    check("mobile more: the shipped ninth view and a later one leave the rail for the More sheet",
-      railIds().join(",") === "explorer,sessions,pinned,bookmarks,recent,search" &&
-      window.NB.activity.offRailViews().map((v) => v.id).join(",") === "tabs,tags,demo",
+    check("mobile more: the shipped sixth view and a later one leave the rail for the More sheet",
+      railIds().join(",") === "explorer,sessions,pinned,bookmarks,recent" &&
+      window.NB.activity.offRailViews().map((v) => v.id).join(",") ===
+        "search,tabs,tags,demo",
       railIds().join(",") + " / " +
         window.NB.activity.offRailViews().map((v) => v.id).join(","));
 
@@ -48254,7 +48864,7 @@ function check(label, cond, extra) {
       !$("mobile-views-sheet").hidden &&
       window.document.body.classList.contains("views-open") &&
       moreGroups.join("|") === "Views|App" &&
-      moreRows.join("|") === "Tabs|Tags|Demo|Settings" &&
+      moreRows.join("|") === "Search|Tabs|Tags|Demo|Settings" &&
       !!window.history.state && window.history.state.nbLayer === "views" &&
       window.history.state !== stateBeforeMore,
       moreGroups.join(",") + " / " + moreRows.join(",") +
@@ -48273,7 +48883,7 @@ function check(label, cond, extra) {
     await tick(80);
     check("mobile more: a view row opens the drawer on that view",
       window.document.body.classList.contains("drawer-open") &&
-      window.document.body.dataset.drawerView === "tabs" &&
+      window.document.body.dataset.drawerView === "search" &&
       $("mobile-views-sheet").hidden &&
       !window.document.body.classList.contains("views-open"),
       window.document.body.dataset.drawerView);
@@ -48289,15 +48899,16 @@ function check(label, cond, extra) {
     check("mobile more: back from a view row closes the drawer",
       !window.document.body.classList.contains("drawer-open"));
 
-    // The rail obeys the saved order: a view pushed past slot 6 moves to More.
+    // The rail obeys the saved order: a view pushed past slot 5 moves to More.
     window.NB.activity.setBarOrder(
       ["explorer", "sessions", "bookmarks", "recent", "search", "demo", "pinned"]);
     await tick(20);
-    check("mobile more: the rail is the first six of a reordered bar",
+    check("mobile more: the rail is the first five of a reordered bar",
       window.NB.activity.railViews().map((v) => v.id).join(",") ===
-        "explorer,sessions,bookmarks,recent,search,demo" &&
-      window.NB.activity.offRailViews().map((v) => v.id).join(",") === "pinned,tabs,tags" &&
-      railIds().join(",") === "explorer,sessions,bookmarks,recent,search,demo",
+        "explorer,sessions,bookmarks,recent,search" &&
+      window.NB.activity.offRailViews().map((v) => v.id).join(",") ===
+        "demo,pinned,tabs,tags" &&
+      railIds().join(",") === "explorer,sessions,bookmarks,recent,search",
       window.NB.activity.railViews().map((v) => v.id).join(",") + " / " +
         window.NB.activity.offRailViews().map((v) => v.id).join(","));
     window.NB.activity.setBarOrder([]);

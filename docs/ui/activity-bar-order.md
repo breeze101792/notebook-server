@@ -8,6 +8,11 @@ Appearance; §2c its default, hidden, drag-active and per-state boards.
 Surface: Settings → Appearance → **Activity bar**, between *Graph background particles* and
 *Modal size*. Markup `index.html:986-994`; rows `settings.js:369-414`; styles `style.css:2531-2617`.
 
+Scope: this is the **desktop** control. The phone edits the same two keys (`sidebarOrder`,
+`sidebarHidden`) with its own control — buttons, not drag — in the settings page
+([`mobile-settings.md`](mobile-settings.md) §3). The model below is shared; rules 1–3 and the
+drag-specific sections (§4, §5, §8) describe the desktop only.
+
 Normative sources: [`settings-modal.md`](settings-modal.md) §4.3 owns the tab, §3.7 the save model;
 [`foundations.md`](foundations.md) owns every token; [`controls.md`](controls.md) owns control states
 and ARIA. The bar's own rendering is `shell-frame.md` §3.1. This file owns the reorder and
@@ -22,7 +27,8 @@ Abbreviations: `style.css` = `static/css/style.css`; `settings.js` = `static/js/
 
 ## 1. Model
 
-The group holds three independent settings over one list of nine rows.
+The group holds three independent settings over one list of ten rows. The desktop control is described
+here; the phone has its own control over the same two keys ([`mobile-settings.md`](mobile-settings.md) §3).
 
 | Setting | Input | Writes | Source |
 |---|---|---|---|
@@ -32,12 +38,14 @@ The group holds three independent settings over one list of nine rows.
 
 Rules:
 
-1. **Drag is the only way to reorder.** There is no arrow button and no keyboard reorder. Each row
-   carries two controls — the visibility toggle and the side control — and neither moves it.
+1. **On the desktop, drag is the only way to reorder.** There is no arrow button and no keyboard
+   reorder. Each row carries two controls — the visibility toggle and the side control — and neither
+   moves it. The phone's control is a pair of buttons ([`mobile-settings.md`](mobile-settings.md) §4.1).
 2. **The grip is the only drag source.** The card, the label and the buttons are not draggable
    (`settings.js:425-428`). Drag is a pointer gesture on one 24 × 24 box per row.
-3. **The list always shows all nine views**, in bar order, hidden or not. It is the only place a
-   hidden view can be restored, so it is never filtered.
+3. **The list always shows all ten views**, in bar order, hidden or not. It is the place a hidden view
+   is restored on the desktop; the phone's `Hidden` group restores the same view at the same saved
+   position ([`mobile-settings.md`](mobile-settings.md) §4.3), so the list is never filtered.
 4. Both paths are live: reorder the bar, persist, re-render the list, restore focus, announce. There
    is no Apply, no Cancel and no undo.
 5. A hidden view keeps its position in the saved order. Hiding it and unhiding it puts it back where
@@ -45,18 +53,19 @@ Rules:
 6. A view's side is independent of its position and of its visibility. Reordering never changes a
    side, and hiding never changes one.
 
-**The honest keyboard statement.** Reordering has no keyboard path at all. `draggable` adds no role,
-no tab stop and no key handler, and nothing here replaces it. The keyboard-operable controls are
-the visibility toggle and the two side buttons. A keyboard user can hide, unhide, and move a view
-between rails, and cannot reorder. That is the shipped contract, stated once here so no later
-document claims otherwise.
+**The honest keyboard statement.** On the desktop, reordering has no keyboard path at all. `draggable`
+adds no role, no tab stop and no key handler, and nothing here replaces it. The keyboard-operable
+controls are the visibility toggle and the two side buttons. A keyboard user can hide, unhide, and
+move a view between rails, and cannot reorder. The phone's buttons are the one reorder path that does
+not need a pointer. That is the shipped contract, stated once here so no later document claims
+otherwise.
 
 ---
 
 ## 2. Anatomy
 
 ```
-#settings-sidebar-order        role=list, gap 8, no inner scroll, 9 rows
+#settings-sidebar-order        role=list, gap 8, no inner scroll, 10 rows
 ├── .sidebar-order-row        40 px card, --surface-raised, 1 px --border, radius 8
 │   ├── .sidebar-order-grip   24 × 24, #nb-icon-grip 14 px, --text-muted, cursor grab
 │   ├── .sidebar-order-icon   14 × 14, the view's own bar icon, --text-muted
@@ -64,8 +73,8 @@ document claims otherwise.
 │   └── .sidebar-order-actions
 │       ├── .sidebar-order-side    Left | Right, 30 px segmented control
 │       └── .sidebar-order-toggle  Hide  (30 px tall, min-width 60)
-└── × 9   Explorer, Sessions, Pinned folders, Bookmarks, Recent files, Search, Tabs,
-         AI Assistant, Outline
+└── × 10  Explorer, Sessions, Pinned folders, Bookmarks, Recent files, Search,
+         AI Assistant, Tabs, Tags, Outline
 
 .sidebar-order-row.is-hidden  --surface-panel face, --text-muted label, icon unchanged, Unhide
 ```
@@ -74,7 +83,7 @@ document claims otherwise.
 |---|---|---|
 | List | flex column, gap 8, `margin: 4px 0 16px`, `role="list"`, `aria-label="Activity bar order"`, `aria-describedby` the help paragraph | `--space-2`, `--space-1`, `--space-4` |
 | Row height | **40** = 4 + 4 padding + 30 control + 2 border | `--space-1`, `--control-h-md` |
-| Row pitch | **48** = 40 + 8 gap; nine rows and eight gaps measure **424** | `--space-2` |
+| Row pitch | **48** = 40 + 8 gap; ten rows and nine gaps measure **472** | `--space-2` |
 | Row face | `--surface-raised`, 1 px `--border`, radius 8, `position: relative`, no hover fill | `--stroke-1`, `--border`, `--radius-md` |
 | Row padding | `4px 12px`, `align-items: center`, gap 12 | `--space-1`, `--space-3` |
 | Grip box | 24 × 24, glyph 14 × 14, centred | `--control-h-sm`, `--icon-sm` |
@@ -90,10 +99,11 @@ The row is a card, not a labelled settings row: no 132 px gutter, no hover fill,
 list rules in `settings-modal.md` §5.6.
 
 **Height delta against the arrow era.** The row used to hold two 34 px arrows and measured 44 px with
-a 6 px gap, list 344. It is now 40 px with an 8 px gap, list **328** — 16 px shorter, because the
-6 px padding and the 6 px gap were the last half-steps in this component (foundations §5.1). The view
-icon adds no height and no pitch: it is 14 px inside a row whose tallest child is the 30 px toggle, and
-the 12 px flex gap absorbs it. The label starts 26 px further right than in the grip-and-label era.
+a 6 px gap; ten rows then measured 494. It is now 40 px with an 8 px gap, list **472** — 22 px
+shorter, because the 6 px padding and the 6 px gap were the last half-steps in this component
+(foundations §5.1). The view icon adds no height and no pitch: it is 14 px inside a row whose tallest
+child is the 30 px toggle, and the 12 px flex gap absorbs it. The label starts 26 px further right
+than in the grip-and-label era.
 
 ---
 
@@ -211,7 +221,7 @@ Consequences worth stating:
 - Hiding does not delete a side either. `sidebarSide` keeps the view's entry while it is hidden, so
   unhiding restores the icon on the rail it came from.
 - Hiding every view leaves no icon in the strip and no open panel. The Settings list still shows all
-  nine rows, so the state is recoverable from here. With two rails, "every view" means every view on
+  ten rows, so the state is recoverable from here. With two rails, "every view" means every view on
   that rail: hiding the last right-homed view empties the right side (rail and panel), and leaves the
   left untouched ([`secondary-sidebar.md`](secondary-sidebar.md) §7.5).
 - The bar re-renders immediately; the write is debounced with every other live setting (§3.7 of
@@ -243,15 +253,15 @@ Full semantics: [`secondary-sidebar.md`](secondary-sidebar.md) §7.3.
 | Requirement | Contract |
 |---|---|
 | Reorder by keyboard | **None.** There is no key, no focus target and no menu for reordering. The drag is pointer-only and this document does not pretend otherwise. |
-| Visibility by keyboard | The toggle is a native `<button>`: Tab reaches it, Enter and Space activate it. One stop per row, nine in the list. |
+| Visibility by keyboard | The toggle is a native `<button>`: Tab reaches it, Enter and Space activate it. One stop per row, ten in the list. |
 | Hidden view activation | Refused. A hidden view cannot be brought forward by an icon click, a shortcut, the phone drawer or boot; callers fall back to the first visible view (`activity.js:233-238`, `:348`). |
 | Row focus | Rows carry no `tabindex` and are not stops (`settings.js:374-380`). |
-| Accessible name of the toggle | `aria-label` and `title` are `Hide <view>` / `Unhide <view>`; the visible word alone would be ambiguous once nine rows share it (`settings.js:407-408`). |
-| Position information | Each row carries `aria-posinset` (1-based) and `aria-setsize="9"`, plus `aria-label` naming its side, so the row reads "Bookmarks, 4 of 9, left rail" (`settings.js:379-380`). |
+| Accessible name of the toggle | `aria-label` and `title` are `Hide <view>` / `Unhide <view>`; the visible word alone would be ambiguous once ten rows share it (`settings.js:407-408`). |
+| Position information | Each row carries `aria-posinset` (1-based) and `aria-setsize="10"`, plus `aria-label` naming its side, so the row reads "Bookmarks, 4 of 10, left rail" (`settings.js:379-380`). |
 | Grip | `aria-hidden="true"` on the grip span and its SVG. It is a pointer affordance with no keyboard meaning. |
 | Instructions | The help paragraph carries `id="settings-sidebar-order-help"`; the list points at it with `aria-describedby`, so entering the list reads the rule once (`index.html:987-993`). |
 | Live region | `<p class="sr-only" id="settings-sidebar-order-status" role="status">` directly after the list (`.sr-only`, `style.css:4772-4781`). Its text is replaced, never appended. |
-| Announcement — reorder | `<View> moved to position <n> of 9.` after every completed drag (`settings.js:574-581`). |
+| Announcement — reorder | `<View> moved to position <n> of 10.` after every completed drag (`settings.js:574-581`). |
 | Announcement — side | `<View> moved to the <left\|right> rail, position <n> of <m>.` after a side change, where n/m count that rail's visible rows. |
 | Announcement — visibility | `<View> hidden.` / `<View> shown.` (`settings.js:569-572`). |
 | Silent cases | A no-op drop, a cancelled drag, and a drag that ends outside the list say nothing, because nothing changed. |
@@ -293,9 +303,9 @@ The coarse-pointer 44 px floor (foundations §10.4) is not met, because the togg
 `.settings-action` button and every Settings button is 30. That is a control-layer gap, not this
 control's; raising this one alone would make it the only 44 px button in the modal. Drag on a coarse
 pointer is not a reliable path: the grip is 24 px and HTML5 drag needs a long press, and the arrows
-that used to give touch users a way through are gone — a touch user can hide and unhide, and cannot
-reorder (proposal P1). The phone settings sheet has no order list at all
-(`settings-modal.md` §9.3).
+that used to give touch users a way through are gone — on a tablet with a fine pointer, a touch user
+can hide and unhide, and cannot reorder. A phone does not use this control at all: its settings page
+has a button editor where every target is 44 px ([`mobile-settings.md`](mobile-settings.md) §2).
 
 ---
 
@@ -307,7 +317,7 @@ reorder (proposal P1). The phone settings sheet has no order list at all
 | Toggle, view visible | `Hide`; `aria-label` / `title`: `Hide <view>` |
 | Toggle, view hidden | `Unhide`; `aria-label` / `title`: `Unhide <view>` |
 | Side control | `Left`, `Right`; group `aria-label`: `<view> side` |
-| Live region — move | `<View> moved to position <n> of 9.` |
+| Live region — move | `<View> moved to position <n> of 10.` |
 | Live region — hide | `<View> hidden.` |
 | Live region — unhide | `<View> shown.` |
 | List `aria-label` | `Activity bar order` |
@@ -323,7 +333,7 @@ One row as shipped (`settings.js:369-414` builds this):
 
 ```html
 <div class="sidebar-order-row" role="listitem" data-view="bookmarks"
-     aria-posinset="4" aria-setsize="9">
+     aria-posinset="4" aria-setsize="10">
   <span class="sidebar-order-grip" draggable="true" aria-hidden="true">
     <svg class="icon" aria-hidden="true" focusable="false"><use href="#nb-icon-grip"/></svg>
   </span>
@@ -426,9 +436,9 @@ keys embedded as `data-sidebar-order` / `data-sidebar-hidden` (`index.html:334-3
 
 | # | Proposal | Why | Cost |
 |---|---|---|---|
-| **P1** | A keyboard reorder: `Alt` + `↑` / `↓` on a focused row, or a row menu with `Move up` / `Move down` | Reordering is pointer-only today, and the two users who need it have no route at all | A second control per row or a nested menu; the row is one 40 px card and already carries a grip and a button |
+| **P1** | A keyboard reorder: `Alt` + `↑` / `↓` on a focused row, or a row menu with `Move up` / `Move down` | Reordering is pointer-only here, and a keyboard user has no route on this surface; the phone editor is a button path, not a desktop one | A second control per row or a nested menu; the row is one 40 px card and already carries a grip and a button |
 | **P2** | Raise the toggle to 44 px on a coarse pointer | foundations §10.4 asks for 44 on touch | It would be the only 44 px button in the modal; a control-layer decision, not this control's (§9) |
-| **P3** | A count beside the group title, `2 hidden` | Nine rows with three settings are easy to lose track of | One line of copy and a render hook; no layout change |
+| **P3** | A count beside the group title, `2 hidden` | Ten rows with three settings are easy to lose track of | One line of copy and a render hook; no layout change |
 | **P4** | Fade the drop line in, or lift the dragged card | Perceived smoothness | Motion on an indicator delays the indicator; the drag image already supplies the movement (§8) |
 
 ---
@@ -444,12 +454,12 @@ keys embedded as `data-sidebar-order` / `data-sidebar-hidden` (`index.html:334-3
 | **AC5** | A drop outside changes nothing | `settings.js` | Releasing over the modal body or outside the window leaves the order and the focus unchanged and clears every mark |
 | **AC6** | Esc cancels and keeps the modal | `settings.js` | Esc during a drag ends the gesture and leaves Settings open |
 | **AC7** | Auto-scroll | `settings.js` | Dragging into the 32 px band at either edge of `.settings-sections` scrolls that column and keeps the mark under the pointer |
-| **AC8** | A move is announced and focused | `settings.js` | The region reads `<View> moved to position <n> of 9.` and focus lands on the moved row's toggle |
+| **AC8** | A move is announced and focused | `settings.js` | The region reads `<View> moved to position <n> of 10.` and focus lands on the moved row's toggle |
 | **AC9** | Hide removes the icon and keeps the row | `settings.js`, `activity.js` | The icon leaves `#activity-bar`; the row stays in place with `is-hidden` and `Unhide`; `sidebarHidden` gains the id |
 | **AC10** | Unhide restores the icon at its saved position | `settings.js`, `activity.js` | The icon returns between its neighbours, not at the end; `sidebarHidden` loses the id |
 | **AC11** | Visibility is announced and focused | `settings.js` | `<View> hidden.` / `<View> shown.`; focus stays on that row's toggle |
 | **AC12** | Hiding the active view is safe | `activity.js` | The panel switches to the first visible view; hiding every view collapses the panel and closes the phone drawer |
-| **AC13** | The list is the only control, and it is honest | `settings.js`, `index.html` | No `.sidebar-order-move` exists; each row has exactly the visibility toggle and the side control; the help paragraph and this document both say reorder is drag-only |
+| **AC13** | The list is the only control, and it is honest | `settings.js`, `index.html` | On the desktop no `.sidebar-order-move` exists; each row has exactly the visibility toggle and the side control; the help paragraph and this document both say reorder is drag-only there |
 | **AC14** | Tokens only | `style.css` | The block adds no hex, no px radius, no raw duration |
 | **AC15** | Each row shows the view's own icon | `settings.js`, `index.html` | A 14 × 14 `.sidebar-order-icon` sits between the grip and the label, `aria-hidden`, on `--text-muted`, drawing the same `nb-icon-*` symbol as that view's activity-bar button; it survives Hide and Unhide unchanged; a view with a text icon falls back to the glyph (`tests/dom/test_dom.js:27566-27571`) |
 | **AC16** | Every row states its side | `settings.js` | The segmented control shows `Left` or `Right` selected; no row is blank; a view with no `sidebarSide` entry shows its registration default (Outline: Right, all others: Left) |
@@ -463,13 +473,13 @@ keys embedded as `data-sidebar-order` / `data-sidebar-hidden` (`index.html:334-3
 
 | Rejected | Reason |
 |---|---|
-| `↑` / `↓` buttons beside the toggle | Two controls per 40 px card for a pointer-first gesture; the toggle is the one keyboard action (§1) |
-| A hidden-view list separate from the order list | Hiding must preserve the position, so both states belong in one ordered list (§6) |
+| `↑` / `↓` buttons beside the toggle, on the desktop row | Two controls per 40 px card for a pointer-first gesture; the toggle is the one keyboard action (§1). The phone's editor is a different row, sized for a thumb |
+| A hidden-view list separate from the order list, on the desktop | Hiding must preserve the position, so both states belong in one ordered list (§6). The phone splits them because its list is the rail/More projection, not the desktop rails ([`mobile-settings.md`](mobile-settings.md) §3) |
 | Drag onto the bar, or drag the icon to hide it | The bar is a 48 px strip of icon buttons; hiding and ordering happen in one place (§6) |
 | Filtering hidden rows out of the list | They could never be unhidden (§1 rule 3) |
 | A gap placeholder or a floating ghost for the drop | Reflows under the pointer, or duplicates the drag image (§4) |
 | Dimming or striking through a hidden row | Face and label already carry it; a fade would cost the `Unhide` button its contrast (§3) |
 | `aria-grabbed` / `aria-dropeffect` | Deprecated and removed from ARIA 1.2 (§3) |
-| A `role="listbox"` sortable widget | Would replace nine native buttons with a composite widget for one list (§7) |
-| A nested scroll container around the list | 424 px does not justify a second scrollport; the sections column owns scrolling (§5) |
+| A `role="listbox"` sortable widget | Would replace ten native buttons with a composite widget for one list (§7) |
+| A nested scroll container around the list | 472 px does not justify a second scrollport; the sections column owns scrolling (§5) |
 | Claiming a keyboard reorder in any doc or tooltip | There is none (§1) |

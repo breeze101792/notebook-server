@@ -171,13 +171,13 @@ implemented today.
 | `wavedrom-designer.js` | 1588 | `NB.wavedromDesign` | WaveDrom design window; the parsed object is the model and Apply writes strict JSON. |
 | `vimnav.js` | 533 | `NB.vimnav` | Shell-level vim keymap. Sidebar, editor, and outline act as three windows; Ctrl+W cycles, j/k/gg/G navigate. Vim only — there is no Emacs mode. |
 | `ai.js` | 4246 | `NB.ai` | Agentic assistant. SSE chat; six tools (`list`/`read`/`write`/`patch`/`fetch`/`search`) as ` ```nb-tool ` JSON blocks; legacy ` ```nb-edit ` cards; per-file chats in a versioned store at `localStorage["nb:aiChats"]` with a bar and a manager in the panel; `MAX_TOOL_ROUNDS = 5`. See [ai-assistant.md](ai-assistant.md). |
-| `activity.js` | 1371 | `NB.activity` | Two activity rails and their panels: registers nine views (Explorer, Sessions, Pinned, Bookmarks, Recent, Search, AI, Tabs, Outline), routes each activation to the view's side, and moves a view's host when its side changes. The Search view has a clear × inside the query field (hidden for an empty/whitespace query); match case, target, grouping, and sort live in the Advanced disclosure. `openSearch()` activates Search on its home side, expands that panel or phone drawer, and focuses the query. Boots each side into whichever `.side-panel-view` host the server rendered visible (`adoptShellView`). |
+| `activity.js` | 1371 | `NB.activity` | Two activity rails and their panels: registers ten views (Explorer, Sessions, Pinned, Bookmarks, Recent, Search, AI, Tabs, Tags, Outline), routes each activation to the view's side, and moves a view's host when its side changes. The Search view has a clear × inside the query field (hidden for an empty/whitespace query); match case, target, grouping, and sort live in the Advanced disclosure. `openSearch()` activates Search on its home side, expands that panel or phone drawer, and focuses the query. Boots each side into whichever `.side-panel-view` host the server rendered visible (`adoptShellView`). Exposes `barItems()`, `phoneBarItems()` and `railSlotLimit` so the desktop and phone order editors render from one model. |
 | `bookmarks.js` | 453 | `NB.bookmarks` | Bookmarks side-panel view: ordered list, star toggle, drag reorder, context menu, auto-prune, rename re-key. |
 | `tags.js` | new | `NB.tags` | Tab tags: the two shared maps (`tabTags`, `tagColors`), the six-colour palette, the caps, sanitise/set, boot prune, rename re-key. Persists through `NB.app.setTabTags`; loaded before `tabs.js`, which paints the mark. See [tab-tags.md](tab-tags.md). |
 | `shortcuts.js` | 411 | `NB.shortcuts` | Configurable non-vim keymap. Defaults include save `Mod+S`, openSearch `/`, tabPrev `Alt+H`, tabNext `Alt+L`, toggleEdit `Mod+Shift+E`, toggleHybrid `Mod+E`, windowCycle `Mod+W`, toggleTopbar `Mod+Shift+T`, openSettings `Mod+comma`. |
-| `mobile.js` | 1253 | `NB.mobile` | Phone shell: mode mirror, drawer, Home list, quick capture, mobile settings sheet. |
+| `mobile.js` | 1253 | `NB.mobile` | Phone shell: mode mirror, drawer, Home list, quick capture, the Settings page (appearance, wallpaper, activity-bar editor). |
 | `workspaces.js` | 1111 | `NB.workspaces` | Workspace picker (topbar chip and activity-bar glyph, one shared popover), the add/rename workspace dialog (`#workspace-dialog`), and the Settings → Workspaces list. Rows come from `GET /api/workspaces`; the active row is `aria-current="page"`. |
-| `app.js` | 1399 | `NB.app` | Bootstrap: `DEFAULTS` config schema, config load/merge, theme/font/wallpaper/topbar, pane resize/collapse, deep links, toast, debounced `persistConfig`. |
+| `app.js` | 1399 | `NB.app` | Bootstrap: `DEFAULTS` config schema, config load/merge, theme/font/wallpaper/topbar, pane resize/collapse, deep links, toast, debounced `persistConfig`, and the activity-bar mutations `setSidebarOrder` / `setSidebarHidden` / `moveSidebarView` / `toggleSidebarHidden` shared by both order editors. |
 
 ## 4. Code-block renderer pipeline
 
@@ -375,8 +375,9 @@ and then removed.
 
 `static/manifest.json` declares `display: "standalone"`, name
 `"Notebook"`, `start_url` `/`, and the icon set (192, 512, 1024, all opaque
-PNG). The phone Home Screen icon is `/static/icons/apple-touch-icon-v2.png`
-(180 px); the root `/apple-touch-icon.png` and
+full-bleed PNG, declared `any` and `maskable`). The phone Home Screen icon is
+`/static/icons/apple-touch-icon-v3.png` (180 px); the root
+`/apple-touch-icon.png` and
 `/apple-touch-icon-precomposed.png` routes serve the same file because iOS
 probes those paths. Without them the SPA catch-all answered with HTML and iOS
 cached a broken icon.
@@ -417,7 +418,7 @@ current number would, and none does.
 
 ### Activity bar views
 
-`NB.activity` registers nine side-panel views (`activity.js`) across two rails and two panels
+`NB.activity` registers ten side-panel views (`activity.js`) across two rails and two panels
 ([`ui/secondary-sidebar.md`](../ui/secondary-sidebar.md)):
 
 | View | What it shows |
@@ -430,11 +431,12 @@ current number would, and none does.
 | Search | Side-panel search input and results |
 | AI | Assistant chat panel |
 | Tabs | The active session's open files as rows ([ui/tabs-view.md](../ui/tabs-view.md)) |
+| Tags | The tag manager: create, rename, recolour and delete tags, with their note counts ([ui/tags-view.md](../ui/tags-view.md)) |
 | Outline | H1–H6 table of contents with scroll-spy and click-to-jump; homed right by default ([ui/secondary-sidebar.md](../ui/secondary-sidebar.md) §5) |
 
 Registration order is rail order. Mounts are lazy: a view's host stays empty
-until the first activation. The Sessions icon is hidden on the phone, where
-sessions are neither restored nor persisted.
+until the first activation. Sessions is on the phone rail and its list is the
+shared workspace state ([ui/mobile-more-sheet.md](../ui/mobile-more-sheet.md)).
 
 ### Tab bar
 

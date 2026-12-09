@@ -616,18 +616,12 @@
     sidebarOrderListEl.querySelectorAll(".drop-before, .drop-after")
       .forEach(row => row.classList.remove("drop-before", "drop-after"));
   }
+  // The move itself lives in NB.app, shared with the phone rail editor. The
+  // list, the focus and the announcement follow only a real change, so a
+  // no-op drop stays silent.
   function moveSidebarViewTo(viewId, targetId, before) {
-    const items = (NB.activity && NB.activity.barItems) ? NB.activity.barItems() : [];
-    const from = items.findIndex(item => item.id === viewId);
-    if (from < 0 || items.findIndex(item => item.id === targetId) < 0) return;
-    const previous = items.map(item => item.id);
-    const ids = previous.slice();
-    ids.splice(from, 1);
-    let target = ids.indexOf(targetId);
-    if (!before) target += 1;
-    ids.splice(target, 0, viewId);
-    if (ids.join(",") === previous.join(",")) return;
-    if (NB.app && NB.app.setSidebarOrder) NB.app.setSidebarOrder(ids);
+    if (!(NB.app && NB.app.moveSidebarView)) return;
+    if (!NB.app.moveSidebarView(viewId, targetId, before)) return;
     renderSidebarOrder();
     focusSidebarOrderToggle(viewId);
     announceSidebarMove(viewId);
@@ -643,11 +637,8 @@
     const items = (NB.activity && NB.activity.barItems) ? NB.activity.barItems() : [];
     const item = items.find(entry => entry.id === viewId);
     if (!item) return;
-    const hidden = items.filter(entry => entry.hidden).map(entry => entry.id);
-    const next = item.hidden
-      ? hidden.filter(id => id !== viewId)
-      : hidden.concat(viewId);
-    if (NB.app && NB.app.setSidebarHidden) NB.app.setSidebarHidden(next);
+    if (!(NB.app && NB.app.toggleSidebarHidden)) return;
+    if (!NB.app.toggleSidebarHidden(viewId)) return;
     renderSidebarOrder();
     focusSidebarOrderToggle(viewId);
     if (sidebarOrderStatusEl) {

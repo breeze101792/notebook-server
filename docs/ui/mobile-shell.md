@@ -3,11 +3,11 @@
 Status: Current spec — pre-implementation (codifies the shipped phone shell).
 
 Reference mockup: [`mobile-shell-mockup.html`](mobile-shell-mockup.html) — reader, rail,
-drawer, Home, capture, capture error, settings sheet, auth-locked and offline, in dark and
+drawer, Home, capture, capture error, Settings page, auth-locked and offline, in dark and
 light at 390 × 844.
 
 **Normative source.** This document owns the phone shell: the mode switch, topbar, rail,
-drawer, Home, capture sheet and settings sheet. It reads [`foundations.md`](foundations.md),
+drawer, Home, capture sheet and Settings page. It reads [`foundations.md`](foundations.md),
 [`controls.md`](controls.md) and [`shell-frame.md`](shell-frame.md) §6. The individual views
 inside the drawer are owned by their own docs. Every claim cites `file:line`.
 
@@ -23,7 +23,7 @@ visual is a proposal in §13.
 | Switch | `(max-width: 860px), ((pointer: coarse) and (max-width: 1023px))`, defined once | `style.css:6975` |
 | Signal | `--ui-mode: phone`; JS mirrors it to `html[data-ui-mode]` | `:6977`, `mobile.js:85` |
 | Shell | `#layout` becomes one column; `#editor-pane` fills; tab bar, both side panels, CM host and desktop welcome hide | `:7082-7090` |
-| Tokens | `--m-hit` 44, `--m-topbar-h` 52, `--m-rail-h` 56, `--m-gutter` 20, `--m-reader-max` 680, `--m-radius` 10, `--m-sheet-radius` 16, `--m-scrim` `.45` | `:6977-6986` |
+| Tokens | `--m-hit` 44, `--m-topbar-h` 52, `--m-rail-h` 48, `--m-gutter` 20, `--m-reader-max` 680, `--m-radius` 10, `--m-sheet-radius` 16, `--m-scrim` `.45` | `:6977-6986` |
 | Body | `100dvh`, padding 0; each edge layer applies its own safe-area inset | `:6990-6998` |
 
 There is no second mode switch. A component phone rule lives inside this query.
@@ -55,8 +55,8 @@ Topbar-hidden is forced off on the phone: the bar is always visible.
 
 ## 3. Rail
 
-A fixed bottom bar, 56 px + bottom inset, z 150, one row: the **first six visible views in the user's
-saved bar order**, then More.
+A fixed bottom bar, 48 px + bottom inset, z 150, one row: the **first five visible views in the user's
+saved bar order**, then More, with a 12 px gutter inside the safe area at each end.
 
 | Slot | Default view | Source |
 |---|---|---|
@@ -65,14 +65,15 @@ saved bar order**, then More.
 | 3 | Pinned folders | `activity.js` |
 | 4 | Bookmarks | `activity.js` |
 | 5 | Recent files | `activity.js` |
-| 6 | Search | `activity.js` |
-| 7 | **More** — always last, never a view | [`mobile-more-sheet.md`](mobile-more-sheet.md) |
+| 6 | **More** — always last, never a view | [`mobile-more-sheet.md`](mobile-more-sheet.md) |
 
-The six are a slice of the saved bar order, not a set: reorder the bar on desktop and the rail follows
-it; a view pushed past slot 6 moves to the More sheet (`mobile-more-sheet.md` §1.1). AI is the one view
+The five are a slice of the saved bar order, not a set: reorder the bar on desktop and the rail follows
+it; a view pushed past slot 5 moves to the More sheet (`mobile-more-sheet.md` §1.1). AI is the one view
 with no phone surface, so it takes neither a slot nor a More row. Settings and Sign out are More rows.
-The Tabs view registers after AI, so in the default order it is the first view past the six and opens
-from the More sheet until the user promotes it ([`tabs-view.md`](tabs-view.md) §2).
+In the default order Search is the first view past the five and opens from the More sheet until the
+user promotes it. The 12 px gutter keeps the outer icons clear of the display's rounded corners: at 390
+each of the five slots is 64.4 wide and the first glyph starts 35 px from the edge; at 320 the slot is
+50.4 and More stays 44.
 
 Each button is `flex: 1 1 0`, min 44 wide, rail height, radius 0. A sprite glyph is `--icon-lg` (17 px);
 a text glyph is 22 px. Active gets `--accent-soft` and a 2 px top indicator at 24–76 %. There is no
@@ -111,11 +112,11 @@ Home is the phone's no-note screen (`#mobile-home`), replacing the desktop welco
 | Bookmarks | `#nb-icon-bookmark` | opens the Bookmarks drawer | `:527` |
 | Recent | `#nb-icon-clock` | opens the Recent drawer | `:528` |
 | Browse | `#nb-icon-explorer` | opens the Explorer drawer | `:529` |
-| Settings | `#nb-icon-settings` | opens the settings sheet | `:535` |
+| Settings | `#nb-icon-settings` | opens the Settings page | `:535` |
 
 **The glyphs are the desktop sprites**, the same symbols the activity bar draws. Home used to show
 emoji (🔍 🔖 🕒 🗂 ⚙); that set is retired, so one icon means one view across the rail, Home and the
-More sheet. Sign out is not a Home row: it is the settings sheet's last control and a More row.
+More sheet. Sign out is not a Home row: it is the Settings page's last control and a More row.
 (`mobile-shell.md` §5 previously claimed both; the code never had them.)
 
 Title 22/600, subtitle 14 muted — `<session name> · Read or capture a note.` when the active session
@@ -145,18 +146,22 @@ is open.
 
 ---
 
-## 7. Settings sheet
+## 7. Settings page
 
 `#mobile-settings`, built by `mobile.js`. A sheet, not the desktop modal.
 
 | Part | Value | Source |
 |---|---|---|
-| Shape | bottom sheet, 72 dvh cap, radius 16 top, z 600 | `:7593-7605` |
-| Header | `Settings`, 52 high, 44 px close | `:7680-7700` |
-| Contents | theme segmented, text size segmented, server row, note, Sign out | `mobile.js:655-745` |
-| Gates | no AI, tokens, passwords, provider or admin controls | `:700-745` |
-| Viewer | `Admin only` note on the admin-only rows | `:730` |
-| Sign out | danger text, only with auth | `:735-745` |
+| Shape | full page, `inset: 0`, `height: 100dvh`, radius 0, z 600, no grabber | `style.css:9319-9348` |
+| Header | `Settings`, 52 high, 44 px close, `env(safe-area-inset-top)` padding | `style.css:9359-9377` |
+| Body | `padding: 0 16px calc(8px + env(safe-area-inset-bottom))`, scrolls, `overscroll-behavior: contain` | `style.css:9421-9426` |
+| Tabs | four segments — `Appearance`, `Rail`, `Wallpaper`, `Server` — one panel visible | [`mobile-settings.md`](mobile-settings.md) §2 |
+| Contents | appearance, the rail editor, wallpaper, server with Sign out | [`mobile-settings.md`](mobile-settings.md) |
+| Gates | no AI, tokens, passwords, provider or admin controls | [`mobile-settings.md`](mobile-settings.md) §1 |
+
+The sheet's rows, controls, gates, states and acceptance criteria are owned by
+[`mobile-settings.md`](mobile-settings.md). This document owns only the sheet's box, its motion, and
+its place in the layer order (§8).
 
 ---
 
@@ -166,7 +171,7 @@ is open.
 |---|---|---|
 | Menu / note menu | first | `mobile.js:314-330` |
 | Capture sheet | next | `:318-322` |
-| Settings sheet | next | `:318-322` |
+| Settings page | next | `:318-322` |
 | Views sheet (More) | next | `mobile.js` (target) |
 | Drawer | next | `:318-322` |
 | Note history | last; exits the note | `:321-330` |
@@ -234,9 +239,10 @@ All values map to the `--m-*` family or a foundation token. No new colour is int
 
 ### 11.3 Geometry
 
-Topbar 52; rail 56; seven rail slots at 44 minimum each (six views + More); drawer 340 max; sheet
-72 dvh/560; Home title 22, Home rows 56, sheet rows 52; sprite glyphs 17 (`--icon-lg`), text glyphs 22;
-scrim .45; sheet radius 16; field 16 px.
+Topbar 52; rail 48; six rail controls at 44 minimum each (five views + More) with a 12 px gutter each
+side; drawer 340 max; capture and More sheets 72 dvh/560; Settings a full page (100 dvh) with a 44 px
+tab strip; Home rows 56, settings rows 52; sprite glyphs 17 (`--icon-lg`), text glyphs 22; scrim .45;
+sheet radius 16; field 16 px.
 
 ### 11.4 Exceptions
 
@@ -248,10 +254,11 @@ scrim .45; sheet radius 16; field 16 px.
 | E4 | Capture status `role="status"` | A send failure is silent to AT | none |
 | E5 | `prefers-reduced-motion` twin for the drawer/sheet slide | Foundations §7.3 | none at rest |
 | E6 | Safe-area inset on the rail and sheets | Notched devices | none on a flat phone |
-| E7 | The rail is the first six views of the saved order plus More | Sessions had no phone door; the user's own order decides the slots | 6 + 1 controls instead of 5 |
+| E7 | The rail is the first five views of the saved order plus More | Sessions had no phone door; the user's own order decides the slots; five funds the corner gutter | 5 + 1 controls |
 | E8 | `#hybrid-toggle` leaves the phone topbar | It was a third 44 px control between the title and capture; `Edit note` is already the first note-menu item, and the edit bar owns Done | −44 px of chrome, more title width |
 | E9 | Home row glyphs are the desktop sprites, not emoji | One icon per view across the rail, Home and the More sheet; emoji metrics move with the platform font | emoji → 17 px sprite; no row height change |
 | E10 | Both edit buttons are hidden with `#topbar #edit-toggle, #topbar #hybrid-toggle` | The shipped `#topbar .icon-btn { display: grid }` outranked a bare id, so the source-editor `</>` was visible on a phone all along, against this spec | −1 stray control; no layout change |
+| E11 | Settings becomes a full page (`inset: 0`, `100dvh`, radius 0, no grabber) instead of a bottom sheet | A 44 px tab strip plus the eight-row Rail panel need 510 px, and a content-sized sheet made the strip jump between segments | replaces a 72 dvh/560 sheet with the full viewport; capture and More keep 560 |
 
 ---
 
@@ -261,18 +268,18 @@ scrim .45; sheet radius 16; field 16 px.
 |---|---|---|---|
 | AC1 | One mode switch at 860 / coarse 1023 | `style.css` | Below it `--ui-mode: phone`; above it desktop; no second switch |
 | AC2 | Topbar order and 44 px targets | `index.html`, `style.css` | Chip, back, title, capture, more; each target ≥44; title ellipsizes; no edit control in the bar |
-| AC3 | The rail has six view slots and More | `activity.js`, `style.css` | Default order gives Explorer, Sessions, Pinned, Bookmarks, Recent, Search, More; AI has no slot; 56 high + inset; each slot ≥44 |
+| AC3 | The rail has five view slots and More | `activity.js`, `style.css` | Default order gives Explorer, Sessions, Pinned, Bookmarks, Recent files, More; AI has no slot; 48 high + inset; each control ≥44; a 12 px gutter each side |
 | AC4 | Drawer is modal and returns focus | `mobile.js`, `style.css` | Width ≤340; scrim .45; focus enters and returns |
 | AC5 | Home lists search, continue, bookmarks, recent, browse and settings, each with the desktop's sprite glyph | `mobile.js` | Rows in the table's order; Continue absent on first use; no emoji glyph and no Sign out row |
 | AC6 | Capture appends to Inbox.md and keeps its draft | `mobile.js` | Send disabled while empty; draft restored; success closes; error keeps text |
-| AC7 | Settings sheet is gated | `mobile.js` | Theme/text size/server/sign-out only; no AI/token/password controls |
+| AC7 | Settings page is gated | `mobile.js` | Rows and gates match [`mobile-settings.md`](mobile-settings.md); no AI/token/password/provider control |
 | AC8 | Back closes one layer at a time | `mobile.js` | Menu → capture → settings → more → drawer → history → exit |
 | AC9 | Offline and error states show a card with Retry | `mobile.js`, `style.css` | `You’re offline`; Retry re-fetches |
 | AC10 | Auth-locked state hides the shell | `style.css`, `mobile.js` | Topbar dimmed; Home hidden; drafts kept |
 | AC11 | Reduced motion removes the slides | `style.css` | Drawer and sheet switch instantly |
 | AC12 | The mockup is self-contained | `mobile-shell-mockup.html` | Opens offline, dark and light |
 | AC13 | Every view with a phone surface is reachable | `activity.js`, `mobile.js` | Each visible view except AI is a rail button or a More row |
-| AC14 | More lists the views past slot 6, Settings and Sign out | `mobile.js` | Under the default order: no `Views` group, then Settings and Sign out; no duplicate of a rail view; Sign out only with auth |
+| AC14 | More lists the views past slot 5, Settings and Sign out | `mobile.js` | Under the default order: `Views` = Search, Tabs, Tags; then Settings and Sign out (auth only); no duplicate of a rail view |
 
 ---
 
@@ -280,7 +287,7 @@ scrim .45; sheet radius 16; field 16 px.
 
 | # | Proposal | Why | Cost |
 |---|---|---|---|
-| P1 | ~~Restore Settings/Logout on the rail~~ — **applied as More** | Two fewer taps for a sixth/seventh icon we could not afford | resolved in [`mobile-more-sheet.md`](mobile-more-sheet.md) |
+| P1 | ~~Restore Settings/Logout on the rail~~ — **applied as More** | Two fewer taps for an extra icon the rail could not afford | resolved in [`mobile-more-sheet.md`](mobile-more-sheet.md) |
 | P2 | 48 px Home rows | Thumb reach | Density |
 | P3 | A capture floating action on Home | Quicker than the topbar | New control |
 | P4 | Swipe-from-edge opens the drawer | Native feel | Gesture conflicts with text selection |

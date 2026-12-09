@@ -22,10 +22,12 @@
   --stroke-1:1px;--stroke-2:2px;--stroke-3:3px;
   --control-h-sm:24px;--control-h-md:30px;--control-h-lg:36px;--control-h-touch:44px;
   --icon-sm:14px;--icon-md:16px;--icon-lg:17px;--icon-xl:22px;
+  --lh-tight:1.2;--lh-snug:1.35;--lh-normal:1.5;
+  --opacity-disabled:.45;
   --focus-ring:2px solid var(--accent);--focus-offset:2px;--focus-offset-inset:-2px;
   --shadow-sheet:0 12px 40px rgba(0,0,0,.45);--shadow-modal:0 20px 60px rgba(0,0,0,.5);
   --z-chrome:100;--z-rail:150;--z-scrim:400;--z-drawer:410;--z-sheet:600;--z-toast:3000;
-  --m-hit:44px;--m-topbar-h:52px;--m-rail-h:56px;--m-gutter:20px;--m-reader-max:680px;
+  --m-hit:44px;--m-topbar-h:52px;--m-rail-h:48px;--m-gutter:20px;--m-reader-max:680px;
   --m-radius:10px;--m-sheet-radius:16px;--m-scrim:rgba(0,0,0,.45);
 }
 .theme-light{
@@ -54,8 +56,12 @@ h1{font-size:24px;margin:0 0 6px}.lede{color:#9aa0ad;margin:0 0 22px;max-width:7
 .prose h1{font-size:1.7em;font-weight:650;margin:0 0 .5em}.prose h2{font-size:1.4em;font-weight:650;margin:1.2em 0 .4em}
 .prose p{margin:.7em 0}.prose li{margin:.35em 0}.prose code{font-family:var(--font-mono);font-size:.82em;background:var(--surface-well);padding:.12em .4em;border-radius:4px}
 .prose .quote{border-left:3px solid var(--accent);background:var(--accent-soft);color:var(--text-muted);padding:.2em 1em;border-radius:0 6px 6px 0;margin:.7em 0}
-.rail{height:calc(var(--m-rail-h) + 12px);display:flex;align-items:stretch;border-top:1px solid var(--border);background:var(--surface-panel);flex:0 0 auto;padding-bottom:12px}
+/* Rail: 48 px of content plus the 12 px home-indicator inset. The 12 px side
+   padding sits inside the safe-area insets so the outer icons clear the
+   rounded corners. Five view slots share the width; More is a fixed 44. */
+.rail{height:calc(var(--m-rail-h) + 12px);display:flex;align-items:stretch;border-top:1px solid var(--border);background:var(--surface-panel);flex:0 0 auto;padding:0 calc(12px + env(safe-area-inset-right)) 12px calc(12px + env(safe-area-inset-left))}
 .rail button{flex:1 1 0;min-width:44px;border:0;background:transparent;color:var(--text-muted);font-size:22px;position:relative}
+.rail button.more{flex:0 0 44px}
 .rail button.active{background:var(--accent-soft);color:var(--text-primary)}
 .rail button.active::before{content:"";position:absolute;left:24%;right:24%;top:0;height:2px;background:var(--accent);border-radius:1px}
 .scrim{position:absolute;inset:0;background:var(--m-scrim);z-index:400}
@@ -117,7 +123,7 @@ h1{font-size:24px;margin:0 0 6px}.lede{color:#9aa0ad;margin:0 0 22px;max-width:7
 .more-head h2{flex:1 1 auto;margin:0;font:600 16px/1.25 var(--font-ui);letter-spacing:0;text-transform:none;color:var(--text-primary)}
 .more-head .close{margin-left:auto;width:44px;height:44px;display:grid;place-items:center;border:0;background:transparent;color:var(--text-muted);font-size:24px;line-height:1}
 .more-body{overflow:auto;padding:0 0 calc(var(--space-3) + 12px)}
-.more-group{padding:var(--space-3) var(--space-4) var(--space-1);color:var(--text-muted);font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase}
+.more-group{padding:var(--space-3) var(--space-4) var(--space-1);color:var(--text-muted);font-size:var(--text-xs);font-weight:600;letter-spacing:.08em;text-transform:uppercase}
 .more-row{display:flex;align-items:center;gap:var(--space-3);width:100%;min-height:52px;padding:0 var(--space-4);border:0;border-bottom:1px solid var(--border);background:none;color:var(--text-primary);font:15px/1.3 var(--font-ui);text-align:left}
 .more-row:last-child{border-bottom:0}
 .more-icon{flex:0 0 24px;width:24px;height:var(--icon-lg);display:block;color:var(--text-muted)}
@@ -125,6 +131,86 @@ h1{font-size:24px;margin:0 0 6px}.lede{color:#9aa0ad;margin:0 0 22px;max-width:7
 .more-label{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .more-row.is-danger,.more-row.is-danger .more-icon{color:var(--danger)}
 .foot-note{color:#8b90a0;font-size:12px;margin:8px 0 0;width:390px}
+/* ---- settings: a full page, not a sheet (boards 5a-5d) ----
+   `#mobile-settings` covers the frame: inset 0, height 100dvh in the app
+   (the board's frame stands in for the viewport, so 100% here), radius 0,
+   --surface-panel, z 600. Nothing sits behind the page, so there is no
+   grabber to drag and no scrim to dim a reader. Header 52 under the
+   safe-area top, tab strip 44 directly under the header, the body fills the
+   rest. Both bands are fixed, so the strip's y is identical on every board
+   and does not move when a panel is tapped.
+   `.exact` makes the frame a true 390 x 844 content box. */
+.phone.exact{box-sizing:content-box;width:390px;height:844px}
+.set-page{position:absolute;inset:0;height:100%;z-index:var(--z-sheet);display:flex;flex-direction:column;background:var(--surface-panel);padding-top:env(safe-area-inset-top)}
+.set-head{flex:0 0 52px;display:flex;align-items:center;padding:0 6px 0 var(--space-4)}
+.set-head h2{flex:1 1 auto;margin:0;font:600 16px/1.25 var(--font-ui);letter-spacing:0;text-transform:none;color:var(--text-primary)}
+.set-close{width:var(--m-hit);height:var(--m-hit);display:grid;place-items:center;border:0;border-radius:var(--radius-md);background:none;color:var(--fg);font-size:20px;line-height:1;cursor:pointer}
+.set-close:active{background:var(--accent-soft)}
+.set-close:focus-visible{outline:var(--focus-ring);outline-offset:var(--focus-offset-inset)}
+/* Tab strip: full-bleed, four equal buttons, no gaps, no icons, no counts.
+   Labels are --text-ui. The selected tab paints a 2 px accent over the
+   strip's 1 px bottom border, so the line reads accent under the active
+   label and border elsewhere. */
+.set-tabs{flex:0 0 var(--m-hit);display:flex;border-bottom:var(--stroke-1) solid var(--border)}
+.set-tab{position:relative;flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:center;padding:0;border:0;background:none;color:var(--text-muted);font:var(--fw-regular) var(--text-ui)/1 var(--font-ui);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.set-tab.on{color:var(--text-primary);font-weight:var(--fw-semibold)}
+.set-tab.on::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:var(--stroke-2);background:var(--accent)}
+.set-tab:focus-visible{outline:var(--focus-ring);outline-offset:var(--focus-offset-inset)}
+/* Body fills the page and scrolls only when its panel is taller than the
+   body: 748 at 390 x 844, so none of the four panels scroll there. */
+.set-body{flex:1 1 auto;min-height:0;padding:0 var(--space-4) calc(var(--space-2) + env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain}
+.set-body:focus-visible{outline:var(--focus-ring);outline-offset:var(--focus-offset-inset)}
+.set-group{padding:var(--space-3) 0 var(--space-1);color:var(--text-muted);font-size:var(--text-xs);font-weight:600;letter-spacing:.08em;line-height:var(--lh-tight);text-transform:uppercase}
+.set-group.is-sub{padding-left:var(--space-3)}
+.set-row{display:flex;align-items:center;gap:var(--space-3);min-height:52px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+.set-label{flex:1 1 auto;min-width:0;font-size:15px;line-height:1.3}
+.set-seg{display:inline-flex;border:1px solid var(--border);border-radius:var(--radius-md);overflow:hidden}
+.set-seg button{min-height:var(--m-hit);padding:0 var(--space-3);border:0;border-right:1px solid var(--border);background:none;color:var(--fg);font:13px/1 var(--font-ui);cursor:pointer}
+.set-seg button:last-child{border-right:0}
+.set-seg button.on{background:var(--accent);color:var(--text-on-accent)}
+.set-seg button:focus-visible{outline:var(--focus-ring);outline-offset:var(--focus-offset-inset)}
+/* 5a and 5c draw every row as a two-column grid: label 1fr, control 198,
+   gap 12. The control column is fixed, so a two-, three- or four-option strip
+   and the select all start at one x and end at one x. 198 + 12 leaves the
+   label 148 at 390 (358 content) and 78 at 320 (288 content).
+   The strip stretches to the column and its buttons split it evenly; the
+   button padding drops to 4 because Medium measures 52.0 at 13 px and the
+   box is (198 - 2 border - 2 dividers) / 3 = 64.67, leaving 57.67 of space.
+   Labels ellipsize rather than wrap, so a row stays 52 at any type scale. */
+.set-row.is-field{display:grid;grid-template-columns:minmax(0,1fr) 198px;column-gap:var(--space-3);align-items:center}
+.set-row.is-field .set-label{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.set-row.is-field .set-seg{display:flex;width:100%}
+.set-row.is-field .set-seg button{flex:1 1 0;min-width:0;padding:0 var(--space-1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Wallpaper colour is the shipped select face (style.css:4984-5005): native
+   arrow, --surface-well, 1 px --border-strong, radius 6, 24 px right padding.
+   In a field row it fills the 198 control column. */
+.set-select{flex:0 0 auto;width:198px;height:var(--m-hit);padding:0 var(--space-6) 0 var(--space-3);background:var(--surface-well);border:var(--stroke-1) solid var(--border-strong);border-radius:var(--radius-sm);color:var(--text-primary);font-family:var(--font-ui);font-size:var(--text-ui);text-overflow:ellipsis;white-space:nowrap;overflow:hidden;cursor:pointer}
+.set-row.is-field .set-select{width:100%;min-width:0}
+.set-select:hover{border-color:var(--accent)}
+.set-select:focus-visible{outline:var(--focus-ring);outline-offset:var(--focus-offset)}
+.set-select:disabled{opacity:var(--opacity-disabled);cursor:not-allowed}
+.set-hint{margin:var(--space-1) 0 var(--space-2);color:var(--text-muted);font-size:12px;line-height:1.5}
+.sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+.set-row.is-rail{flex-wrap:nowrap}
+.set-icon{flex:0 0 24px;width:24px;height:var(--icon-lg);color:var(--text-muted)}
+.set-icon .g,.set-act .g{width:var(--icon-lg);height:var(--icon-lg);display:block}
+.set-label.rail-label{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.set-label.is-stack{display:flex;flex-direction:column;gap:var(--space-hair)}
+.set-hidden-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.set-hidden-where{font-size:var(--text-sm);line-height:var(--lh-snug);color:var(--text-muted)}
+.set-actions{flex:0 0 auto;display:flex;gap:var(--space-1)}
+.set-act{width:var(--m-hit);height:var(--m-hit);display:inline-flex;align-items:center;justify-content:center;padding:0;border:0;border-radius:var(--radius-md);background:none;color:var(--text-muted);font:var(--fw-medium) var(--text-ui)/1 var(--font-ui);cursor:pointer}
+.set-act:active{background:var(--accent-soft);color:var(--text-primary)}
+.set-act:disabled{opacity:var(--opacity-disabled);cursor:not-allowed}
+.set-act:disabled:active{background:none}
+.set-act:focus-visible,.set-act.is-focus{outline:var(--focus-ring);outline-offset:var(--focus-offset-inset)}
+.set-divider{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-2) 0;color:var(--text-muted);font-size:var(--text-xs);font-weight:600;letter-spacing:.08em;line-height:var(--lh-tight);text-transform:uppercase}
+.set-divider::before,.set-divider::after{content:"";flex:1 1 0;height:1px;background:var(--border)}
+.set-admin{color:var(--text-muted);font-size:13px}
+.set-note{margin:10px 0 14px;font-size:12px;line-height:1.5;color:var(--text-muted)}
+.set-server{display:inline-flex;align-items:center;gap:6px;color:var(--text-muted);font:12px/1.4 var(--font-mono);white-space:nowrap}
+.set-dot{width:8px;height:8px;border-radius:var(--radius-circle);background:var(--ok)}
+.set-signout{width:100%;min-height:var(--m-hit);margin-top:var(--space-1);border:1px solid var(--danger);border-radius:var(--m-radius);background:none;color:var(--danger);font:600 15px/1 var(--font-ui);cursor:pointer}
 @media(max-width:900px){.phone{width:100%;max-width:390px}}
 </style>
 </head>
@@ -167,11 +253,28 @@ h1{font-size:24px;margin:0 0 6px}.lede{color:#9aa0ad;margin:0 0 22px;max-width:7
     <path d="M9.5 3H12a1.3 1.3 0 0 1 1.3 1.3v7.4A1.3 1.3 0 0 1 12 13H9.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
     <path d="M6.5 5.2 3.8 8l2.7 2.8M4 8h5.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
   </symbol>
+  <symbol id="nb-icon-tabs" viewBox="0 0 16 16">
+    <rect x="3.4" y="2.6" width="9.2" height="10.8" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.3"/>
+    <path d="M5.7 6.1h4.6M5.7 8.3h4.6M5.7 10.5h2.9" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="nb-icon-tag" viewBox="0 0 16 16">
+    <path d="M2.5 2.5h5.2l5.8 5.8-5.2 5.2-5.8-5.8z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+    <circle cx="5.4" cy="5.4" r="1" fill="currentColor"/>
+  </symbol>
+  <!-- The rail editor's two move actions. New symbols, 16 grid, 1.5 stroke;
+       a bare ↑ / ↓ character is only the staging fallback (foundations §9.4). -->
+  <symbol id="nb-icon-arrow-up" viewBox="0 0 16 16">
+    <path d="M8 13V3.4M4.2 7.2 8 3.4l3.8 3.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="nb-icon-arrow-down" viewBox="0 0 16 16">
+    <path d="M8 3v9.6M4.2 8.8 8 12.6l3.8-3.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
 </defs></svg>
 <div class="page">
   <h1>Mobile shell — 390 × 844</h1>
-  <p class="lede">Static reference for <b>mobile-shell.md</b>. Topbar 52, rail 56, drawer ≤340,
-    sheets 72 dvh, 44 px targets. Dark and light, shipped chrome.</p>
+  <p class="lede">Static reference for <b>mobile-shell.md</b>. Topbar 52, rail 48, drawer ≤340,
+    sheets 72 dvh, settings a full page over the frame, 44 px targets. Dark and light,
+    shipped chrome.</p>
 
   <section class="sec">
     <h2>1 · reader + rail</h2>
@@ -192,8 +295,7 @@ h1{font-size:24px;margin:0 0 6px}.lede{color:#9aa0ad;margin:0 0 22px;max-width:7
           <button type="button" aria-label="Pinned folders" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-pin"/></svg></button>
           <button type="button" aria-label="Bookmarks" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-bookmark"/></svg></button>
           <button type="button" aria-label="Recent files" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-clock"/></svg></button>
-          <button type="button" aria-label="Search" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-search"/></svg></button>
-          <button type="button" aria-label="More views" aria-haspopup="dialog" aria-expanded="false" title="More views"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-menu"/></svg></button>
+          <button type="button" class="more" aria-label="More views" aria-haspopup="dialog" aria-expanded="false" title="More views"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-menu"/></svg></button>
         </div>
       </div>
       <div class="phone light">
@@ -211,12 +313,11 @@ h1{font-size:24px;margin:0 0 6px}.lede{color:#9aa0ad;margin:0 0 22px;max-width:7
           <button type="button" aria-label="Pinned folders" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-pin"/></svg></button>
           <button type="button" aria-label="Bookmarks" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-bookmark"/></svg></button>
           <button type="button" aria-label="Recent files" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-clock"/></svg></button>
-          <button type="button" aria-label="Search" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-search"/></svg></button>
-          <button type="button" aria-label="More views" aria-haspopup="dialog" aria-expanded="false" title="More views"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-menu"/></svg></button>
+          <button type="button" class="more" aria-label="More views" aria-haspopup="dialog" aria-expanded="false" title="More views"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-menu"/></svg></button>
         </div>
       </div>
     </div>
-    <p class="foot-note">Chip, back, title, capture, more — no edit control: `Edit note` is the note menu's first item. Rail: the first six views of the saved order (Explorer, Sessions, Pinned, Bookmarks, Recent, Search) plus More.</p>
+    <p class="foot-note">Chip, back, title, capture, more — no edit control: `Edit note` is the note menu's first item. Rail: the first five views of the saved order (Explorer, Sessions, Pinned folders, Bookmarks, Recent files) plus More.</p>
   </section>
 
   <section class="sec">
@@ -232,8 +333,7 @@ h1{font-size:24px;margin:0 0 6px}.lede{color:#9aa0ad;margin:0 0 22px;max-width:7
           <button type="button" aria-label="Pinned folders" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-pin"/></svg></button>
           <button type="button" aria-label="Bookmarks" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-bookmark"/></svg></button>
           <button type="button" aria-label="Recent files" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-clock"/></svg></button>
-          <button type="button" aria-label="Search" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-search"/></svg></button>
-          <button type="button" aria-label="More views" aria-haspopup="dialog" aria-expanded="false" title="More views"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-menu"/></svg></button>
+          <button type="button" class="more" aria-label="More views" aria-haspopup="dialog" aria-expanded="false" title="More views"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-menu"/></svg></button>
         </div>
         <div class="scrim"></div>
         <div class="drawer">
@@ -274,8 +374,7 @@ h1{font-size:24px;margin:0 0 6px}.lede{color:#9aa0ad;margin:0 0 22px;max-width:7
           <button type="button" aria-label="Pinned folders" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-pin"/></svg></button>
           <button type="button" aria-label="Bookmarks" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-bookmark"/></svg></button>
           <button type="button" aria-label="Recent files" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-clock"/></svg></button>
-          <button type="button" aria-label="Search" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-search"/></svg></button>
-          <button type="button" aria-label="More views" aria-haspopup="dialog" aria-expanded="false" title="More views"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-menu"/></svg></button>
+          <button type="button" class="more" aria-label="More views" aria-haspopup="dialog" aria-expanded="false" title="More views"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-menu"/></svg></button>
         </div>
       </div>
       <div class="phone light">
@@ -299,8 +398,7 @@ h1{font-size:24px;margin:0 0 6px}.lede{color:#9aa0ad;margin:0 0 22px;max-width:7
           <button type="button" aria-label="Pinned folders" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-pin"/></svg></button>
           <button type="button" aria-label="Bookmarks" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-bookmark"/></svg></button>
           <button type="button" aria-label="Recent files" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-clock"/></svg></button>
-          <button type="button" aria-label="Search" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-search"/></svg></button>
-          <button type="button" aria-label="More views" aria-haspopup="dialog" aria-expanded="false" title="More views"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-menu"/></svg></button>
+          <button type="button" class="more" aria-label="More views" aria-haspopup="dialog" aria-expanded="false" title="More views"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-menu"/></svg></button>
         </div>
       </div>
     </div>
@@ -319,8 +417,7 @@ h1{font-size:24px;margin:0 0 6px}.lede{color:#9aa0ad;margin:0 0 22px;max-width:7
           <button type="button" aria-label="Pinned folders" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-pin"/></svg></button>
           <button type="button" aria-label="Bookmarks" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-bookmark"/></svg></button>
           <button type="button" aria-label="Recent files" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-clock"/></svg></button>
-          <button type="button" aria-label="Search" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-search"/></svg></button>
-          <button type="button" aria-label="More views" aria-haspopup="dialog" aria-expanded="false" title="More views"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-menu"/></svg></button>
+          <button type="button" class="more" aria-label="More views" aria-haspopup="dialog" aria-expanded="false" title="More views"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-menu"/></svg></button>
         </div>
         <div class="scrim"></div>
         <div class="sheet">
@@ -339,8 +436,7 @@ h1{font-size:24px;margin:0 0 6px}.lede{color:#9aa0ad;margin:0 0 22px;max-width:7
           <button type="button" aria-label="Pinned folders" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-pin"/></svg></button>
           <button type="button" aria-label="Bookmarks" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-bookmark"/></svg></button>
           <button type="button" aria-label="Recent files" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-clock"/></svg></button>
-          <button type="button" aria-label="Search" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-search"/></svg></button>
-          <button type="button" aria-label="More views" aria-haspopup="dialog" aria-expanded="false" title="More views"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-menu"/></svg></button>
+          <button type="button" class="more" aria-label="More views" aria-haspopup="dialog" aria-expanded="false" title="More views"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-menu"/></svg></button>
         </div>
         <div class="scrim"></div>
         <div class="sheet">
@@ -359,8 +455,7 @@ h1{font-size:24px;margin:0 0 6px}.lede{color:#9aa0ad;margin:0 0 22px;max-width:7
           <button type="button" aria-label="Pinned folders" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-pin"/></svg></button>
           <button type="button" aria-label="Bookmarks" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-bookmark"/></svg></button>
           <button type="button" aria-label="Recent files" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-clock"/></svg></button>
-          <button type="button" aria-label="Search" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-search"/></svg></button>
-          <button type="button" aria-label="More views" aria-haspopup="dialog" aria-expanded="false" title="More views"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-menu"/></svg></button>
+          <button type="button" class="more" aria-label="More views" aria-haspopup="dialog" aria-expanded="false" title="More views"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-menu"/></svg></button>
         </div>
         <div class="scrim"></div>
         <div class="sheet">
@@ -373,34 +468,345 @@ h1{font-size:24px;margin:0 0 6px}.lede{color:#9aa0ad;margin:0 0 22px;max-width:7
   </section>
 
   <section class="sec">
-    <h2>5 · settings sheet</h2>
+    <h2>5a · Appearance — the shortest panel, dark + light</h2>
+    <!-- Settings is a page, not a sheet: each board renders the page alone and
+         nothing sits behind it. Every board shows one panel; the app builds all
+         four and hides three, so every tab's aria-controls resolves there. -->
     <div class="gallery">
-      <div class="phone">
-        <div class="status"><span>9:41</span><span>▮▮▮</span></div>
-        <div class="top"><span class="chip">▦ Lab notebook</span><button class="back">←</button><span class="title">I2C bus notes</span><button class="icon">＋</button><button class="icon">⋯</button></div>
-        <div class="body"><div class="prose"><h1>I2C bus notes</h1><p>The bus runs at 400 kHz.</p></div></div>
-        <div class="rail has-glyphs">
-          <button type="button" class="active" aria-label="Explorer" aria-pressed="true"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-explorer"/></svg></button>
-          <button type="button" aria-label="Sessions" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-session"/></svg></button>
-          <button type="button" aria-label="Pinned folders" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-pin"/></svg></button>
-          <button type="button" aria-label="Bookmarks" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-bookmark"/></svg></button>
-          <button type="button" aria-label="Recent files" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-clock"/></svg></button>
-          <button type="button" aria-label="Search" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-search"/></svg></button>
-          <button type="button" aria-label="More views" aria-haspopup="dialog" aria-expanded="false" title="More views"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-menu"/></svg></button>
+      <div class="phone exact">
+        <div class="set-page" aria-labelledby="s5ad-title">
+          <div class="set-head"><h2 id="s5ad-title">Settings</h2><button type="button" class="set-close" aria-label="Close settings">×</button></div>
+          <div class="set-tabs" role="tablist" aria-label="Settings sections"><button type="button" class="set-tab on" role="tab" id="s5ad-tab-appearance" aria-controls="s5ad-panel-appearance" aria-selected="true" tabindex="0">Appearance</button><button type="button" class="set-tab" role="tab" id="s5ad-tab-rail" aria-controls="s5ad-panel-rail" aria-selected="false" tabindex="-1">Rail</button><button type="button" class="set-tab" role="tab" id="s5ad-tab-wallpaper" aria-controls="s5ad-panel-wallpaper" aria-selected="false" tabindex="-1">Wallpaper</button><button type="button" class="set-tab" role="tab" id="s5ad-tab-server" aria-controls="s5ad-panel-server" aria-selected="false" tabindex="-1">Server</button></div>
+          <p class="sr-only" id="s5ad-status" role="status"></p>
+          <div class="set-body" id="s5ad-panel-appearance" role="tabpanel" aria-labelledby="s5ad-tab-appearance" tabindex="0">
+              <div class="set-row is-field"><span class="set-label">Theme</span>
+                <div class="set-seg" role="group" aria-label="Theme"><button type="button" class="on" aria-pressed="true">Auto</button><button type="button" aria-pressed="false">Dark</button><button type="button" aria-pressed="false">Light</button></div>
+              </div>
+              <div class="set-row is-field"><span class="set-label">Text size</span>
+                <div class="set-seg" role="group" aria-label="Text size"><button type="button" aria-pressed="false">S</button><button type="button" class="on" aria-pressed="true">M</button><button type="button" aria-pressed="false">L</button><button type="button" aria-pressed="false">XL</button></div>
+              </div>
+          </div>
         </div>
-        <div class="scrim"></div>
-        <div class="sheet">
-          <div class="shead">Settings<button class="close">×</button></div>
-          <div class="sbody">
-            <div class="srow"><b>Theme</b><span class="sseg"><span class="on">Dark</span><span>Light</span><span>System</span></span></div>
-            <div class="srow"><b>Text size</b><span class="sseg"><span>S</span><span class="on">M</span><span>L</span><span>XL</span></span></div>
-            <div class="srow"><b>Server</b><span style="color:var(--text-muted)">lab.local:8080</span></div>
-            <p style="color:var(--text-muted);font-size:13px;margin:0">Settings that need a keyboard are on the desktop.</p>
-            <div class="srow"><button class="sbtn danger">Sign out</button></div>
+      </div>
+      <div class="phone exact is-light">
+        <div class="set-page" aria-labelledby="s5al-title">
+          <div class="set-head"><h2 id="s5al-title">Settings</h2><button type="button" class="set-close" aria-label="Close settings">×</button></div>
+          <div class="set-tabs" role="tablist" aria-label="Settings sections"><button type="button" class="set-tab on" role="tab" id="s5al-tab-appearance" aria-controls="s5al-panel-appearance" aria-selected="true" tabindex="0">Appearance</button><button type="button" class="set-tab" role="tab" id="s5al-tab-rail" aria-controls="s5al-panel-rail" aria-selected="false" tabindex="-1">Rail</button><button type="button" class="set-tab" role="tab" id="s5al-tab-wallpaper" aria-controls="s5al-panel-wallpaper" aria-selected="false" tabindex="-1">Wallpaper</button><button type="button" class="set-tab" role="tab" id="s5al-tab-server" aria-controls="s5al-panel-server" aria-selected="false" tabindex="-1">Server</button></div>
+          <p class="sr-only" id="s5al-status" role="status"></p>
+          <div class="set-body" id="s5al-panel-appearance" role="tabpanel" aria-labelledby="s5al-tab-appearance" tabindex="0">
+              <div class="set-row is-field"><span class="set-label">Theme</span>
+                <div class="set-seg" role="group" aria-label="Theme"><button type="button" class="on" aria-pressed="true">Auto</button><button type="button" aria-pressed="false">Dark</button><button type="button" aria-pressed="false">Light</button></div>
+              </div>
+              <div class="set-row is-field"><span class="set-label">Text size</span>
+                <div class="set-seg" role="group" aria-label="Text size"><button type="button" aria-pressed="false">S</button><button type="button" class="on" aria-pressed="true">M</button><button type="button" aria-pressed="false">L</button><button type="button" aria-pressed="false">XL</button></div>
+              </div>
           </div>
         </div>
       </div>
     </div>
+    <p class="foot-note">The page is the frame: header 52 at the top, tab strip 44 from 52 to 96, body 748
+      from 96 to 844 — one geometry on all four boards, dark and light, admin and viewer. The strip is
+      full-bleed and fixed, so it sits at y 52 whether the panel under it is 104 or 502. Four equal
+      <code>flex:1 1 0</code> columns, no gaps, no icons, no counts. Rest <code>--text-ui</code>
+      <code>--text-muted</code>; selected <code>--text-primary</code> at 600 with a 2 px
+      <code>--accent</code> bar painted over the strip's 1 px bottom border. Focus-visible is the page's
+      ring at −2 px. Labels ellipsize rather than overflow if the type scale outgrows the column.</p>
+    <p class="foot-note">Label ink at <code>--text-ui</code> (12.0 px at scale 1): Appearance 72.3, Rail 22.1,
+      Wallpaper 60.1, Server 39.4. At 320 the column is exactly 80, so Appearance keeps 3.87 px either
+      side; at 390 it is 97.5 and keeps 12.63. Nothing clips at either width. At XL text size
+      (font-scale 1.3) Appearance measures 94.0 and the 320 column no longer holds it — the strip's
+      labels ellipsize there, which is the one case the 320 column binds.</p>
+    <p class="foot-note">Appearance is the shortest panel: Theme 52 + Text size 52 = 104 in the 748 body, so
+      636 px of the body stand empty and nothing scrolls. Each row is a grid — label column
+      <code>minmax(0,1fr)</code>, control column 198, gap 12 — so both strips start at the same x and end
+      at the same x: 176 to 374 at 390 (label 148), 106 to 304 at 320 (label 78). The strip stretches to
+      the column and its buttons split it: 65.66 / 65.67 / 64.67 for three options, 49.25 × 3 and 48.25 for
+      four. Row 52 · gap 12 · 1 px border · label 15/1.3 · strip 198 × 44.</p>
+  </section>
+
+  <section class="sec">
+    <h2>5b · Rail — the note, eight rows, the More divider, the Hidden group, dark + light</h2>
+    <div class="gallery">
+      <div class="phone exact">
+        <div class="set-page" aria-labelledby="s5bd-title">
+          <div class="set-head"><h2 id="s5bd-title">Settings</h2><button type="button" class="set-close" aria-label="Close settings">×</button></div>
+          <div class="set-tabs" role="tablist" aria-label="Settings sections"><button type="button" class="set-tab" role="tab" id="s5bd-tab-appearance" aria-controls="s5bd-panel-appearance" aria-selected="false" tabindex="-1">Appearance</button><button type="button" class="set-tab on" role="tab" id="s5bd-tab-rail" aria-controls="s5bd-panel-rail" aria-selected="true" tabindex="0">Rail</button><button type="button" class="set-tab" role="tab" id="s5bd-tab-wallpaper" aria-controls="s5bd-panel-wallpaper" aria-selected="false" tabindex="-1">Wallpaper</button><button type="button" class="set-tab" role="tab" id="s5bd-tab-server" aria-controls="s5bd-panel-server" aria-selected="false" tabindex="-1">Server</button></div>
+          <p class="sr-only" id="s5bd-status" role="status"></p>
+          <div class="set-body" id="s5bd-panel-rail" role="tabpanel" aria-labelledby="s5bd-tab-rail" tabindex="0">
+              <p class="set-hint">The first five are on the rail; the rest are in More.</p>
+              <div class="set-list" role="group" aria-label="Activity bar">
+                <div class="set-row is-rail">
+                <span class="set-icon" aria-hidden="true"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-explorer"/></svg></span>
+                <span class="set-label rail-label">Explorer</span>
+                <span class="set-actions"><button type="button" class="set-act" aria-label="Move Explorer up" title="Move Explorer up" disabled><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-arrow-up"/></svg></button><button type="button" class="set-act" aria-label="Move Explorer down" title="Move Explorer down"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-arrow-down"/></svg></button><button type="button" class="set-act" aria-label="Hide Explorer" title="Hide Explorer">Hide</button></span>
+              </div>
+                <div class="set-row is-rail">
+                <span class="set-icon" aria-hidden="true"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-session"/></svg></span>
+                <span class="set-label rail-label">Sessions</span>
+                <span class="set-actions"><button type="button" class="set-act" aria-label="Move Sessions up" title="Move Sessions up"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-arrow-up"/></svg></button><button type="button" class="set-act" aria-label="Move Sessions down" title="Move Sessions down"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-arrow-down"/></svg></button><button type="button" class="set-act" aria-label="Hide Sessions" title="Hide Sessions">Hide</button></span>
+              </div>
+                <div class="set-row is-rail">
+                <span class="set-icon" aria-hidden="true"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-pin"/></svg></span>
+                <span class="set-label rail-label">Pinned folders</span>
+                <span class="set-actions"><button type="button" class="set-act" aria-label="Move Pinned folders up" title="Move Pinned folders up"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-arrow-up"/></svg></button><button type="button" class="set-act" aria-label="Move Pinned folders down" title="Move Pinned folders down"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-arrow-down"/></svg></button><button type="button" class="set-act" aria-label="Hide Pinned folders" title="Hide Pinned folders">Hide</button></span>
+              </div>
+                <div class="set-row is-rail">
+                <span class="set-icon" aria-hidden="true"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-bookmark"/></svg></span>
+                <span class="set-label rail-label">Bookmarks</span>
+                <span class="set-actions"><button type="button" class="set-act" aria-label="Move Bookmarks up" title="Move Bookmarks up"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-arrow-up"/></svg></button><button type="button" class="set-act" aria-label="Move Bookmarks down" title="Move Bookmarks down"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-arrow-down"/></svg></button><button type="button" class="set-act" aria-label="Hide Bookmarks" title="Hide Bookmarks">Hide</button></span>
+              </div>
+                <div class="set-row is-rail">
+                <span class="set-icon" aria-hidden="true"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-clock"/></svg></span>
+                <span class="set-label rail-label">Recent files</span>
+                <span class="set-actions"><button type="button" class="set-act" aria-label="Move Recent files up" title="Move Recent files up"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-arrow-up"/></svg></button><button type="button" class="set-act" aria-label="Move Recent files down" title="Move Recent files down"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-arrow-down"/></svg></button><button type="button" class="set-act" aria-label="Hide Recent files" title="Hide Recent files">Hide</button></span>
+              </div>
+              <div class="set-divider" role="separator" aria-label="Rail ends here; the rest are in More"><span aria-hidden="true">More</span></div>
+                <div class="set-row is-rail">
+                <span class="set-icon" aria-hidden="true"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-search"/></svg></span>
+                <span class="set-label rail-label">Search</span>
+                <span class="set-actions"><button type="button" class="set-act" aria-label="Move Search up" title="Move Search up"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-arrow-up"/></svg></button><button type="button" class="set-act" aria-label="Move Search down" title="Move Search down"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-arrow-down"/></svg></button><button type="button" class="set-act" aria-label="Hide Search" title="Hide Search">Hide</button></span>
+              </div>
+                <div class="set-row is-rail">
+                <span class="set-icon" aria-hidden="true"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-tabs"/></svg></span>
+                <span class="set-label rail-label">Tabs</span>
+                <span class="set-actions"><button type="button" class="set-act" aria-label="Move Tabs up" title="Move Tabs up"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-arrow-up"/></svg></button><button type="button" class="set-act" aria-label="Move Tabs down" title="Move Tabs down" disabled><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-arrow-down"/></svg></button><button type="button" class="set-act" aria-label="Hide Tabs" title="Hide Tabs">Hide</button></span>
+              </div>
+              <div class="set-list is-sub" role="group" aria-labelledby="s5bd-hidden">
+                <div class="set-group is-sub" id="s5bd-hidden">Hidden</div>
+                <div class="set-row is-rail">
+                <span class="set-icon" aria-hidden="true"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-tag"/></svg></span>
+                <span class="set-label rail-label is-stack">
+                  <span class="set-hidden-name">Tags</span>
+                  <span class="set-hidden-where">Shows in More</span>
+                </span>
+                <span class="set-actions"><button type="button" class="set-act is-focus" aria-label="Show Tags" title="Show Tags">Show</button></span>
+              </div>
+              </div>
+              </div>
+          </div>
+        </div>
+      </div>
+      <div class="phone exact is-light">
+        <div class="set-page" aria-labelledby="s5bl-title">
+          <div class="set-head"><h2 id="s5bl-title">Settings</h2><button type="button" class="set-close" aria-label="Close settings">×</button></div>
+          <div class="set-tabs" role="tablist" aria-label="Settings sections"><button type="button" class="set-tab" role="tab" id="s5bl-tab-appearance" aria-controls="s5bl-panel-appearance" aria-selected="false" tabindex="-1">Appearance</button><button type="button" class="set-tab on" role="tab" id="s5bl-tab-rail" aria-controls="s5bl-panel-rail" aria-selected="true" tabindex="0">Rail</button><button type="button" class="set-tab" role="tab" id="s5bl-tab-wallpaper" aria-controls="s5bl-panel-wallpaper" aria-selected="false" tabindex="-1">Wallpaper</button><button type="button" class="set-tab" role="tab" id="s5bl-tab-server" aria-controls="s5bl-panel-server" aria-selected="false" tabindex="-1">Server</button></div>
+          <p class="sr-only" id="s5bl-status" role="status"></p>
+          <div class="set-body" id="s5bl-panel-rail" role="tabpanel" aria-labelledby="s5bl-tab-rail" tabindex="0">
+              <p class="set-hint">The first five are on the rail; the rest are in More.</p>
+              <div class="set-list" role="group" aria-label="Activity bar">
+                <div class="set-row is-rail">
+                <span class="set-icon" aria-hidden="true"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-explorer"/></svg></span>
+                <span class="set-label rail-label">Explorer</span>
+                <span class="set-actions"><button type="button" class="set-act" aria-label="Move Explorer up" title="Move Explorer up" disabled><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-arrow-up"/></svg></button><button type="button" class="set-act" aria-label="Move Explorer down" title="Move Explorer down"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-arrow-down"/></svg></button><button type="button" class="set-act" aria-label="Hide Explorer" title="Hide Explorer">Hide</button></span>
+              </div>
+                <div class="set-row is-rail">
+                <span class="set-icon" aria-hidden="true"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-session"/></svg></span>
+                <span class="set-label rail-label">Sessions</span>
+                <span class="set-actions"><button type="button" class="set-act" aria-label="Move Sessions up" title="Move Sessions up"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-arrow-up"/></svg></button><button type="button" class="set-act" aria-label="Move Sessions down" title="Move Sessions down"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-arrow-down"/></svg></button><button type="button" class="set-act" aria-label="Hide Sessions" title="Hide Sessions">Hide</button></span>
+              </div>
+                <div class="set-row is-rail">
+                <span class="set-icon" aria-hidden="true"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-pin"/></svg></span>
+                <span class="set-label rail-label">Pinned folders</span>
+                <span class="set-actions"><button type="button" class="set-act" aria-label="Move Pinned folders up" title="Move Pinned folders up"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-arrow-up"/></svg></button><button type="button" class="set-act" aria-label="Move Pinned folders down" title="Move Pinned folders down"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-arrow-down"/></svg></button><button type="button" class="set-act" aria-label="Hide Pinned folders" title="Hide Pinned folders">Hide</button></span>
+              </div>
+                <div class="set-row is-rail">
+                <span class="set-icon" aria-hidden="true"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-bookmark"/></svg></span>
+                <span class="set-label rail-label">Bookmarks</span>
+                <span class="set-actions"><button type="button" class="set-act" aria-label="Move Bookmarks up" title="Move Bookmarks up"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-arrow-up"/></svg></button><button type="button" class="set-act" aria-label="Move Bookmarks down" title="Move Bookmarks down"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-arrow-down"/></svg></button><button type="button" class="set-act" aria-label="Hide Bookmarks" title="Hide Bookmarks">Hide</button></span>
+              </div>
+                <div class="set-row is-rail">
+                <span class="set-icon" aria-hidden="true"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-clock"/></svg></span>
+                <span class="set-label rail-label">Recent files</span>
+                <span class="set-actions"><button type="button" class="set-act" aria-label="Move Recent files up" title="Move Recent files up"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-arrow-up"/></svg></button><button type="button" class="set-act" aria-label="Move Recent files down" title="Move Recent files down"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-arrow-down"/></svg></button><button type="button" class="set-act" aria-label="Hide Recent files" title="Hide Recent files">Hide</button></span>
+              </div>
+              <div class="set-divider" role="separator" aria-label="Rail ends here; the rest are in More"><span aria-hidden="true">More</span></div>
+                <div class="set-row is-rail">
+                <span class="set-icon" aria-hidden="true"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-search"/></svg></span>
+                <span class="set-label rail-label">Search</span>
+                <span class="set-actions"><button type="button" class="set-act" aria-label="Move Search up" title="Move Search up"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-arrow-up"/></svg></button><button type="button" class="set-act" aria-label="Move Search down" title="Move Search down"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-arrow-down"/></svg></button><button type="button" class="set-act" aria-label="Hide Search" title="Hide Search">Hide</button></span>
+              </div>
+                <div class="set-row is-rail">
+                <span class="set-icon" aria-hidden="true"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-tabs"/></svg></span>
+                <span class="set-label rail-label">Tabs</span>
+                <span class="set-actions"><button type="button" class="set-act" aria-label="Move Tabs up" title="Move Tabs up"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-arrow-up"/></svg></button><button type="button" class="set-act" aria-label="Move Tabs down" title="Move Tabs down" disabled><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-arrow-down"/></svg></button><button type="button" class="set-act" aria-label="Hide Tabs" title="Hide Tabs">Hide</button></span>
+              </div>
+              <div class="set-list is-sub" role="group" aria-labelledby="s5bl-hidden">
+                <div class="set-group is-sub" id="s5bl-hidden">Hidden</div>
+                <div class="set-row is-rail">
+                <span class="set-icon" aria-hidden="true"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-tag"/></svg></span>
+                <span class="set-label rail-label is-stack">
+                  <span class="set-hidden-name">Tags</span>
+                  <span class="set-hidden-where">Shows in More</span>
+                </span>
+                <span class="set-actions"><button type="button" class="set-act is-focus" aria-label="Show Tags" title="Show Tags">Show</button></span>
+              </div>
+              </div>
+              </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="foot-note">The Rail panel is 502.2 at 390: note 30 + eight 52 px rows (416) + the More divider
+      28.1 + the Hidden label 28.1, in a 748 body. Nothing scrolls and nothing sits below a fold — Explorer
+      starts 30 down, the divider after the fifth row, then Search and Tabs, then the Hidden group with
+      Tags and its destination line, Shows in More. The note is the instructions line and stays above the
+      list.</p>
+    <p class="foot-note">The strip is the same 44 at the same y on this board as on 5a, so tapping Rail moves
+      the panel, not the tabs. At 320 the note wraps to two lines (48) and the panel is 520.2 — still 228
+      under the 748 body, so the board does not scroll at either width. Only a short device binds: at
+      320 × 568 the body is 472 and the panel scrolls 56.2 (520.2 plus the body's 8 px foot against 472). Row 52 · nowrap · icon 24 · actions
+      3 × 44 with 4 px gaps · label ellipsizes. The Show button carries the focus ring as a state sample,
+      not a default.</p>
+  </section>
+
+  <section class="sec">
+    <h2>5c · Wallpaper — group label and four rows, dark + light</h2>
+    <div class="gallery">
+      <div class="phone exact">
+        <div class="set-page" aria-labelledby="s5cd-title">
+          <div class="set-head"><h2 id="s5cd-title">Settings</h2><button type="button" class="set-close" aria-label="Close settings">×</button></div>
+          <div class="set-tabs" role="tablist" aria-label="Settings sections"><button type="button" class="set-tab" role="tab" id="s5cd-tab-appearance" aria-controls="s5cd-panel-appearance" aria-selected="false" tabindex="-1">Appearance</button><button type="button" class="set-tab" role="tab" id="s5cd-tab-rail" aria-controls="s5cd-panel-rail" aria-selected="false" tabindex="-1">Rail</button><button type="button" class="set-tab on" role="tab" id="s5cd-tab-wallpaper" aria-controls="s5cd-panel-wallpaper" aria-selected="true" tabindex="0">Wallpaper</button><button type="button" class="set-tab" role="tab" id="s5cd-tab-server" aria-controls="s5cd-panel-server" aria-selected="false" tabindex="-1">Server</button></div>
+          <p class="sr-only" id="s5cd-status" role="status"></p>
+          <div class="set-body" id="s5cd-panel-wallpaper" role="tabpanel" aria-labelledby="s5cd-tab-wallpaper" tabindex="0">
+              <div class="set-list" role="group" aria-label="Wallpaper">
+                <div class="set-group" id="s5cd-wall">Wallpaper</div>
+                <div class="set-row is-field"><span class="set-label">Pattern</span>
+                  <div class="set-seg" role="group" aria-label="Wallpaper pattern"><button type="button" class="on" aria-pressed="true">None</button><button type="button" aria-pressed="false">Lines</button><button type="button" aria-pressed="false">Grid</button></div>
+                </div>
+                <div class="set-row is-field">
+                  <label class="set-label" for="s5cd-colour">Colour</label>
+                  <select class="set-select" id="s5cd-colour" aria-label="Wallpaper colour">
+                    <option selected>Neutral</option><option>Blue</option><option>Green</option><option>Purple</option><option>Amber</option>
+                  </select>
+                </div>
+                <div class="set-row is-field"><span class="set-label">Intensity</span>
+                  <div class="set-seg" role="group" aria-label="Wallpaper intensity"><button type="button" aria-pressed="false">Subtle</button><button type="button" class="on" aria-pressed="true">Medium</button><button type="button" aria-pressed="false">Bold</button></div>
+                </div>
+                <div class="set-row is-field"><span class="set-label">Scroll</span>
+                  <div class="set-seg" role="group" aria-label="Wallpaper scroll"><button type="button" class="on" aria-pressed="true">Scroll</button><button type="button" aria-pressed="false">Fixed</button></div>
+                </div>
+              </div>
+          </div>
+        </div>
+      </div>
+      <div class="phone exact is-light">
+        <div class="set-page" aria-labelledby="s5cl-title">
+          <div class="set-head"><h2 id="s5cl-title">Settings</h2><button type="button" class="set-close" aria-label="Close settings">×</button></div>
+          <div class="set-tabs" role="tablist" aria-label="Settings sections"><button type="button" class="set-tab" role="tab" id="s5cl-tab-appearance" aria-controls="s5cl-panel-appearance" aria-selected="false" tabindex="-1">Appearance</button><button type="button" class="set-tab" role="tab" id="s5cl-tab-rail" aria-controls="s5cl-panel-rail" aria-selected="false" tabindex="-1">Rail</button><button type="button" class="set-tab on" role="tab" id="s5cl-tab-wallpaper" aria-controls="s5cl-panel-wallpaper" aria-selected="true" tabindex="0">Wallpaper</button><button type="button" class="set-tab" role="tab" id="s5cl-tab-server" aria-controls="s5cl-panel-server" aria-selected="false" tabindex="-1">Server</button></div>
+          <p class="sr-only" id="s5cl-status" role="status"></p>
+          <div class="set-body" id="s5cl-panel-wallpaper" role="tabpanel" aria-labelledby="s5cl-tab-wallpaper" tabindex="0">
+              <div class="set-list" role="group" aria-label="Wallpaper">
+                <div class="set-group" id="s5cl-wall">Wallpaper</div>
+                <div class="set-row is-field"><span class="set-label">Pattern</span>
+                  <div class="set-seg" role="group" aria-label="Wallpaper pattern"><button type="button" class="on" aria-pressed="true">None</button><button type="button" aria-pressed="false">Lines</button><button type="button" aria-pressed="false">Grid</button></div>
+                </div>
+                <div class="set-row is-field">
+                  <label class="set-label" for="s5cl-colour">Colour</label>
+                  <select class="set-select" id="s5cl-colour" aria-label="Wallpaper colour">
+                    <option selected>Neutral</option><option>Blue</option><option>Green</option><option>Purple</option><option>Amber</option>
+                  </select>
+                </div>
+                <div class="set-row is-field"><span class="set-label">Intensity</span>
+                  <div class="set-seg" role="group" aria-label="Wallpaper intensity"><button type="button" aria-pressed="false">Subtle</button><button type="button" class="on" aria-pressed="true">Medium</button><button type="button" aria-pressed="false">Bold</button></div>
+                </div>
+                <div class="set-row is-field"><span class="set-label">Scroll</span>
+                  <div class="set-seg" role="group" aria-label="Wallpaper scroll"><button type="button" class="on" aria-pressed="true">Scroll</button><button type="button" aria-pressed="false">Fixed</button></div>
+                </div>
+              </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="foot-note">Wallpaper keeps the group label, and the group label now carries the context, so the four
+      rows read Pattern, Colour, Intensity, Scroll; the accessible names stay full — <code>Wallpaper
+      pattern</code>, <code>Wallpaper colour</code>, <code>Wallpaper intensity</code>, <code>Wallpaper
+      scroll</code>. Four 52 px rows: 28.1 + 208 = 236.1 in the 748 body, so 512 px stand empty. All four
+      controls sit in the one 198 column that Appearance uses: 176 to 374 at 390, 106 to 304 at 320, so the
+      select fills the column (198 × 44) and lines up with both strips. A three-option strip is
+      65.66 / 65.67 / 64.67 per button and its longest label, Medium, measures 51.98 in 57.67 of space; the
+      two-option Scroll row is 98.5 / 97.5. Every row stays one line at 320 — the label column is 78 and the
+      widest label, Intensity, measures 65.3 — so the panel is 236.1 at both widths, and nothing clips or
+      scrolls sideways.</p>
+  </section>
+
+  <section class="sec">
+    <h2>5d · Server (admin), then the viewer's three Admin only panels</h2>
+    <div class="gallery">
+      <div class="phone exact">
+        <div class="set-page" aria-labelledby="s5dd-title">
+          <div class="set-head"><h2 id="s5dd-title">Settings</h2><button type="button" class="set-close" aria-label="Close settings">×</button></div>
+          <div class="set-tabs" role="tablist" aria-label="Settings sections"><button type="button" class="set-tab" role="tab" id="s5dd-tab-appearance" aria-controls="s5dd-panel-appearance" aria-selected="false" tabindex="-1">Appearance</button><button type="button" class="set-tab" role="tab" id="s5dd-tab-rail" aria-controls="s5dd-panel-rail" aria-selected="false" tabindex="-1">Rail</button><button type="button" class="set-tab" role="tab" id="s5dd-tab-wallpaper" aria-controls="s5dd-panel-wallpaper" aria-selected="false" tabindex="-1">Wallpaper</button><button type="button" class="set-tab on" role="tab" id="s5dd-tab-server" aria-controls="s5dd-panel-server" aria-selected="true" tabindex="0">Server</button></div>
+          <p class="sr-only" id="s5dd-status" role="status"></p>
+          <div class="set-body" id="s5dd-panel-server" role="tabpanel" aria-labelledby="s5dd-tab-server" tabindex="0">
+              <div class="set-row"><span class="set-label">Server</span><span class="set-server"><span class="set-dot" aria-hidden="true"></span>lab.local:8080 · Online</span></div>
+              <p class="set-note">Appearance and rail settings are saved on this server and apply to every device.</p>
+              <button type="button" class="set-signout">Sign out</button>
+          </div>
+        </div>
+      </div>
+      <div class="phone exact is-light">
+        <div class="set-page" aria-labelledby="s5dl-title">
+          <div class="set-head"><h2 id="s5dl-title">Settings</h2><button type="button" class="set-close" aria-label="Close settings">×</button></div>
+          <div class="set-tabs" role="tablist" aria-label="Settings sections"><button type="button" class="set-tab" role="tab" id="s5dl-tab-appearance" aria-controls="s5dl-panel-appearance" aria-selected="false" tabindex="-1">Appearance</button><button type="button" class="set-tab" role="tab" id="s5dl-tab-rail" aria-controls="s5dl-panel-rail" aria-selected="false" tabindex="-1">Rail</button><button type="button" class="set-tab" role="tab" id="s5dl-tab-wallpaper" aria-controls="s5dl-panel-wallpaper" aria-selected="false" tabindex="-1">Wallpaper</button><button type="button" class="set-tab on" role="tab" id="s5dl-tab-server" aria-controls="s5dl-panel-server" aria-selected="true" tabindex="0">Server</button></div>
+          <p class="sr-only" id="s5dl-status" role="status"></p>
+          <div class="set-body" id="s5dl-panel-server" role="tabpanel" aria-labelledby="s5dl-tab-server" tabindex="0">
+              <div class="set-row"><span class="set-label">Server</span><span class="set-server"><span class="set-dot" aria-hidden="true"></span>lab.local:8080 · Online</span></div>
+              <p class="set-note">Appearance and rail settings are saved on this server and apply to every device.</p>
+              <button type="button" class="set-signout">Sign out</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="foot-note">Server is the status panel: row 52 (dot + <code>host:port</code> · Online, 12 px
+      mono), the server-wide note 60 (two lines of 12 / 1.5) and Sign out 48 — 160 in the 748 body, 588
+      empty. The row reads Online / Offline; the role is not appended to the origin.</p>
+    <div class="gallery">
+      <div class="phone exact">
+        <div class="set-page" aria-labelledby="s5vda-title">
+          <div class="set-head"><h2 id="s5vda-title">Settings</h2><button type="button" class="set-close" aria-label="Close settings">×</button></div>
+          <div class="set-tabs" role="tablist" aria-label="Settings sections"><button type="button" class="set-tab on" role="tab" id="s5vda-tab-appearance" aria-controls="s5vda-panel-appearance" aria-selected="true" tabindex="0">Appearance</button><button type="button" class="set-tab" role="tab" id="s5vda-tab-rail" aria-controls="s5vda-panel-rail" aria-selected="false" tabindex="-1">Rail</button><button type="button" class="set-tab" role="tab" id="s5vda-tab-wallpaper" aria-controls="s5vda-panel-wallpaper" aria-selected="false" tabindex="-1">Wallpaper</button><button type="button" class="set-tab" role="tab" id="s5vda-tab-server" aria-controls="s5vda-panel-server" aria-selected="false" tabindex="-1">Server</button></div>
+          <p class="sr-only" id="s5vda-status" role="status"></p>
+          <div class="set-body" id="s5vda-panel-appearance" role="tabpanel" aria-labelledby="s5vda-tab-appearance" tabindex="0">
+              <div class="set-row"><span class="set-label">Theme</span><span class="set-admin">Admin only</span></div>
+              <div class="set-row"><span class="set-label">Text size</span><span class="set-admin">Admin only</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="phone exact">
+        <div class="set-page" aria-labelledby="s5vdr-title">
+          <div class="set-head"><h2 id="s5vdr-title">Settings</h2><button type="button" class="set-close" aria-label="Close settings">×</button></div>
+          <div class="set-tabs" role="tablist" aria-label="Settings sections"><button type="button" class="set-tab" role="tab" id="s5vdr-tab-appearance" aria-controls="s5vdr-panel-appearance" aria-selected="false" tabindex="-1">Appearance</button><button type="button" class="set-tab on" role="tab" id="s5vdr-tab-rail" aria-controls="s5vdr-panel-rail" aria-selected="true" tabindex="0">Rail</button><button type="button" class="set-tab" role="tab" id="s5vdr-tab-wallpaper" aria-controls="s5vdr-panel-wallpaper" aria-selected="false" tabindex="-1">Wallpaper</button><button type="button" class="set-tab" role="tab" id="s5vdr-tab-server" aria-controls="s5vdr-panel-server" aria-selected="false" tabindex="-1">Server</button></div>
+          <p class="sr-only" id="s5vdr-status" role="status"></p>
+          <div class="set-body" id="s5vdr-panel-rail" role="tabpanel" aria-labelledby="s5vdr-tab-rail" tabindex="0">
+              <p class="set-hint">The first five are on the rail; the rest are in More.</p>
+              <div class="set-row"><span class="set-label">Rail</span><span class="set-admin">Admin only</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="phone exact">
+        <div class="set-page" aria-labelledby="s5vdw-title">
+          <div class="set-head"><h2 id="s5vdw-title">Settings</h2><button type="button" class="set-close" aria-label="Close settings">×</button></div>
+          <div class="set-tabs" role="tablist" aria-label="Settings sections"><button type="button" class="set-tab" role="tab" id="s5vdw-tab-appearance" aria-controls="s5vdw-panel-appearance" aria-selected="false" tabindex="-1">Appearance</button><button type="button" class="set-tab" role="tab" id="s5vdw-tab-rail" aria-controls="s5vdw-panel-rail" aria-selected="false" tabindex="-1">Rail</button><button type="button" class="set-tab on" role="tab" id="s5vdw-tab-wallpaper" aria-controls="s5vdw-panel-wallpaper" aria-selected="true" tabindex="0">Wallpaper</button><button type="button" class="set-tab" role="tab" id="s5vdw-tab-server" aria-controls="s5vdw-panel-server" aria-selected="false" tabindex="-1">Server</button></div>
+          <p class="sr-only" id="s5vdw-status" role="status"></p>
+          <div class="set-body" id="s5vdw-panel-wallpaper" role="tabpanel" aria-labelledby="s5vdw-tab-wallpaper" tabindex="0">
+              <div class="set-list" role="group" aria-label="Wallpaper">
+                <div class="set-group" id="s5vdw-wall">Wallpaper</div>
+                <div class="set-row"><span class="set-label">Pattern</span><span class="set-admin">Admin only</span></div>
+                <div class="set-row"><span class="set-label">Colour</span><span class="set-admin">Admin only</span></div>
+                <div class="set-row"><span class="set-label">Intensity</span><span class="set-admin">Admin only</span></div>
+                <div class="set-row"><span class="set-label">Scroll</span><span class="set-admin">Admin only</span></div>
+              </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="foot-note">Viewer: Appearance 104 (two <code>Admin only</code> rows), Rail 82 (the hint, then
+      one <code>Rail — Admin only</code> row; the hint stays because it explains the rail; the panel is
+      100 at 320 where the hint wraps), Wallpaper 236.1
+      (group label + four <code>Admin only</code> rows). <code>Admin only</code> is a span, not a button, so
+      no gated segment has a target in the tab order. The Server panel is unchanged for a viewer. Header,
+      strip y and body height are identical to 5a–5c, so a viewer's tabs do not move either; the light
+      palette changes ink only, not geometry, so the three viewer boards are shown dark.</p>
   </section>
 
   <section class="sec">
@@ -416,8 +822,7 @@ h1{font-size:24px;margin:0 0 6px}.lede{color:#9aa0ad;margin:0 0 22px;max-width:7
           <button type="button" aria-label="Pinned folders" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-pin"/></svg></button>
           <button type="button" aria-label="Bookmarks" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-bookmark"/></svg></button>
           <button type="button" aria-label="Recent files" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-clock"/></svg></button>
-          <button type="button" aria-label="Search" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-search"/></svg></button>
-          <button type="button" aria-label="More views" aria-haspopup="dialog" aria-expanded="false" title="More views"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-menu"/></svg></button>
+          <button type="button" class="more" aria-label="More views" aria-haspopup="dialog" aria-expanded="false" title="More views"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-menu"/></svg></button>
         </div>
         <div class="dim"></div>
       </div>
@@ -431,8 +836,7 @@ h1{font-size:24px;margin:0 0 6px}.lede{color:#9aa0ad;margin:0 0 22px;max-width:7
           <button type="button" aria-label="Pinned folders" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-pin"/></svg></button>
           <button type="button" aria-label="Bookmarks" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-bookmark"/></svg></button>
           <button type="button" aria-label="Recent files" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-clock"/></svg></button>
-          <button type="button" aria-label="Search" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-search"/></svg></button>
-          <button type="button" aria-label="More views" aria-haspopup="dialog" aria-expanded="false" title="More views"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-menu"/></svg></button>
+          <button type="button" class="more" aria-label="More views" aria-haspopup="dialog" aria-expanded="false" title="More views"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-menu"/></svg></button>
         </div>
       </div>
     </div>
@@ -440,7 +844,7 @@ h1{font-size:24px;margin:0 0 6px}.lede{color:#9aa0ad;margin:0 0 22px;max-width:7
   </section>
 
   <section class="sec">
-    <h2>7 · rail — six views plus More</h2>
+    <h2>7 · rail — five views plus More</h2>
     <div class="gallery">
       <div class="phone">
         <div class="status"><span>9:41</span><span>▮▮▮</span></div>
@@ -458,8 +862,7 @@ h1{font-size:24px;margin:0 0 6px}.lede{color:#9aa0ad;margin:0 0 22px;max-width:7
           <button type="button" aria-label="Pinned folders" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-pin"/></svg></button>
           <button type="button" aria-label="Bookmarks" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-bookmark"/></svg></button>
           <button type="button" aria-label="Recent files" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-clock"/></svg></button>
-          <button type="button" aria-label="Search" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-search"/></svg></button>
-          <button type="button" aria-label="More views" aria-haspopup="dialog" aria-expanded="false" title="More views"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-menu"/></svg></button>
+          <button type="button" class="more" aria-label="More views" aria-haspopup="dialog" aria-expanded="false" title="More views"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-menu"/></svg></button>
         </div>
       </div>
       <div class="phone is-light">
@@ -478,8 +881,7 @@ h1{font-size:24px;margin:0 0 6px}.lede{color:#9aa0ad;margin:0 0 22px;max-width:7
           <button type="button" aria-label="Pinned folders" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-pin"/></svg></button>
           <button type="button" aria-label="Bookmarks" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-bookmark"/></svg></button>
           <button type="button" aria-label="Recent files" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-clock"/></svg></button>
-          <button type="button" aria-label="Search" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-search"/></svg></button>
-          <button type="button" aria-label="More views" aria-haspopup="dialog" aria-expanded="false" title="More views"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-menu"/></svg></button>
+          <button type="button" class="more" aria-label="More views" aria-haspopup="dialog" aria-expanded="false" title="More views"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-menu"/></svg></button>
         </div>
       </div>
     </div>
@@ -504,14 +906,17 @@ h1{font-size:24px;margin:0 0 6px}.lede{color:#9aa0ad;margin:0 0 22px;max-width:7
           <button type="button" aria-label="Pinned folders" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-pin"/></svg></button>
           <button type="button" aria-label="Bookmarks" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-bookmark"/></svg></button>
           <button type="button" aria-label="Recent files" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-clock"/></svg></button>
-          <button type="button" aria-label="Search" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-search"/></svg></button>
-          <button type="button" aria-label="More views" aria-haspopup="dialog" aria-expanded="true" title="More views"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-menu"/></svg></button>
+          <button type="button" class="more" aria-label="More views" aria-haspopup="dialog" aria-expanded="true" title="More views"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-menu"/></svg></button>
         </div>
         <div class="scrim"></div>
         <div class="sheet more-sheet" role="dialog" aria-modal="true" aria-labelledby="more-title-dark">
           <div class="grab" aria-hidden="true"></div>
           <div class="more-head"><h2 id="more-title-dark">More</h2><button type="button" class="close" aria-label="Close">×</button></div>
           <div class="more-body">
+            <div class="more-group">Views</div>
+            <button type="button" class="more-row"><span class="more-icon"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-search"/></svg></span><span class="more-label">Search</span></button>
+            <button type="button" class="more-row"><span class="more-icon"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-tabs"/></svg></span><span class="more-label">Tabs</span></button>
+            <button type="button" class="more-row"><span class="more-icon"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-tag"/></svg></span><span class="more-label">Tags</span></button>
             <div class="more-group">App</div>
             <button type="button" class="more-row"><span class="more-icon"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-settings"/></svg></span><span class="more-label">Settings</span></button>
             <button type="button" class="more-row is-danger"><span class="more-icon"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-logout"/></svg></span><span class="more-label">Sign out</span></button>
@@ -533,14 +938,17 @@ h1{font-size:24px;margin:0 0 6px}.lede{color:#9aa0ad;margin:0 0 22px;max-width:7
           <button type="button" aria-label="Pinned folders" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-pin"/></svg></button>
           <button type="button" aria-label="Bookmarks" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-bookmark"/></svg></button>
           <button type="button" aria-label="Recent files" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-clock"/></svg></button>
-          <button type="button" aria-label="Search" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-search"/></svg></button>
-          <button type="button" aria-label="More views" aria-haspopup="dialog" aria-expanded="true" title="More views"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-menu"/></svg></button>
+          <button type="button" class="more" aria-label="More views" aria-haspopup="dialog" aria-expanded="true" title="More views"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-menu"/></svg></button>
         </div>
         <div class="scrim"></div>
         <div class="sheet more-sheet" role="dialog" aria-modal="true" aria-labelledby="more-title-light">
           <div class="grab" aria-hidden="true"></div>
           <div class="more-head"><h2 id="more-title-light">More</h2><button type="button" class="close" aria-label="Close">×</button></div>
           <div class="more-body">
+            <div class="more-group">Views</div>
+            <button type="button" class="more-row"><span class="more-icon"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-search"/></svg></span><span class="more-label">Search</span></button>
+            <button type="button" class="more-row"><span class="more-icon"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-tabs"/></svg></span><span class="more-label">Tabs</span></button>
+            <button type="button" class="more-row"><span class="more-icon"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-tag"/></svg></span><span class="more-label">Tags</span></button>
             <div class="more-group">App</div>
             <button type="button" class="more-row"><span class="more-icon"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-settings"/></svg></span><span class="more-label">Settings</span></button>
             <button type="button" class="more-row is-danger"><span class="more-icon"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-logout"/></svg></span><span class="more-label">Sign out</span></button>
@@ -548,15 +956,22 @@ h1{font-size:24px;margin:0 0 6px}.lede{color:#9aa0ad;margin:0 0 22px;max-width:7
         </div>
       </div>
     </div>
-    <p class="foot-note">Rail slots, budget 7: 1 Explorer · 2 Sessions · 3 Bookmarks · 4 Recent files · 5 Search · 6 spare view
-      slot (reserved, empty today) · 7 More, pinned last. Five views are assigned, so six buttons render at
-      62 px each in a 390 board; the 44 px floor binds at 320. Glyph 17 px; 56 + bottom inset.</p>
+    <p class="foot-note">Rail slots, budget 6: 1 Explorer · 2 Sessions · 3 Pinned folders · 4 Bookmarks · 5 Recent
+      files · 6 More, pinned last. The rail pads 12 px each side inside the safe-area insets, so the slots
+      divide 390 − 24 − 44 = 322 into five at 64.4, and 320 − 24 − 44 = 252 into five at 50.4; More is a
+      fixed 44. The board's 8 px frame takes 16, so the painted rail measures 61.2 and 47.2 per slot. No slot
+      falls under the 44 px floor, and 24 + 5 × 50.4 + 44 = 320 exactly, so nothing overflows at either
+      width. Glyph 17 px, centred in its slot: the first glyph starts 35.7 from the screen edge at 390 and
+      28.7 at 320, the More glyph ends 25.5 from it at both. Rail 48 of content plus the 12 px
+      home-indicator inset.</p>
     <p class="foot-note">Sheet row model: grabber 36 × 4 · header 52 with a 44 px × · group label 12 / 600, .08em,
       uppercase · row 52, gap 12, padding 0 16, icon box 24 wide holding a 17 px sprite, label 15 / 1.3 · 1 px
-      border between rows, none after a group's last · press face accent-soft · danger row danger · cap
+      border between rows, none after the last · press face accent-soft · danger row danger · cap
       min(72dvh, 560px), radius 16 top, scrim .45. The scrim (z 400) and the sheet (z 600) paint over the
       rail (z 150), so More shows no open face: only aria-expanded changes. Under the default order the
-      Views group is empty and is not rendered.</p>
+      Views group lists the three views that are not on the rail — Search, Tabs, Tags — and the App group
+      lists Settings and, when signed in, Sign out: five rows and two labels in 346.2, so the sheet is 414.2
+      (grabber 16 + header 52 + body 346.2) under the 560 cap and does not scroll.</p>
   </section>
 
   <p class="foot-note">Static boards. Drawer, sheet and history behaviour is described in

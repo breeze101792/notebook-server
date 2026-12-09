@@ -942,10 +942,11 @@ async function main() {
       const labels = await page.evaluate(() => Array.from(
         document.querySelectorAll("#mobile-views-sheet .mobile-more-label"))
         .map((el) => el.textContent));
-      check("390: the More sheet lists Tabs in its Views group",
-        labels[0] === "Tabs", labels.join(","));
+      check("390: the More sheet lists Search then Tabs in its Views group",
+        labels.join(",") === "Search,Tabs,Tags,Settings", labels.join(","));
 
-      await page.locator("#mobile-views-sheet .mobile-more-row").first().click();
+      await page.locator("#mobile-views-sheet .mobile-more-row")
+        .filter({ hasText: "Tabs" }).first().click();
       await page.waitForFunction(
         () => document.body.classList.contains("drawer-open") &&
           document.body.dataset.drawerView === "tabs", null, { timeout: 5000 });

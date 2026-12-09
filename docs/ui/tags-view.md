@@ -61,8 +61,8 @@ manager.
 | Header count | none (§3) | — |
 | Phone | not in the default six; a **More** row in the sheet's `Views` group, and the view opens in the drawer | `mobile-more-sheet.md` §1.2; `activity.js:1972` |
 
-With the default order the phone's rail slots are Explorer, Sessions, Pinned, Bookmarks, Recent and
-Search, so `tags` slices past slot 6 into the More sheet — exactly as `tabs` does
+With the default order the phone's rail slots are Explorer, Sessions, Pinned, Bookmarks and Recent, so
+`tags` slices past slot 5 into the More sheet — exactly as `tabs` does
 (`mobile-more-sheet.md` §1.2). No migration writes a default slot: a user with a saved bar order
 sees Tags appended after the named entries, like every view added later.
 
@@ -677,7 +677,7 @@ the `tree:refreshed` payload — and is `() => true` while that tree is empty (�
 | **AC21** | A re-render never steals focus and restores the same control | `static/js/tags-view.js` | A peer's `tags:changed` while focus is in the reader leaves it there; with focus on a row it returns to that row, and with focus on a note button to that note |
 | **AC22** | When a peer deletes the tag that held focus, focus lands on the next row, else the previous, else the `+`, else the list container | `static/js/tags-view.js` | Delete the focused tag from a peer: focus is the next row; delete the last row's tag: focus is the previous row; delete the only tag as an admin: focus is `#tags-add`; as a viewer: focus is `.tags-list` (`tabindex="-1"`), never `<body>` |
 | **AC23** | Keyboard: `Enter`/`Space` toggles, `Tab` walks row → its notes → next row, `Shift+F10` opens the menu and `Esc` returns focus to the row | `static/js/tags-view.js` | The tab order matches DOM order; after `Esc` `document.activeElement` is the row; no roving tabindex and no arrow handling outside the menu; `.tags-list` is never a Tab stop |
-| **AC24** | On a phone the view is a More row, opens in the drawer, and every control reaches 44 px | `static/js/activity.js`, `static/css/style.css` | on the phone `railViews()` stops at the six slots and `offRailViews()` carries `tags`; a tap on the More row opens `#tags-view` in the drawer; row 44, kebab 44 × 44, `+` 44 × 44; `tests/browser/test_mobile_browser.js` |
+| **AC24** | On a phone the view is a More row, opens in the drawer, and every control reaches 44 px | `static/js/activity.js`, `static/css/style.css` | on the phone `railViews()` stops at the five slots and `offRailViews()` carries `tags`; a tap on the More row opens `#tags-view` in the drawer; row 44, kebab 44 × 44, `+` 44 × 44; `tests/browser/test_mobile_browser.js` |
 | **AC25** | On a phone the manager mutates and a note's tag still cannot change | `static/js/tags-view.js`, `static/js/tabs.js` | The kebab opens `#nb-menu` with three live rows; a create, a rename, a re-colour and a delete each land in `NB.tags.get()`; a note tap puts the file behind a closed drawer; the tab menu and the Tabs-view row menu carry no `Tag ▸` on the same build; `tests/browser/test_tabs_view_browser.js` |
 | **AC26** | The view never subscribes to `tags:notice` | `static/js/tags-view.js` | One refusal produces exactly one toast; `NB.evt` listeners for `tags:notice` are the shipped one at `tabs.js:2433` and no other |
 | **AC27** | The mockup is self-contained | `docs/ui/tags-view-mockup.html` | Opens offline, dark and light, zero network requests |

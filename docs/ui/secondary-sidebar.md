@@ -528,13 +528,13 @@ The phone breakpoint is `max-width: 860px`, or a coarse pointer at `max-width: 1
    `PHONE_OFF_VIEWS` (`activity.js:47`), enforced in `activate()`.
 6. `"outline"` joins `PHONE_OFF_VIEWS` (`activity.js:47`) and `PHONE_HIDDEN_VIEWS`
    (`app.js:37`): the outline has no phone surface, as today, and cannot steal a rail slot or open
-   an empty drawer. The phone rail therefore still shows six slots and the More sheet still carries
+   an empty drawer. The phone rail therefore still shows five slots and the More sheet still carries
    one row.
 7. `sidebarSide` is not editable from the phone: a keyed write is required, and the phone's config
    write path is a read-merge-write that only the desktop may use for layout keys — the phone
-   writes nothing for a side change and the control is not rendered there. **Assumption:** the
-   phone Settings sheet keeps its existing scope (it does not show the activity-bar group today;
-   it must not start).
+   writes nothing for a side change and the control is not rendered there. The phone's Settings page
+   now edits the order and the hide list ([`mobile-settings.md`](mobile-settings.md) §3), but the
+   side control stays desktop-only.
 
 ---
 
@@ -715,7 +715,7 @@ a new `setSidebarSide(id, side)` calls `NB.app.setSidebarSide`, which persists w
 | AC16 | On the phone, a view homed right opens in the drawer, no right rail or right panel is rendered, and a live desktop→phone flip leaves exactly one host visible in the drawer | `test_mobile_browser.js`, extended |
 | AC17 | The Outline has no phone surface: it is absent from the phone rail and from the More sheet, and `activate("outline")` is refused on the phone | `test_mobile_browser.js`, extended |
 | AC18 | The tab bar has no `#outline-toggle` and `.tab-list` reaches the bar's right edge | `test_dom.js` sibling test replaced |
-| AC19 | Settings lists nine rows; each row's segmented control reflects and writes the view's side, is keyboard-operable, and announces the rail and position | `test_dom.js` order tests extended |
+| AC19 | Settings lists ten rows; each row's segmented control reflects and writes the view's side, is keyboard-operable, and announces the rail and position | `test_dom.js` order tests extended |
 | AC20 | `isViewVisible("search")` is false while Search is active on a collapsed side, and `/` expands that side before focusing the input | `test_dom.js`, new |
 | AC21 | A failed config fetch restores both sides from the shell paint, and a successful one never activates a raw id that fails §6.2's per-side rules | `test_dom.js` boot tests, new |
 | AC22 | Hiding the Outline in Settings empties the right side (rail and panel at 0) and the only way back is Settings → Unhide | `test_dom.js`, new |

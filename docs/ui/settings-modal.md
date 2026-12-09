@@ -7,7 +7,7 @@ boards: General, Appearance, the Appearance font-size row in dark, the Appearanc
 list in its default, hidden and drag-active states, Workspaces (two rows), Shortcuts (with a row
 capturing), Security as admin, Security API tokens, Security as viewer, AI with two providers and the
 ACP panel, AI with no providers (empty list), About, the validation-error board, the control-state
-strip, the 390 phone settings sheet, and the measured 292 px desktop modal at 390.
+strip, the 390 phone Settings page, and the measured 292 px desktop modal at 390.
 
 **Prerequisite.** [`foundations.md`](foundations.md) §11.1 and [`controls.md`](controls.md) §3.3 step 1 must land before any rule below; until then a token rule falls back to the shipped literal.
 
@@ -530,7 +530,7 @@ not clickable (`workspaces.js:859`). A missing folder renders the row as a disab
 | 8 | Group title | `Activity bar` | — |
 | 9 | Help paragraph `#settings-sidebar-order-help` | "Icons on the left rail and the right rail. Drag a row by its handle to reorder it, Left or Right to choose its rail, and Hide to remove a view. Unhide restores it." | `id` so the list can name it via `aria-describedby`; names all three paths |
 | 10 | List `#settings-sidebar-order` | 9 cards, 40 px each, gap 8: handle, the view's own 14 px icon, view label, `Left \| Right` segmented control, `Hide` / `Unhide` button | `role="list"`, rows `role="listitem"` with `aria-posinset` / `aria-setsize`; dragged by the handle only; a hidden row stays in the list, muted, with `Unhide`; live on a drop → `sidebarOrder`, on Hide/Unhide → `sidebarHidden`, on the segment → `sidebarSide`; focus stays on the moved or toggled row's control |
-| 11 | Live region `#settings-sidebar-order-status` | `<View> moved to position <n> of 9.` · `<View> moved to the <left\|right> rail, position <n> of <m>.` · `<View> hidden.` · `<View> shown.` | `.sr-only`, `role="status"`; written after a completed move, side change or visibility change, silent on a cancelled or no-op drag |
+| 11 | Live region `#settings-sidebar-order-status` | `<View> moved to position <n> of 10.` · `<View> moved to the <left\|right> rail, position <n> of <m>.` · `<View> hidden.` · `<View> shown.` | `.sr-only`, `role="status"`; written after a completed move, side change or visibility change, silent on a cancelled or no-op drag |
 | 12 | Group title | `Modal size` | — |
 | 13 | Row: `Settings modal width` + 3 chips | `Compact` `Medium` `Wide` | live → `settingsModalWidth` (60/75/90 vw) |
 | 14 | Row: `Settings modal height` + 3 chips | `Compact` `Medium` `Wide` | live → `settingsModalHeight` (80/85/90 vh) |
@@ -943,7 +943,7 @@ beyond ids. This is exception **E1**.
 | Errors | `.auth-error` blocks are `role="alert"` | yes — `index.html:1096`, `:1131`, `:1210` |
 | Live count notes | `API tokens: N`, `Providers: N` | no live region; the list change is the signal → keep |
 | ACP status tags (`not installed`, `server-local`) | text, not controls | yes — `settings.js:1855-1873` |
-| Activity-bar order list | `role="list"` + `role="listitem"`; each row `aria-posinset` / `aria-setsize`; the list points `aria-describedby` at the help paragraph; a `.sr-only` `role="status"` announces `<View> moved to position <n> of 7.`, `<View> hidden.` and `<View> shown.` | yes — `settings.js:369-414`, `:569-581` |
+| Activity-bar order list | `role="list"` + `role="listitem"`; each row `aria-posinset` / `aria-setsize`; the list points `aria-describedby` at the help paragraph; a `.sr-only` `role="status"` announces `<View> moved to position <n> of 10.`, `<View> hidden.` and `<View> shown.` | yes — `settings.js:369-414`, `:569-581` |
 
 ### 8.4 Focus order
 
@@ -1000,34 +1000,23 @@ Do not "fix" this by shrinking the nav to a strip without moving the layout behi
 112 px no field, row or list fits. The nav strip is proposal **P2**, and the sheet is the shipped
 phone surface.
 
-### 9.3 The phone settings sheet
+### 9.3 The phone Settings page
 
-`#mobile-settings` is a bottom sheet, not this modal. It exists as an empty host in the markup and
-`mobile.js` builds it on every open (`index.html:1784-1785`; `mobile.js:655-745`).
+`#mobile-settings` is a full-page surface, not this modal. It exists as an empty host in the markup
+and `mobile.js` builds it on every open.
 
-| Part | Value | Source |
-|---|---|---|
-| Box | fixed, left/right 0, bottom `var(--m-kb, 0px)`, `--z-sheet` 600, `--surface-panel`, top border, top radius 16 | `style.css:7593-7609` |
-| Height | `max-height: min(72dvh, 560px)`, content-sized | `style.css:7602` |
-| Motion | `transform .22s cubic-bezier(.2,.8,.2,1)` + delayed visibility; `none` under reduced motion | `style.css:7611-7618`, `:7764-7770` |
-| Open | `body.settings-open`; closed via `hidden` | `style.css:7614-7621` |
-| Grabber | 36 × 4, radius 2, `--border`, centred, 8 px from the top | `style.css:7622-7629` |
-| Header | 52 px; title `Settings` at 16 px 600; close 44 × 44, `aria-label="Close settings"` | `style.css:7631-7652`; `mobile.js:663-674` |
-| Body | `padding: 0 16px 8px`, scrolls, `overscroll-behavior: contain` | `style.css:7691-7696` |
-| Row | flex, gap 12, `min-height: 52px`, 1 px bottom border, wraps | `style.css:7697-7704` |
-| Label | `15px`, flex 1 | `style.css:7705` |
-| Segmented control | inline flex, 1 px border, radius 8, clipped; each button 44 high, `13px`, `--accent` fill + `--text-on-accent` when on | `style.css:7707-7724` |
-| Note | `12px`, muted, `margin: 10px 0 14px` | `style.css:7725` |
-| Server row | mono `12px/1.4`, muted, dot + `host · Online / Offline` | `style.css:7726-7736`; `mobile.js:711-723` |
-| Sign out | full width, 44 high, transparent, `--danger` border and text; only when auth is enabled | `style.css:7737-7742`, `:7679-7689`; `mobile.js:731-742` |
+**Owned by [`mobile-settings.md`](mobile-settings.md).** That document holds the page's segments
+(appearance, rail editor, wallpaper, server), their controls, gates, states and acceptance criteria.
+This document keeps only the two facts that concern the modal: the page is not this surface, and it
+cannot reach any tab here except through the controls that document lists.
 
-Contents, in order: **Theme** (Auto / Dark / Light), **Text size** (S / M / L / XL), **Server**
-(origin · Online/Offline), the note "Theme and text size are saved on this server and apply to every
-device.", then Sign out when auth is on. No AI, tokens, workspaces, graph, export or admin controls.
-The DOM suite asserts exactly that (`tests/dom/test_dom.js:40743-40791`).
+Shape, for reference: fixed `inset: 0`, `height: 100dvh`, radius 0, `--surface-panel`, `--z-sheet`
+600, safe-area padding, `transform .22s` in and out, `none` under reduced motion
+(`style.css:9319-9348`, `:9564-9566`). Header 52 px with a 44 × 44 close, then a 44 px tab strip; the
+panel below scrolls (`style.css:9359-9377`, `:9421-9426`). No grabber and no scrim of its own.
 
-A viewer sees `Admin only` in place of each segmented control (`mobile.js:648-653`, `:685-709`), and
-the sign-out control is present because signing out is not a write.
+A viewer sees `Admin only` in place of every control that writes config, and Sign out stays, because
+signing out is not a write.
 
 ### 9.4 What the phone does not offer
 
@@ -1339,7 +1328,7 @@ Each is testable and names its file and check. `style.css` = `static/css/style.c
 | **AC15** | Prompt and SearXNG save independently | `settings.js` | Each button enabled only when the value differs; busy `Saving…`; status `Saved` for 2 s; Ctrl/Cmd+Enter saves; a provider save does not clobber either |
 | **AC16** | About reports the two folders and survives a failure | `settings.js` | Paths render in mono; a failure reads `(failed to load)`; a long path wraps instead of widening the modal |
 | **AC17** | Keyboard and containment match the dialog contract | `dialog.js`, `settings.js` | Initial focus Close; Tab wraps; 40 Tab presses stay inside; Esc closes; a nested workspace dialog closes alone; backdrop click closes; focus returns to `#activity-settings-btn` (`tests/browser/test_auth_export_browser.js:286-380`) |
-| **AC18** | The phone sheet is the shipped one | `mobile.js`, `style.css` | Theme and text size segmented, server row, note, Sign out only with auth; no AI/token/admin controls; every control 44 px; `Admin only` for a viewer (`tests/dom/test_dom.js:40743-40791`) |
+| **AC18** | The phone sheet is the shipped one | `mobile.js`, `style.css` | The sheet's rows, controls and gates match [`mobile-settings.md`](mobile-settings.md); no AI/token/admin control; every control 44 px; `Admin only` for a viewer |
 | **AC19** | Reduced motion removes the switch motion and the capture pulse | `style.css` | With reduce emulated, no switch or chip animates and the capturing row keeps its accent border and wash |
 | **AC20** | No new colour literal outside the token blocks | `style.css` | The diff adds hex nowhere; the removed `--stg-*` duplicates are gone and the remaining `--stg-*` names are numbers |
 | **AC21** | The mockup is self-contained | `settings-modal-mockup.html` | Opening it offline shows dark and light boards, the phone sheet, and every state named in §1, with zero network requests |
@@ -1349,7 +1338,7 @@ Each is testable and names its file and check. `style.css` = `static/css/style.c
 | **AC25** | The Font size row is four preview tiles | `index.html`, `style.css`, `settings-modal-mockup.html` | Four tiles 72 × 52 at gap 8; each draws `Aa` at 12.6 / 14 / 16.1 / 18.2 px, its letter and its px caption; the selected tile is `--accent-soft` with a `--accent` border; the chip look no longer applies to `.font-size-options` |
 | **AC26** | The row label carries the current value | `index.html`, `settings.js` | The row reads `Font size · 14 px` at M, and follows the setting on change and on reopen; the px string is copied from the selected tile's caption, not computed a second time |
 | **AC27** | The tiles are named, not lettered | `index.html` | Each input carries `aria-label` naming the option in words and repeating its px (`Medium — 14 px`); the four inputs keep `name="fontSize"`, so the existing suite still drives them (`tests/dom/test_dom.js:515-519`, `:26983-27006`) |
-| **AC28** | The order list drags by its handle, hides and unhides, and reports every result | `settings.js`, `style.css`, `index.html` | `draggable` is true on `.sidebar-order-grip` and absent on the row; one 2 px `--accent` bar sits in the list gap; Esc during a drag leaves Settings open; the live region reads `<View> moved to position <n> of 7.`, `<View> hidden.` or `<View> shown.`; there is no `.sidebar-order-move` and no keyboard reorder; no hex, raw radius or raw duration is added ([`activity-bar-order.md`](activity-bar-order.md) §15) |
+| **AC28** | The order list drags by its handle, hides and unhides, and reports every result | `settings.js`, `style.css`, `index.html` | `draggable` is true on `.sidebar-order-grip` and absent on the row; one 2 px `--accent` bar sits in the list gap; Esc during a drag leaves Settings open; the live region reads `<View> moved to position <n> of 10.`, `<View> hidden.` or `<View> shown.`; there is no `.sidebar-order-move` and no keyboard reorder on the desktop list; no hex, raw radius or raw duration is added ([`activity-bar-order.md`](activity-bar-order.md) §15) |
 
 ---
 
@@ -1398,7 +1387,7 @@ P2 and P3 are the two that matter for correctness. The rest are finish.
 | Revealing an API key after it is stored | The server never returns it; only `hasKey` (`docs/contracts/configuration.md:422-429`) |
 | Re-showing an issued token after the list refreshes | It is shown once per create, by design (§5.3) |
 | A toast for every live toggle | The control is the feedback; the write is debounced and silent (§3.7) |
-| AI, tokens, workspaces or admin controls on the phone sheet | The sheet is deliberately four rows plus Sign out (§9.3; `tests/dom/test_dom.js:40752-40756`) |
+| AI, tokens, workspaces or admin controls on the phone sheet | The sheet is appearance, wallpaper, the rail editor, server and Sign out; nothing admin-only ships there ([`mobile-settings.md`](mobile-settings.md) §1, §9) |
 | A second mode switch, or a new breakpoint | Foundations §8.2; P2 must reuse 860/1024 if it ever lands |
 | Auto-applying a half-typed VIM script | The parser reports line errors; explicit Save keeps the last good config (§4.1) |
 | A filled danger button (Remove / Revoke / Disable auth) | White on `--danger` is 2.78:1 and there is no `--text-on-danger` (controls §4) |
@@ -1406,7 +1395,7 @@ P2 and P3 are the two that matter for correctness. The rest are finish.
 | A second `role="dialog"` inside the modal for a tab panel | Tabs are a tablist; only the whole modal is a dialog |
 | An entrance animation on the modal | Foundations §7.4: nothing on first paint animates |
 | A slider, a stepper, or a per-role size control for the type scale | One radio group with four options is the whole setting; `typography.md` §11 |
-| Preview tiles inside the phone settings sheet | The sheet's control is a 44 px segmented strip (§9.3); the value goes in its row label, P18 |
+| Preview tiles inside the phone Settings page | The sheet's control is a 44 px segmented strip (§9.3); the value goes in its row label, P18 |
 | A preview tile that scales with the current setting | The specimen must differ from the row it sits in, or the four tiles look identical (§3.6.1) |
 
 ---

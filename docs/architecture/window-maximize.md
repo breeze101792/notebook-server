@@ -39,7 +39,7 @@ table editor, the list editor, the Mermaid designer, the dot/WaveDrom
 designer, and the dynamically created `:help` — and the two workspace
 dialogs join them whenever `boot.workspace_id` renders them. A
 `role="dialog"` grep over `index.html` counts twelve nodes: the nine static
-modal dialogs above plus the phone capture sheet, the phone settings sheet,
+modal dialogs above plus the phone capture sheet, the phone Settings page,
 and the designer's compact build sheet, which carry the role without being
 floating windows.
 The context menus are not modals. Geometry persistence is also centralized

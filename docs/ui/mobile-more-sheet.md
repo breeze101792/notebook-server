@@ -2,14 +2,15 @@
 
 Status: Current spec — shipped.
 
-Reference mockup: [`mobile-shell-mockup.html`](mobile-shell-mockup.html) — the rail with six views and
+Reference mockup: [`mobile-shell-mockup.html`](mobile-shell-mockup.html) — the rail with five views and
 More, and the More sheet open over a note, dark and light at 390 × 844.
 
 **Normative source.** This document owns two things: how many activity-bar views the phone rail carries
 and which ones, and the **More sheet** that lists the rest. The rail's box, height, glyph size and
 active indicator stay owned by [`mobile-shell.md`](mobile-shell.md) §3; this file only changes *what
 the rail carries*. The bar's order and per-view visibility are owned by
-[`activity-bar-order.md`](activity-bar-order.md). Sessions row anatomy is owned by
+[`activity-bar-order.md`](activity-bar-order.md) for the desktop and [`mobile-settings.md`](mobile-settings.md)
+§3 for the phone. Sessions row anatomy is owned by
 [`sessions.md`](sessions.md). Every claim cites `file:line`.
 
 **The rule this surface exists for.** On a phone nothing hides an activity-bar item with no way back.
@@ -22,30 +23,31 @@ Every view that has a phone surface is either a rail button or a More row, and t
 
 ### 1.1 The rail budget and the one rule
 
-The phone rail is one row of equal columns. The 44 px coarse-pointer floor (`foundations.md` §10.4) and
-a 320 px viewport cap the row at **seven slots**: 7 × 44 = 308.
+The phone rail is one row of equal columns with a 12 px gutter inside the safe area at each end. The
+44 px coarse-pointer floor (`foundations.md` §10.4), a 320 px viewport and that gutter cap the row at
+**five view slots plus More**: 5 × 44 + 44 + 24 = 288.
 
 | Slot | Contents |
 |---|---|
-| 1–6 | the **first six visible views in the user's saved bar order** |
-| 7 | **More** — fixed, last, never moves |
+| 1–5 | the **first five visible views in the user's saved bar order** |
+| 6 | **More** — fixed, last, never moves |
 
-**The rule: the rail shows the first six, in the order the user set.** There is no allow-list of
+**The rule: the rail shows the first five, in the order the user set.** There is no allow-list of
 "mobile views" and no view is demoted by taste. Reorder the bar on desktop and the phone rail follows
-it; push a view past slot 6 and it moves to More. The default order puts Sessions second, so Sessions
+it; push a view past slot 5 and it moves to More. The default order puts Sessions second, so Sessions
 gets a rail slot without anyone ranking views.
 
-Why six and not five: the default order (registration order, with an empty `sidebarOrder`) is
-Explorer, Sessions, Pinned folders, Bookmarks, Recent files, Search, AI, Tabs, Outline. Five slots
-would push Search — the phone's main find path (`product/mobile.md` M4) — into More. Six keeps
-every view the shipped rail already had, adds Sessions, and still fits a 320 px phone as seven
-44 px slots; AI and Outline are off the phone entirely.
+Why five and not six: six view slots plus More span the full width, so the outer icons sit at the
+screen edge where the display's rounded corners clip them. Five slots buy the 12 px gutter (the first
+glyph starts 35 px in at 390) and still clear 44 px at 320 (50.4 per slot). The cost is that Search —
+the phone's main find path (`product/mobile.md` M4) — moves into More, one tap. That trade was taken
+on 2026-12-09; the previous six-slot rail kept Search but could not afford the gutter.
 
 ### 1.2 The two constants
 
 ```js
 // activity.js
-const PHONE_RAIL_SLOTS = 6;
+const PHONE_RAIL_SLOTS = 5;
 // Views with no phone surface at all. They take neither a slot nor a More row,
 // because a row that opens an empty drawer is worse than no row.
 const PHONE_OFF_VIEWS = ["ai", "outline"];
@@ -72,13 +74,13 @@ function offRailViews() {
 | Pinned folders | rail 3 | stays exactly where the shipped phone rail had it |
 | Bookmarks | rail 4 | a saved list with no other door |
 | Recent files | rail 5 | jump back without typing |
-| Search | rail 6 | the phone's main find path |
-| Tabs | More | the seventh view until the user promotes it |
+| Search | More | the phone's main find path; the price of the corner gutter |
+| Tabs | More | until the user promotes it |
 | AI Assistant | **off** | rejected for the phone on 2026-11-09 (`ai-panel.md` §9.2); no rail slot and no More row |
 | Outline | **off** | a desktop-only view: it lives in the right panel, which does not exist on a phone (`secondary-sidebar.md` §9) |
 | Graph | not a view | a full-screen canvas with its own gestures, deliberately desktop-only (`graph-view.md` §7); proposed for the phone in §11 P1, not built |
 
-A view added to the bar later takes the seventh position in More until the user moves it up. A view
+A view added to the bar later takes the sixth position in More until the user moves it up. A view
 registered but not yet in the saved order lands after the known ones (`activity.js:109-122`) and
 follows the same rule.
 
@@ -89,20 +91,20 @@ homed right on the desktop still opens here (`secondary-sidebar.md` §9).
 
 | Group | Rows | Rule |
 |---|---|---|
-| `Views` | every **visible** view after the first six, in bar order, excluding `PHONE_OFF_VIEWS` | empty by default, and an empty group is not rendered |
+| `Views` | every **visible** view after the first five, in bar order, excluding `PHONE_OFF_VIEWS` | empty by default, and an empty group is not rendered |
 | `App` | `Settings`; `Sign out` | Settings always; Sign out only when `NB.auth.status().enabled` |
 
-With the default order the `Views` group is empty and More is a two-row action sheet. It grows only
-when the user pushes a view past slot 6 — which is the point: the sheet is the overflow, not a second
-nav.
+With the default order the `Views` group holds `Search`, `Tabs` and `Tags` — the sixth, seventh and
+eighth phone views — and More is a five-row sheet. It grows only when the user pushes another view
+past slot 5, which is the point: the sheet is the overflow, not a second nav.
 
 A view hidden in Settings → Appearance → Activity bar (`sidebarHidden`) is in neither the rail nor
 More; hidden is the user's own choice and desktop behaves the same (`activity-bar-order.md` §6).
 
-**The accepted cost.** The phone settings sheet has no activity-bar list (`settings-modal.md` §9.3), so
-a view hidden on desktop cannot be unhidden from the phone, and a view cannot be moved between the rail
-and More from the phone either. `activate()` refuses a hidden view (`activity-bar-order.md` §7), so the
-drawer cannot reach it. Restoring either from the phone is §11 P2.
+**The cost, now closed.** The phone Settings page carries an activity-bar editor
+([`mobile-settings.md`](mobile-settings.md) §3), so a view can be moved between the rail and More, and a
+hidden view can be restored, without a desktop. `activate()` still refuses a hidden view
+(`activity-bar-order.md` §7), so the drawer cannot reach one; the editor's `Show` is the door.
 
 The sheet is rebuilt on every open, so it never shows a stale set after a hide, an unhide, or a
 reorder.
@@ -139,7 +141,7 @@ and the check.
 | Header | 52 high, padding `0 6px 0 16px`, title 16 / 600 | `.mobile-settings-head`, `style.css:8518-8526` |
 | Close | 44 × 44, `×`, `aria-label="Close"` | `--m-hit`, `.mobile-sheet-close`, `style.css:8526-8540` |
 | Body | `padding: 0`, `overflow-y: auto` — the host already owns `calc(12px + safe-area-inset-bottom)`, so a body inset would double it | the `#capture-sheet` block, `style.css:8480-8499` |
-| Group label | `.72rem` (≈11.5 px) / 600, tracking `.08em`, uppercase, `--fg-muted`, padding `12px 16px 4px` | `--text-xs`; a raw `12px` would raise the typography ratchet count (`tests/static/test_typography.js`) |
+| Group label | `--text-xs` (0.72 rem → 10.1 px at the 14 px root) / 600, tracking `.08em`, uppercase, `--fg-muted`, padding `12px 16px 4px` | `--text-xs`; a raw `12px` would raise the typography ratchet count (`tests/static/test_typography.js`) |
 | Row | 52 min-height, flex, gap 12, padding `0 16px`, full width | `.mobile-settings-row`, `style.css:8584-8592` |
 | Row icon | 24 wide × 17 high box holding a 17 px `nb-icon-*` sprite, `--fg-muted` | `--icon-lg` |
 | Row label | 15 / 1.3, `--fg`, flexes | `.mobile-settings-label` is 15 px (`style.css:8592`); not `--text-ui-lg`, which is 13 px |
@@ -191,7 +193,7 @@ takes over, when auth locks the app, or when the mode flips.
 `MouseEvent` can never be recorded as the opener. The recorder accepts it only when it has a `focus`
 method; otherwise the opener falls back to `#mobile-more`.
 
-`focusOpener` currently hardcodes `shell.more` for the settings sheet (`mobile.js:252-258`); the
+`focusOpener` currently hardcodes `shell.more` for the Settings page (`mobile.js:252-258`); the
 recorded opener replaces that constant, so the rail path returns focus to the rail and the Home path
 still returns to the topbar `…`.
 
@@ -204,14 +206,16 @@ Only the row the user taps acts, and a view row's action is the drawer.
 
 | Change | Result |
 |---|---|
-| A view moves up into the first six | it takes that rail slot; the view it displaced becomes a `Views` row |
-| A view moves down past slot 6 | it leaves the rail and appears in More |
-| A seventh view takes a slot | one of the six moves to More in the same change, or the 44 px floor breaks at 320 px (7 × 44 = 308) |
+| A view moves up into the first five | it takes that rail slot; the view it displaced becomes a `Views` row |
+| A view moves down past slot 5 | it leaves the rail and appears in More |
+| A sixth view takes a slot | one of the five moves to More in the same change, or the 44 px floor breaks at 320 px (6 × 44 + 24 = 288) |
 | `sidebarHidden` hides a view | it leaves the rail, and it is not a More row either |
 | A new view registers | it joins the end of the order; if the rail is full it appears in More until the user moves it up |
 
-The user's order is set on desktop in Settings → Appearance → Activity bar (`activity-bar-order.md`).
-The phone does not edit it; it obeys it.
+The user's order is set on either device: the desktop Settings list
+(`activity-bar-order.md`) or the phone Settings page's rail editor
+([`mobile-settings.md`](mobile-settings.md) §3). Both write `sidebarOrder` and `sidebarHidden`; the
+rail and this sheet obey the result. The phone editor never drags.
 
 ---
 
@@ -223,7 +227,7 @@ The phone does not edit it; it obeys it.
 | Sheet | `role="dialog"`, `aria-modal="true"`, `aria-labelledby` the header `h2` |
 | Rows | native `<button>`; one tab stop each; Enter and Space activate |
 | Current view | `aria-current="true"` on that row; the check glyph is `aria-hidden` |
-| Sign out | `aria-label="Sign out"` from the visible label; no extra warning (the settings sheet owns the confirm-free sign-out today) |
+| Sign out | `aria-label="Sign out"` from the visible label; no extra warning (the Settings page owns the confirm-free sign-out today) |
 | Focus on open | first row; no field exists to focus |
 | Focus trap | the existing phone trap covers `drawer`, `capture`, `settings`; `views` joins that branch (`mobile.js:1152-1175`) |
 | Esc | closes the sheet before any other layer (`closeTopLayer`) |
@@ -286,7 +290,7 @@ without position, motion or reduced-motion handling.
 
 ### 8.3 Geometry
 
-Rail: six view slots + More, 56 high + bottom inset, 44 minimum width each. Sheet: header 52, row 52,
+Rail: five view slots + More, 48 high + bottom inset, 44 minimum width each. Sheet: header 52, row 52,
 group label 12, icon 24 wide × 17 high, check 16, cap `min(72dvh, 560px)`.
 
 ---
@@ -296,16 +300,16 @@ group label 12, icon 24 wide × 17 high, check 16, cap `min(72dvh, 560px)`.
 | # | Change | Why | Pixel delta |
 |---|---|---|---|
 | E1 | Sessions joins the phone rail | It had no phone door at all; the default bar order places it second | +1 slot |
-| E2 | The rail is the first six of the user's order, plus More | The old rail was a hardcoded five, unrelated to the user's order | 6 + 1 controls instead of 5 |
-| E3 | A More slot and sheet are added | Settings and Sign out stay reachable while a note is open, and any view past slot 6 stays reachable at all | +1 control |
+| E2 | The rail is the first five of the user's order, plus More | The old rail was a hardcoded five, unrelated to the user's order; the count returns to five to fund the corner gutter | 5 + 1 controls |
+| E3 | A More slot and sheet are added | Settings and Sign out stay reachable while a note is open, and any view past slot 5 stays reachable at all | +1 control |
 | E4 | `role="dialog"`, trap, focus return for the sheet | It is modal and was not in the tree | none |
 | E5 | `aria-expanded` on More | The button opens a modal and nothing said so | none |
 | E6 | Sprite icons in the rows | The sheet mirrors the bar, whose icons are sprites | none |
-| E7 | Row label 15 px, group label `.72rem` | `.mobile-settings-label` is the phone's 15 px label; `--text-ui-lg` is 13 px and `--text-xs` is the smallest legal role for the group label | none |
+| E7 | Row label 15 px, group label `--text-xs` (10.1 px at the 14 px root) | `.mobile-settings-label` is the phone's 15 px label; `--text-ui-lg` is 13 px and `--text-xs` is the smallest legal role for the group label | none |
 | E8 | The scrim and the reduced-motion rule are extended, not copied | A copied sheet has no position or motion | none |
 
-At 320 px, seven slots measure 45.7 each — above the 44 floor. Six slots with no More was never an
-option: Settings and Sign out would be unreachable from a note.
+At 320 px, five view slots plus More with the 12 px gutters measure 50.4 each — above the 44 floor.
+Six view slots would break it (42.3).
 
 ---
 
@@ -313,19 +317,19 @@ option: Settings and Sign out would be unreachable from a note.
 
 | # | Criterion | Files | Observable |
 |---|---|---|---|
-| AC1 | The phone rail has six view buttons and More | `activity.js`, `style.css` | At 390 in the default order: Explorer, Sessions, Pinned folders, Bookmarks, Recent files, Search, More |
-| AC2 | The rail is the first six in the user's order | `activity.js` | `PHONE_RAIL_SLOTS` is the only slice; reorder the bar on desktop and the phone rail follows after reload |
+| AC1 | The phone rail has five view buttons and More | `activity.js`, `style.css` | At 390 in the default order: Explorer, Sessions, Pinned folders, Bookmarks, Recent files, More |
+| AC2 | The rail is the first five in the user's order | `activity.js` | `PHONE_RAIL_SLOTS` is the only slice; reorder the bar on desktop and the phone rail follows after reload |
 | AC3 | AI and Outline take neither a slot nor a More row | `activity.js` | `PHONE_OFF_VIEWS = ["ai", "outline"]`; `railViews()` and `offRailViews()` both exclude them; a right-homed view still opens in the drawer |
 | AC4 | Every view with a phone surface is reachable | `activity.js`, `mobile.js` | Each visible view is either a rail button or a More row, and choosing the row opens it in the drawer |
-| AC5 | The More sheet lists the views past slot 6 plus Settings and Sign out | `mobile.js` | Empty `Views` group under the default order; two `App` rows; no duplicate of a rail view |
+| AC5 | The More sheet lists the views past slot 5 plus Settings and Sign out | `mobile.js` | Default order: `Views` = Search, Tabs, Tags; `App` = Settings, plus Sign out with auth; no duplicate of a rail view |
 | AC6 | A hidden view appears in neither place | `mobile.js` | Hiding a view on desktop removes its button and leaves no More row |
 | AC7 | Sign out is absent without auth | `mobile.js` | No row when `/api/auth` reports `enabled: false`; with auth on it renders in `--danger` and calls `logout()` |
 | AC8 | Choosing a view opens the drawer on it | `mobile.js` | More → a view row → drawer shows that header; one back step returns to the note |
-| AC9 | Settings opens the settings sheet and returns focus to More | `mobile.js` | The gated sheet appears; closing it focuses `#activity-more-btn` |
+| AC9 | Settings opens the Settings page and returns focus to More | `mobile.js` | The gated sheet appears; closing it focuses `#activity-more-btn` |
 | AC10 | The sheet is a modal dialog | `mobile.js`, `index.html` | `role="dialog"`, `aria-modal`, trap, Esc closes, scrim tap closes, focus returns |
 | AC11 | Targets are 44 px or larger | `style.css` | Rail buttons ≥44 × 56; rows 52 with full-width hit area; close 44 |
 | AC12 | No new token and no raw duration | `style.css` | The block adds no hex, no px radius, no literal ms |
-| AC13 | Desktop is unchanged | `style.css`, `activity.js` | At 1280 each rail renders every visible view assigned to it (eight left, one right by default), with no More button, and the six-slot slice is not applied |
+| AC13 | Desktop is unchanged | `style.css`, `activity.js` | At 1280 each rail renders every visible view assigned to it (eight left, one right by default), with no More button, and the five-slot slice is not applied |
 | AC14 | The mockup is self-contained | `mobile-shell-mockup.html` | Opens offline, dark and light |
 
 ---
@@ -335,7 +339,7 @@ option: Settings and Sign out would be unreachable from a note.
 | # | Proposal | Why | Cost |
 |---|---|---|---|
 | P1 | Graph on the phone | It is the one rail item with no phone door; this design excludes it | A touch canvas surface, gestures, and a 3D budget on a phone — a surface of its own |
-| P2 | Set the phone order, and unhide views, from the phone | Both live only in the desktop Settings list today (§1.3) | A phone activity-bar list in the settings sheet |
+| P2 | ~~Set the phone order, and unhide views, from the phone~~ — **applied** | It shipped as the phone Settings page's rail editor ([`mobile-settings.md`](mobile-settings.md) §3) | — |
 | P3 | Make the slot count configurable | Six is a fixed budget a user might want to spend differently | A config key, a phone settings row, and a re-render path |
 | P4 | A session chip on the note (topbar subtitle, or a line under the title) | The active session is named only inside the Sessions list (§1.3), so a reader cannot tell which one they are in without opening it | A third line of chrome in a 52 px bar; the desktop session bar has no phone home |
 | P5 | Show a count badge on Sessions | Shows that other sessions have work open | A live count and a second active-state signal |
@@ -351,5 +355,5 @@ option: Settings and Sign out would be unreachable from a note.
 - A second Sessions list, a Sessions modal, or a phone-only session picker in the topbar.
 - More rows for AI or Graph. Neither has a phone surface today; a row that opens nothing is worse than no row. Adding one means building the surface first (P1).
 - More rows for actions already on Home (Capture, Continue, Browse). Home is the no-note screen; the rail is global, and the sheet lists only what the rail cannot carry.
-- A sheet that also mirrors the six rail views. The rail already shows them, one tap closer.
-- Drag reorder inside the More sheet. The order is set on desktop.
+- A sheet that also mirrors the five rail views. The rail already shows them, one tap closer.
+- Drag reorder inside the More sheet. The order is edited in the phone Settings page with buttons ([`mobile-settings.md`](mobile-settings.md) §4.1); More only shows the result.
