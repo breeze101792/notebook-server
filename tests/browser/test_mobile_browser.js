@@ -491,6 +491,21 @@ async function main() {
         () => document.body.classList.contains("drawer-open"), null, { timeout: 5000 });
       await page.waitForTimeout(300);
       await page.waitForSelector(".search-panel-input", { state: "visible" });
+      const searchDrawer = await page.evaluate(() => {
+        const r = document.getElementById("side-panel").getBoundingClientRect();
+        return {
+          view: document.body.dataset.drawerView,
+          width: r.width,
+          expected: Math.min(window.innerWidth * 0.86, 340),
+          overflow: document.documentElement.scrollWidth - window.innerWidth,
+        };
+      });
+      check(size.name + ": the Search drawer uses the standard drawer width",
+        searchDrawer.view === "search" &&
+        Math.abs(searchDrawer.width - searchDrawer.expected) <= 1,
+        JSON.stringify(searchDrawer));
+      check(size.name + ": the Search drawer adds no horizontal overflow",
+        searchDrawer.overflow <= 1, String(searchDrawer.overflow));
       await page.click(".search-panel-advanced-toggle");
       const phoneCase = await page.evaluate(() => {
         const row = document.querySelector(".search-panel-filter--case");
@@ -506,6 +521,16 @@ async function main() {
         phoneCase.inAdvanced && phoneCase.label === "Match case" &&
         phoneCase.w === "44px" && phoneCase.h === "44px",
         JSON.stringify(phoneCase));
+      const filtersFit = await page.evaluate(() => {
+        const grid = document.querySelector(".search-panel-filters");
+        const view = document.getElementById("search-view");
+        return {
+          grid: grid.scrollWidth - grid.clientWidth,
+          view: view.scrollWidth - view.clientWidth,
+        };
+      });
+      check(size.name + ": the drawer-width search filters do not clip",
+        filtersFit.grid <= 1 && filtersFit.view <= 1, JSON.stringify(filtersFit));
       await page.click(".search-panel-advanced-toggle");
       await page.fill(".search-panel-input", "TODO");
       const clearPhone = await page.evaluate(() => {

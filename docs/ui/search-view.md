@@ -115,13 +115,13 @@ inside Advanced, so the field keeps the full width (`style.css:3899-3911`).
 
 ### 1.3 Phone drawer
 
-Search opens the drawer at 100 % width (`style.css:7232`), full height minus the
-drawer's own header and footer. The frame is owned by `shell-frame.md` §6.2 and
-`mobile-shell.md` §4.3; the search view contributes the query field as the drawer's
-initial focus target (`static/js/mobile.js:332-338`, `:353`).
+Search opens in the drawer at the standard width `min(86vw, 340px)` (`style.css:8900`),
+full height minus the drawer's own header and footer. The frame is owned by
+`shell-frame.md` §6.2 and `mobile-shell.md` §4; the search view contributes the query
+field as the drawer's initial focus target (`static/js/mobile.js:332-338`, `:353`).
 
 ```
-┌ drawer 390 ─────────────────────────┐
+┌ drawer 335 at 390 ──────────────────┐
 │ SEARCH                           ×  │  52
 │ [ Search notebooks…            × ]  │  44, 16 px
 │ Advanced ⌄                          │  44
@@ -136,7 +136,7 @@ initial focus target (`static/js/mobile.js:332-338`, `:353`).
 
 Every interactive target is 44 px (`--control-h-touch`), every field is 16 px fixed
 (`foundations.md` §4.4), and the filter grid stays two columns because each column has
-about 165 px at 390.
+about 150 px at 390 (the drawer is 86 vw).
 
 ### 1.4 Current DOM and CSS map
 
@@ -434,7 +434,7 @@ mistake this pass for a rewrite.
 | Listbox roles, `aria-selected`, roving tabindex, list keys | `activity.js:629-634`, `:997-1002`, `:1090-1102`, `:1211-1254` | Shipped and asserted at `tests/dom/test_dom.js:2863-2894` |
 | Advanced starts collapsed; its open state is session-only; filter values persist | `activity.js:649`, `:666-670`; `search-panel-advanced.md` §2.3 | No config key for transient chrome |
 | The query is not persisted | `app.js:69-77` (no query key) | A reload starts clean; results never outlive the page |
-| Phone: 100 % drawer, 44 px targets, 16 px fields, focus on open, tap closes | `style.css:7232`, `:7350-7418`; `mobile.js:332-338`, `:931-943` | Shipped and covered by the mobile browser suite |
+| Phone: standard drawer width, 44 px targets, 16 px fields, focus on open, tap closes | `style.css:8900`, `:9046-9117`; `mobile.js:332-338`, `:931-943` | Shipped and covered by the mobile browser suite |
 | No client-side dedupe, no regex, no scope, no paging | `search-options.md` §4.2; `search-gaps.md` F2/G6/G14 | Server-owned shapes; the rejected list is §11.2 |
 
 §11 records each superseded decision as a conflict with evidence.
@@ -1564,7 +1564,7 @@ phone query at 860 / coarse 1023 (`foundations.md` §8.2).
 
 | Part | Desktop | Phone |
 |---|---|---|
-| Drawer | 240 column | `min(86vw, 340px)`; **Search is 100 %** (`style.css:7232`) |
+| Drawer | 240 column | `min(86vw, 340px)` for every view (`style.css:8900`) |
 | Header | 34, `‹` | 52, `×` (`activity.js:282-285`) |
 | Field | 36, `--text-ui` | 44, 16 px fixed |
 | Clear | 24 | 44; slot 48 |
@@ -1617,7 +1617,7 @@ Each names the file and the observable result. `style.css` is `static/css/style.
 | **AC22** | Idle is blank; whitespace-only sends no request; the query is not persisted | `activity.js`, `app.js` | `tests/dom/test_dom.js:2824-2834`; reload shows an empty field |
 | **AC23** | A response applies only if it belongs to the newest request | `activity.js` | `tests/dom/test_dom.js:2915-2940` |
 | **AC24** | 200 rows render and scroll; no spinner, no paging, no virtualisation | `activity.js` | A 200-match fixture renders 200 options; the list scrolls; the active row is in view |
-| **AC25** | Phone: the drawer is 100 % for Search, the field is focused, every target is 44, every field is 16 px, no horizontal page scroll | `style.css`, `mobile.js` | `tests/browser/test_mobile_browser.js:355-401`; manual at 390 |
+| **AC25** | Phone: the Search drawer uses the standard width, the field is focused, every target is 44, every field is 16 px, no horizontal page scroll | `style.css`, `mobile.js` | `tests/browser/test_mobile_browser.js:355-401`; manual at 390 |
 | **AC26** | At 140 and at `--font-scale: 1.3` the view has no horizontal scroll; below 199 the settings summary is clipped for AT and the badge is shown | `style.css` | Manual at 140; computed clip and badge display |
 | **AC27** | Every chrome control has a visible focus state in both themes | `style.css` | Tab through: header, input, clear, trigger, four filters, row, retry; the field uses the halo, everything else the 2 px ring |
 | **AC28** | Every transition has a reduced-motion twin | `style.css` | With `prefers-reduced-motion: reduce`, the chevron, clear, case, and segment transitions are `none` |

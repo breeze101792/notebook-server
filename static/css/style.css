@@ -8917,7 +8917,6 @@ body[data-theme="light"] #dw-designer-overlay {
     box-shadow: 0 12px 40px rgba(0, 0, 0, .45);
     transition: transform 220ms cubic-bezier(.2, .8, .2, 1);
   }
-  body.drawer-open[data-drawer-view="search"] #side-panel { width: 100%; }
   #side-panel.collapsed .side-panel-view:not([hidden]) { display: flex; }
   #side-panel.collapsed .panel-header { display: flex; }
   #side-panel.collapsed .expand-btn { display: none; }

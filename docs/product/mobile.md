@@ -85,9 +85,9 @@ Before this change the four-column shell collapsed the editor to 0 px on a phone
 
 ### M4 — Search
 
-1. The Search entry opens a full-screen sheet with the field ready for typing.
+1. The Search entry opens the drawer at the standard width with the field ready for typing.
 2. Typing queries the existing `/api/search` after one debounce interval. There is no request per keystroke and none for an empty query.
-3. Results are grouped by file with path, snippet, and the match marked. Tapping a hit closes the sheet, opens the note, scrolls the match into view, and marks it; the mark clears on the next navigation.
+3. Results are grouped by file with path, snippet, and the match marked. Tapping a hit closes the drawer, opens the note, scrolls the match into view, and marks it; the mark clears on the next navigation.
 4. No matches shows an empty state and keeps the query. A failed request shows an inline Retry and keeps the query and any results already shown.
 
 ### M5 — Quick capture

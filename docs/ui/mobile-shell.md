@@ -91,7 +91,6 @@ face — its sheet and the scrim cover the rail while it is open.
 | Slide | transform 220 ms `cubic-bezier(.2,.8,.2,1)`; visibility delayed 220 ms | `:7220-7233` |
 | Scrim | `#mobile-scrim`, `--m-scrim` .45, z 400 | `:7238-7242` |
 | Open | `body.drawer-open`; the panel is visible and slides in | `:7226-7233` |
-| Search view | drawer width 100 % | `:7234` |
 | Close | the panel header's `×` or a scrim tap | `mobile.js:332-360` |
 | Resize | none; the strip is hidden | `:7236` |
 
