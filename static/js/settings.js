@@ -1245,6 +1245,30 @@
     const confirm = viewerConfirmEl.value;
     viewerSaveBtn.disabled = !canEdit || newPw.length === 0 || newPw !== confirm;
   }
+  // Shared by the "Require a password to read" toggle's off path and the
+  // viewer "Remove" button: confirm, then clear the stored viewer hash.
+  // Returns false when the user cancels, so the toggle can restore itself.
+  async function clearViewerPassword() {
+    if (!authState || !authState.hasViewer) {
+      await refreshAuthState();
+      return false;
+    }
+    const ok = window.confirm(
+      "Remove the viewer password?\n\n" +
+      "Reads will no longer require a password. " +
+      "Anyone with the URL will be able to read the notebook. " +
+      "Writes still require the admin password.");
+    if (!ok) return false;
+    setAuthError("");
+    try {
+      await NB.api.saveAuthPasswords(null, null, "");
+      window.location.reload();
+      return true;
+    } catch (e) {
+      setAuthError(e.message || "Failed to clear viewer password");
+      throw e;
+    }
+  }
   async function refreshAuthState() {
     try { authState = await NB.api.getAuthStatus(); }
     catch (e) { authState = null; }
@@ -1414,23 +1438,26 @@
         await refreshAuthState();
         return;
       }
-      const ok = window.confirm(
-        "Remove the viewer password?\n\n" +
-        "Reads will no longer require a password. " +
-        "Anyone with the URL will be able to read the notebook. " +
-        "Writes still require the admin password.");
-      if (!ok) {
-        viewerToggleEl.checked = true;
-        return;
-      }
-      setAuthError("");
       try {
-        await NB.api.saveAuthPasswords(null, null, "");
-        window.location.reload();
+        const cleared = await clearViewerPassword();
+        if (!cleared) viewerToggleEl.checked = true;
       } catch (e) {
-        setAuthError(e.message || "Failed to clear viewer password");
         viewerToggleEl.checked = true;
       }
+    });
+  }
+
+  // Viewer "Remove": the same confirmed clear as the toggle's off path.
+  if (viewerRemoveBtn) {
+    viewerRemoveBtn.addEventListener("click", async () => {
+      if (viewerRemoveBtn.disabled) return;
+      viewerRemoveBtn.disabled = true;
+      try {
+        await clearViewerPassword();
+      } catch (e) {
+        /* the message is already shown by clearViewerPassword */
+      }
+      viewerRemoveBtn.disabled = false;
     });
   }
 

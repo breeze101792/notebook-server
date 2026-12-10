@@ -14,6 +14,12 @@ const { findChromium } = require("./chromium");
 
 const SUITES = [
   { name: "core UI", file: "test_core_ui_browser.js", port: 5080 },
+  /* The control matrix is not part of this list: it shards four browsers and
+   * a Flask server each, which does not fit a sequential runner, and its gate
+   * is red whenever the app has an unreachable control (that is the finding,
+   * not this runner's failure). Run it with `npm run test:browser:controls`.
+   * Every child here still runs in its own process group, so a timeout kills
+   * the Flask server and the browser with it instead of leaking them. */
   { name: "settings scroll", file: "test_settings_browser.js", port: 5076 },
   { name: "auth/export/PWA", file: "test_auth_export_browser.js", port: 5081 },
   { name: "AI/ACP/editor", file: "test_ai_editor_browser.js", port: 5086 },
@@ -54,18 +60,22 @@ function runSuite(suite) {
     console.log("\n============================================================");
     console.log("== " + suite.name + "  (" + suite.file + ", port " + suite.port + ")");
     console.log("============================================================\n");
+    const env = Object.assign({}, process.env, {
+      CHROMIUM_PATH: chromium,
+      PORT: String(suite.port),
+    });
+    if (suite.portBase) env.PORT_BASE = String(suite.portBase);
     const child = spawn(process.execPath, [path.join(__dirname, suite.file)], {
       cwd: path.resolve(__dirname, "..", ".."),
-      env: Object.assign({}, process.env, {
-        CHROMIUM_PATH: chromium,
-        PORT: String(suite.port),
-      }),
+      env,
       stdio: "inherit",
+      /* Own process group: a timeout must take the suite's servers with it. */
+      detached: true,
     });
     const timer = setTimeout(() => {
-      console.error("\n" + suite.name + " timed out; terminating.");
-      child.kill("SIGKILL");
-    }, 15 * 60 * 1000);
+      console.error("\n" + suite.name + " timed out; terminating its process group.");
+      try { process.kill(-child.pid, "SIGKILL"); } catch (_) { child.kill("SIGKILL"); }
+    }, suite.timeout || 15 * 60 * 1000);
     child.on("exit", (code, signal) => {
       clearTimeout(timer);
       resolve({ suite, code: code == null ? 1 : code, signal });

@@ -184,6 +184,8 @@ history and source material, not current specs.
 | [`testing/frontend.md`](testing/frontend.md) | The jsdom harness and the Playwright browser suites. |
 | [`testing/browser-audit.md`](testing/browser-audit.md) | The real-Chromium audit: coverage, defects found and fixed, and remaining decisions. |
 | [`testing/hybrid-regression-checklist.md`](testing/hybrid-regression-checklist.md) | The manual and automated hybrid edit-mode regression gate. |
+| [`testing/behaviour-spec.md`](testing/behaviour-spec.md) | Expected behaviour per capability — the correctness oracle — plus the silent-failure invariants. |
+| [`testing/control-matrix.md`](testing/control-matrix.md) | The coverage gate: every button, toggle and field, discovered and driven in a real browser. |
 | [`operations/development.md`](operations/development.md) | Repo layout, the change checklists, and conventions. |
 | [`operations/build.md`](operations/build.md) | `start.sh`, dependencies, vendoring, the two build artifacts, and the service worker. |
 

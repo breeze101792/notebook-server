@@ -21,6 +21,7 @@ surface:
 | Frontend browser (typography) | `tests/browser/test_typography_browser.js` | Computed type at S/M/L/XL across the side panels, Settings and dialogs | Hand-rolled `check()` harness |
 | Frontend browser (reader syntax) | `tests/browser/test_reader_syntax_browser.js` | One computed-style contract per markdown construct in the note body, plus a 51-property snapshot against `reader-syntax-baseline.json` | Hand-rolled `check()` harness |
 | Frontend browser (tabs view) | `tests/browser/test_tabs_view_browser.js` | The Tabs side-panel view: the eighth rail icon, one label edge and one trailing edge across every row state, drag-to-reorder and its pinned clamp, hiding the strip, the phone drawer | Hand-rolled `check()` harness |
+| Frontend browser (control matrix) | `tests/browser/test_controls_browser.js` + `tests/browser/matrix/controls.json` | Coverage of every interactive control: each button, menu item, tab, toggle, select, slider and field is discovered from the live DOM and driven in every surface state, with one row per control | Hand-rolled `check()` harness |
 
 The backend suite exercises routing, path safety, the atomic write paths, the
 auth layer, and the AI proxy end to end, with real loopback `HTTPServer`
@@ -129,6 +130,12 @@ forever.
   `test_reader_syntax_browser.js`, which pins one computed-style contract per
   markdown construct; the chrome's type rules belong in
   `test_typography_browser.js`.
+- **Frontend browser, control matrix,
+  `tests/browser/test_controls_browser.js`** — every new interactive control
+  in `templates/*.html` or built by a module: add its row to
+  `tests/browser/matrix/controls.json` with a `behaviour` anchor. A control
+  with no row fails the gate, so this is the only suite that may not be
+  skipped for a new button. See [`control-matrix.md`](control-matrix.md).
 - **Static, `tests/static/test_typography.js`** — any rule that adds,
   removes or retokenises a `font-size`. The check runs first in `npm test`
   and rejects a literal outside the four sanctioned categories. Its browser
@@ -152,6 +159,10 @@ forever.
 - [`hybrid-regression-checklist.md`](hybrid-regression-checklist.md) — the
   pre-change gate for `static/js/hybrid.js`: smoke set, AUTO/MANUAL/GAP
   checklist, coverage map, and ranked gaps.
+- [`behaviour-spec.md`](behaviour-spec.md) — expected behaviour per capability,
+  the silent-failure invariants, and the documented non-normal cases.
+- [`control-matrix.md`](control-matrix.md) — the coverage gate: every button,
+  toggle and field discovered from the live DOM and driven in a real browser.
 - [`../operations/development.md`](../operations/development.md) — repo
   layout, conventions, and the change checklists.
 - [`../architecture/backend.md`](../architecture/backend.md) — backend
