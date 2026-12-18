@@ -17,8 +17,8 @@ Every claim about current code cites `file:line`.
 
 ## 0. One-line definition
 
-A note can carry one tag — a name plus one of six palette colours — chosen
-from the tab's right-click menu. The colour marks the tab in the strip and
+A note can carry one tag — a name plus one of twelve palette colours or a
+custom colour pair — chosen from the tab's right-click menu. The colour marks the tab in the strip and
 the row in the Tabs view, and the assignment follows the file across devices
 and across an in-app rename or move.
 
@@ -29,9 +29,9 @@ and across an in-app rename or move.
 | ID | Decision | Why | Rejected alternative |
 | --- | --- | --- | --- |
 | D1 | **The tag is keyed by file path, not by tab slot.** `tabTags["notes/ledger.md"] = "finance"`. | `tabs.js:36-41` guarantees a path sits in exactly one place (pinned, the live strip, or one stored session), so a path key matches the model. The same note open in two sessions shows one colour, and pinned tabs need no special case. | Per-session tags (a second merge dimension, one more key per session record, no user-visible gain). |
-| D2 | **Two shared keys in workspace state**, next to `bookmarks`: `tabTags` (path → name) and `tagColors` (name → colour id). | Shares the existing sync loop, the same lock, the same revision map. | A third file, `tags.json`; a per-file sidecar; YAML front matter in the note (there is no front-matter support today, and it would change every rendered note). |
-| D3 | **A tag is created once and reused.** Colour is a property of the name, so re-colouring is one edit for every note that carries it. | Tags that only meant "a colour" would not group notes, which is the point of tagging related notes. | Six bare colour assignments with no name. |
-| D4 | **Fixed palette of six ids, mapped to CSS tokens.** No free hex, no colour input. | Every id has a light and a dark value chosen by `foundations.md`; a free hex would fail contrast in one theme and cannot be validated. | A colour picker. |
+| D2 | **Three shared keys in workspace state**, next to `bookmarks`: `tabTags` (path → name), `tagColors` (name → colour id), and `tagCustom` (name → `#rrggbb`). | Shares the existing sync loop, the same lock, the same revision map. The pair lives in its own map so a 12-id client that never sends the key cannot delete it (`_merge_map` keeps an absent key whole). | A third file, `tags.json`; a per-file sidecar; YAML front matter in the note (there is no front-matter support today, and it would change every rendered note); a free hex inside `tagColors`, which an old client would drop. |
+| D3 | **A tag is created once and reused.** Colour is a property of the name, so re-colouring is one edit for every note that carries it. | Tags that only meant "a colour" would not group notes, which is the point of tagging related notes. | Twelve bare colour assignments with no name. |
+| D4 | **A closed palette of twelve ids, plus one custom colour per tag.** Each id has one value, used in both themes; a custom colour is one hex the user picks, stored as a string. | A tag's colour is a property of the tag, not of the theme: the earlier per-theme values made the same tag look like two different colours. The value is validated for format only (`ui/tag-colours.md` §2). | A per-theme pair; a solver that derives one value from the other; a free hex inside `tagColors`. |
 | D5 | **Prune only against an authoritative tree**: boot normalise and the explicit `file:deleted` event. Not on every sidebar refresh. | `sidebar.js:1453` `refresh()` is not serialised, and the watcher fires `refreshTreeSoon` for the same move (`watcher.js:158-165`). An older tree can resolve last, prune a path that was just re-keyed, and the 250 ms write then publishes the loss (`app.js:54`). Bookmarks prune on every refresh because a lost row is visible and cheap to restore; a lost colour is invisible. | Copying `bookmarks.js:254`'s prune-on-refresh. |
 | D6 | **Special tabs can never carry a tag.** `§graph`, `§sessions`, `§search` and any future `§` id are refused by the module and hidden from the menu. | `known` accepts `§` ids everywhere (`app.js:1090`, `app.js:1915`), so the prune would never see them as unknown; a tag would outlive the tab and reappear on reopen. | Relying on the menu not being opened on a special tab. |
 | D7 | **The maps are bounded at the edge**, and a tag can be deleted outright. | `WORKSPACE_STATE_MAX_BYTES` is 256 KiB (`app.py:130`) and an over-cap state 400s forever (`app.py:2260-2287`). Without a delete, `tagColors` is append-only and nothing can shrink it. | Relying on the byte cap as the only bound. |
@@ -44,16 +44,22 @@ and across an in-app rename or move.
 ```json
 {
   "tabTags":   { "notes/ledger.md": "finance", "inbox/idea.md": "someday" },
-  "tagColors": { "finance": "green", "someday": "purple" }
+  "tagColors": { "finance": "green", "someday": "purple" },
+  "tagCustom": { "hardware": "#5ad0ff:#00639b" }
 }
 ```
 
 | Rule | Value |
 | --- | --- |
 | Key of `tabTags` | A note path relative to the workspace root, exactly as the tab strip holds it |
-| Value of `tabTags` | A tag name present in `tagColors` |
+| Value of `tabTags` | A tag name present in `tagColors` or `tagCustom` |
 | Key of `tagColors` | The tag name, trimmed |
-| Value of `tagColors` | One of `red`, `amber`, `green`, `blue`, `purple`, `slate` |
+| Value of `tagColors` | One of `red`, `orange`, `amber`, `yellow`, `green`, `teal`, `blue`, `indigo`, `purple`, `pink`, `brown`, `slate` |
+| Key of `tagCustom` | The tag name, trimmed |
+| Value of `tagCustom` | `#rrggbb`, lowercase; a stored `#dark:#light` pair migrates to its first value |
+
+A name present in both colour maps is custom; the `tagColors` entry is stale and
+the next new-client write removes it (`ui/tag-colours.md` §2 rule 1).
 
 An assignment whose name has no definition is dropped on read: both keys
 travel in one state object, so a definition cannot arrive later.
@@ -70,10 +76,10 @@ Limits, as named constants in `static/js/tags.js`:
 | Constant | Value | Enforced by |
 | --- | --- | --- |
 | `TAG_NAME_MAX` | 24 characters | `create()` truncates a longer paste, never rejects it (the `cleanSessionName` rule, `tabs.js:155`) |
-| `TAG_MAX_COUNT` | 24 | `create()` refuses with a notice; `set()` keeps the first 24 in stored order |
+| `TAG_MAX_COUNT` | 24 names across both colour maps | `create()` refuses with a notice; `set()` keeps the first 24 in stored order |
 | `TAG_ASSIGN_MAX` | 500 paths | `assign()` refuses with a notice; `set()` truncates |
-| `TAG_STATE_MAX` | 12 KiB of `JSON.stringify({tabTags, tagColors})` | `create()`, `setColor()` and `assign()` refuse a change that would exceed it; `set()` drops the newest stored entries until it fits |
-| `TAG_COLOR_IDS` | `["red","amber","green","blue","purple","slate"]` | `create()` rejects any other id; `set()` drops the entry |
+| `TAG_STATE_MAX` | 12 KiB of `JSON.stringify({tabTags, tagColors, tagCustom})` | `create()`, `setColor()` and `assign()` refuse a change that would exceed it; `set()` drops the newest stored entries until it fits |
+| `TAG_COLOR_IDS` | the twelve ids above | `create()` rejects any other id; `set()` drops the entry |
 
 `TAG_STATE_MAX` is the binding cap, not the counts. The server measures the
 workspace state with `json.dumps`, whose default `ensure_ascii=True` spends six
@@ -93,17 +99,21 @@ through `app.js`, and reads nothing from the DOM.
 
 ```js
 NB.tags = {
-  colorOf(path) -> "red" | … | ""     // never throws; "" for an untagged path
+  colorOf(path) -> spec | null        // never throws; null for an untagged path
+  specOf(name)  -> spec | null        // {kind:"preset", id} | {kind:"custom", color}
+  specKey(spec) -> "green" | "custom:#aabbcc:#ddeeff" | ""  // signatures and dedupe
+  paint(el, spec)                     // data-tag-color + the two custom properties
+  defs()        -> [{ name, spec }]   // both maps, stored order, custom precedence
   tagOf(path)   -> "finance" | ""
   colorIds()    -> ["red", …]          // for the menu and the dialog
-  create(name, colorId) -> { ok, code, name, created }  // created:false when the name exists
-  setColor(name, colorId) -> { ok, code, name } // re-colours; assignments untouched
+  create(name, spec) -> { ok, code, name, created }  // created:false when the name exists
+  setColor(name, spec) -> { ok, code, name } // re-colours; clears the other map; assignments untouched
   renameTag(oldName, newName) -> { ok, code, name } // atomic; retargets every assignment
   assign(path, tagName) -> { ok, code, name }   // refuses a special path and the caps
   clear(path) -> boolean
   deleteTag(tagName) -> boolean        // drops the definition and every assignment
-  entries(known) -> [{ name, color, paths }]   // stored order; paths filtered by known
-  get()         -> { tabTags, tagColors }   // deep copy, insertion order preserved
+  entries(known) -> [{ name, spec, paths }]   // stored order; paths filtered by known
+  get()         -> { tabTags, tagColors, tagCustom }   // deep copy, insertion order preserved
   set(state)                           // sanitise + deep-copy + install + emit, no persist
   prune(known)                         // known(path) predicate; drops unknown paths
   rekey(from, to)                      // prefix re-key, the bookmarks.js:441 rule
@@ -117,13 +127,13 @@ NB.tags = {
 | The result object is `{ok, code, name}`, like `validateSessionName` (`tabs.js:172`). Codes: `""`, `"name_empty"`, `"name_taken"`, `"tag_full"`, `"assign_full"`, `"state_full"`, `"special_path"`, `"missing_tag"`, `"read_only"`. `name` is the resolved stored spelling, so a case-insensitive reuse returns the existing one. `"name_taken"` carries the message `That tag already exists.`; it is the only rename-specific refusal. | `tags.js` |
 | `renameTag(oldName, newName)` is one atomic mutation: it rewrites the key in `tagColors` **in place** (position and colour preserved) and every `tagTags` value that matches the old name case-insensitively, then commits once, so one write reaches the wire. Validation is create's: trim, `TAG_NAME_MAX`, non-empty, case-insensitive uniqueness against every other tag. A name differing only in case is a legal rename and rewrites the stored spelling. Renaming a tag to its own name is an `ok` no-op; renaming to an unknown tag is `"missing_tag"`; the `TAG_STATE_MAX` check applies because a longer name grows the state. | `tags.js` |
 | `create()` reports `created: false` when the name already resolves. The two surfaces use that differently: the strip's `New tag…` reuses the existing tag and assigns it to the note; the Tags view's `+` treats it as `"name_taken"` (`That tag already exists.`) and stops before the colour step, because a manager's "new tag" that silently does nothing is a dead control. | `tags.js`, `tabs.js`, `tags-view.js` |
-| `entries(known)` returns `[{ name, color, paths }]` in `tagColors`' stored order, with every path the predicate rejects dropped and `paths` in `tabTags`' stored order. The view passes the same tree predicate the boot prune uses, so a note deleted outside the app stops being listed (and counted) before the next boot; an empty tree means "not loaded", so nothing is filtered. The view sorts `paths` by base name for display; `entries()` does not sort. | `tags.js`, `tags-view.js` |
+| `entries(known)` returns `[{ name, spec, paths }]` in `defs()`' stored order — `tagColors` order, then `tagCustom`-only names — with every path the predicate rejects dropped and `paths` in `tabTags`' stored order. The view passes the same tree predicate the boot prune uses, so a note deleted outside the app stops being listed (and counted) before the next boot; an empty tree means "not loaded", so nothing is filtered. The view sorts `paths` by base name for display; `entries()` does not sort. | `tags.js`, `tags-view.js` |
 | `messageFor(code)` returns the same sentence the `tags:notice` path emits for a refusal code, so a dialog can show it inline without a second copy. `""` means no message. | `tags.js` |
-| User mutations persist via `NB.app.setTabTags({ tabTags, tagColors })`, which mirrors into `cfg` and calls `persistConfig()` — the `setBookmarks` shape (`app.js:2294`). | `app.js` |
+| User mutations persist via `NB.app.setTabTags({ tabTags, tagColors, tagCustom })`, which mirrors into `cfg` and calls `persistConfig()` — the `setBookmarks` shape (`app.js:2294`). | `app.js` |
 | `set()` is the boot/remote path and does **not** persist. `applyConfig` calls it with the loaded `cfg` next to the bookmarks seed (`app.js:705-712`), so tags render before the first poll and the boot prune sees them. | `app.js` |
-| `set()` sanitises: string keys and values only, `§` keys dropped, unknown colour ids dropped, assignments to undefined tags dropped, caps applied, stored order preserved. It installs a deep copy, so `cfg`, `lastServerState` and the module never share an object. | `tags.js` |
+| `set()` sanitises: string keys and values only, `§` keys dropped, unknown colour ids and malformed pairs dropped (a valid preset for the same name survives), assignments to undefined tags dropped, the 24 cap applied to the union, stored order preserved. It installs a deep copy, so `cfg`, `lastServerState` and the module never share an object. | `tags.js` |
 | Order is preserved as stored. `stateKey` is `JSON.stringify` and therefore order-sensitive (`app.js:1030`); sorting the maps would make every adopt look dirty and bump a revision. | `tags.js`, `app.js` |
-| `setColor` is one write: it replaces one value in `tagColors` and emits once. No assignment changes, and every note carrying the tag repaints on the same render. | `tags.js` |
+| `setColor` is one write: a preset replaces one value in `tagColors` and deletes any custom value for the name; a custom pick deletes the preset entry and stores the hex. It emits once, no assignment changes, and every note carrying the tag repaints on the same render. | `tags.js` |
 
 An untagged path is simply absent. There is no `"none"` value.
 
@@ -152,17 +162,17 @@ The adopt loop splits by key kind:
 | Key kind | Keys | Copy rule |
 | --- | --- | --- |
 | Lists | `pinnedFiles`, `bookmarks`, `recentFiles`, `pinnedFolders` | `Array.isArray(v) ? v : []` (unchanged) |
-| Map | `tabTags`, `tagColors` | `v && typeof v === "object" && !Array.isArray(v) ? v : {}` |
+| Map | `tabTags`, `tagColors`, `tagCustom` | `v && typeof v === "object" && !Array.isArray(v) ? v : {}` |
 
 After the copy, and before the session rebuild, `app.js` calls
-`NB.tags.set({ tabTags: cfg.tabTags, tagColors: cfg.tagColors })`.
+`NB.tags.set({ tabTags: cfg.tabTags, tagColors: cfg.tagColors, tagCustom: cfg.tagCustom })`.
 
 `app.js:1098-1102` rebuilds `cfg.sessions` and `cfg.pinnedFiles` from the
-model after an adopt. It must **not** rebuild `cfg.tabTags` / `cfg.tagColors`
-from `NB.tags`: `set()` installs the server's order unchanged, a rebuild could
+model after an adopt. It must **not** rebuild `cfg.tabTags` / `cfg.tagColors` /
+`cfg.tagCustom` from `NB.tags`: `set()` installs the server's order unchanged, a rebuild could
 reorder it, and `stateKey` would then report a diff on every adopt.
 
-`syncProjection` (`app.js:1039-1049`) includes both maps, or a peer's
+`syncProjection` (`app.js:1039-1049`) includes all three maps, or a peer's
 tag-only change would be swallowed by the "nothing changed" early return
 (`app.js:1068`). They are also added to `WORKSPACE_STATE_KEYS` and
 `WORKSPACE_SHARED_KEYS` (`app.js:24-32`).
@@ -228,16 +238,19 @@ order-sensitive `stateKey` does not see a reshuffle.
 
 ### 5.3 Post-merge reconciliation
 
-The two maps merge independently, so a delete on one device and an assignment
-on another can produce `tabTags[Q] = "finance"` with no `tagColors["finance"]`.
-`_reconcile_tags(state)` runs once after both merges: drop every `tabTags`
-entry whose name is not a key of `tagColors`, drop every `tagColors` entry
-whose value is not one of the six ids, and collapse names that differ only in
-case — the first spelling in stored order wins, assignments are retargeted onto
-it, and the other spellings are dropped. The server never returns or stores a
-dangling assignment or two spellings of one tag, so the client's "dropped on
-read" rule and the server agree, and a later `create("finance", …)` cannot
-silently re-tag the note or address the wrong definition.
+The maps merge independently, so a delete on one device and an assignment on
+another can produce `tabTags[Q] = "finance"` with no definition, or the same
+name can arrive as a preset on one device and a pair on another.
+`_reconcile_tags(state)` runs once after the merges: it builds one definition
+set from `tagColors` ∪ `tagCustom` with custom precedence, keeps only names
+that carry a valid id or a valid `#rrggbb` colour, drops a malformed value
+while keeping a valid preset for the same name, removes the stale preset entry
+for a custom name, and collapses names that differ only in case — the first
+spelling in stored order wins and assignments are retargeted onto it. The
+server never returns or stores a dangling assignment, two spellings of one tag,
+or a name in both colour maps, so the client's "dropped on read" rule and the
+server agree, and a later `create("finance", …)` cannot silently re-tag the
+note or address the wrong definition.
 
 `_reconcile_tags` is also the only reason a hand-edited non-object map cannot
 reach the client: `_merge_map`'s guard already keeps `current` on a non-dict
@@ -287,18 +300,18 @@ This document owns only the mechanism:
 
 | Surface | Mechanism |
 | --- | --- |
-| Tab node | `tabs.js` `render()` (`tabs.js:652`) sets `data-tag-color="<id>"` on the `.tab` node when `NB.tags.colorOf(path)` is non-empty, and sets `data-tag="<name>"` for tests. Absent attribute means untagged. |
+| Tab node | `tabs.js` `render()` (`tabs.js:652`) calls `NB.tags.paint(tab, colorOf(path))`, which sets `data-tag-color="<id>"` (or `"custom"` plus the inline `--tag-custom`), and sets `data-tag="<name>"` for tests. Absent attribute means untagged. |
 | Special tabs | Never set: D6. |
 | Tab menu | `tabMenuItems` (`tabs.js:1705`) gains one `Tag ▸` submenu after Pin/Unpin, for file tabs only. Its rows: the tag list, `Tag colour ▸` (re-colour the current tag, `setColor`), `New tag…`, `Clear tag`, and `Delete tag ▸` — a second flyout listing **every** defined tag, so a tag no note carries can still be deleted (D7). `NB.menu` already supports `item.submenu` (`menu.js:163`, `:187`, `:211`). |
 | Read-only pages | The whole `Tag ▸` item is `disabled` with `title: "Read-only: tags can’t be changed."` when `NB.pageRole() !== "admin"`, the `Move to session` precedent (`tabs.js:1693-1698`). `tags.js` also refuses a mutation in that state, so a viewer cannot apply a tag that the next poll would revert. |
 | Phone | The tab menu's item is omitted entirely when `NB.mobile.isOn()`, including from the Tabs-view row menu, which is the same `tabMenuItems` list through `NB.tabs.openTabMenu` (`tabs-view.js:496-507`): a phone cannot assign a tag to a note. The **Tags view** (§7.1) is available on the phone through the More sheet and can manage the set, because it has a kebab control and does not depend on `contextmenu`. |
 | Tabs view | `tabs-view.js` paints the same `data-tag-color` on the row from `NB.tags.colorOf(row.path)`. |
 | Tags view | The tenth activity-bar view, id `tags`, left rail, label `Tags`, icon `nb-icon-tag`. `tags-view.js` owns the header, the rows and the expansion; every mutation goes through `NB.tags`, so it persists and re-renders exactly like the strip. Pixels are owned by [`ui/tags-view.md`](../ui/tags-view.md). |
-| Menu swatch | `menu.js` `buildButton` (`menu.js:192-207`) gains an optional `item.swatch = "<id>"`, rendered as a `<span class="menu-swatch" data-tag-color="<id>">` before the label. This is the only change to the shared menu module and is documented in `context-menus.md`. |
-| Tag dialog | `#tag-dialog` + `static/js/tag-dialog.js` (`NB.tagDialog.open({mode, name, color, onPick})`) is the one create/edit form, opened by the tab menu's `New tag…`, the view's `+` and the view's `Rename…`. It owns no tag state; it calls `NB.tags` and shows the result inline. Pixels and ARIA are owned by [`ui/tag-dialog.md`](../ui/tag-dialog.md). |
+| Menu swatch | `menu.js` `buildButton` (`menu.js:192-207`) gains an optional `item.swatch`, a colour spec, painted with `NB.tags.paint` before the label; `rainbowSwatch: true` draws the `Custom…` ring. This is the only change to the shared menu module and is documented in `context-menus.md`. |
+| Tag dialog | `#tag-dialog` + `static/js/tag-dialog.js` (`NB.tagDialog.open({mode, name, color, onPick})`) is the one create/edit form, opened by the tab menu's `New tag…`, the view's `+` and the view's `Rename…`. `color` and `onPick` carry the same spec: `{kind:"preset", id}` or `{kind:"custom", color}`. It owns no tag state; it calls `NB.tags` and shows the result inline. Pixels and ARIA are owned by [`ui/tag-dialog.md`](../ui/tag-dialog.md). |
 
 The submenu's contents are specified in `ui/tab-bar.md` §5.5; the state it
-needs is `tagOf(path)`, `colorIds()` and the tag list.
+needs is `tagOf(path)`, `specOf(name)`, `colorIds()` and the tag list.
 
 The Sessions page (`sessions-page.js`) and the Search results do not show
 tags. Out of scope, §10.
@@ -379,7 +392,8 @@ script tag and the `PRECACHE` entry.
 - No tag hierarchy, tag search, tag editor page, or tag list panel.
 - No tag on a special tab, a session, a folder, or a search result.
 - No per-session tag, and no tag-based bulk close.
-- No colours outside the six ids; no colour input in Settings.
+- No thirteenth id and no free hex in `tagColors`; a per-tag custom colour lives in `tagCustom`.
+  Settings still owns no tag state and gains no colour input (`ui/tag-colours.md`).
 - No tag action in the tab strip or the Tabs-view row menu on a phone; the Tags view is the phone's management surface (§7.1).
 - No tag on the Sessions page cards.
 - No front matter, sidecar file, or per-file metadata in the note itself.
@@ -394,21 +408,21 @@ script tag and the `PRECACHE` entry.
 
 | File | Change |
 | --- | --- |
-| `static/js/tags.js` | new — the model, caps, sanitise, prune, rekey |
+| `static/js/tags.js` | new — the model, the two colour maps, `defs`/`specOf`/`paint`, caps, sanitise, prune, rekey |
 | `static/js/tag-dialog.js` | new — the shared create/edit form (`#tag-dialog`, `NB.tagDialog`) |
 | `static/js/tags-view.js` | new — the Tags view: header, rows, counts, expansion, row menu, kebab on the phone |
 | `static/js/activity.js` | register the tenth view (`tags`) |
 | `templates/_side_panels.html` | the `#tags-view` host, rendered once |
 | `templates/index.html` | the `nb-icon-tag` symbol, the `tags-view.js` script, and the `tags.js` script before `tabs.js` |
 | `app.py` | `_ACTIVE_VIEWS` gains `tags` |
-| `static/js/app.js` | `DEFAULTS`, `WORKSPACE_STATE_KEYS`, `WORKSPACE_SHARED_KEYS`, `syncProjection`, `stateKey` default materialisation, the adopt copy rule, the `applyConfig` boot seed, `setTabTags`, the boot prune call |
+| `static/js/app.js` | `DEFAULTS`, `WORKSPACE_STATE_KEYS`, `WORKSPACE_SHARED_KEYS`, `WORKSPACE_MAP_KEYS` (all three maps), `syncProjection`, `stateKey` default materialisation, the adopt copy rule, the `applyConfig` boot seed, `setTabTags`, the boot prune call |
 | `static/js/tabs.js` | `data-tag-color` in `render()`, the `Tag ▸` submenu (including `Delete tag ▸`), the read-only and phone gates, the `tags:changed` and `tags:notice` listeners, guards for a missing module |
 | `static/js/tabs-view.js` | row colour dot |
-| `static/js/menu.js` | optional `item.swatch` |
-| `static/css/style.css` | the six palette tokens per theme, the mark rules (values from `ui/foundations.md`), and the flyout's `max-height`/`overflow-y` |
+| `static/js/menu.js` | optional `item.swatch` (a colour spec) and `rainbowSwatch` |
+| `static/css/style.css` | the twelve palette tokens per theme, the id and `custom` mark rules (values from `ui/foundations.md`), the picker's panel and ring, and the flyout's `max-height`/`overflow-y` |
 | `templates/index.html` | `<script src="/static/js/tags.js">` before `tabs.js` |
 | `static/sw.js` | `CACHE` bump and `PRECACHE` entry |
-| `app.py` | `_merge_map`, `_reconcile_tags`, the two keys in `_merge_workspace_state`, the removed verbatim fast path, and both keys in `_WORKSPACE_SCOPED_CONFIG_KEYS` (`app.py:152-156`) so a whole-blob `POST /api/config` strips them |
+| `app.py` | `_merge_map`, `_reconcile_tags` (the union, custom precedence, pair format), the three keys in `_merge_workspace_state`, the removed verbatim fast path, and all three in `_WORKSPACE_SCOPED_CONFIG_KEYS` (`app.py:152-156`) so a whole-blob `POST /api/config` strips them |
 | `tests/test_app.py` | the §5.4 table |
 | `tests/dom/test_dom.js` | harness registration and the DOM rows in §9 |
 | `tests/browser/test_tabs_view_browser.js` | the submenu run |

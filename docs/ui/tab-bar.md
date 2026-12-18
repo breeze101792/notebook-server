@@ -12,7 +12,7 @@ workspace picker, and the outline view's contents are out of scope.
 
 Reference mockup: [`tab-bar-mockup.html`](tab-bar-mockup.html) — dark and light, thirteen boards:
 bar states (zero, one, only pinned), five mixed tabs, pinned region, overflow, tab anatomy, state
-row, drag, ghost mid-close, the menu, the tag band with the `Tag ▸` flyout, the six-swatch step,
+row, drag, ghost mid-close, the menu, the tag band with the `Tag ▸` flyout, the colour step,
 the 861 boundary, and the 390 phone.
 
 **Normative source.** This document is the single source of truth for the strip's structure,
@@ -434,8 +434,8 @@ the limit `context-menus.md` §7 sets. Contents, in this order:
 | Row | Enabled when | What one line says it does |
 |---|---|---|
 | One row per defined tag: its name + a swatch | always | Assigns that tag to this note, replacing whatever it carried. Stored order, at most 24 rows (`TAG_MAX_COUNT`). |
-| `Tag colour ▸` | the tab carries a tag | Six swatches, `NB.tags.colorIds()` order, same rows as §5.5.2 step 2. Picking one calls `setColor(<current name>, <id>)` and repaints this tab and every other note with that tag. Disabled with `title: "This tab has no tag"` when the tab is untagged. |
-| `New tag…` | always | Asks for a name, then for one of six colours; creates the tag and assigns it here (§5.5.2). |
+| `Tag colour ▸` | the tab carries a tag | Twelve swatches, `NB.tags.colorIds()` order, same rows as §5.5.2 step 2. Picking one calls `setColor(<current name>, <id>)` and repaints this tab and every other note with that tag. Disabled with `title: "This tab has no tag"` when the tab is untagged. |
+| `New tag…` | always | Asks for a name and a colour — one of twelve ids or `Custom…`; creates the tag and assigns it here (§5.5.2). |
 | `Clear tag` | the tab carries a tag | Removes the assignment from this note. The tag and every other note that carries it are untouched. Disabled with `title: "This tab has no tag"` when the tab is untagged. |
 | `Delete tag ▸` | `tagColors` is non-empty | A second flyout listing **every** defined tag — swatch, name, stored order, at most 24 — so a tag no note carries can still be deleted. Each row is `danger`. Picking one deletes that tag and every assignment, on every note; the pick is the confirmation, with no second dialog. |
 
@@ -468,17 +468,17 @@ Rules:
 - **The menu closes before `prompt()` runs** — `NB.menu` closes with reason `"pick"` and then calls
   the handler (`menu.js:203`), so the dialog never competes with the menu for focus.
 
-### 5.5.2 The six-swatch step
+### 5.5.2 The colour step
 
 **Amended by [`tag-dialog.md`](tag-dialog.md).** Tag creation is now one dialog: `New tag…` opens
-`#tag-dialog` with the name and the six colours in one form, and a refusal is shown inline. The
+`#tag-dialog` with the name and the colour in one form, and a refusal is shown inline. The
 step described below survives only as the `Tag colour ▸` flyout, which re-colours the tag already
 on the note. Read the rest of this section with that substitution.
 
 | Step | What happens |
 |---|---|
 | 1. Name | `prompt()` with an empty field; a longer paste is truncated to 24 characters, never rejected (`TAG_NAME_MAX`). A cancelled dialog or a blank name ends the flow: nothing is created and the tab keeps its tag. |
-| 2. Colour | A second `NB.menu` at the tab's rect's bottom-left (the §5.5 zero-coordinate anchor), `label: 'Colour for "<name>"'`, `focusFirst: true`, six rows in `NB.tags.colorIds()` order: `Red`, `Amber`, `Green`, `Blue`, `Purple`, `Slate`. Each row is `{ label, swatch: "<id>" }` (§5.5.3). |
+| 2. Colour | A second `NB.menu` at the tab's rect's bottom-left (the §5.5 zero-coordinate anchor), `label: 'Colour for "<name>"'`, `focusFirst: true`, twelve rows in `NB.tags.colorIds()` order: `Red`, `Orange`, `Amber`, `Yellow`, `Green`, `Teal`, `Blue`, `Indigo`, `Purple`, `Pink`, `Brown`, `Slate`, then a separator and `Custom…`. Each preset row is `{ label, swatch: spec }`; the custom row has `rainbowSwatch: true` and opens the dialog (§5.5.3, [`tag-colours.md`](tag-colours.md) §4.2). |
 | 3. Apply | Picking a colour creates the definition and assigns it to this note. |
 
 - **An existing name never reaches step 2: creation assigns, it never re-colours.** The colour is a
@@ -491,14 +491,16 @@ on the note. Read the rest of this section with that substitution.
   does not grow a second key. The comparison is on the trimmed name.
 - **`Esc`, an outside click, or a cancelled `prompt()` create nothing.** Focus returns to the tab
   through the open menu's `onClose`, so a keyboard user is not dropped at the top of the document.
-- **No modal and no colour input.** `prompt()` plus a menu of six swatches is the whole surface;
-  there is no free hex and no seventh swatch (`../architecture/tab-tags.md` §10). The destructive
+- **No inline colour form.** `prompt()` plus a menu of twelve swatches is the whole surface; the
+  thirteenth row is `Custom…`, which opens the dialog that owns the pair. There is no free hex in
+  `tagColors` and no form inside the menu (`../architecture/tab-tags.md` §10,
+  [`tag-colours.md`](tag-colours.md) §4.2). The destructive
   path has the same shape: `Delete tag ▸` picks a name from a list and asks nothing further
   (§5.5.1), because the row the user picks is the fact being confirmed.
 
 ### 5.5.3 The swatch
 
-Every row in the tag list, in `Tag colour ▸`, in `Delete tag ▸` and in the six-swatch step carries
+Every row in the tag list, in `Tag colour ▸`, in `Delete tag ▸` and in the colour step carries
 `item.swatch = "<colour id>"`. It is the one field this feature adds to `NB.menu`; its markup, its
 rule, and its "no keyboard meaning" contract are owned by
 [`context-menus.md`](../architecture/context-menus.md) §2.2.1 and §5.2.
@@ -730,7 +732,7 @@ Not added: `--tab-close-hit` (`--control-h-sm`), `--tab-focus-offset` (`--focus-
 a dirty-dot size (`--space-2`), a tab radius (`--radius-sm`), an accent-on-wash colour (there is no
 such state), or a second opacity for the ghost (the ghost fades through its keyframes).
 
-The six tag colours are **not** additions here: they are `foundations.md` §3.7 tokens, and the mark
+The ten tag colours are **not** additions here: they are `foundations.md` §3.7 tokens, and the mark
 reads only `--tag-color`, which the id attribute sets. §12.2 adds the one rule this document owns.
 
 `--tab-min-width`, `--tab-width`, `--tab-max-width`, `--tab-release-*` and `--tab-close-*` stay
@@ -941,10 +943,10 @@ Each is testable and names the file and the observable result. `style.css` is
 | **AC24** | The band is painted from the attribute alone | `static/css/style.css`, `static/js/tabs.js` | A tagged file tab carries `data-tag-color` and `data-tag`; an untagged tab and a `§graph` tab carry neither; a ghost node carries neither. `tests/dom/test_dom.js` |
 | **AC25** | The tag is in the accessible name | `static/js/tabs.js` | A pinned dirty tag's `aria-label` ends `, tag finance`; clearing the tag drops the phrase and keeps the other three. `tests/dom/test_dom.js` |
 | **AC26** | `Tag ▸` exists on a file tab only and lists the five rows of §5.5.1 | `static/js/tabs.js` | On a file tab the flyout holds the tag rows, `Tag colour ▸`, `New tag…`, `Clear tag` and `Delete tag ▸` in that order; on `§graph` no `Tag` button exists; on an untagged tab `Tag colour ▸` and `Clear tag` are disabled with their titles, while `Delete tag ▸` is enabled whenever `tagColors` is non-empty. `tests/dom/test_dom.js` |
-| **AC27** | The six-swatch step creates once and never re-colours | `static/js/tags.js`, `static/js/tabs.js` | With `prompt` stubbed to `finance`, six rows in `NB.tags.colorIds()` order each carry a swatch; picking green defines `finance` → green and assigns it; a second run of the same name skips the colour step and keeps green. `tests/dom/test_dom.js` |
+| **AC27** | The twelve-swatch step creates once and never re-colours | `static/js/tags.js`, `static/js/tabs.js` | With `prompt` stubbed to `finance`, twelve rows in `NB.tags.colorIds()` order each carry a swatch; picking green defines `finance` → green and assigns it; a second run of the same name skips the colour step and keeps green. `tests/dom/test_dom.js` |
 | **AC28** | A cancelled step creates nothing | `static/js/tabs.js` | `prompt` returning `null`, and `Esc` on the swatch menu, both leave `tabTags` and `tagColors` unchanged and return focus to the tab. `tests/dom/test_dom.js` |
 | **AC29** | The phone reads a tag and cannot change one | `static/css/style.css`, `static/js/tabs-view.js` | At 390 `#tab-bar` is `display: none`; a tagged note's drawer row paints its dot; the row menu, where it opens, carries no `Tag ▸` item because `NB.mobile.isOn()` is true (AC33). `tests/browser/test_tabs_view_browser.js` |
-| **AC30** | `Tag colour ▸` re-colours every note that carries the tag, and a name differing only in case reuses the stored tag | `static/js/tags.js`, `static/js/tabs.js` | With `finance` green on two open notes: `Tag colour ▸` on one lists six swatches, picking red calls `NB.tags.setColor("finance", "red")`, `tagColors` keeps one key, both assignments are unchanged, and both tabs and both Tabs rows carry `data-tag-color="red"` in the same render. Then `New tag…` with `Finance` while `finance` exists: no second key, no colour step, and the note is assigned `finance` with its stored colour. `tests/dom/test_dom.js` |
+| **AC30** | `Tag colour ▸` re-colours every note that carries the tag, and a name differing only in case reuses the stored tag | `static/js/tags.js`, `static/js/tabs.js` | With `finance` green on two open notes: `Tag colour ▸` on one lists twelve swatches and `Custom…`, picking red calls `NB.tags.setColor("finance", {kind:"preset", id:"red"})`, `tagColors` keeps one key, both assignments are unchanged, and both tabs and both Tabs rows carry `data-tag-color="red"` in the same render. Then `New tag…` with `Finance` while `finance` exists: no second key, no colour step, and the note is assigned `finance` with its stored colour. `tests/dom/test_dom.js` |
 | **AC31** | `Delete tag ▸` deletes a tag that no note carries | `static/js/tags.js`, `static/js/tabs.js` | With `someday` defined and assigned to no note: `Delete tag ▸` is enabled, lists `someday` with its swatch, and one pick removes the `tagColors` key and every assignment with no second dialog; the definitions map shrinks by one. With `tagColors` empty the item is disabled. `tests/dom/test_dom.js` |
 | **AC32** | A read-only role cannot change a tag | `static/js/tabs.js`, `static/js/tags.js` | With `NB.pageRole() !== "admin"` the `Tag ▸` item is `disabled` with `title: "Read-only: tags can’t be changed."`, and `assign`, `setColor` and `deleteTag` are refused, so nothing is applied and nothing is reverted by the next poll. `tests/dom/test_dom.js` |
 | **AC33** | A phone has no tag action | `static/js/tabs.js` | With `NB.mobile.isOn()` true, `tabMenuItems` contains no `Tag ▸` entry, so neither the strip's menu nor the Tabs-view row menu (the same list through `NB.tabs.openTabMenu`) can change a tag. `tests/dom/test_dom.js` |
@@ -1008,7 +1010,7 @@ Two smaller findings, not conflicts:
 
 ## 12. The tag mark
 
-A note carries at most one tag, a name plus one of six palette colours
+A note carries at most one tag, a name plus one of twelve palette colours or a custom pair
 ([`../architecture/tab-tags.md`](../architecture/tab-tags.md) §0). The strip paints that colour as
 a band on the tab. This section owns the pixels; `tab-tags.md` owns the model.
 
@@ -1081,8 +1083,8 @@ where something could collide are settled here:
 
 | State | The band |
 |---|---|
-| Rest | `--tag-color` on `--surface-raised`; the lowest pair is dark purple at 5.62:1 (`foundations.md` §3.7) |
-| Hover | unchanged colour on the `--accent-soft` wash; lowest 4.57:1 |
+| Rest | `--tag-color` on `--surface-raised`, with a 1 px `--tag-outline` hairline under the band; the token flips with the theme, the fill never does (`foundations.md` §3.7) |
+| Hover | unchanged colour on the `--accent-soft` wash; the hairline carries the band's edge |
 | Active | unchanged colour on `--surface-page`; the band is clear of the `--accent` border above it |
 | Dirty | unchanged; the 8 px dirty dot is inline at the label's start, 1 gap and one line box below the band, so the two never touch |
 | Conflict | unchanged; the conflict glyph is inline in the label (`tabs.js:717-727`) |
@@ -1100,14 +1102,15 @@ where something could collide are settled here:
 | The mark | A pseudo-element: it never enters the accessibility tree, so there is nothing to hide and no `role` on it |
 | The name | The tag's name is the last phrase of the tab's accessible name, `, tag {name}` (§7.2), so a screen reader hears the tag without the colour. The same phrase is in the Tabs view row (`tabs-view.md` §7) |
 | `title` | Unchanged: the full path, set in `render()` (`tabs.js:667`). The tag name is not repeated there |
-| Keyboard | No key is bound. The tag is set from the menu, which `Shift+F10` opens (§5.6); `Tag` is one arrow stop (§5.5.1) and the six-swatch step takes focus itself (§5.5.2) |
-| Colour alone | The mark is colour-only by design (six fixed ids, no glyph: D4). The name is the redundant channel, and the menu marks the current tag by name, not by colour (§5.5.1). A glyph per tag is P1 below |
+| Keyboard | No key is bound. The tag is set from the menu, which `Shift+F10` opens (§5.6); `Tag` is one arrow stop (§5.5.1) and the colour step takes focus itself (§5.5.2) |
+| Colour alone | The mark is colour-only by design (a closed id set plus one stored pair, no glyph: D4). The name is the redundant channel, and the menu marks the current tag by name, not by colour (§5.5.1). A glyph per tag is P1 below |
 
 ### 12.5 What the tag never touches
 
 - **No layout, ever.** No slot, no gap, no padding, no rail, no frozen width (§12.1).
-- **No new colour.** Six ids, two values each, `foundations.md` §3.7. A seventh or a free hex is out
-  (`tab-tags.md` §10).
+- **No new id.** Twelve ids, one value each, `foundations.md` §3.7. A thirteenth or a free hex in
+  `tagColors` is out; the one custom pair per tag lives in `tagCustom` and paints the same band
+  ([`tag-colours.md`](tag-colours.md) §2).
 - **No second surface.** The band is the strip; the dot is the Tabs row (`tabs-view.md` §4.1); the
   swatch is the menu (`context-menus.md` §2.2.1). No chip, no badge, no tag row in the panel.
 - **No mark on the Sessions page, the Search results, a folder or a session card**
@@ -1134,7 +1137,7 @@ it measures, so "same pixels" is a claim on record rather than an assumption.
 | E1 | `.tab[data-tag-color]` gains `position: relative` | The band must be out of the flex row (§12.1) | 0 px: no in-flow box; the tab's own used width, rails and frozen widths are unchanged |
 | E2 | The 2 px tag band | A tag needs a visible mark and the tab has no slot to give | 0 px |
 | E3 | The accessible name gains `, tag {name}` | Foundations §3.4: identity is never colour alone | 0 px |
-| E4 | The `Tag ▸` item, its flyout and the six-swatch step | The feature has no other entry point | 0 px on the strip; the menu is `NB.menu`'s box, and one more item is 32 px of menu height while it is open |
+| E4 | The `Tag ▸` item, its flyout and the colour step | The feature has no other entry point | 0 px on the strip; the menu is `NB.menu`'s box, and one more item is 32 px of menu height while it is open |
 | E5 | The focus ring's top stroke crosses the band's top pixel on a keyboard-focused tagged tab | Both live on the tab's edge; moving the band inward would put it on the label's line box | −1 px of band under the ring, on focus only |
 | E6 | A tagged ghost shows no band | The ghost is built from the closed tab's label only (`tabs.js:611-624`); a mark inside it would animate away from a tab that is already gone | none |
 
@@ -1144,7 +1147,7 @@ it measures, so "same pixels" is a claim on record rather than an assumption.
 
 | # | Proposal | Why it would help | Why it is not applied |
 |---|---|---|---|
-| P1 | A glyph per tag inside the band | Colour-only fails a red-green colour-blind user | The palette is six fixed ids (D4) and the band is 2 px tall; the tag name already rides in the accessible name and in the menu's `Current` row (§12.4) |
+| P1 | A glyph per tag inside the band | Colour-only fails a red-green colour-blind user | The palette is twelve fixed ids (D4) and the band is 2 px tall; the tag name already rides in the accessible name and in the menu's `Current` row (§12.4) |
 | P2 | The tag name printed on the tab when the label is short | Reads the tag without opening the menu | It competes with the file name inside 102 px (§12.1) and needs an overflow rule the label already solves |
 | P3 | A left-edge ribbon instead of the top band | Taller mark on a 120 px tab | It would share a shape with the Tabs view's current-row marker, and the two mean different things |
 | P4 | Sort or filter the strip by tag | Tags exist to group related notes | `tab-tags.md` §10 rejects tag search and a tag panel; the strip's order is a preference, not a query |

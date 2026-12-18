@@ -180,7 +180,8 @@ wash and marker stay and the dot is kept. Weight never changes — selection is 
 The tag is orthogonal to every row above: it changes no face, no text and no other column, so it
 stacks with current, dirty, conflict and pinned alike, and it dims with the row while dragging
 (`.tab-item-wrap.dragging`, `style.css:10268`). A tagged row on the `--accent-soft` wash keeps the
-dot at its lowest pair, 4.57:1 (`foundations.md` §3.7).
+dot in its one colour, with a 1 px `--tag-outline` hairline so a pale tag stays visible on the
+light wash and a dark one on the dark (`foundations.md` §3.7).
 
 A row whose file was deleted closes through the shipped `file:deleted` handler; there is no
 missing-file state to draw (`tab-bar.md` §2.5). A restored path that no longer exists on disk keeps
@@ -647,8 +648,9 @@ attribute on `#tab-bar`, not a `<body>` class.
 - A second empty-state design, a second row height, or a new colour for a state that already has one.
 - A tag heading, a tag group, or a filter above the list. The dot is this view's whole tag surface
   (`../architecture/tab-tags.md` §10).
-- A colour for the tag dot other than the six ids (`foundations.md` §3.7), or a second mark for a
-  tag on this row.
+- A colour for the tag dot other than the twelve ids or the tag's stored custom pair
+  (`foundations.md` §3.7, [`tag-colours.md`](tag-colours.md) §2), or a second mark for a tag on this
+  row.
 - A `Delete` key binding. The close button is the keyboard path.
 - A "recently closed" section. The Recent view answers "what did I touch last".
 - A migration that writes `tabs` into every saved bar order. Placement is the user's setting.

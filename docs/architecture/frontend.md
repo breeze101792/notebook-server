@@ -173,7 +173,7 @@ implemented today.
 | `ai.js` | 4246 | `NB.ai` | Agentic assistant. SSE chat; six tools (`list`/`read`/`write`/`patch`/`fetch`/`search`) as ` ```nb-tool ` JSON blocks; legacy ` ```nb-edit ` cards; per-file chats in a versioned store at `localStorage["nb:aiChats"]` with a bar and a manager in the panel; `MAX_TOOL_ROUNDS = 5`. See [ai-assistant.md](ai-assistant.md). |
 | `activity.js` | 1371 | `NB.activity` | Two activity rails and their panels: registers ten views (Explorer, Sessions, Pinned, Bookmarks, Recent, Search, AI, Tabs, Tags, Outline), routes each activation to the view's side, and moves a view's host when its side changes. The Search view has a clear × inside the query field (hidden for an empty/whitespace query); match case, target, grouping, and sort live in the Advanced disclosure. `openSearch()` activates Search on its home side, expands that panel or phone drawer, and focuses the query. Boots each side into whichever `.side-panel-view` host the server rendered visible (`adoptShellView`). Exposes `barItems()`, `phoneBarItems()` and `railSlotLimit` so the desktop and phone order editors render from one model. |
 | `bookmarks.js` | 453 | `NB.bookmarks` | Bookmarks side-panel view: ordered list, star toggle, drag reorder, context menu, auto-prune, rename re-key. |
-| `tags.js` | new | `NB.tags` | Tab tags: the two shared maps (`tabTags`, `tagColors`), the six-colour palette, the caps, sanitise/set, boot prune, rename re-key. Persists through `NB.app.setTabTags`; loaded before `tabs.js`, which paints the mark. See [tab-tags.md](tab-tags.md). |
+| `tags.js` | new | `NB.tags` | Tab tags: the three shared maps (`tabTags`, `tagColors`, `tagCustom`), the twelve-colour palette and the per-tag custom colour, the caps, sanitise/set, boot prune, rename re-key, and the one painter `paint(el, spec)`. Persists through `NB.app.setTabTags`; loaded before `tabs.js`, which paints the mark. See [tab-tags.md](tab-tags.md) and [tag-colours.md](../ui/tag-colours.md). |
 | `shortcuts.js` | 411 | `NB.shortcuts` | Configurable non-vim keymap. Defaults include save `Mod+S`, openSearch `/`, tabPrev `Alt+H`, tabNext `Alt+L`, toggleEdit `Mod+Shift+E`, toggleHybrid `Mod+E`, windowCycle `Mod+W`, toggleTopbar `Mod+Shift+T`, openSettings `Mod+comma`. |
 | `mobile.js` | 1253 | `NB.mobile` | Phone shell: mode mirror, drawer, Home list, quick capture, the Settings page (appearance, wallpaper, activity-bar editor). |
 | `workspaces.js` | 1111 | `NB.workspaces` | Workspace picker (topbar chip and activity-bar glyph, one shared popover), the add/rename workspace dialog (`#workspace-dialog`), and the Settings → Workspaces list. Rows come from `GET /api/workspaces`; the active row is `aria-current="page"`. |
@@ -320,7 +320,7 @@ only at boot. The split is:
 
 | Set | Keys | Read back by a poll |
 | --- | --- | --- |
-| Shared | `sessions` (ids, names, order, `openFiles`), `pinnedFiles`, `bookmarks`, `recentFiles`, `pinnedFolders`, `tabTags`, `tagColors` | yes |
+| Shared | `sessions` (ids, names, order, `openFiles`), `pinnedFiles`, `bookmarks`, `recentFiles`, `pinnedFolders`, `tabTags`, `tagColors`, `tagCustom` | yes |
 | Hints | `activeFile`, `openFiles`, `lastFile`, `activeSessionId`, `sessions[].activeFile` | never — written for the ACP preamble and for a first load |
 | Device-local | the active session and active tab | held in `localStorage` (§ below) |
 

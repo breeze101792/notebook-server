@@ -21,7 +21,8 @@ Implementation: `static/js/tags.js`, `static/js/tabs.js`, `static/js/tabs-view.j
 
 ## 0. One-line definition
 
-A note can carry one tag — a name plus one of six palette colours — set from the
+A note can carry one tag — a name plus one of twelve palette colours or a custom
+pair — set from the
 tab's right-click menu. The colour marks that note's tab in the strip and its row
 in the Tabs view, and the assignment is shared across devices like a bookmark.
 A tenth side-panel view, **Tags** (id `tags`), lists the whole set — swatch, name,
@@ -36,8 +37,8 @@ count — and maintains it: create with no note attached, rename, re-colour, del
 | ID | Goal | Why it ranks here |
 |---|---|---|
 | **G1** | **Group notes by meaning, not by which tabs are open.** Tagging the note must outlive the tab: close the tab, restart the browser, or open the note on another device, and the note is still in the group. | The reason the feature exists. A session groups *open tabs*; only a property of the note can group notes. |
-| **G2** | **Scan the working set by colour.** Six colours must be recognizable faster than a truncated 30-character name. | The strip is the surface the owner already looks at; a colour is its cheapest grouping cue. |
-| **G3** | **One decision per note.** One tag, six colours, no hierarchy, no filing step. | Tagging must cost one right-click, or it will not be used. |
+| **G2** | **Scan the working set by colour.** Ten colours must be recognizable faster than a truncated 30-character name. | The strip is the surface the owner already looks at; a colour is its cheapest grouping cue. |
+| **G3** | **One decision per note.** One tag, twelve colours, no hierarchy, no filing step. | Tagging must cost one right-click, or it will not be used. |
 | **G4** | **The same marks everywhere.** Strip, Tabs view, phone, second device. | A grouping cue that is missing on one surface teaches the owner not to trust it. |
 | **G5** | **Never a trap.** A tag never blocks opening, editing, saving, or closing a note. A cap or a merge conflict loses the tag, never the work. | The feature is decoration with a memory; it must not become a failure mode. |
 | **G6** | **Manage the set, not only the note.** See what exists, what is unused, and correct a name, from one list. | Ranks last because tagging a single note works without it. It starts to matter when the submenu of the note in front of you stops answering "what tags do I have". |
@@ -81,7 +82,7 @@ set, not a second place to tag a note (§6 R5).
 | # | Capability | User-visible outcome |
 |---|---|---|
 | 1 | `Tag ▸` in the tab's right-click menu, file tabs only (`tab-tags §7`) | A right-click is the whole entry cost |
-| 2 | Create a tag: name, then one of six colours (`tab-tags §2`) | A new tag exists and is applied to this note |
+| 2 | Create a tag: name, then one of twelve colours (`tab-tags §2`) | A new tag exists and is applied to this note |
 | 3 | Apply an existing tag to a note, matched case-insensitively by name (§6 R4) | The note is in that group; one tag per note |
 | 4 | Clear a note's tag | The note is untagged; the tag definition stays |
 | 5 | Re-colour a tag from the menu (`Tag colour ▸`), repainting every note that carries it (§4.5) | One edit changes the colour everywhere |
@@ -117,7 +118,7 @@ None. Every item above is must-have; nothing else ships.
 | A per-note action inside the expanded list (close, pin, tag) | The expanded list opens a note; it is not a second Tabs view. |
 | `Rename…` in the tab's `Tag ▸` menu | Rename is in the manager only (§4.13, §6 R6). The tab menu keeps its shipped rows (`tab-tags §7`) and gains none. |
 | Per-session tags, and the same note tagged differently in two sessions (`tab-tags §1` D1) | One note, one tag, everywhere. |
-| Free hex colours, a colour input, or a colour picker in Settings (`tab-tags §1` D4) | Six ids have light/dark values that pass contrast; a free hex cannot be validated. |
+| Free hex colours, a colour input, or a colour picker in Settings (`tab-tags §1` D4) | Ten ids have light/dark values that pass contrast; a free hex cannot be validated. |
 | A tag on the Sessions page cards, on the phone Home cards, or in search results (`tab-tags §7`, §10) | Tags mark the tab and the Tabs row, nowhere else. |
 | Front matter, a sidecar file, or any per-note metadata inside the `.md` file (`tab-tags §1` D2, §10) | The note file stays plain Markdown that any editor can open. |
 | A new modal or dialog for tag creation, rename or delete (`tab-tags §10`) | Name via `prompt()`, colour via a menu step, the destructive pick is the confirmation (§6 R2, R6). |
@@ -142,7 +143,7 @@ None. Every item above is must-have; nothing else ships.
 
 | Term | Definition |
 |---|---|
-| **Tag** | One name (trimmed, ≤ 24 characters) and one colour id from the six. Defined once and reused by every note that carries it |
+| **Tag** | One name (trimmed, ≤ 24 characters) and one colour: an id from the twelve or a stored `#rrggbb` custom colour ([`../../ui/tag-colours.md`](../../ui/tag-colours.md)). Defined once and reused by every note that carries it |
 | **Tag name identity** | The name after trimming and truncation, compared **case-insensitively**. One stored spelling per tag; a typed variant applies the existing tag (§6 R4), and a rename in the Tags view rewrites the spelling (§4.13, §6 R6) |
 | **Assignment** | One note path carrying one tag name. At most one per path (`tab-tags §1` D1) |
 | **Palette** | `red`, `amber`, `green`, `blue`, `purple`, `slate`, mapped to theme tokens by the UI docs (`tab-tags §1` D4, §2) |
@@ -158,7 +159,7 @@ None. Every item above is must-have; nothing else ships.
 | Tags per workspace | 24 | `tag_full` | `tab-tags §2` `TAG_MAX_COUNT` | A 25th is refused: `New tag…` with a 25th name, or the Tags view's `+`, gives a notice naming 24, nothing created, no write |
 | Name length | 24 characters | `""` (truncated) | `tab-tags §2` `TAG_NAME_MAX` | A longer name is truncated to 24, never rejected — at create and at rename alike |
 | Tagged notes per workspace | 500 | `assign_full` | `tab-tags §2` `TAG_ASSIGN_MAX` | Tagging a 501st note is refused with a notice naming 500; the note stays as it was |
-| Tag state | 12 KiB of `JSON.stringify({tabTags, tagColors})` | `state_full` | `tab-tags §2` `TAG_STATE_MAX` | The change that would exceed it is refused with a notice naming the budget; both maps are unchanged |
+| Tag state | 12 KiB of `JSON.stringify({tabTags, tagColors, tagCustom})` | `state_full` | `tab-tags §2` `TAG_STATE_MAX` | The change that would exceed it is refused with a notice naming the budget; both maps are unchanged |
 | Colour ids | 6 | — | `tab-tags §2` `TAG_COLOR_IDS` | No other colour exists to choose |
 | Workspace state | 256 KiB | `state_too_large` (server) | `tab-tags §8` | The whole write is refused by the server; the tag is gone on reload, the app keeps working |
 | An expanded list | no separate cap; at most `TAG_ASSIGN_MAX` rows | — | `tab-tags §2` `TAG_ASSIGN_MAX` | At 500 it scrolls; no paging, no "show more", no truncation notice (§4.19) |
@@ -215,8 +216,9 @@ Tags-view flows (§4.12–§4.19) have their own gates, in §4.18.
 6. A name that matches an existing tag, ignoring case and surrounding spaces, is
    **not** a new tag: the existing tag is applied with its stored spelling and its
    colour, and no colour step opens (§6 R4, `tab-tags §1` D3).
-7. Otherwise a second menu step lists the six colour ids by their swatches. The
-   chosen id creates the definition and assigns it to this note in one change.
+7. Otherwise a second menu step lists the twelve colour ids by their swatches, then
+   `Custom…`, which reopens the dialog for the tag's pair. The chosen id creates the
+   definition and assigns it to this note in one change.
 8. The tab and the note's Tabs view row take the colour at once, without a reload
    (`tab-tags §7`). The change is written through `NB.app.setTabTags` on the
    ordinary debounced path (`tab-tags §3`).
@@ -266,7 +268,8 @@ Tags-view flows (§4.12–§4.19) have their own gates, in §4.18.
 ### 4.5 Re-colour a tag
 
 1. Right-click a tagged file tab → `Tag ▸` → `Tag colour ▸` (§6 R3).
-2. The six swatches open, with the tag's current colour marked.
+2. The twelve swatches open, with the tag's current colour marked, then `Custom…`
+   (marked instead when the tag carries a pair).
 3. Picking a different id changes the definition only. Every note carrying that tag
    repaints in the strip and in the Tabs view — here at once, on every other device
    on its next poll.
@@ -401,7 +404,7 @@ changes no assignment in any flow below.
 
 ### 4.14 Re-colour from the view
 
-1. Row menu → `Colour ▸` opens the six swatches with the tag's current id
+1. Row menu → `Colour ▸` opens the twelve swatches with the tag's current id
    marked.
 2. Picking a different id is §4.5 from a second entry point: the definition
    changes, every note carrying the tag repaints, `tabTags` is identical, and
@@ -441,9 +444,9 @@ changes no assignment in any flow below.
    — the notice `That tag already exists.` — and no colour step opens. Create
    here has no note to apply the existing tag to, so reuse is not an outcome;
    `Tag ▸`'s reuse rule is unchanged (§6 R4).
-5. Otherwise a second step lists the six colour ids by their swatches. The pick
-   creates the definition, appended at the end of stored order, with count `0`,
-   and assigns it to no note. With 24 tags already defined, this pick is what is
+5. Otherwise a second step lists the twelve colour ids by their swatches and
+   `Custom…`. The pick creates the definition, appended at the end of stored order,
+   with count `0`, and assigns it to no note. With 24 tags already defined, this pick is what is
    refused: `tag_full`, a notice naming 24, no definition, no write.
 6. Cancelling at the colour step creates nothing and writes nothing.
 7. One definition, one write, one `tags:changed`.
@@ -518,7 +521,7 @@ row's `paths`, so no criterion needs a DOM scrape.
     `Current` marker's position with three or more tags defined, and the per-row
     enabled state on a tagged and an untagged note. *Proof:* `tab-tags §3` (stored
     order), §7; `ui/tab-bar.md` §5.5.1; §6 R2, R3.
-3. **AC3** — `New tag…` asks for a name, then for one of the six colours; picking
+3. **AC3** — `New tag…` asks for a name, then for one of the twelve colours; picking
     a colour colours the tab and the note's Tabs view row at once, with no
     reload, and one workspace-state write follows. *Observe:* `data-tag-color` on
     the tab and the row, the POST body's `tabTags` / `tagColors`. *Proof:*
@@ -702,7 +705,7 @@ row's `paths`, so no criterion needs a DOM scrape.
 
 **Re-colour and name matching**
 
-33. **AC33** — On a tagged note, `Tag colour ▸` opens the six swatches with the
+33. **AC33** — On a tagged note, `Tag colour ▸` opens the twelve swatches with the
     tag's current colour marked. Picking a different id repaints every note
     carrying that tag, on the strip and in the Tabs view, here at once and on a
     second device within 5 s; `tabTags` is unchanged, `tagColors` holds the new id,
@@ -757,7 +760,7 @@ row's `paths`, so no criterion needs a DOM scrape.
     `tags:changed`, no state write, `workspaceStateRev` unchanged, and the row is
     unchanged. *Observe:* the event log, the network log, `workspaceStateRev`.
     *Proof:* §4.13(2), (4); `tab-tags §3` (`renameTag` no-op), §4 (`stateKey`).
-40. **AC40** — The row menu's `Colour ▸` opens the six swatches with the tag's
+40. **AC40** — The row menu's `Colour ▸` opens the twelve swatches with the tag's
     current id marked. Picking `blue` for a tag carried by three notes repaints
     all three on the strip and in the Tabs view at once, and on a second device
     within 5 s; `tabTags` is unchanged, `tagColors` holds `blue`, exactly one
@@ -845,10 +848,10 @@ row's `paths`, so no criterion needs a DOM scrape.
     *Observe:* `NB.tags.entries(known)`, the count and the expanded lines before
     and after the reload, and both again with an empty tree. *Proof:* §4.19
     row 7; §6 A4; `tab-tags §3` `entries(known)`, §6 (boot prune), §1 D5; AC19.
-51. **AC51** — Creating a tag opens one dialog with a name field and the six
+51. **AC51** — Creating a tag opens one dialog with a name field and the twelve
     colours, from both the tab menu and the Tags view's `+`: one form, one
     submit, no second window. *Observe:* `#tag-dialog` visible, `#tag-name`
-    focused, six radios under `Colour`, the primary reading `Create`; nothing
+    focused, twelve radios under `Colour`, the primary reading `Create`; nothing
     is written until the submit. *Proof:* `ui/tag-dialog.md` AC2/AC4;
     `tests/dom/test_dom.js`.
 52. **AC52** — A refused create keeps the dialog open with the typed name and
@@ -881,11 +884,11 @@ written into the flows and criteria above; no open question remains.
 |---|---|---|
 | **R1** | Tags are **view-only on a phone from a note**. The Tabs view row shows the tag mark; no note or tab menu carries `Tag ▸`, because the strip does not exist and iOS fires no `contextmenu`. The tag **set** is managed on a phone from the Tags view, whose row menu opens from a kebab button (**R5**). | §2.3, §4.10, §4.18, §7 accepted limits, AC31, AC45 |
 | **R2** | Tag deletion is `Delete tag ▸` inside `Tag ▸`: a destructive flyout listing **every defined tag**, enabled whenever at least one tag exists. Picking a tag deletes its definition and every assignment on every note, so a tag no note carries can still be deleted. **The flyout row is the confirmation** — there is no second dialog. The Tags view's `Delete` row follows the same rule (§4.15). | §4.4, §4.11, §4.15, AC2, AC14, AC15, AC41, `tab-tags §7`, §7 accepted limits |
-| **R3** | Re-colouring is in scope: `NB.tags.setColor(name, colorId)`, exposed as `Tag colour ▸` (six swatches) on a tagged note and as `Colour ▸` on a Tags view row. A re-colour repaints every note carrying the tag and changes no assignment, so D3's "one edit for every note" holds. | §2.1, §3, §4.5, §4.14, AC2, AC33, AC40 |
+| **R3** | Re-colouring is in scope: `NB.tags.setColor(name, colorId)`, exposed as `Tag colour ▸` (twelve swatches) on a tagged note and as `Colour ▸` on a Tags view row. A re-colour repaints every note carrying the tag and changes no assignment, so D3's "one edit for every note" holds. | §2.1, §3, §4.5, §4.14, AC2, AC33, AC40 |
 | **R4** | Tag names are **unique case-insensitively**. `New tag…` with `Finance` while `finance` exists applies the existing tag with its colour; a second `tagColors` key is never created. In the Tags view, where no note is being tagged, the same name is refused instead (§4.16(4)). | §3, §4.1 step 6, §4.16, AC34 |
 | **R5** | The Tags view is a **manager: rows are tags, not notes.** It lists every defined tag with its count, and creates, renames, re-colours and deletes definitions. It never assigns, clears or changes a note's tag; assignment stays in the note's `Tag ▸` menu. On a phone the manager is reachable — a More row, a kebab for the row menu — while no note can be tagged there (R1). | §1.3, §2.1 (11–19), §4.12–§4.19, AC41–AC45, §7 |
 | **R6** | **Rename is a first-class mutation**: `NB.tags.renameTag`, exposed as `Rename…` in the Tags view and nowhere else. It trims, truncates to 24, compares case-insensitively, allows a case-only change that rewrites the spelling, treats the same name as a no-op, and rewrites the definition and every assignment in one write. `Tag ▸` gains no rename row. | §3, §4.13, AC36–AC39, `tab-tags §3` |
-| **R7** | Tag creation and rename are **one dialog**, not `prompt()` plus a colour menu. `#tag-dialog` carries the name, the six swatches and an inline error; the tab menu's `New tag…`, the view's `+` and the view's `Rename…` all open it. A refusal keeps the typed name. | §4.12-§4.16, AC11, AC12, AC15, AC51-AC53, `ui/tag-dialog.md` |
+| **R7** | Tag creation and rename are **one dialog**, not `prompt()` plus a colour menu. `#tag-dialog` carries the name, the twelve swatches and an inline error; the tab menu's `New tag…`, the view's `+` and the view's `Rename…` all open it. A refusal keeps the typed name. | §4.12-§4.16, AC11, AC12, AC15, AC51-AC53, `ui/tag-dialog.md` |
 | **R8** | The swatch-to-name gap is **4 px** (`--space-1`), matching the bookmark row, in both the Tags row and the Tabs row. | AC54, `ui/tags-view.md` §4.2 |
 
 **Assumptions** — taken to make the settled behaviour complete; each is written
@@ -900,7 +903,7 @@ shape of the feature.
   mutating row items (§4.18).
 - **A2 — The tag's name is reachable, not guessed.** The current tag is marked
   `Current` in the tab menu, and the tab's and the Tabs view row's accessible names
-  both carry `, tag {name}` (`ui/tab-bar.md` §7.2, `ui/tabs-view.md` §7). Six
+  both carry `, tag {name}` (`ui/tab-bar.md` §7.2, `ui/tabs-view.md` §7). Twelve
   colours for 24 tags means colour alone cannot identify a tag (`tab-tags §1` D3,
   D4). The pixels are the UI docs' decision.
 - **A3 — The expanded note list scrolls; there is no paging.** One tag is
@@ -926,7 +929,7 @@ shape of the feature.
 | Bulk actions by tag (tag all open, close by tag, select several rows) | One note at a time, one tag at a time |
 | `Rename…` in the tab's `Tag ▸` menu | Rename exists in the Tags view only (§4.13, §6 R6); the tab menu keeps its shipped rows |
 | A per-note tag override, or a second tag per note | One tag per note, everywhere |
-| A tag editor, a colour picker, a free hex, or a Settings section for tags | Six ids; no user-defined colours |
+| A tag editor, a colour picker, a free hex, or a Settings section for tags | Twelve ids; no user-defined colours |
 | Tags on folders, sessions, special tabs, search results, the Sessions page, or the phone Home | Those surfaces never carry a tag, by design |
 | A tag in the note file, its front matter, or a sidecar | The `.md` file stays plain Markdown, unchanged by tagging |
 | Tag state across workspaces — a tag lives in the workspace state it was set in, and a workspace switch shows that workspace's tags only | The same note path in two workspaces can carry two different tags |

@@ -8565,6 +8565,83 @@ class TestWorkspaceStateMerge(BaseTest):
         self.assertEqual(stored["tabTags"],
                          {"a.md": "finance", "b.md": "finance"})
 
+    def test_a_custom_colour_wins_over_a_preset_for_the_same_name(self):
+        # §2 rule 1 of docs/ui/tag-colours.md: one definition per name across
+        # both maps, custom winning. The maps merge independently, so one
+        # device can hold the preset while the other holds the custom colour;
+        # the reconcile drops the stale preset entry, so `Current` has one
+        # source.
+        state = {"tabTags": {"a.md": "finance"},
+                 "tagColors": {"finance": "green"},
+                 "tagCustom": {"finance": "#123456"}}
+        stored = nb._reconcile_tags(state)
+        self.assertEqual(stored["tagCustom"], {"finance": "#123456"})
+        self.assertEqual(stored["tagColors"], {})
+        self.assertEqual(stored["tabTags"], {"a.md": "finance"})
+
+    def test_a_malformed_colour_is_dropped_and_the_preset_survives(self):
+        # §2 rule 6: validation is format-only. A hand-edited colour is dropped
+        # by the next write's reconcile; a valid preset for the same name
+        # survives, so the tag stays a preset and its assignment is kept. A
+        # name with neither a valid id nor a valid colour loses everything.
+        state = {"tabTags": {"a.md": "finance", "b.md": "ghost"},
+                 "tagColors": {"finance": "green"},
+                 "tagCustom": {"finance": "#zzzzzz",
+                               "ghost": "not-a-colour"}}
+        stored = nb._reconcile_tags(state)
+        self.assertEqual(stored["tagColors"], {"finance": "green"})
+        self.assertEqual(stored["tagCustom"], {})
+        self.assertEqual(stored["tabTags"], {"a.md": "finance"})
+
+    def test_a_stored_pair_migrates_to_its_first_value(self):
+        # The earlier build stored `#dark:#light`; one colour now serves both
+        # themes, so the write that first touches the entry normalises it and
+        # removes the pair form. A malformed pair is not repaired, only dropped.
+        state = {"tagColors": {},
+                 "tagCustom": {"board": "#123456:#abcdef",
+                               "bad": "#123456:#zzzzz"}}
+        stored = nb._reconcile_tags(state)
+        self.assertEqual(stored["tagCustom"], {"board": "#123456"})
+
+    def test_a_custom_only_definition_survives_with_its_assignments(self):
+        # §2 rule 4: a custom tag is a definition even with no assignment, so
+        # the reconcile must not demand a preset entry behind it. The colour is
+        # stored whole and every assignment naming it is kept.
+        state = {"tabTags": {"notes/board.md": "board"},
+                 "tagColors": {},
+                 "tagCustom": {"board": "#123456"}}
+        stored = nb._reconcile_tags(state)
+        self.assertEqual(stored["tagCustom"], {"board": "#123456"})
+        self.assertEqual(stored["tagColors"], {})
+        self.assertEqual(stored["tabTags"], {"notes/board.md": "board"})
+        # The same definition with no assignment behind it is still a tag.
+        stored = nb._reconcile_tags(
+            {"tagColors": {}, "tagCustom": {"board": "#123456"}})
+        self.assertEqual(stored["tagCustom"], {"board": "#123456"})
+        self.assertNotIn("tabTags", stored)
+
+    def test_case_folded_names_collapse_across_both_maps(self):
+        # §2 rule 1 with the spelling split across the maps: `finance` and
+        # `Finance` cannot be two tags, so the preset spelling is the identity,
+        # the colour attaches to it, and the stale preset colour goes.
+        state = {"tabTags": {"a.md": "Finance", "b.md": "board"},
+                 "tagColors": {"Finance": "green"},
+                 "tagCustom": {"finance": "#111111",
+                               "BOARD": "#333333"}}
+        stored = nb._reconcile_tags(state)
+        self.assertEqual(stored["tagColors"], {})
+        self.assertEqual(stored["tagCustom"],
+                         {"Finance": "#111111", "BOARD": "#333333"})
+        # Both assignments keep the one surviving spelling of their name.
+        self.assertEqual(stored["tabTags"],
+                         {"a.md": "Finance", "b.md": "BOARD"})
+        # A second spelling of one custom name is the same tag, so the first
+        # stored colour is the only definition.
+        stored = nb._reconcile_tags(
+            {"tagCustom": {"board": "#111111",
+                           "BOARD": "#333333"}})
+        self.assertEqual(stored["tagCustom"], {"board": "#111111"})
+
     def test_a_merged_result_over_the_cap_is_400(self):
         # Each body fits on its own; an unknown provenance base unions, so
         # only the merged size can catch the overflow.
@@ -8803,6 +8880,41 @@ class TestWorkspaceStateSync(WorkspaceTestBase):
         self.assertEqual(merged["tagColors"], stored["tagColors"])
         self.assertEqual(self.stored(), merged)
         self.assertEqual(self.stored_rev(), 6)
+
+    def test_a_post_omitting_tag_custom_returns_the_stored_map_intact(self):
+        # AC6 of docs/ui/tag-colours.md: an old client never sends `tagCustom`,
+        # and `_merge_map` keeps the server's copy whole when the key is
+        # absent, so a stale tab cannot delete a custom tag even when it moves
+        # or deletes a note.
+        stored = {"sessions": [], "activeSessionId": "main",
+                  "tabTags": {"notes/board.md": "board"},
+                  "tagColors": {}, "tagCustom": {"board": "#123456"}}
+        self.seed(dict(stored), rev=3)
+        stale = {"tabTags": {"notes/board.md": "board",
+                             "notes/x.md": "board"},
+                 "tagColors": {}}
+        r = self.post_state(stale, stored)
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        state = r.get_json()["state"]
+        self.assertEqual(state["tagCustom"], {"board": "#123456"})
+        self.assertEqual(state["tabTags"],
+                         {"notes/board.md": "board", "notes/x.md": "board"})
+        self.assertEqual(self.stored()["tagCustom"],
+                         {"board": "#123456"})
+
+    def test_tag_custom_round_trips_through_the_config_splice(self):
+        # The three maps travel inside `workspaceState`, which GET /api/config
+        # splices in from state.json, so a reloading page boots with the pair
+        # already installed (tag-colours.md §2 rule 8).
+        state = {"tabTags": {"notes/board.md": "board"},
+                 "tagColors": {"finance": "teal"},
+                 "tagCustom": {"board": "#123456"}}
+        self.assertEqual(self.post_state(state, {}).status_code, 200)
+        r = self.client.get("/api/config")
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        body = r.get_json()
+        self.assertEqual(body["workspaceState"][self.wid], state)
+        self.assertEqual(body["workspaceStateRev"][self.wid], 1)
 
     def test_two_clients_changing_different_sessions_both_survive(self):
         base = {"sessions": [self.session("main", "Main", ["a.md"]),

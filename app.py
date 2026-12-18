@@ -145,17 +145,27 @@ WORKSPACES_MAX_BYTES = 64 * 1024
 # carrying one of these headers is treated as remote by the auth-off
 # workspace gate.
 PROXY_FORWARD_HEADERS = ("X-Forwarded-For", "X-Real-IP")
-# The two tag maps of one workspace state
+# The three tag maps of one workspace state
 # (docs/architecture/tab-tags.md §2): `tabTags` is a note path -> tag name,
-# `tagColors` a tag name -> palette colour. They merge per path instead of
+# `tagColors` a tag name -> palette colour, `tagCustom` a tag name ->
+# "#rrggbb:#rrggbb" (dark first). They merge per path instead of
 # last-writer-wins, so an old client that does not send the key at all cannot
 # delete a peer's tags.
 TAG_TAGS_KEY = "tabTags"
 TAG_COLORS_KEY = "tagColors"
-TAG_STATE_KEYS = (TAG_TAGS_KEY, TAG_COLORS_KEY)
+TAG_CUSTOM_KEY = "tagCustom"
+TAG_STATE_KEYS = (TAG_TAGS_KEY, TAG_COLORS_KEY, TAG_CUSTOM_KEY)
 # The fixed tag palette. A definition outside it is dropped when the state is
 # reconciled, because the client has no token to paint it with.
-TAG_COLOR_IDS = ("red", "amber", "green", "blue", "purple", "slate")
+TAG_COLOR_IDS = (
+    "red", "orange", "amber", "yellow", "green", "teal",
+    "blue", "indigo", "purple", "pink", "brown", "slate",
+)
+# A custom colour, format-only: the user picks the value, so no colour maths
+# runs here. One value serves both themes (docs/ui/tag-colours.md §3). The pair
+# form is the earlier build's format and is normalised to its first value.
+TAG_COLOR_PATTERN = re.compile(r"#[0-9a-f]{6}")
+TAG_PAIR_PATTERN = re.compile(r"#[0-9a-f]{6}:#[0-9a-f]{6}")
 # Three-way merge marker, distinct from every JSON value including null.
 _ABSENT = object()
 # Content keys that used to sit at the top level of config.json and now live
@@ -167,7 +177,7 @@ _WORKSPACE_SCOPED_CONFIG_KEYS = (
     "lastFile", "openFiles", "activeFile", "pinnedFiles",
     "recentFiles", "bookmarks", "pinnedFolders",
     "sessions", "activeSessionId",
-    TAG_TAGS_KEY, TAG_COLORS_KEY,
+    TAG_TAGS_KEY, TAG_COLORS_KEY, TAG_CUSTOM_KEY,
 )
 # The two keys that used to hold the state maps inside config.json. They are
 # now the response fields GET /api/config splices in from state.json, and are
@@ -1901,8 +1911,8 @@ def _merge_workspace_state(current, base, incoming):
 
     `base` is the state the client started from. Scalars and the device
     hints take the client's copy, the session list is merged per session, a
-    list field the client did not touch keeps the server's copy, and the two
-    tag maps merge per path. Pure and deterministic: the response of a write
+    list field the client did not touch keeps the server's copy, and the tag
+    maps merge per key. Pure and deterministic: the response of a write
     is this function's result, so a stale client converges instead of
     overwriting the server. A dangling tag assignment can still come out of
     the independent map merges; `_reconcile_tags` removes it.
@@ -1934,39 +1944,81 @@ def _tag_name_key(name):
     return name.lower()
 
 
+def _tag_colour(value):
+    """The stored custom colour, or "" when the value is malformed.
+
+    `#rrggbb` is the current form. A pair written by the earlier build is
+    normalised to its first value, so a tag keeps one colour in both themes.
+    Format-only: a malformed or hand-edited value is dropped by the next
+    write's reconcile, never repaired.
+    """
+    if not isinstance(value, str):
+        return ""
+    if TAG_COLOR_PATTERN.fullmatch(value):
+        return value
+    if TAG_PAIR_PATTERN.fullmatch(value):
+        return value.split(":")[0]
+    return ""
+
+
 def _reconcile_tags(state):
-    """Drop the tag entries the other map cannot justify, in place.
+    """Drop the tag entries neither colour map can justify, in place.
 
-    Runs once after both maps merge: a delete on one device and an
-    assignment on another would otherwise leave an assignment whose name has
-    no definition, or a definition whose colour is outside TAG_COLOR_IDS.
-    Either would be dropped on the client's read anyway, so removing it here
-    keeps the stored state and the client's copy identical.
+    Runs once after the maps merge: a delete on one device and an assignment
+    on another would otherwise leave an assignment whose name has no
+    definition, or a definition whose colour is outside TAG_COLOR_IDS or whose
+    custom colour is malformed. Either would be dropped on the client's read anyway, so
+    removing it here keeps the stored state and the client's copy identical.
 
-    A tag name is unique case-insensitively (tab-tags.md §2), but the maps
-    merge per path, so two devices can define `finance` and `Finance`. The
-    client only ever resolves the first, and the second cannot be deleted, so
-    one definition survives: the first spelling in stored order. Every
-    assignment is retargeted onto it and the other spellings are dropped. A
-    map the state does not carry stays absent; a map it does carry is
-    rewritten as a plain string map, so a hand-edited non-object cannot
-    reach a client.
+    One definition per name, case-insensitively (tab-tags.md §2), with custom
+    winning. The maps merge independently, so two devices can define `finance`
+    and `Finance`, or one can hold a preset and the other a custom colour for
+    the same tag. The first spelling in stored order survives, every assignment is
+    retargeted onto it, and the stale preset entry for a custom name is
+    removed. A name keeps the preset when its custom colour is malformed, and is
+    dropped only when neither map holds a valid definition. A key the state
+    does not carry stays absent; a key it does carry is rewritten as a plain
+    string map, so a hand-edited non-object cannot reach a client.
     """
     colors = _string_map(state.get(TAG_COLORS_KEY))
+    pairs = _string_map(state.get(TAG_CUSTOM_KEY))
     tags = _string_map(state.get(TAG_TAGS_KEY))
-    kept = {}
     spelling = {}
+    kept = {}
+    custom = {}
+    custom_keys = set()
     for name, color in colors.items():
         key = _tag_name_key(name)
         if color not in TAG_COLOR_IDS or key in spelling:
             continue
         spelling[key] = name
         kept[name] = color
+    for name, stored in pairs.items():
+        key = _tag_name_key(name)
+        pair = _tag_colour(stored)
+        if not pair:
+            continue
+        if key in spelling:
+            # A second spelling of a tag that is already custom is the same
+            # tag: the first stored one keeps its identity and its pair.
+            if key in custom_keys:
+                continue
+            # Custom wins, and the preset spelling survives as the identity.
+            held = spelling[key]
+            if held in kept:
+                del kept[held]
+            custom[held] = pair
+            custom_keys.add(key)
+            continue
+        spelling[key] = name
+        custom[name] = pair
+        custom_keys.add(key)
     for key, value in (
         (TAG_TAGS_KEY, {path: spelling[_tag_name_key(name)]
                         for path, name in tags.items()
                         if _tag_name_key(name) in spelling}),
         (TAG_COLORS_KEY, kept),
+        (TAG_CUSTOM_KEY, custom),
     ):
         if key in state:
             state[key] = value

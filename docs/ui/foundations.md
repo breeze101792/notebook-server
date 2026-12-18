@@ -235,48 +235,65 @@ Everything else in §3 keeps its current hex.
 
 ### 3.7 Tag palette
 
-Six ids, six hues, one per tag: `red`, `amber`, `green`, `blue`, `purple`, `slate`. A tag
-stores the **id**, never a hex (`../architecture/tab-tags.md` D4), so a theme change
-repaints every mark and no stored value moves.
+Twelve ids, twelve hues, one per tag: `red`, `orange`, `amber`, `yellow`, `green`, `teal`,
+`blue`, `indigo`, `purple`, `pink`, `brown`, `slate`. A tag stores the **id**, never a hex
+(`../architecture/tab-tags.md` D4), and each id has **one value for both themes**: a tag keeps
+its colour across a theme switch, so yellow is yellow in the dark and in the light.
 
-| Id | Token | Dark | Light | Dark: raised / panel | Light: raised / panel |
-|---|---|---|---|---|---|
-| red | `--tag-red` | `#ff8589` | `#a9433a` | 6.00 / 6.68 | 5.09 / 5.52 |
-| amber | `--tag-amber` | `#e9b96a` | `#7f5a12` | 7.77 / 8.65 | 5.36 / 5.81 |
-| green | `--tag-green` | `#74cf9f` | `#1d6b45` | 7.48 / 8.32 | 5.58 / 6.04 |
-| blue | `--tag-blue` | `#6fb9e0` | `#1f5f7f` | 6.49 / 7.22 | 6.02 / 6.53 |
-| purple | `--tag-purple` | `#b394ee` | `#5b46a8` | 5.62 / 6.25 | 6.26 / 6.79 |
-| slate | `--tag-slate` | `#a3b0c4` | `#4a5568` | 6.40 / 7.13 | 6.48 / 7.02 |
+| Id | Token | Value | Light: page / panel / wash | Dark: page / panel / wash |
+|---|---|---|---|---|
+| red | `--tag-red` | `#e53935` | 4.23 / 3.94 / 3.34 | 4.07 / 3.70 / 2.71 |
+| orange | `--tag-orange` | `#f57c00` | 2.70 / 2.52 / 2.14 | 6.36 / 5.79 / 4.23 |
+| amber | `--tag-amber` | `#ffb300` | 1.79 / 1.67 / 1.42 | 9.59 / 8.72 / 6.38 |
+| yellow | `--tag-yellow` | `#fdd835` | 1.40 / 1.30 / 1.10 | 12.33 / 11.22 / 8.20 |
+| green | `--tag-green` | `#43a047` | 3.30 / 3.08 / 2.61 | 5.21 / 4.74 / 3.47 |
+| teal | `--tag-teal` | `#00a99d` | 2.93 / 2.74 / 2.32 | 5.87 / 5.34 / 3.90 |
+| blue | `--tag-blue` | `#1e88e5` | 3.68 / 3.43 / 2.91 | 4.68 / 4.25 / 3.11 |
+| indigo | `--tag-indigo` | `#5c6bc0` | 4.86 / 4.54 / 3.84 | 3.54 / 3.22 / 2.35 |
+| purple | `--tag-purple` | `#9c4dd0` | 4.79 / 4.47 / 3.78 | 3.59 / 3.27 / 2.39 |
+| pink | `--tag-pink` | `#ec407a` | 3.76 / 3.51 / 2.97 | 4.57 / 4.16 / 3.04 |
+| brown | `--tag-brown` | `#8d6e63` | 4.62 / 4.31 / 3.65 | 3.72 / 3.39 / 2.48 |
+| slate | `--tag-slate` | `#607d8b` | 4.37 / 4.08 / 3.46 | 3.94 / 3.58 / 2.62 |
 
-A tag mark is a UI graphic, so the floor is 3:1 (§10.1). Every value clears **4.5:1** on
-`--surface-raised` and on `--surface-panel` in its theme — the text floor, not the
-graphic floor — so no value leans on the lower allowance. The marks also sit on
-`--surface-page` (the active tab's face) and on the `--accent-soft` wash over panel (a
-hovered or dirty tab, the current Tabs row); the lowest of those is dark purple on the
-wash at 4.57:1. Surfaces are §3.1.
+**Recognition wins over a contrast floor.** A tag is read as "the yellow one" before it is read as a
+dot, and a single value cannot be a true hue and clear 3:1 on both white and near-black. So each id
+is the hue's natural, saturated value, and the mark carries a **1 px hairline** in `--tag-outline`:
+`rgba(255,255,255,.26)` in dark, `rgba(0,0,0,.26)` in light. The hairline draws the boundary on the
+surface it sits on; the fill keeps the same colour everywhere. The name is the redundant channel —
+every tag carries it in the row, the menu and the accessible label (§3.6) — so the colour is never
+the only information.
 
 | Rule | Detail | Why |
 |---|---|---|
-| Hue | Each id names its hue, and the six stay separable at 8 px | A mark is read at a glance in a 120 px tab and a 140 px panel |
-| Weight | Balanced inside a theme: dark 5.62–7.77 on raised, light 5.09–6.48 | No tag shouts louder than another; a tag is a label, not a rank |
-| Not aliases | `red`, `amber` and `green` sit in the same hue families as `--danger`, `--warn` and `--ok` and are declared as their own values | A tag is a label, not a status (§3.4); a status change must not repaint a user's notes, and a tag change must not repaint an error |
-| No seventh | `TAG_COLOR_IDS` (`static/js/tags.js`) is the closed set; there is no colour input | tab-tags.md §2, §10 |
+| Hue | Each id is the hue the name says, at full saturation: red is red, yellow is yellow | A tag's job is recognition; a legible-but-brown "yellow" fails it |
+| One value | Each token is declared once, in `:root`; the light theme declares no palette token | The tag's colour is a property of the tag, not of the theme |
+| Hairline | `box-shadow: 0 0 0 1px var(--tag-outline)` on every dot, `0 1px 0` under the tab band; the token flips with the theme, the fill never does | A pale colour needs a boundary on white, a dark one on black |
+| Weight | Unbalanced by design: yellow sits at 1.1–12.3, red at 2.7–4.2 | Equalising contrast across themes is what produced muddy values; recognition is the priority |
+| No aliases | `red`, `amber` and `green` stay independent of `--danger`, `--warn`, `--ok` | A tag is a label, not a status |
+| Not a thirteenth | A per-tag custom colour is not an id: it lives in `tagCustom` and paints through `data-tag-color="custom"` ([`tag-colours.md`](tag-colours.md) §2) | The id set is the state contract; a stored hex is a value, not a new id |
 
 The id → colour map is one unscoped block. `--tag-color` is the resolved mark colour and
 the only name a mark rule reads:
 
 ```css
 [data-tag-color="red"]    { --tag-color: var(--tag-red); }
+[data-tag-color="orange"] { --tag-color: var(--tag-orange); }
 [data-tag-color="amber"]  { --tag-color: var(--tag-amber); }
+[data-tag-color="yellow"] { --tag-color: var(--tag-yellow); }
 [data-tag-color="green"]  { --tag-color: var(--tag-green); }
+[data-tag-color="teal"]   { --tag-color: var(--tag-teal); }
 [data-tag-color="blue"]   { --tag-color: var(--tag-blue); }
+[data-tag-color="indigo"] { --tag-color: var(--tag-indigo); }
 [data-tag-color="purple"] { --tag-color: var(--tag-purple); }
+[data-tag-color="pink"]   { --tag-color: var(--tag-pink); }
+[data-tag-color="brown"]  { --tag-color: var(--tag-brown); }
 [data-tag-color="slate"]  { --tag-color: var(--tag-slate); }
 ```
 
-The block carries no theme values on purpose: the alias is substituted where the
-attribute sits, and that element inherits the per-theme `--tag-*` from `body`, so the
-light pair reaches the mark without a second copy (§2.4). `tabs.js` and `tabs-view.js`
+The block carries no values on purpose: the alias is substituted where the attribute
+sits, and that element inherits the theme-free `--tag-*` from `:root`, so one declaration
+reaches every mark in both themes (§2.4). The hairline is the only theme-varying part, and
+it is a neutral outline, not the tag's colour. `tabs.js` and `tabs-view.js`
 write the attribute from the stored id; a missing attribute means untagged. The three
 mark rules themselves are component rules and live in their surface docs —
 [`tab-bar.md`](tab-bar.md) §12 and [`tabs-view.md`](tabs-view.md) §9.2.
@@ -443,7 +460,7 @@ The stylesheet has 27 distinct values: 15 local stacks (0–20) and 12 shell ban
 |---|---|---|
 | — | `0` | Static content |
 | — | `1` | `.hybrid-lang-pill` `:3386`, `.diff-hunk` `:5373`, `.te-cell` `:5956`, `.dw-slice-band` `:6727` |
-| `--z-inline` | `2` | `.expand-btn` `:449`, `.nb-drag-proxy` `:811`, `.code-copy-btn` `:3365`, `.te-cell.is-active` `:5945`, `.designer-empty` `:6459`, phone `#edit-bar .eb-actions` `:7127` |
+| `--z-inline` | `2` | `.nb-drag-proxy` `:811`, `.code-copy-btn` `:3365`, `.te-cell.is-active` `:5945`, `.designer-empty` `:6459`, phone `#edit-bar .eb-actions` `:7127` |
 | — | `3` | `.te-cell.is-active` `:5958`, `.designer-state` `:6430`, `.dw-compact-sheet` `:6884` |
 | — | `4` | `.te-fill-handle` `:6008` |
 | — | `5` | `.settings-modal .resize-grip` `:1853`, `.graph-view-header` `:4432`, `.designer-alert` `:6414` |
@@ -890,7 +907,7 @@ Each is testable and names the file and the observable result.
 | AC11 | Reduced motion removes every new transition | `style.css` | With `prefers-reduced-motion: reduce` emulated, opening the drawer and the sheet is instant; no element is left mid-state |
 | AC12 | The mockup is self-contained | `docs/ui/foundations-mockup.html` | Opening it offline shows both themes side by side with zero network requests |
 | AC13 | A coarse pointer at 1024 px and above gets 44 px shell targets | `static/css/style.css` | With touch emulation at 1280, the topbar, rail, panel-header, tab, and menu targets measure ≥44 × 44. Follow-up pass, not part of the additive landing |
-| AC14 | The six tag colours are declared once per theme and resolve from the id attribute alone | `static/css/style.css` | `grep -cE '^\s*--tag-red:' style.css` returns 2 (dark, light) and no other declaration; in the browser, six elements carrying `data-tag-color` each report a non-empty `--tag-color` in both themes, and every pair measured in §3.7 still clears 4.5:1 on `--surface-raised` |
+| AC14 | The twelve tag colours are declared once, theme-free, and resolve from the id attribute alone | `static/css/style.css` | `grep -cE '^\s*--tag-red:' style.css` returns 1 and the light theme declares no palette token; in the browser, twelve elements carrying `data-tag-color` report the same non-empty `--tag-color` in both themes, and every dot and band carries the 1 px `--tag-outline` hairline |
 
 ---
 
@@ -923,13 +940,20 @@ decision recorded in §3 and §5.
   --diff-add-bg: rgba(95, 212, 154, .10);
   --diff-del-bg: rgba(255, 107, 107, .10);
 
-  /* ---- tag palette, dark (§3.7): marks, never text ---- */
-  --tag-red: #ff8589;     /* 6.00:1 on --bg-elev */
-  --tag-amber: #e9b96a;   /* 7.77:1 */
-  --tag-green: #74cf9f;   /* 7.48:1 */
-  --tag-blue: #6fb9e0;    /* 6.49:1 */
-  --tag-purple: #b394ee;  /* 5.62:1 */
-  --tag-slate: #a3b0c4;   /* 6.40:1 */
+  /* ---- tag palette (§3.7): one value per id, both themes ---- */
+  --tag-red: #e53935;
+  --tag-orange: #f57c00;
+  --tag-amber: #ffb300;
+  --tag-yellow: #fdd835;
+  --tag-green: #43a047;
+  --tag-teal: #00a99d;
+  --tag-blue: #1e88e5;
+  --tag-indigo: #5c6bc0;
+  --tag-purple: #9c4dd0;
+  --tag-pink: #ec407a;
+  --tag-brown: #8d6e63;
+  --tag-slate: #607d8b;
+  --tag-outline: rgba(255, 255, 255, .26);
 
   /* ---- elevation (dark) ---- */
   --shadow-pop: 0 6px 24px rgba(0, 0, 0, .35);
@@ -956,18 +980,11 @@ body[data-theme="light"] {
   --selection-text: var(--fg);
 
   --border-strong: #78828f;          /* 3.36:1 on --bg-elev */
+  --tag-outline: rgba(0, 0, 0, .26);
   --scrim: rgba(0, 0, 0, .5);
   --selection: rgba(47, 95, 208, .16);
   --diff-add-bg: rgba(22, 112, 63, .10);
   --diff-del-bg: rgba(192, 57, 43, .10);
-
-  /* ---- tag palette, light (§3.7) ---- */
-  --tag-red: #a9433a;     /* 5.09:1 on --bg-elev */
-  --tag-amber: #7f5a12;   /* 5.36:1 */
-  --tag-green: #1d6b45;   /* 5.58:1 */
-  --tag-blue: #1f5f7f;    /* 6.02:1 */
-  --tag-purple: #5b46a8;  /* 6.26:1 */
-  --tag-slate: #4a5568;   /* 6.48:1 */
 
   --shadow-pop: 0 6px 24px rgba(0, 0, 0, .16);
   --shadow-float: 0 8px 24px rgba(0, 0, 0, .18);
@@ -1079,10 +1096,16 @@ theme-free (§3.7):
 
 ```css
 [data-tag-color="red"]    { --tag-color: var(--tag-red); }
+[data-tag-color="orange"] { --tag-color: var(--tag-orange); }
 [data-tag-color="amber"]  { --tag-color: var(--tag-amber); }
+[data-tag-color="yellow"] { --tag-color: var(--tag-yellow); }
 [data-tag-color="green"]  { --tag-color: var(--tag-green); }
+[data-tag-color="teal"]   { --tag-color: var(--tag-teal); }
 [data-tag-color="blue"]   { --tag-color: var(--tag-blue); }
+[data-tag-color="indigo"] { --tag-color: var(--tag-indigo); }
 [data-tag-color="purple"] { --tag-color: var(--tag-purple); }
+[data-tag-color="pink"]   { --tag-color: var(--tag-pink); }
+[data-tag-color="brown"]  { --tag-color: var(--tag-brown); }
 [data-tag-color="slate"]  { --tag-color: var(--tag-slate); }
 ```
 
@@ -1100,5 +1123,5 @@ the edit-window bar (`--edit-bar-tool`, `:8538`) and the AI send/stop pair (`:54
 The values in `--border-strong`, `--scrim`, `--selection`, the light shadow alphas,
 `--control-h-body`, `--opacity-disabled`, `--opacity-drag`,
 `--fw-heading`, `--icon-xl`, the four shell layout tokens, `--tree-indent`, the three AI
-height tokens, the two diff washes and the six tag values are new decisions. Everything
+height tokens, the two diff washes and the twelve tag values are new decisions. Everything
 else is an existing value with a name.

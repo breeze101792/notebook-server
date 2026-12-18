@@ -19,6 +19,15 @@
   Widths are pinned inline on the boards that quote a measured number.
 -->
 <style>
+
+:root {
+  /* tag palette: one value per id, the same in both themes */
+  --tag-red: #e53935; --tag-orange: #f57c00; --tag-amber: #ffb300;
+  --tag-yellow: #fdd835; --tag-green: #43a047; --tag-teal: #00a99d;
+  --tag-blue: #1e88e5; --tag-indigo: #5c6bc0; --tag-purple: #9c4dd0;
+  --tag-pink: #ec407a; --tag-brown: #8d6e63; --tag-slate: #607d8b;
+  --tag-outline: rgba(255, 255, 255, .26);
+}
 /* ==================================================================
    1. Tokens — dark
    ================================================================== */
@@ -35,12 +44,6 @@
   --border: #383a45;
   --border-strong: #7b8194;
 
-  --tag-red: #ff8589;
-  --tag-amber: #e9b96a;
-  --tag-green: #74cf9f;
-  --tag-blue: #6fb9e0;
-  --tag-purple: #b394ee;
-  --tag-slate: #a3b0c4;
 
   --surface-page: var(--bg);
   --surface-panel: var(--bg-panel);
@@ -69,12 +72,6 @@
   --border: #d8dde4;
   --border-strong: #78828f;
 
-  --tag-red: #a9433a;
-  --tag-amber: #7f5a12;
-  --tag-green: #1d6b45;
-  --tag-blue: #1f5f7f;
-  --tag-purple: #5b46a8;
-  --tag-slate: #4a5568;
 
   --surface-page: var(--bg);
   --surface-panel: var(--bg-panel);
@@ -341,10 +338,16 @@ figure.board > .stage { order: 1; overflow: hidden; }
   background: var(--tag-color);
 }
 [data-tag-color="red"]    { --tag-color: var(--tag-red); }
+[data-tag-color="orange"] { --tag-color: var(--tag-orange); }
 [data-tag-color="amber"]  { --tag-color: var(--tag-amber); }
+[data-tag-color="yellow"] { --tag-color: var(--tag-yellow); }
 [data-tag-color="green"]  { --tag-color: var(--tag-green); }
+[data-tag-color="teal"]   { --tag-color: var(--tag-teal); }
 [data-tag-color="blue"]   { --tag-color: var(--tag-blue); }
+[data-tag-color="indigo"] { --tag-color: var(--tag-indigo); }
 [data-tag-color="purple"] { --tag-color: var(--tag-purple); }
+[data-tag-color="pink"]   { --tag-color: var(--tag-pink); }
+[data-tag-color="brown"]  { --tag-color: var(--tag-brown); }
 [data-tag-color="slate"]  { --tag-color: var(--tag-slate); }
 
 .tab-bar .outline-toggle {
@@ -1491,11 +1494,11 @@ figure.board > .stage { order: 1; overflow: hidden; }
   </section>
 
   <!-- ============================================================
-       11. The six-swatch step
+       11. The twelve-swatch step
        ============================================================ -->
   <section class="specimen">
-    <h2>11 · The six-swatch step</h2>
-    <p class="note">The second half of tag creation: after the name prompt, one menu of six rows in
+    <h2>11 · The twelve-swatch step</h2>
+    <p class="note">The second half of tag creation: after the name prompt, one menu of twelve rows in
     <code>NB.tags.colorIds()</code> order. Each row is <code>{ label, swatch }</code>; the dot is the
     only colour the flow can produce. The menu names itself with
     <code>label: 'Colour for "finance"'</code>. A name that already exists skips this step and keeps
@@ -1505,24 +1508,36 @@ figure.board > .stage { order: 1; overflow: hidden; }
         <div class="stage menu-stage">
           <div class="context-menu colour-step" role="menu" aria-label='Colour for "finance"'>
             <button class="has-swatch" type="button" role="menuitem"><span class="menu-swatch" data-tag-color="red" aria-hidden="true"></span>Red</button>
+            <button class="has-swatch" type="button" role="menuitem"><span class="menu-swatch" data-tag-color="orange" aria-hidden="true"></span>Orange</button>
             <button class="has-swatch" type="button" role="menuitem"><span class="menu-swatch" data-tag-color="amber" aria-hidden="true"></span>Amber</button>
+            <button class="has-swatch" type="button" role="menuitem"><span class="menu-swatch" data-tag-color="yellow" aria-hidden="true"></span>Yellow</button>
             <button class="has-swatch" type="button" role="menuitem"><span class="menu-swatch" data-tag-color="green" aria-hidden="true"></span>Green</button>
+            <button class="has-swatch" type="button" role="menuitem"><span class="menu-swatch" data-tag-color="teal" aria-hidden="true"></span>Teal</button>
             <button class="has-swatch" type="button" role="menuitem"><span class="menu-swatch" data-tag-color="blue" aria-hidden="true"></span>Blue</button>
+            <button class="has-swatch" type="button" role="menuitem"><span class="menu-swatch" data-tag-color="indigo" aria-hidden="true"></span>Indigo</button>
             <button class="has-swatch" type="button" role="menuitem"><span class="menu-swatch" data-tag-color="purple" aria-hidden="true"></span>Purple</button>
+            <button class="has-swatch" type="button" role="menuitem"><span class="menu-swatch" data-tag-color="pink" aria-hidden="true"></span>Pink</button>
+            <button class="has-swatch" type="button" role="menuitem"><span class="menu-swatch" data-tag-color="brown" aria-hidden="true"></span>Brown</button>
             <button class="has-swatch" type="button" role="menuitem"><span class="menu-swatch" data-tag-color="slate" aria-hidden="true"></span>Slate</button>
           </div>
         </div>
-        <figcaption>dark · six rows, 32 high, swatch 8 at --space-2 from the label · no hex, no picker</figcaption>
+        <figcaption>dark · twelve rows, 32 high, swatch 8 at --space-2 from the label · no hex, no picker</figcaption>
       </figure>
 
       <figure class="board menuonly theme-light">
         <div class="stage menu-stage">
           <div class="context-menu colour-step" role="menu" aria-label='Colour for "finance"'>
             <button class="has-swatch" type="button" role="menuitem"><span class="menu-swatch" data-tag-color="red" aria-hidden="true"></span>Red</button>
+            <button class="has-swatch" type="button" role="menuitem"><span class="menu-swatch" data-tag-color="orange" aria-hidden="true"></span>Orange</button>
             <button class="has-swatch" type="button" role="menuitem"><span class="menu-swatch" data-tag-color="amber" aria-hidden="true"></span>Amber</button>
+            <button class="has-swatch" type="button" role="menuitem"><span class="menu-swatch" data-tag-color="yellow" aria-hidden="true"></span>Yellow</button>
             <button class="has-swatch" type="button" role="menuitem"><span class="menu-swatch" data-tag-color="green" aria-hidden="true"></span>Green</button>
+            <button class="has-swatch" type="button" role="menuitem"><span class="menu-swatch" data-tag-color="teal" aria-hidden="true"></span>Teal</button>
             <button class="has-swatch" type="button" role="menuitem"><span class="menu-swatch" data-tag-color="blue" aria-hidden="true"></span>Blue</button>
+            <button class="has-swatch" type="button" role="menuitem"><span class="menu-swatch" data-tag-color="indigo" aria-hidden="true"></span>Indigo</button>
             <button class="has-swatch" type="button" role="menuitem"><span class="menu-swatch" data-tag-color="purple" aria-hidden="true"></span>Purple</button>
+            <button class="has-swatch" type="button" role="menuitem"><span class="menu-swatch" data-tag-color="pink" aria-hidden="true"></span>Pink</button>
+            <button class="has-swatch" type="button" role="menuitem"><span class="menu-swatch" data-tag-color="brown" aria-hidden="true"></span>Brown</button>
             <button class="has-swatch" type="button" role="menuitem"><span class="menu-swatch" data-tag-color="slate" aria-hidden="true"></span>Slate</button>
           </div>
         </div>

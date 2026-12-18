@@ -908,14 +908,43 @@
 
         <div class="settings-row">
           <span class="settings-label" id="tag-color-label">Colour</span>
-          <div class="tag-swatches" role="radiogroup" aria-labelledby="tag-color-label">
-            <label class="tag-swatch" data-tag-color="red"><input type="radio" name="tag-color" value="red"><span class="tag-swatch-dot"></span><span class="sr-only">Red</span></label>
-            <label class="tag-swatch" data-tag-color="amber"><input type="radio" name="tag-color" value="amber"><span class="tag-swatch-dot"></span><span class="sr-only">Amber</span></label>
-            <label class="tag-swatch" data-tag-color="green"><input type="radio" name="tag-color" value="green"><span class="tag-swatch-dot"></span><span class="sr-only">Green</span></label>
-            <label class="tag-swatch" data-tag-color="blue"><input type="radio" name="tag-color" value="blue" checked><span class="tag-swatch-dot"></span><span class="sr-only">Blue</span></label>
-            <label class="tag-swatch" data-tag-color="purple"><input type="radio" name="tag-color" value="purple"><span class="tag-swatch-dot"></span><span class="sr-only">Purple</span></label>
-            <label class="tag-swatch" data-tag-color="slate"><input type="radio" name="tag-color" value="slate"><span class="tag-swatch-dot"></span><span class="sr-only">Slate</span></label>
+          <div class="tag-picker">
+            <div class="tag-swatches" role="radiogroup" aria-labelledby="tag-color-label">
+              <label class="tag-swatch" data-tag-color="red"><input type="radio" name="tag-color" value="red"><span class="tag-swatch-dot"></span><span class="sr-only">Red</span></label>
+              <label class="tag-swatch" data-tag-color="orange"><input type="radio" name="tag-color" value="orange"><span class="tag-swatch-dot"></span><span class="sr-only">Orange</span></label>
+              <label class="tag-swatch" data-tag-color="amber"><input type="radio" name="tag-color" value="amber"><span class="tag-swatch-dot"></span><span class="sr-only">Amber</span></label>
+              <label class="tag-swatch" data-tag-color="yellow"><input type="radio" name="tag-color" value="yellow"><span class="tag-swatch-dot"></span><span class="sr-only">Yellow</span></label>
+              <label class="tag-swatch" data-tag-color="green"><input type="radio" name="tag-color" value="green"><span class="tag-swatch-dot"></span><span class="sr-only">Green</span></label>
+              <label class="tag-swatch" data-tag-color="teal"><input type="radio" name="tag-color" value="teal"><span class="tag-swatch-dot"></span><span class="sr-only">Teal</span></label>
+              <label class="tag-swatch" data-tag-color="blue"><input type="radio" name="tag-color" value="blue" checked><span class="tag-swatch-dot"></span><span class="sr-only">Blue</span></label>
+              <label class="tag-swatch" data-tag-color="indigo"><input type="radio" name="tag-color" value="indigo"><span class="tag-swatch-dot"></span><span class="sr-only">Indigo</span></label>
+              <label class="tag-swatch" data-tag-color="purple"><input type="radio" name="tag-color" value="purple"><span class="tag-swatch-dot"></span><span class="sr-only">Purple</span></label>
+              <label class="tag-swatch" data-tag-color="pink"><input type="radio" name="tag-color" value="pink"><span class="tag-swatch-dot"></span><span class="sr-only">Pink</span></label>
+              <label class="tag-swatch" data-tag-color="brown"><input type="radio" name="tag-color" value="brown"><span class="tag-swatch-dot"></span><span class="sr-only">Brown</span></label>
+              <label class="tag-swatch" data-tag-color="slate"><input type="radio" name="tag-color" value="slate"><span class="tag-swatch-dot"></span><span class="sr-only">Slate</span></label>
+            </div>
+            <!-- The one custom control (docs/ui/tag-colours.md §4.1): a toggle
+                 button, not a thirteenth radio, so the radiogroup stays valid. -->
+            <button type="button" class="tag-swatch-custom" id="tag-custom-toggle"
+                    aria-label="Custom colour" aria-pressed="false"
+                    aria-controls="tag-custom-panel">
+              <span class="tag-swatch-custom-ring" aria-hidden="true">
+                <span class="tag-swatch-custom-dot" id="tag-custom-dot"></span>
+              </span>
+              <span class="tag-swatch-custom-text">Custom…</span>
+            </button>
           </div>
+        </div>
+
+        <div class="tag-custom-panel" id="tag-custom-panel" hidden>
+          <div class="tag-custom-colour">
+            <label class="tag-custom-label" for="tag-custom-color">Colour</label>
+            <input type="color" id="tag-custom-color" class="tag-custom-input" value="#1e88e5">
+            <input type="text" id="tag-custom-hex" class="tag-custom-hex"
+                   value="#1e88e5" maxlength="7" autocomplete="off" spellcheck="false"
+                   aria-label="Colour hex">
+          </div>
+          <p class="tag-custom-contrast" id="tag-custom-contrast"></p>
         </div>
 
         <div class="auth-error" id="tag-error" role="alert"></div>

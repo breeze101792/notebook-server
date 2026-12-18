@@ -127,7 +127,7 @@
     return (NB.tags && NB.tags.tagOf) ? NB.tags.tagOf(path) : "";
   }
   function tagColorOf(path) {
-    return (NB.tags && NB.tags.colorOf) ? NB.tags.colorOf(path) : "";
+    return (NB.tags && NB.tags.colorOf) ? NB.tags.colorOf(path) : null;
   }
   function isPhone() {
     return !!(NB.mobile && NB.mobile.isOn && NB.mobile.isOn());
@@ -681,7 +681,7 @@
       // (style.css), and the name rides in the accessible name below. Absent
       // means untagged; a § tab never carries either (D6).
       if (tagName) {
-        tab.dataset.tagColor = tagColorOf(path);
+        if (NB.tags && NB.tags.paint) NB.tags.paint(tab, tagColorOf(path));
         tab.dataset.tag = tagName;
       }
       tab.title = isSpecial(path) ? (specialTabs.get(path) || {}).label || path : path;
@@ -1710,23 +1710,33 @@
   const TAG_NONE_TITLE = "This tab has no tag";
   const TAGS_READ_ONLY_TITLE = "Read-only: tags can’t be changed.";
 
-  /* The six palette ids as row labels: the id is the stored value and the
+  /* The twelve palette ids as row labels: the id is the stored value and the
    * label is only its capitalised spelling. */
   function colorLabel(id) {
     return id.charAt(0).toUpperCase() + id.slice(1);
   }
 
-  function tagColorItem(name, colors) {
-    const current = name ? colors[name] : "";
+  function tagColorItem(name, spec, anchor) {
+    const current = NB.tags.specKey(spec);
     const rows = NB.tags.colorIds().map((id) => {
       const row = {
         label: colorLabel(id),
-        swatch: id,
-        handler: () => NB.tags.setColor(name, id),
+        swatch: { kind: "preset", id: id },
+        handler: () => NB.tags.setColor(name, { kind: "preset", id: id }),
       };
       if (id === current) row.kbd = TAG_CURRENT_LABEL;
       return row;
     });
+    // One row under a rule: the menu hosts no form, so a custom pick reopens
+    // the dialog with this tag (tag-colours.md §4.2).
+    rows.push({ separator: true });
+    const customRow = {
+      label: "Custom…",
+      rainbowSwatch: true,
+      handler: () => editTag(name, anchor),
+    };
+    if (spec && spec.kind === "custom") customRow.kbd = TAG_CURRENT_LABEL;
+    rows.push(customRow);
     const item = { label: "Tag colour", submenu: rows };
     if (!name) {
       item.disabled = true;
@@ -1737,15 +1747,15 @@
 
   /* Every defined tag, in stored order, so a tag no note carries can still be
    * deleted (D7). The picked row is the confirmation: no second dialog. */
-  function tagDeleteItem(names, colors) {
-    const rows = names.map((name) => ({
-      label: name,
-      swatch: colors[name],
+  function tagDeleteItem(list) {
+    const rows = list.map((def) => ({
+      label: def.name,
+      swatch: def.spec,
       danger: true,
-      handler: () => NB.tags.deleteTag(name),
+      handler: () => NB.tags.deleteTag(def.name),
     }));
     const item = { label: "Delete tag", submenu: rows };
-    if (!names.length) item.disabled = true;
+    if (!list.length) item.disabled = true;
     return item;
   }
 
@@ -1758,8 +1768,8 @@
     NB.tagDialog.open({
       mode: "create",
       fallbackFocus: anchor || null,
-      onPick: (name, color) => {
-        const created = NB.tags.create(name, color);
+      onPick: (name, spec) => {
+        const created = NB.tags.create(name, spec);
         if (!created.ok) return created;
         const assigned = NB.tags.assign(path, created.name);
         // create() has committed. An existing definition belongs to the
@@ -1777,24 +1787,48 @@
     });
   }
 
+  /* The colour flyout's Custom… row: the dialog reopens on this tag with its
+   * current spec, and the name and colour are written the way the Tags view's
+   * Rename… writes them. The caller compares specs by value. */
+  function editTag(name, anchor) {
+    if (!NB.tagDialog || !NB.tagDialog.open || !NB.tags.setColor ||
+        !NB.tags.renameTag) return;
+    const spec = NB.tags.specOf(name);
+    NB.tagDialog.open({
+      mode: "edit",
+      name: name,
+      spec: spec,
+      fallbackFocus: anchor || null,
+      onPick: (next, nextSpec) => {
+        let result = { ok: true, code: "", name: name };
+        if (next !== name) result = NB.tags.renameTag(name, next);
+        if (!result.ok) return result;
+        if (NB.tags.specKey(spec) !== NB.tags.specKey(nextSpec)) {
+          result = NB.tags.setColor(result.name, nextSpec);
+        }
+        if (!result.ok) return result;
+        return { ok: true, code: "", name: result.name };
+      },
+    });
+  }
+
   /* The whole item is omitted on a special tab, on the phone (the mark is
    * view-only there) and when tags.js is missing; a viewer sees it disabled. */
   function tagMenuItems(path, anchor) {
-    if (!NB.tags || isSpecial(path) || isPhone()) return null;
-    const state = NB.tags.get();
+    if (!NB.tags || !NB.tags.defs || isSpecial(path) || isPhone()) return null;
     const current = NB.tags.tagOf(path);
-    const names = Object.keys(state.tagColors);
-    const items = names.map((name) => {
+    const defs = NB.tags.defs();
+    const items = defs.map((def) => {
       const row = {
-        label: name,
-        swatch: state.tagColors[name],
-        handler: () => NB.tags.assign(path, name),
+        label: def.name,
+        swatch: def.spec,
+        handler: () => NB.tags.assign(path, def.name),
       };
-      if (name === current) row.kbd = TAG_CURRENT_LABEL;
+      if (def.name === current) row.kbd = TAG_CURRENT_LABEL;
       return row;
     });
     if (items.length) items.push({ separator: true });
-    items.push(tagColorItem(current, state.tagColors));
+    items.push(tagColorItem(current, NB.tags.specOf(current), anchor));
     items.push({ label: "New tag…", handler: () => newTag(path, anchor) });
     items.push({ separator: true });
     const clearItem = { label: "Clear tag", handler: () => NB.tags.clear(path) };
@@ -1803,7 +1837,7 @@
       clearItem.title = TAG_NONE_TITLE;
     }
     items.push(clearItem);
-    items.push(tagDeleteItem(names, state.tagColors));
+    items.push(tagDeleteItem(defs));
     const item = { label: "Tag", submenu: items };
     if (NB.pageRole && NB.pageRole() !== "admin") {
       item.disabled = true;

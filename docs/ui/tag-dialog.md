@@ -6,8 +6,10 @@ Reference mockup: [`tag-dialog-mockup.html`](tag-dialog-mockup.html) — a live 
 mode, the refused submit in both themes, and the 390 phone width. It is illustrative; this
 document is normative.
 
-**Normative source.** This document owns the `#tag-dialog` surface: its mode switch, its two
-fields, the six-swatch radio group, its copy, and its place among the dialogs. The **frame** is
+**Normative source.** This document owns the `#tag-dialog` surface: its mode switch, its name
+field, the twelve-swatch radio group, the `Custom…` colour control, its copy, and its place among
+the dialogs. The palette values and the custom colour are owned by
+[`tag-colours.md`](tag-colours.md) §1–§4. The **frame** is
 owned by [`dialogs.md`](dialogs.md) §1 — this document fills that frame and does not redefine it.
 The tag model is [`../architecture/tab-tags.md`](../architecture/tab-tags.md) and
 `static/js/tags.js`; the surfaces that open it are [`tab-bar.md`](tab-bar.md) §5.5 and
@@ -98,7 +100,7 @@ rule (`dialogs.md` §4.4):
 | Title | `New tag` in create mode, `Edit tag` in edit mode |
 | Help | create: `A tag is a name and a colour. Every note that carries it shows the colour.`; edit: `Renaming keeps every note that carries the tag.` |
 | Name | `#tag-name`, `type="text"`, `maxlength=24`, `autocomplete=off`, `spellcheck=false`, placeholder `finance`; empty in create, the current spelling pre-selected in edit |
-| Colour | `role="radiogroup"`, labelled by the `Colour` label; six native radios, one per `NB.tags.colorIds()` id, each inside a `<label>` carrying `data-tag-color` |
+| Colour | `role="radiogroup"`, labelled by the `Colour` label; twelve native radios, one per `NB.tags.colorIds()` id, each inside a `<label>` carrying `data-tag-color`; then a `Custom…` toggle button and its hidden panel (§3.2) |
 | Primary | `Create` in create mode, `Save` in edit mode; `type="submit"`; never disabled for content (`dialogs.md` §4.3) |
 | Error | `#tag-error`, `role="alert"`; empty while valid, one sentence when not |
 
@@ -114,10 +116,23 @@ The dialog is unconditional in the template; it must not sit inside a workspace-
 | Selected | a 2 px ring in `--tag-color` at 2 px offset; `input:checked + .tag-swatch-dot` |
 | Focus | `input:focus-visible + .tag-swatch-dot` draws `--focus-ring` |
 | Input | visually hidden but focusable: `position:absolute; opacity:0`, never `display:none` |
-| Label | each radio is named by its own `sr-only` word (`Red`, `Amber`, …), so the group reads as six named choices |
+| Label | each radio is named by its own `sr-only` word (`Red`, `Amber`, …), so the group reads as twelve named choices |
 
-Six radios, not six buttons: single-select, arrow keys free, and a screen reader announces "3 of
-6". No seventh colour, no hex, no colour input (`../architecture/tab-tags.md` D4).
+Twelve radios, not twelve buttons: single-select, arrow keys free, and a screen reader announces "3 of
+12". The id set stays closed; the only other colour a tag can carry is the one custom colour described
+in §3.2 (`../architecture/tab-tags.md` D4, [`tag-colours.md`](tag-colours.md) §2–§4).
+
+### 3.2 The custom colour
+
+| Property | Value |
+|---|---|
+| Pill | 36 px high, `--radius-pill`, `--surface-raised`, 1 px `--border`; an 18 px ring (`--tag-rainbow`), a 10 px centre dot, the text `Custom…` |
+| Toggle | a button with `aria-pressed` and `aria-controls="tag-custom-panel"`; it is not a thirteenth radio, so the radiogroup stays valid |
+| Panel | hidden until the pill is selected; one native `Colour` input, one labelled `#rrggbb` field, one two-line contrast readout |
+| Selection | selecting a standard swatch hides the panel and unchecks the pill; selecting the pill unchecks every standard swatch |
+| Edit | a custom tag preselects the pill and fills the input from `specOf(name)`; an untouched Save returns the same colour |
+| Contrast | two lines, `Dark:` and `Light:`, each with page, panel, raised and wash ratios, plus a warning below 3:1; it never rewrites the value |
+| Fallback | a malformed stored value paints `--tag-slate`, never transparent |
 
 ---
 
@@ -200,7 +215,7 @@ local metric here would be a second frame.
 - No confirm on create or save; saving is not destructive.
 - No second dialog for rename: edit mode is this one.
 - No inline creation from the tab strip or the Tabs view: the three callers above are the set.
-- No live preview on a tab, no palette beyond the six, no custom hex.
+- No live preview on a tab, no thirteenth id, and no free hex in `tagColors`: a custom colour lives in `tagCustom`.
 - No sheet layout on the phone and no local width: the frame's `92vw` cap is the phone layout.
 - No busy state: nothing here waits on a request.
 
@@ -215,13 +230,14 @@ local metric here would be a second frame.
 | AC3 | Drag, resize and maximize work and the geometry persists under `tag-dialog` | Drag the header, reload, the box returns to the same place |
 | AC4 | Create mode: title `New tag`, primary `Create`, empty name, `blue` selected | Open from the view's `+` |
 | AC5 | Edit mode: title `Edit tag`, primary `Save`, current name and colour, help line changed | Open from `Rename…` |
-| AC6 | The fields are a text input and a six-radio group named by `Colour` | `role="radiogroup"`, six `input[type=radio]` |
+| AC6 | The fields are a text input, a twelve-radio group named by `Colour`, and one `Custom…` toggle | `role="radiogroup"` with twelve `input[type=radio]`; `#tag-custom-toggle` has `aria-pressed` and controls the panel |
+| AC6a | The custom panel holds one colour input, one labelled hex field and a two-theme contrast readout | Selecting `Custom…` unchecks the presets and reveals the panel; an edit of a custom tag fills the input and an untouched Save keeps the colour |
 | AC7 | A valid submit saves and closes; focus lands on the result, not the opener | The new row (view) or the note's tab (menu) |
 | AC8 | A refused submit keeps the dialog open with the dialog's own copy | `A tag called “finance” already exists.`; empty → `Give the tag a name.` |
 | AC9 | Esc, ×, Cancel and a backdrop click close with no write; Esc stops propagation | The maps are unchanged; one Settings-free open |
 | AC10 | Enter submits from the name field | One `onPick` call |
 | AC11 | The tab menu's `New tag…` creates and assigns atomically, rolling back a refused assign | `tagTags` gains the note; a refused assign leaves `tagColors` unchanged |
-| AC12 | The view's `+` creates a definition with no assignment | `tagColors` grows, `tabTags` byte-identical |
+| AC12 | The view's `+` creates a definition with no assignment | `tagColors` or `tagCustom` grows, `tabTags` byte-identical |
 | AC13 | A read-only page never opens the dialog | The callers' controls are hidden or disabled |
 | AC14 | Phone: the box is 92vw, the swatches are 44 × 44, no sheet | Measured at 390 wide |
 | AC15 | No busy state: the submit never disables and the form never sets `aria-busy` | Submit twice in a row |

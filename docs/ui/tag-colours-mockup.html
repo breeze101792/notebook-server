@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tag colours — proposal</title>
+<style>
+
+:root {
+  /* tag palette: one value per id, the same in both themes */
+  --tag-red: #e53935; --tag-orange: #f57c00; --tag-amber: #ffb300;
+  --tag-yellow: #fdd835; --tag-green: #43a047; --tag-teal: #00a99d;
+  --tag-blue: #1e88e5; --tag-indigo: #5c6bc0; --tag-purple: #9c4dd0;
+  --tag-pink: #ec407a; --tag-brown: #8d6e63; --tag-slate: #607d8b;
+  --tag-outline: rgba(255, 255, 255, .26);
+}
+  :root {
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+    /* app tokens, dark */
+    --bg: #1a1b1f;
+    --bg-panel: #22232a;
+    --bg-elev: #2a2b34;
+    --fg: #e6e6ea;
+    --fg-muted: #9799a4;
+    --border: #383a45;
+    --border-strong: #7b8194;
+    --accent: #7c9cff;
+    --accent-soft: rgba(124, 156, 255, .18);
+    --accent-fg: #14151a;
+    --danger: #ff6b6b;
+    --radius-sm: 6px;
+    --radius-md: 8px;
+    --radius-lg: 12px;
+    --radius-pill: 999px;
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 24px;
+    --space-6: 32px;
+    --shadow-modal: 0 20px 60px rgba(0, 0, 0, .5);
+
+    /* proposed tag palette, dark */
+
+    /* custom example: hue 200, saturation 70 */
+    --custom-dark: #00bbc3;
+    --custom-light: #006368;
+  }
+
+  [data-theme="light"] {
+    --bg: #ffffff;
+    --bg-panel: #f6f7f9;
+    --bg-elev: #eceef2;
+    --fg: #1f2330;
+    --fg-muted: #5d6470;
+    --border: #d8dde4;
+    --border-strong: #78828f;
+    --accent: #2f5fd0;
+    --accent-soft: rgba(47, 95, 208, .12);
+    --tag-outline: rgba(0, 0, 0, .26);
+    --accent-fg: #ffffff;
+    --danger: #c0392b;
+    --shadow-modal: 0 20px 60px rgba(0, 0, 0, .22);
+
+    /* proposed tag palette, light */
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: #0e1014;
+    color: #e6e6ea;
+    font: 14px/1.45 var(--font);
+    padding: 28px;
+  }
+  h1 { font-size: 20px; margin: 0 0 4px; letter-spacing: .2px; }
+  h2 { font-size: 15px; margin: 0 0 2px; letter-spacing: .2px; }
+  h3 { font-size: 13px; margin: 0 0 8px; color: #aeb4c4; font-weight: 600; }
+  p { margin: 0; }
+  .lede { color: #aeb4c4; max-width: 980px; margin-bottom: 24px; }
+  .wrap { max-width: 1240px; margin: 0 auto; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .stack { display: flex; flex-direction: column; gap: 20px; }
+  .caption { color: #8b91a1; font-size: 12px; margin-top: 6px; }
+  code { font-family: var(--mono); font-size: .92em; }
+
+  .board {
+    background: var(--bg);
+    color: var(--fg);
+    border: 1px solid #2c2f39;
+    border-radius: var(--radius-lg);
+    padding: 20px;
+  }
+  .board[data-theme="light"] { border-color: #2c2f39; }
+  .board-head {
+    display: flex; align-items: baseline; justify-content: space-between;
+    margin-bottom: 14px; gap: 12px;
+  }
+  .board-head .sub { color: var(--fg-muted); font-size: 12px; }
+  .surface { background: var(--bg-panel); border: 1px solid var(--border); border-radius: var(--radius-md); }
+
+  /* palette cards */
+  .palette { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  .swatch-card {
+    display: grid; grid-template-columns: 14px 1fr;
+    align-items: center; gap: 2px 9px;
+    padding: 8px 10px; border: 1px solid var(--border);
+    border-radius: var(--radius-sm); background: var(--bg-elev);
+    min-width: 0;
+  }
+  .dot {
+    width: 14px; height: 14px; border-radius: var(--radius-pill);
+    flex: 0 0 14px; background: var(--c);
+  }
+  .swatch-card .meta { display: flex; flex-direction: column; min-width: 0; }
+  .swatch-card .name { font-size: 12px; font-weight: 600; line-height: 1.25; }
+  .swatch-card .val { font-size: 10.5px; color: var(--fg-muted); font-family: var(--mono); line-height: 1.3; }
+  .swatch-card .ratio { grid-column: 2; font-size: 10px; color: var(--fg-muted); font-variant-numeric: tabular-nums; }
+  .swatch-card[data-c="red"] { --c: var(--tag-red); }
+  .swatch-card[data-c="orange"] { --c: var(--tag-orange); }
+  .swatch-card[data-c="amber"] { --c: var(--tag-amber); }
+  .swatch-card[data-c="yellow"] { --c: var(--tag-yellow); }
+  .swatch-card[data-c="green"] { --c: var(--tag-green); }
+  .swatch-card[data-c="teal"] { --c: var(--tag-teal); }
+  .swatch-card[data-c="blue"] { --c: var(--tag-blue); }
+  .swatch-card[data-c="indigo"] { --c: var(--tag-indigo); }
+  .swatch-card[data-c="purple"] { --c: var(--tag-purple); }
+  .swatch-card[data-c="pink"] { --c: var(--tag-pink); }
+  .swatch-card[data-c="brown"] { --c: var(--tag-brown); }
+  .swatch-card[data-c="slate"] { --c: var(--tag-slate); }
+
+  /* in-situ strip */
+  .insitu { margin-top: 16px; display: grid; grid-template-columns: 1.2fr 1fr; gap: 12px; }
+  .tabbar { display: flex; align-items: stretch; height: 38px; background: var(--bg-panel); border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
+  .tab {
+    position: relative; display: flex; align-items: center; gap: 8px;
+    padding: 0 14px; font-size: 12px; color: var(--fg-muted);
+    border-right: 1px solid var(--border); white-space: nowrap;
+  }
+  .tab.active { color: var(--fg); background: var(--bg-elev); }
+  .tab::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--c); }
+  .tab[data-c="teal"] { --c: var(--tag-teal); }
+  .tab[data-c="orange"] { --c: var(--tag-orange); }
+  .tab[data-c="pink"] { --c: var(--tag-pink); }
+  .tab[data-c="slate"] { --c: var(--tag-slate); }
+  .tab .pin { width: 12px; height: 12px; opacity: .5; }
+
+  .taglist { padding: 6px; }
+  .tagrow { display: flex; align-items: center; gap: 8px; height: 30px; padding: 3px 6px; border-radius: 4px; }
+  .tagrow:hover { background: var(--accent-soft); }
+  .tagrow .dot { width: 8px; height: 8px; flex-basis: 8px; }
+  .tagrow .label { font-size: 12px; }
+  .tagrow .count { margin-left: auto; font-size: 11px; color: var(--fg-muted); }
+
+  .menu { padding: 5px; width: 220px; }
+  .menu button {
+    display: flex; align-items: center; gap: 8px; width: 100%;
+    height: 30px; padding: 0 8px; border: 0; border-radius: 4px;
+    background: transparent; color: var(--fg); font: inherit; font-size: 12px; text-align: left;
+  }
+  .menu button:hover { background: var(--accent-soft); }
+  .menu .dot { width: 8px; height: 8px; flex-basis: 8px; }
+  .menu .kbd { margin-left: auto; font-size: 10px; color: var(--fg-muted); }
+  .menu hr { border: 0; border-top: 1px solid var(--border); margin: 5px 0; }
+
+  /* dialog */
+  .dialog {
+    width: 420px; max-width: 100%; margin: 0 auto;
+    background: var(--bg-panel); border: 1px solid var(--border);
+    border-radius: var(--radius-lg); box-shadow: var(--shadow-modal); overflow: hidden;
+  }
+  .dialog-head { display: flex; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--border); }
+  .dialog-head h2 { font-size: 16px; font-weight: 600; margin: 0; }
+  .dialog-head .x { margin-left: auto; width: 24px; height: 24px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--fg-muted); font-size: 16px; }
+  .dialog-body { padding: 14px 18px 18px; }
+  .help { color: var(--fg-muted); font-size: 12px; margin-bottom: 14px; }
+  .row { display: flex; align-items: flex-start; gap: 12px; margin: 10px 0; }
+  .row > label, .row > .lab { flex: 0 0 130px; font-size: 12px; font-weight: 600; padding-top: 7px; }
+  .field {
+    flex: 1; height: 36px; padding: 0 10px; border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm); background: var(--bg); color: var(--fg); font: inherit; font-size: 13px;
+  }
+  .swatches { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px 0; }
+  .sw {
+    position: relative; width: 28px; height: 28px; display: grid; place-items: center;
+    border-radius: var(--radius-pill); cursor: pointer;
+  }
+  .sw .d { width: 14px; height: 14px; border-radius: var(--radius-pill); background: var(--c); }
+  .sw-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    height: 28px; padding: 0 9px 0 4px; border-radius: var(--radius-pill);
+    border: 1px solid var(--border); background: var(--bg-elev);
+    color: var(--fg); font: inherit; font-size: 11.5px; cursor: pointer;
+  }
+  .sw-pill .ring {
+    width: 18px; height: 18px; border-radius: var(--radius-pill);
+    background: conic-gradient(from 90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+    display: grid; place-items: center;
+  }
+  .sw-pill .ring i { width: 10px; height: 10px; border-radius: var(--radius-pill); background: var(--custom-dark); }
+  .sw-pill.custom-on { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .sw.red { --c: var(--tag-red); }
+  .sw.orange { --c: var(--tag-orange); }
+  .sw.amber { --c: var(--tag-amber); }
+  .sw.yellow { --c: var(--tag-yellow); }
+  .sw.green { --c: var(--tag-green); }
+  .sw.teal { --c: var(--tag-teal); }
+  .sw.blue { --c: var(--tag-blue); }
+  .sw.indigo { --c: var(--tag-indigo); }
+  .sw.purple { --c: var(--tag-purple); }
+  .sw.pink { --c: var(--tag-pink); }
+  .sw.brown { --c: var(--tag-brown); }
+  .sw.slate { --c: var(--tag-slate); }
+
+  .custom-panel { margin-top: 8px; padding: 12px; background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius-md); }
+  .custom-panel h3 { margin: 0 0 10px; }
+  .colour-row { display: grid; grid-template-columns: 74px 32px 1fr; align-items: center; gap: 8px; margin: 8px 0; }
+  .colour-row label { font-size: 11.5px; color: var(--fg-muted); }
+  .colour-row input[type="color"] { width: 32px; height: 26px; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); }
+  .colour-row .hexfield { height: 26px; padding: 0 9px; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--fg); font: 11px/1 var(--font-mono); }
+  .contrast { margin-top: 8px; font-size: 11px; color: var(--fg-muted); font-variant-numeric: tabular-nums; white-space: pre-line; }
+  .preview { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  .pv { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); }
+  .pv .dot { width: 16px; height: 16px; flex-basis: 16px; }
+  .pv.dark .dot { background: var(--custom-dark); }
+  .pv.light { background: #eceef2; color: #1f2330; border-color: #d8dde4; }
+  .pv.light .dot { background: var(--custom-light); }
+  .pv.light .pv-label { color: #5d6470; }
+  .pv .pv-label { font-size: 10.5px; color: var(--fg-muted); }
+  .pv code { display: block; font-size: 10.5px; }
+  .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); }
+  .btn { height: 30px; padding: 0 12px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong); background: var(--bg-elev); color: var(--fg); font: inherit; font-size: 12px; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); font-weight: 600; }
+
+  .beforeafter { display: grid; grid-template-columns: 92px 1fr; gap: 10px; align-items: center; }
+  .ba-label { font-size: 11px; color: var(--fg-muted); }
+  .ba-dots { display: flex; gap: 6px; flex-wrap: wrap; }
+  .ba-dots .dot { width: 14px; height: 14px; flex: 0 0 14px; }
+  .current .dot:nth-child(1) { background: #ff8589; } .current .dot:nth-child(2) { background: #ff9f66; }
+  .current .dot:nth-child(3) { background: #e9b96a; } .current .dot:nth-child(4) { background: #c9c154; }
+  .current .dot:nth-child(5) { background: #74cf9f; } .current .dot:nth-child(6) { background: #5fd0c0; }
+  .current .dot:nth-child(7) { background: #6fb9e0; } .current .dot:nth-child(8) { background: #a0a2f2; }
+  .current .dot:nth-child(9) { background: #b394ee; } .current .dot:nth-child(10) { background: #f292c8; }
+  .current .dot:nth-child(11) { background: #c9a17a; } .current .dot:nth-child(12) { background: #a3b0c4; }
+
+  .note { color: #aeb4c4; font-size: 12px; max-width: 980px; }
+  .note b { color: #e6e6ea; }
+  @media (max-width: 980px) { .grid2 { grid-template-columns: 1fr; } .insitu { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Tag colours — design proposal</h1>
+  <p class="lede">Two changes: retune the 12 standard colours so they read as regular colours in both themes, and add a per-tag custom colour behind a <b>Custom…</b> swatch. Nothing is added to Settings. The mockup is illustrative; <code>docs/ui/tag-colours.md</code> is normative.</p>
+
+  <div class="stack">
+    <!-- 1. palette -->
+    <section class="board">
+      <div class="board-head">
+        <div><h2>1 · Standard palette</h2><p class="sub">Same 12 ids, one value each, declared once and identical in both boards. Each mark has a 1 px neutral hairline, dark on light and light on dark. Ratios are panel / raised / wash.</p></div>
+      </div>
+      <div class="grid2">
+        <div>
+          <h3>Dark</h3>
+          <div class="palette">
+            <div class="swatch-card" data-c="red"><span class="dot"></span><span class="meta"><span class="name">Red</span><span class="val">#e53935</span></span><span class="ratio">3.70 / 3.33 / 2.71</span></div>
+            <div class="swatch-card" data-c="orange"><span class="dot"></span><span class="meta"><span class="name">Orange</span><span class="val">#f57c00</span></span><span class="ratio">5.79 / 5.20 / 4.23</span></div>
+            <div class="swatch-card" data-c="amber"><span class="dot"></span><span class="meta"><span class="name">Amber</span><span class="val">#ffb300</span></span><span class="ratio">8.72 / 7.83 / 6.38</span></div>
+            <div class="swatch-card" data-c="yellow"><span class="dot"></span><span class="meta"><span class="name">Yellow</span><span class="val">#fdd835</span></span><span class="ratio">11.22 / 10.08 / 8.20</span></div>
+            <div class="swatch-card" data-c="green"><span class="dot"></span><span class="meta"><span class="name">Green</span><span class="val">#43a047</span></span><span class="ratio">4.74 / 4.26 / 3.47</span></div>
+            <div class="swatch-card" data-c="teal"><span class="dot"></span><span class="meta"><span class="name">Teal</span><span class="val">#00a99d</span></span><span class="ratio">5.34 / 4.80 / 3.90</span></div>
+            <div class="swatch-card" data-c="blue"><span class="dot"></span><span class="meta"><span class="name">Blue</span><span class="val">#1e88e5</span></span><span class="ratio">4.25 / 3.82 / 3.11</span></div>
+            <div class="swatch-card" data-c="indigo"><span class="dot"></span><span class="meta"><span class="name">Indigo</span><span class="val">#5c6bc0</span></span><span class="ratio">3.22 / 2.89 / 2.35</span></div>
+            <div class="swatch-card" data-c="purple"><span class="dot"></span><span class="meta"><span class="name">Purple</span><span class="val">#9c4dd0</span></span><span class="ratio">3.27 / 2.94 / 2.39</span></div>
+            <div class="swatch-card" data-c="pink"><span class="dot"></span><span class="meta"><span class="name">Pink</span><span class="val">#ec407a</span></span><span class="ratio">4.16 / 3.74 / 3.04</span></div>
+            <div class="swatch-card" data-c="brown"><span class="dot"></span><span class="meta"><span class="name">Brown</span><span class="val">#8d6e63</span></span><span class="ratio">3.39 / 3.04 / 2.48</span></div>
+            <div class="swatch-card" data-c="slate"><span class="dot"></span><span class="meta"><span class="name">Slate</span><span class="val">#607d8b</span></span><span class="ratio">3.58 / 3.22 / 2.62</span></div>
+          </div>
+          <h3 style="margin-top:16px">In place</h3>
+          <div class="insitu" style="grid-template-columns:1fr">
+            <div class="tabbar">
+              <div class="tab active" data-c="teal">adc-cal.md</div>
+              <div class="tab" data-c="yellow">bring-up.md</div>
+              <div class="tab" data-c="pink">someday.md</div>
+              <div class="tab" data-c="slate">archive.md</div>
+            </div>
+            <div class="surface taglist">
+              <div class="tagrow" data-c="teal"><span class="dot" style="background:var(--tag-teal)"></span><span class="label">hardware</span><span class="count">7</span></div>
+              <div class="tagrow"><span class="dot" style="background:var(--tag-yellow)"></span><span class="label">bring-up</span><span class="count">3</span></div>
+              <div class="tagrow"><span class="dot" style="background:var(--tag-pink)"></span><span class="label">someday</span><span class="count">2</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div data-theme="light" class="board" style="background:var(--bg);padding:16px;border-radius:12px;border:1px solid var(--border);align-self:start">
+          <h3>Light</h3>
+          <div class="palette">
+            <div class="swatch-card" data-c="red"><span class="dot"></span><span class="meta"><span class="name">Red</span><span class="val">#e53935</span></span><span class="ratio">3.94 / 3.64 / 3.34</span></div>
+            <div class="swatch-card" data-c="orange"><span class="dot"></span><span class="meta"><span class="name">Orange</span><span class="val">#f57c00</span></span><span class="ratio">2.52 / 2.33 / 2.14</span></div>
+            <div class="swatch-card" data-c="amber"><span class="dot"></span><span class="meta"><span class="name">Amber</span><span class="val">#ffb300</span></span><span class="ratio">1.67 / 1.55 / 1.42</span></div>
+            <div class="swatch-card" data-c="yellow"><span class="dot"></span><span class="meta"><span class="name">Yellow</span><span class="val">#fdd835</span></span><span class="ratio">1.30 / 1.20 / 1.10</span></div>
+            <div class="swatch-card" data-c="green"><span class="dot"></span><span class="meta"><span class="name">Green</span><span class="val">#43a047</span></span><span class="ratio">3.08 / 2.84 / 2.61</span></div>
+            <div class="swatch-card" data-c="teal"><span class="dot"></span><span class="meta"><span class="name">Teal</span><span class="val">#00a99d</span></span><span class="ratio">2.74 / 2.52 / 2.32</span></div>
+            <div class="swatch-card" data-c="blue"><span class="dot"></span><span class="meta"><span class="name">Blue</span><span class="val">#1e88e5</span></span><span class="ratio">3.43 / 3.17 / 2.91</span></div>
+            <div class="swatch-card" data-c="indigo"><span class="dot"></span><span class="meta"><span class="name">Indigo</span><span class="val">#5c6bc0</span></span><span class="ratio">4.54 / 4.19 / 3.84</span></div>
+            <div class="swatch-card" data-c="purple"><span class="dot"></span><span class="meta"><span class="name">Purple</span><span class="val">#9c4dd0</span></span><span class="ratio">4.47 / 4.12 / 3.78</span></div>
+            <div class="swatch-card" data-c="pink"><span class="dot"></span><span class="meta"><span class="name">Pink</span><span class="val">#ec407a</span></span><span class="ratio">3.51 / 3.24 / 2.97</span></div>
+            <div class="swatch-card" data-c="brown"><span class="dot"></span><span class="meta"><span class="name">Brown</span><span class="val">#8d6e63</span></span><span class="ratio">4.31 / 3.98 / 3.65</span></div>
+            <div class="swatch-card" data-c="slate"><span class="dot"></span><span class="meta"><span class="name">Slate</span><span class="val">#607d8b</span></span><span class="ratio">4.08 / 3.76 / 3.46</span></div>
+          </div>
+          <h3 style="margin-top:16px">In place</h3>
+          <div class="insitu" style="grid-template-columns:1fr">
+            <div class="tabbar">
+              <div class="tab active" data-c="teal">adc-cal.md</div>
+              <div class="tab" data-c="yellow">bring-up.md</div>
+              <div class="tab" data-c="pink">someday.md</div>
+              <div class="tab" data-c="slate">archive.md</div>
+            </div>
+            <div class="surface taglist">
+              <div class="tagrow" data-c="teal"><span class="dot" style="background:var(--tag-teal)"></span><span class="label">hardware</span><span class="count">7</span></div>
+              <div class="tagrow"><span class="dot" style="background:var(--tag-yellow)"></span><span class="label">bring-up</span><span class="count">3</span></div>
+              <div class="tagrow"><span class="dot" style="background:var(--tag-pink)"></span><span class="label">someday</span><span class="count">2</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. before after -->
+    <section class="board">
+      <div class="board-head"><div><h2>2 · Before / after</h2><p class="sub">The old 12 are pastel in dark and muddy in light; the new set keeps the same names and ids.</p></div></div>
+      <div class="stack" style="gap:10px">
+        <div class="beforeafter current">
+          <span class="ba-label">Current</span>
+          <div class="ba-dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+        </div>
+        <div class="beforeafter">
+          <span class="ba-label">Proposed</span>
+          <div class="ba-dots">
+            <span class="dot" style="background:var(--tag-red)"></span><span class="dot" style="background:var(--tag-orange)"></span><span class="dot" style="background:var(--tag-amber)"></span><span class="dot" style="background:var(--tag-yellow)"></span><span class="dot" style="background:var(--tag-green)"></span><span class="dot" style="background:var(--tag-teal)"></span><span class="dot" style="background:var(--tag-blue)"></span><span class="dot" style="background:var(--tag-indigo)"></span><span class="dot" style="background:var(--tag-purple)"></span><span class="dot" style="background:var(--tag-pink)"></span><span class="dot" style="background:var(--tag-brown)"></span><span class="dot" style="background:var(--tag-slate)"></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. dialog custom -->
+    <section class="board">
+      <div class="board-head"><div><h2>3 · Custom colour in the tag dialog</h2><p class="sub">Selecting <b>Custom…</b> reveals the picker. One colour, applied in both themes; the dialog reports its ratio on both themes' surfaces.</p></div></div>
+      <div class="dialog">
+        <div class="dialog-head"><h2>Edit tag</h2><button class="x" aria-label="Close">×</button></div>
+        <div class="dialog-body">
+          <p class="help">A tag is a name and a colour. Every note that carries it shows the colour.</p>
+          <div class="row"><label for="tn">Name</label><input id="tn" class="field" value="hardware"></div>
+          <div class="row"><span class="lab">Colour</span>
+            <div class="swatches" role="radiogroup" aria-label="Colour">
+              <button class="sw red" aria-label="Red"><span class="d"></span></button>
+              <button class="sw orange" aria-label="Orange"><span class="d"></span></button>
+              <button class="sw amber" aria-label="Amber"><span class="d"></span></button>
+              <button class="sw yellow" aria-label="Yellow"><span class="d"></span></button>
+              <button class="sw green" aria-label="Green"><span class="d"></span></button>
+              <button class="sw teal" aria-label="Teal"><span class="d"></span></button>
+              <button class="sw blue" aria-label="Blue"><span class="d"></span></button>
+              <button class="sw indigo" aria-label="Indigo"><span class="d"></span></button>
+              <button class="sw purple" aria-label="Purple"><span class="d"></span></button>
+              <button class="sw pink" aria-label="Pink"><span class="d"></span></button>
+              <button class="sw brown" aria-label="Brown"><span class="d"></span></button>
+              <button class="sw slate" aria-label="Slate"><span class="d"></span></button>
+              <button class="sw-pill custom-on" aria-label="Custom colour" aria-pressed="true"><span class="ring"><i></i></span>Custom…</button>
+            </div>
+          </div>
+          <div class="custom-panel">
+            <h3>Custom colour</h3>
+            <div class="colour-row"><label for="cust">Colour</label><input id="cust" type="color" value="#00bbc3"><input class="hexfield" value="#00bbc3" aria-label="Colour hex"></div>
+            <p class="contrast">Dark: page 7.29 · panel 6.63 · raised 5.96 · wash 4.85
+Light: page 2.55 · panel 2.43 · raised 2.30 · wash 2.20</p>
+          </div>
+          <div class="actions"><button class="btn">Cancel</button><button class="btn primary">Save</button></div>
+        </div>
+      </div>
+      <p class="caption">The colour is the user's, and it does not change with the theme. The dialog shows its ratio in both themes; a value below 1.5:1 is reported as a warning, not auto-corrected. The example value is a deliberately bad one: 2.2:1 on the light wash, so the warning is visible.</p>
+    </section>
+
+    <!-- 4. flyout -->
+    <section class="board">
+      <div class="board-head"><div><h2>4 · Colour flyout</h2><p class="sub">The menu gets one extra row. It opens the dialog; it does not host a form.</p></div></div>
+      <div class="grid2">
+        <div class="menu surface">
+          <button><span class="dot" style="background:var(--tag-red)"></span>Red</button>
+          <button><span class="dot" style="background:var(--tag-orange)"></span>Orange</button>
+          <button><span class="dot" style="background:var(--tag-amber)"></span>Amber</button>
+          <button><span class="dot" style="background:var(--tag-yellow)"></span>Yellow</button>
+          <button><span class="dot" style="background:var(--tag-green)"></span>Green<kbd class="kbd">Current</kbd></button>
+          <button><span class="dot" style="background:var(--tag-teal)"></span>Teal</button>
+          <button><span class="dot" style="background:var(--tag-blue)"></span>Blue</button>
+          <button><span class="dot" style="background:var(--tag-indigo)"></span>Indigo</button>
+          <button><span class="dot" style="background:var(--tag-purple)"></span>Purple</button>
+          <button><span class="dot" style="background:var(--tag-pink)"></span>Pink</button>
+          <button><span class="dot" style="background:var(--tag-brown)"></span>Brown</button>
+          <button><span class="dot" style="background:var(--tag-slate)"></span>Slate</button>
+          <hr>
+          <button><span class="dot" style="background:conic-gradient(#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)"></span>Custom…</button>
+        </div>
+        <div>
+          <p class="note"><b>Why not an inline form:</b> <code>NB.menu</code> validates items as label + handler and closes on pick. Colour inputs inside it would need a second focus model. The extra row reuses the dialog that already owns the colour field.</p>
+          <p class="note" style="margin-top:8px"><b>Current marker:</b> a custom tag marks <code>Custom…</code> as <code>Current</code>, not a standard row.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="board">
+      <div class="board-head"><div><h2>5 · Contract</h2><p class="sub">What the implementation must hold.</p></div></div>
+      <p class="note">
+        <b>Ids do not change.</b> The 12 stored ids stay; only the token values move, so no tag migrates or drops.<br>
+        <b>One value.</b> Each token is declared once; the light theme declares no <code>--tag-*</code>. A tag keeps its colour across a theme switch.<br>
+        <b>True hue.</b> Red is red, yellow is yellow. Each value is the hue's natural, saturated colour, not a contrast-tuned compromise.<br>
+        <b>Hairline.</b> Every dot carries <code>box-shadow: 0 0 0 1px var(--tag-outline)</code> and the tab band a 1 px line under it; the token is dark in light and light in dark. The fill never changes with the theme.<br>
+        <b>Contrast.</b> Values are not contrast-balanced: yellow is 1.10:1 on the light wash and 8.20:1 on the dark one. The name is the redundant channel, so the mark stays readable as information.<br>
+        <b>Custom lives in a second map.</b> <code>tagCustom[name] = "#rrggbb"</code>; <code>tagColors</code> stays preset-only. A stored pair from the earlier build migrates to its first value. An old tab never sends <code>tagCustom</code>, so the merge keeps it. One definition set spans both maps; a preset pick clears the custom value.<br>
+        <b>One resolver.</b> Every painter asks <code>NB.tags.specOf(name)</code>; custom marks get <code>data-tag-color="custom"</code> plus the one inline <code>--tag-custom</code>, and CSS paints it.<br>
+        <b>No solver.</b> The user picks one value. The dialog reports the ratios in both themes and warns below 3:1; it never rewrites the colour.<br>
+        <b>No Settings change.</b> Settings owns no tag state and gains no row.
+      </p>
+    </section>
+  </div>
+</div>
+</body>
+</html>

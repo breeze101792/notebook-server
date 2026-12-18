@@ -183,9 +183,16 @@
   }
 
   // Tags are optional: a stale precached shell without tags.js draws no dot
-  // and omits the phrase, never throws (tab-tags.md §8).
+  // and omits the phrase, never throws (tab-tags.md §8). The signature takes
+  // the spec's key, a string: an object would join as "[object Object]" and
+  // freeze the row's change detection.
   function tagColorOf(path) {
-    return (NB.tags && NB.tags.colorOf) ? NB.tags.colorOf(path) : "";
+    return (NB.tags && NB.tags.colorOf) ? NB.tags.colorOf(path) : null;
+  }
+
+  function tagSpecKeyOf(path) {
+    if (!NB.tags || !NB.tags.specKey) return "";
+    return NB.tags.specKey(NB.tags.colorOf(path));
   }
 
   function tagNameOf(path) {
@@ -220,7 +227,7 @@
         isPinnedPath(path) ? 1 : 0,
         isDirty,
         isConflict,
-        tagColorOf(path),
+        tagSpecKeyOf(path),
         tagNameOf(path),
         special && spec && spec.label ? spec.label : "",
         special && spec && spec.icon ? spec.icon : "",
@@ -293,7 +300,9 @@
     row.dataset.path = path;
     // The tag mark is the row's attribute, and the dot inherits --tag-color
     // from it, so one attribute marks one row (tabs-view.md §4.1).
-    if (!special && tag) row.dataset.tagColor = tagColorOf(path);
+    if (!special && tag && NB.tags && NB.tags.paint) {
+      NB.tags.paint(row, tagColorOf(path));
+    }
     row.title = special ? name : path;
     row.setAttribute("aria-label", accessibleName(name, pinned, dirty, conflicted, tag));
     row.setAttribute("aria-haspopup", "menu");

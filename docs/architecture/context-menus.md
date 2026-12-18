@@ -219,17 +219,17 @@ Every field, as a reference:
 
 ### 2.2.1 The `swatch` field (amendment, 2026-11-29)
 
-Added for tab tags: the tab menu's `Tag ▸` flyout and its six-swatch step put a colour dot before
-the name ([`../ui/tab-bar.md`](../ui/tab-bar.md) §5.5). Status: **unbuilt**.
+Added for tab tags: the tab menu's `Tag ▸` flyout and its colour step put a colour dot before
+the name ([`../ui/tab-bar.md`](../ui/tab-bar.md) §5.5). Status: **shipped 2026-12-12**.
 
 | Concern | Contract |
 |---|---|
-| Value | A palette id from `TAG_COLOR_IDS` (`static/js/tags.js`): `red`, `amber`, `green`, `blue`, `purple`, `slate`. No surface accepts a hex ([tab-tags.md](tab-tags.md) D4) |
-| Markup | `buildButton` (`menu.js:192-207`) clears the button, appends `<span class="menu-swatch" data-tag-color="<id>" aria-hidden="true">`, then appends the label as a text node. `button.textContent` is still exactly the label, which keeps the existing `textContent` assertions readable |
+| Value | A colour spec: `{kind:"preset", id}` with an id from `TAG_COLOR_IDS` (`static/js/tags.js`), or `{kind:"custom", color}` with a stored hex ([`../ui/tag-colours.md`](../ui/tag-colours.md) §5). A bare id is still accepted as a preset. `rainbowSwatch: true` draws the picker's ring instead |
+| Markup | `buildButton` (`menu.js:192-207`) clears the button, appends `<span class="menu-swatch" aria-hidden="true">`, paints it with `NB.tags.paint` (the id, or `custom` plus the two inline properties), then appends the label as a text node. `button.textContent` is still exactly the label, which keeps the existing `textContent` assertions readable |
 | Order | The dot is the first child, so it sits at the row's left edge before the label. `kbd` stays last (`appendKbd`, `menu.js:269-275`) |
 | Accessible name | The span is empty and `aria-hidden="true"`, so it contributes nothing; the item's name is its label and the colour id is never read aloud |
 | Keyboard | **None.** The field adds no stop, no key, no focus target and no `aria-checked`; the row behaves as any other button. It states a colour, it does not report a selection — the current tag is marked with `kbd: "Current"` instead (`../ui/tab-bar.md` §5.5.1) |
-| Unknown id | An id with no `--tag-*` token paints nothing; the label and the click still work. Same rule as `icon`: unknown keys are ignored, never thrown on |
+| Unknown id | An id with no `--tag-*` token, or a malformed pair, paints `--tag-slate`; the label and the click still work. Same rule as `icon`: unknown keys are ignored, never thrown on |
 | Scope | Presentation only. Never on a `submenu` parent, and never the sole carrier of a fact the label does not also state |
 
 ### 2.3 Rendering rules (DOM contract preserved)

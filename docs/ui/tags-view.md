@@ -3,7 +3,7 @@
 Status: Current spec — shipped (new view).
 
 Reference mockup: [`tags-view-mockup.html`](tags-view-mockup.html) — dark and light boards: three
-tags with one expanded, the row menu, the six-swatch step, the empty state, read-only, the 140 px
+tags with one expanded, the row menu, the twelve-swatch step, the empty state, read-only, the 140 px
 floor, 24 tags, and the 390 phone drawer.
 
 **Normative source.** This document owns the `tags` activity view: host, header, rows, the expanded
@@ -228,7 +228,7 @@ leaves a key that no longer matches, and nothing is expanded.
 | Item | Enabled when | Behaviour |
 |---|---|---|
 | `Rename…` | admin | `prompt("Rename tag:", name)` — the current name pre-filled, so a case-only change is one edit. Cancelled or blank ends the flow. The pick calls `NB.tags.renameTag(name, typed)`; every refusal is the module's (§6.2, §6.5) |
-| `Colour ▸` | admin | the six-swatch flyout (§6.3): `NB.tags.colorIds()` order, `{ label, swatch, handler: setColor(name, id) }`, `kbd: "Current"` on the stored colour (`tabs.js:1721-1738`) |
+| `Colour ▸` | admin | the colour flyout (§6.3): `NB.tags.colorIds()` order, `{ label, swatch: spec, handler: setColor(name, spec) }`, `kbd: "Current"` on the stored colour, then a separator and `Custom…`, which reopens the dialog ([`tag-colours.md`](tag-colours.md) §4.2) |
 | `Delete` | admin | `NB.tags.deleteTag(name)` — the definition **and every assignment** (`tags.js:210-220`). No confirm: the pick is the confirmation, the shipped rule for `Delete tag ▸` (`tab-bar.md` §5.5.1). There is no undo |
 
 The menu is unnamed by default in Sessions; here it carries `label: "{name} actions"`, the same
@@ -262,26 +262,34 @@ model's behaviour, unchanged.
 One call, one `tags:changed`, one debounced write (`tab-tags.md` §3, §7.1). The view composes no
 refusal copy: the module owns every message (§6.5).
 
-### 6.3 The six-swatch step
+### 6.3 The colour step
 
-The second half of the create flow, and the `Colour ▸` flyout. Six rows, `NB.tags.colorIds()` order,
+The second half of the create flow, and the `Colour ▸` flyout. Ten rows, `NB.tags.colorIds()` order,
 each `{ label, swatch: "<id>" }`:
 
 | Row | `label` | `swatch` |
 |---|---|---|
 | 1 | `Red` | `red` |
-| 2 | `Amber` | `amber` |
-| 3 | `Green` | `green` |
-| 4 | `Blue` | `blue` |
-| 5 | `Purple` | `purple` |
-| 6 | `Slate` | `slate` |
+| 2 | `Orange` | `orange` |
+| 3 | `Amber` | `amber` |
+| 4 | `Yellow` | `yellow` |
+| 5 | `Green` | `green` |
+| 6 | `Teal` | `teal` |
+| 7 | `Blue` | `blue` |
+| 8 | `Indigo` | `indigo` |
+| 9 | `Purple` | `purple` |
+| 10 | `Pink` | `pink` |
+| 11 | `Brown` | `brown` |
+| 12 | `Slate` | `slate` |
 
 Labels are the id's capitalised spelling (`tabs.js:1717-1719`); the swatch is the shared
-`menu-swatch` dot (`menu.js:211-219`; `style.css:3672-3680`). No seventh row, no free hex, no colour
-input (`tab-tags.md` D4, §10).
+`menu-swatch` dot (`menu.js:211-219`; `style.css:3672-3680`), painted from `specOf(name)`. A separator
+and one `Custom…` row follow the twelve, which reopens the dialog; a custom tag marks that row
+`Current`, not a standard one ([`tag-colours.md`](tag-colours.md) §4.2). No thirteenth id, no free hex
+in `tagColors` (`tab-tags.md` D4, §10).
 
 **The step has no visible heading.** `NB.menu`'s `label` is the menu's `aria-label`, not a painted
-title (`menu.js:60-64`), so the step is six rows under a name the screen reader hears and the eye
+title (`menu.js:60-64`), so the step is twelve rows under a name the screen reader hears and the eye
 does not. That is the shipped behaviour of the same step in the tab menu (`tabs.js:1779`) and is not
 changed here; P4 records what a heading would cost.
 
@@ -297,7 +305,7 @@ flow and its rules; the cap and budget outcomes are unchanged.
 |---|---|
 | 1. Name | `prompt()` with the shipped string `New tag name:` (`tabs.js:1712`). Cancelled or blank ends the flow |
 | 2. Collision | a name that matches an existing tag, in any case, ends the flow here: `name_taken`, notice `That tag already exists.`, and **no colour step opens**. There is no note to apply the existing tag to, so reuse is not an outcome on this surface (`tab-tags.md` §7.1; the `Tag ▸` reuse rule at `tabs.js:1762-1767` is unchanged) |
-| 3. Colour | `NB.menu.open` anchored to the `+`'s rect's bottom-left, `label: 'Colour for "<name>"'`, `focusFirst: true`, the six rows of §6.3 |
+| 3. Colour | `NB.menu.open` anchored to the `+`'s rect's bottom-left, `label: 'Colour for "<name>"'`, `focusFirst: true`, the twelve rows of §6.3 |
 | 4. Create | `NB.tags.create(name, id)`. No `assign`: the view makes a **definition**, not an assignment, so the tag exists with zero notes until a note is tagged from its `Tag ▸` menu |
 | Cap or budget | the create is where the cap lands: at 24 definitions the pick is refused `tag_full` (`tags.js:140-143`), and a pick that would pass `TAG_STATE_MAX` is refused `state_full` (`tags.js:145-149`); the `+` stays enabled (§3) so the notice is what explains the refusal |
 
@@ -642,7 +650,7 @@ the `tree:refreshed` payload — and is `() => true` while that tree is empty (�
 | P1 | A persistent `⋯` on desktop rows | On desktop the menu is right-click or `Shift+F10` only (`bookmarks.js:197-201` is the same shape), so a pointer user may never find `Rename…` | +24 px per row, and a second control per row the Sessions view already pays for |
 | P2 | A header count chip (`.session-total`) | The tag total at a glance | Repeats `24` at the cap; E7 |
 | P3 | Dim a zero-count tag's name | Spot the empty tags faster | Colour is not a state signal and the `0` already says it |
-| P4 | A visible heading in the six-swatch step | The step is six swatches under an `aria-label` nobody sees (§6.3) | A `NB.menu` header row: `menu.js`, `context-menus.md` and the tab menu's same step |
+| P4 | A visible heading in the twelve-swatch step | The step is twelve swatches under an `aria-label` nobody sees (§6.3) | A `NB.menu` header row: `menu.js`, `context-menus.md` and the tab menu's same step |
 | P5 | Fold the five per-view scrollers into one `.panel-list` | Five copies of one declaration (`style.css:3553`, `:10040`, `:10304`, and this view) | Four shipped docs and their ACs |
 | P6 | Mark a note row whose file no longer exists | A stale path can survive until the next boot (`tab-tags.md` D5) | A new row state, and `/api/tree` has no per-path existence check to read |
 | P7 | Sort the tag list alphabetically, or by count | 24 rows is long enough to want an order | The stored order is the user's shared order and `stateKey` is order-sensitive (`app.js:1030`); a sort control is a second model |
@@ -659,14 +667,14 @@ the `tree:refreshed` payload — and is `() => true` while that tree is empty (�
 | **AC3** | The header is the title, the `+` and the collapse control, with no count | `static/js/tags-view.js` | `.panel-title` text `Tags`; exactly one `#tags-add`; no `.session-total` in the header |
 | **AC4** | One row per defined tag, in `tagColors`' stored order, with the swatch, the name, the count and the chevron, all read from one `NB.tags.entries(known)` call per render | `static/js/tags-view.js` | Row count equals `entries(known).length`; expanding then re-rendering does not read the model twice; the order matches `Object.keys(NB.tags.get().tagColors)` |
 | **AC5** | A path the tree does not know is never listed and never counted | `static/js/tags-view.js`, `static/js/tags.js` | Delete a tagged note from disk, fire `tree:refreshed`: the count drops by one and, when that note was the only one, the expanded list shows `No notes carry this tag.` — with no reload and no boot prune (`NB.tags.get().tabTags` still holds the entry); with an empty tree every stored path is counted |
-| **AC6** | The swatch is the shipped 8 px mark, painted from the row's `data-tag-color`, and each of the six ids resolves to its token | `static/js/tags-view.js`, `static/css/style.css` | `getComputedStyle(swatch).width === "8px"`; `data-tag-color="purple"` → `--tag-color` = `--tag-purple`; the swatch is `aria-hidden` |
+| **AC6** | The swatch is the shipped 8 px mark, painted from the row's `data-tag-color`, and each of the twelve ids resolves to its token | `static/js/tags-view.js`, `static/css/style.css` | `getComputedStyle(swatch).width === "8px"`; `data-tag-color="purple"` → `--tag-color` = `--tag-purple`; the swatch is `aria-hidden` |
 | **AC7** | A row is a button with `aria-expanded` and `aria-controls`, and only one tag is expanded at a time | `static/js/tags-view.js` | Expanding a second row sets the first back to `false` and hides its list; the `aria-controls` id exists on the page while collapsed |
 | **AC8** | The expanded list holds one button per `paths` entry of that tag, base name only, full path in `title`, sorted case-insensitively | `static/js/tags-view.js` | The line count equals the row's count; `ledger.md` with `title="notes/ledger.md"`; the order matches a case-insensitive sort of the base names; `tests/dom/test_dom.js` |
 | **AC9** | A note button opens the note through `NB.tabs.open` | `static/js/tags-view.js` | A click leaves the path in `NB.tabs.getOpen()`; on a phone `NB.mobile.closeDrawer` is called after it resolves; `tests/browser/test_tabs_view_browser.js` |
 | **AC10** | A zero-count tag shows `0`, expands, and says `No notes carry this tag.` | `static/js/tags-view.js` | The count cell reads `0`; the expanded list holds one non-interactive line |
-| **AC11** | `+` runs `prompt()` then the six-swatch step and creates a definition with no assignment | `static/js/tags-view.js` | After the pick, `tagColors` has the name and `tagTags` is byte-identical; the menu's `aria-label` is `Colour for "<name>"`; `tests/dom/test_dom.js` |
+| **AC11** | `+` runs `prompt()` then the colour step and creates a definition with no assignment | `static/js/tags-view.js` | After the pick, `tagColors` has the name and `tagTags` is byte-identical; the menu's `aria-label` is `Colour for "<name>"`; `tests/dom/test_dom.js` |
 | **AC12** | A colliding name is refused before the colour step, with the module's own notice | `static/js/tags-view.js`, `static/js/tags.js` | No colour menu opens; exactly one toast reading `That tag already exists.`, emitted by `NB.tags` and shown once by the `tabs.js:2433` listener; nothing is created and no write follows |
-| **AC13** | The row menu is `Rename…`, `Colour ▸`, a separator, `Delete` | `static/js/tags-view.js` | The labels in that order; `Colour ▸` holds six rows in `colorIds()` order with the stored colour marked `Current`; `tests/dom/test_dom.js` |
+| **AC13** | The row menu is `Rename…`, `Colour ▸`, a separator, `Delete` | `static/js/tags-view.js` | The labels in that order; `Colour ▸` holds twelve rows in `colorIds()` order with the stored colour marked `Current`; `tests/dom/test_dom.js` |
 | **AC14** | `Colour ▸` re-colours one `tagColors` value and repaints every row carrying it | `static/js/tags-view.js`, `static/js/tags.js` | `setColor` called once; two tags can be recoloured independently; `tags:changed` fires once |
 | **AC15** | `Rename…` pre-fills the current name and calls `NB.tags.renameTag`; a collision, a missing tag and a state-budget overflow are each the module's refusal | `static/js/tags-view.js`, `static/js/tags.js` | `prompt` called with `("Rename tag:", name)`; `Finance`→`finance` keeps the colour, the position and every assignment; an identical name posts no config write; each refusal changes neither map |
 | **AC16** | `Delete` removes the definition and every assignment with no confirm dialog | `static/js/tags-view.js`, `static/js/tags.js` | `window.confirm` is never called; after the pick, no `tagColors` key and no `tabTags` value reference the name; the row disappears; `tests/dom/test_dom.js` |
@@ -706,13 +714,14 @@ order list length) and `:31011` (the default order matches registration).
 - No bulk action: no "delete empty tags", no multi-select rows, no "clear tag everywhere".
 - No second dialog and no inline field: the one `tag-dialog.md` form serves create and edit, and
   `prompt()` and the two-step colour menu are retired (`tab-tags.md` §10).
-- No seventh colour, no colour input, no hex.
+- No thirteenth id and no free hex in `tagColors`; the tag's one custom pair lives in `tagCustom`
+  and is edited in the dialog ([`tag-colours.md`](tag-colours.md) §2).
 - No tag hierarchy, no tag on a folder, a session or a search result.
 - No `Tag ▸` on a phone, here or in the strip: the Tags view manages the set there, and that split is
   the rule (`tab-tags.md` §7, §7.1, §8), not a temporary gap.
 - No pruning from this view. A path the tree does not know is filtered out of one render and stays in
   the map until the boot prune (`tab-tags.md` D5).
-- No second row box, no second swatch rule, no second six-swatch step.
+- No second row box, no second swatch rule, no second twelve-swatch step.
 - No rename from a note row, no note delete from here.
 - No `role="tree"` and no roving tabindex: the panel is a list of buttons.
 - No stored expansion. It is session state.

@@ -220,7 +220,9 @@
     const row = document.createElement("button");
     row.type = "button";
     row.className = ROW_CLASS + " " + ROW_HOOK;
-    row.dataset.tagColor = entry.color;
+    // The swatch inherits --tag-color from the row, so one painter marks the
+    // row and its dot (tag-colours.md §5).
+    if (NB.tags && NB.tags.paint) NB.tags.paint(row, entry.spec);
     row.setAttribute("aria-expanded", expanded ? "true" : "false");
     row.setAttribute("aria-controls", notesId);
     // The right-click menu hangs off the row on desktop; a phone opens it
@@ -473,20 +475,32 @@
     if (trigger) trigger.setAttribute("aria-expanded", "true");
   }
 
-  /* The six-swatch step of both flows: the pick is the confirmation. */
+  /* The twelve-swatch step of both flows plus the Custom… row: the pick is
+   * the confirmation, and Custom… reopens the dialog because the menu hosts
+   * no form (tag-colours.md §4.2). */
   function colourRows(name) {
-    const state = NB.tags && NB.tags.get ? NB.tags.get() : null;
-    const colors = state && state.tagColors ? state.tagColors : {};
-    const current = colors[name] || "";
-    return NB.tags.colorIds().map((id) => {
+    const spec = (NB.tags && NB.tags.specOf) ? NB.tags.specOf(name) : null;
+    const current = (NB.tags && NB.tags.specKey) ? NB.tags.specKey(spec) : "";
+    const rows = NB.tags.colorIds().map((id) => {
       const row = {
         label: colorLabel(id),
-        swatch: id,
-        handler: () => { if (NB.tags.setColor) NB.tags.setColor(name, id); },
+        swatch: { kind: "preset", id: id },
+        handler: () => {
+          if (NB.tags.setColor) NB.tags.setColor(name, { kind: "preset", id: id });
+        },
       };
       if (id === current) row.kbd = CURRENT_LABEL;
       return row;
     });
+    rows.push({ separator: true });
+    const customRow = {
+      label: "Custom…",
+      rainbowSwatch: true,
+      handler: () => startRename(name),
+    };
+    if (spec && spec.kind === "custom") customRow.kbd = CURRENT_LABEL;
+    rows.push(customRow);
+    return rows;
   }
 
   /* The stored spelling of a tag that matches `name` case-insensitively,
@@ -495,12 +509,11 @@
    * before the model call and the refusal is one message, not a toast plus an
    * error line. */
   function existingTag(name, except) {
-    if (!NB.tags || !NB.tags.get) return "";
-    const colors = NB.tags.get().tagColors;
+    if (!NB.tags || !NB.tags.defs) return "";
     const lower = String(name).toLowerCase();
-    for (const key of Object.keys(colors)) {
-      if (key === except) continue;
-      if (key.toLowerCase() === lower) return key;
+    for (const def of NB.tags.defs()) {
+      if (def.name === except) continue;
+      if (def.name.toLowerCase() === lower) return def.name;
     }
     return "";
   }
@@ -512,24 +525,26 @@
   }
 
   /* Rename… opens the dialog in edit mode with the current spelling and
-   * colour. Saving writes the name first, then the colour, and the row keeps
+   * colour. Saving writes the name first, then the spec, and the row keeps
    * its position and expansion (ui/tag-dialog.md §1). */
   function startRename(name) {
     if (!canMutate() || !NB.tagDialog || !NB.tags || !NB.tags.renameTag) return;
-    const colors = NB.tags.get().tagColors;
-    const current = colors[name] || "";
+    const current = NB.tags.specOf(name);
     NB.tagDialog.open({
       mode: "edit",
       name: name,
-      color: current,
+      spec: current,
       fallbackFocus: groupByName(name),
-      onPick: (next, color) => {
+      onPick: (next, nextSpec) => {
         const clash = existingTag(next, name);
         if (clash) return { ok: false, code: "name_taken", name: clash };
         let result = { ok: true, code: "", name: name };
         if (next !== name) result = NB.tags.renameTag(name, next);
         if (!result.ok) return result;
-        if (color !== current) result = NB.tags.setColor(result.name, color);
+        // Compare by value: an untouched dialog hands back the same pair.
+        if (NB.tags.specKey(current) !== NB.tags.specKey(nextSpec)) {
+          result = NB.tags.setColor(result.name, nextSpec);
+        }
         if (!result.ok) return result;
         return { ok: true, code: "", name: result.name };
       },
@@ -549,10 +564,10 @@
     NB.tagDialog.open({
       mode: "create",
       fallbackFocus: addBtn,
-      onPick: (name, color) => {
+      onPick: (name, spec) => {
         const clash = existingTag(name, "");
         if (clash) return { ok: false, code: "name_taken", name: clash };
-        return NB.tags.create(name, color);
+        return NB.tags.create(name, spec);
       },
       onSaved: (name) => {
         expandedName = name;

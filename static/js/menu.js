@@ -306,6 +306,7 @@
     const btn = document.createElement("button");
     // The optional palette swatch leads the label (context-menus.md §2.2.1).
     if (item.swatch) btn.appendChild(buildSwatch(item.swatch));
+    else if (item.rainbowSwatch) btn.appendChild(buildRainbowSwatch());
     btn.appendChild(document.createTextNode(item.label));
     if (item.danger) btn.classList.add("danger");
     if (item.disabled) {
@@ -321,12 +322,22 @@
     return btn;
   }
 
-  /* An 8 px dot in the item's palette id: presentation only. Empty and hidden
-   * from the tree, so the row's name stays exactly its label. */
-  function buildSwatch(id) {
+  /* An 8 px dot in the item's colour: a preset id, a custom pair, or the older
+   * bare id. Presentation only. Empty and hidden from the tree, so the row's
+   * name stays exactly its label. */
+  function buildSwatch(spec) {
     const dot = document.createElement("span");
     dot.className = "menu-swatch";
-    dot.dataset.tagColor = id;
+    dot.setAttribute("aria-hidden", "true");
+    if (NB.tags && NB.tags.paint) NB.tags.paint(dot, spec);
+    else if (typeof spec === "string") dot.dataset.tagColor = spec;
+    return dot;
+  }
+
+  /* The Custom… row's dot: the picker's ring, not a stored value. */
+  function buildRainbowSwatch() {
+    const dot = document.createElement("span");
+    dot.className = "menu-swatch menu-swatch--rainbow";
     dot.setAttribute("aria-hidden", "true");
     return dot;
   }

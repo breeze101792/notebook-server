@@ -109,13 +109,27 @@
   --diff-add-bg: rgba(95, 212, 154, .10);
   --diff-del-bg: rgba(255, 107, 107, .10);
 
-  /* ---- tag palette (dark): marks, never text (foundations.md §3.7) ---- */
-  --tag-red: #ff8589;     /* 6.00:1 on --bg-elev */
-  --tag-amber: #e9b96a;   /* 7.77:1 */
-  --tag-green: #74cf9f;   /* 7.48:1 */
-  --tag-blue: #6fb9e0;    /* 6.49:1 */
-  --tag-purple: #b394ee;  /* 5.62:1 */
-  --tag-slate: #a3b0c4;   /* 6.40:1 */
+  /* ---- tag palette: one value per id, the same in both themes
+   * (foundations.md §3.7). Each clears ~3:1 on the light and the dark
+   * wash, the binding surfaces, so a tag keeps its colour across a theme
+   * switch. ---- */
+  --tag-red: #e53935;
+  --tag-orange: #f57c00;
+  --tag-amber: #ffb300;
+  --tag-yellow: #fdd835;
+  --tag-green: #43a047;
+  --tag-teal: #00a99d;
+  --tag-blue: #1e88e5;
+  --tag-indigo: #5c6bc0;
+  --tag-purple: #9c4dd0;
+  --tag-pink: #ec407a;
+  --tag-brown: #8d6e63;
+  --tag-slate: #607d8b;
+  /* The hairline that keeps a light colour visible on a light surface and a
+   * dark one on a dark surface. Neutral, so the tag colour never changes. */
+  --tag-outline: rgba(255, 255, 255, .26);
+  /* The Custom… control's ring: one value for the menu dot and the dialog. */
+  --tag-rainbow: conic-gradient(from 90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
 
   /* ---- design system: elevation (dark) ---- */
   --shadow-pop: 0 6px 24px rgba(0, 0, 0, .35);
@@ -184,18 +198,12 @@ body[data-theme="light"] {
 
   /* ---- design system: base additions (light) ---- */
   --border-strong: #78828f;          /* 3.36:1 on --bg-elev */
+  --tag-outline: rgba(0, 0, 0, .26);
   --scrim: rgba(0, 0, 0, .5);
   --selection: rgba(47, 95, 208, .16);
   --diff-add-bg: rgba(22, 112, 63, .10);
   --diff-del-bg: rgba(192, 57, 43, .10);
 
-  /* ---- tag palette (light): marks, never text (foundations.md §3.7) ---- */
-  --tag-red: #a9433a;     /* 5.09:1 on --bg-elev */
-  --tag-amber: #7f5a12;   /* 5.36:1 */
-  --tag-green: #1d6b45;   /* 5.58:1 */
-  --tag-blue: #1f5f7f;    /* 6.02:1 */
-  --tag-purple: #5b46a8;  /* 6.26:1 */
-  --tag-slate: #4a5568;   /* 6.48:1 */
 
   /* ---- design system: elevation (light) ---- */
   --shadow-pop: 0 6px 24px rgba(0, 0, 0, .16);
@@ -327,11 +335,20 @@ body[data-theme="light"] {
  * element inherits the per-theme --tag-* from body and no value is repeated
  * (foundations.md §3.7). The three mark rules live with their surfaces. */
 [data-tag-color="red"]    { --tag-color: var(--tag-red); }
+[data-tag-color="orange"] { --tag-color: var(--tag-orange); }
 [data-tag-color="amber"]  { --tag-color: var(--tag-amber); }
+[data-tag-color="yellow"] { --tag-color: var(--tag-yellow); }
 [data-tag-color="green"]  { --tag-color: var(--tag-green); }
+[data-tag-color="teal"]   { --tag-color: var(--tag-teal); }
 [data-tag-color="blue"]   { --tag-color: var(--tag-blue); }
+[data-tag-color="indigo"] { --tag-color: var(--tag-indigo); }
 [data-tag-color="purple"] { --tag-color: var(--tag-purple); }
+[data-tag-color="pink"]   { --tag-color: var(--tag-pink); }
+[data-tag-color="brown"]  { --tag-color: var(--tag-brown); }
 [data-tag-color="slate"]  { --tag-color: var(--tag-slate); }
+/* A custom colour is one value, the same in both themes (tag-colours.md §5).
+ * paint() writes it to --tag-custom on the mark itself. */
+[data-tag-color="custom"] { --tag-color: var(--tag-custom, var(--tag-slate)); }
 
 * { box-sizing: border-box; }
 
@@ -1601,6 +1618,7 @@ body > #nb-menu kbd.context-menu-kbd {
   height: var(--stroke-2);
   border-radius: var(--radius-pill);
   background: var(--tag-color);
+  box-shadow: 0 1px 0 var(--tag-outline);
 }
 
 /* Pinned tabs: marked with a pin glyph, no close button. They stay grouped
@@ -3683,7 +3701,12 @@ body > #nb-menu button .menu-swatch {
   margin-right: var(--space-2);
   border-radius: var(--radius-circle);
   background: var(--tag-color);
+  box-shadow: 0 0 0 1px var(--tag-outline);
   vertical-align: middle;
+}
+/* The Custom… row's dot is the picker's ring, not a stored value. */
+body > #nb-menu button .menu-swatch--rainbow {
+  background: var(--tag-rainbow);
 }
 body > #nb-menu hr {
   border: none;
@@ -10642,6 +10665,7 @@ body > #nb-menu button.danger:hover {
   margin-right: var(--space-2);
   border-radius: var(--radius-circle);
   background: var(--tag-color);
+  box-shadow: 0 0 0 1px var(--tag-outline);
 }
 .tab-item-tag.is-empty { visibility: hidden; }
 
@@ -10888,10 +10912,17 @@ body > #nb-menu button.danger:hover {
 /* The tag dialog's swatch group (tag-dialog.md §3.1). The frame, the field,
  * the label column, the error line and the footer are the shared dialog
  * classes; only the radiogroup is local. */
+#tag-dialog .tag-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  flex: 1 1 auto;
+  gap: var(--space-2);
+}
 #tag-dialog .tag-swatches {
   display: flex;
   flex-wrap: wrap;
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   gap: var(--space-2);
 }
 #tag-dialog .tag-swatch {
@@ -10914,17 +10945,113 @@ body > #nb-menu button.danger:hover {
   height: 14px;
   border-radius: var(--radius-circle);
   background: var(--tag-color);
+  box-shadow: 0 0 0 1px var(--tag-outline);
 }
 #tag-dialog .tag-swatch input:checked + .tag-swatch-dot {
-  outline: var(--stroke-2) solid var(--tag-color);
+  outline: var(--stroke-2) solid var(--fg);
   outline-offset: 2px;
 }
 #tag-dialog .tag-swatch input:focus-visible + .tag-swatch-dot {
   outline: var(--focus-ring);
   outline-offset: var(--focus-offset);
 }
+
+/* The Custom… pill (tag-colours.md §4.1): a toggle button, not a thirteenth
+ * radio. Its centre dot is painted by NB.tags.paint, so the stored pair shows
+ * for the active theme. */
+#tag-dialog .tag-swatch-custom {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 10px 0 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+#tag-dialog .tag-swatch-custom[aria-pressed="true"] {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+#tag-dialog .tag-swatch-custom:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+#tag-dialog .tag-swatch-custom-ring {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-pill);
+  /* The ring's hues are the picker's own; no palette token names them. */
+  background: var(--tag-rainbow);
+}
+#tag-dialog .tag-swatch-custom-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-pill);
+  background: var(--tag-color, var(--tag-blue));
+}
+
+#tag-dialog .tag-custom-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+}
+/* `display: flex` above would otherwise defeat the hidden attribute. */
+#tag-dialog .tag-custom-panel[hidden] { display: none; }
+#tag-dialog .tag-custom-colour {
+  display: grid;
+  grid-template-columns: 84px 36px 1fr;
+  align-items: center;
+  gap: 8px;
+}
+#tag-dialog .tag-custom-label {
+  font-size: var(--text-ui);
+  color: var(--text-muted);
+}
+#tag-dialog .tag-custom-input {
+  width: 36px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+}
+#tag-dialog .tag-custom-hex {
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--fg);
+  font: var(--text-sm)/1 var(--font-mono);
+}
+#tag-dialog .tag-custom-input:focus-visible,
+#tag-dialog .tag-custom-hex:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+#tag-dialog .tag-custom-contrast {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: pre-line;
+}
+#tag-dialog .tag-custom-contrast:empty { display: none; }
 @media (max-width: 860px) {
   #tag-dialog .tag-swatch { width: var(--m-hit); height: var(--m-hit); }
+  #tag-dialog .tag-swatch-custom { min-height: var(--m-hit); }
 }
 
 /* phone: the drawer is the host; every target reaches the 44 px floor */

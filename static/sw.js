@@ -88,7 +88,7 @@
  * mobile.js, activity.js and the status-bar meta must refresh together. */
 /* Bumped v43 -> v44: the app icon is the brand mark on a paper tile now, so
  * the three precached icon files change name. */
-const CACHE = "notebook-v44";
+const CACHE = "notebook-v45";
 // Only the assets needed to boot are precached. The heavy on-demand
 // renderer bundles (mermaid, graphviz, CodeMirror, KaTeX, WaveDrom) are
 // deliberately NOT listed: precaching 6.8MB at install would make the

@@ -5,6 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tag dialog — mockup</title>
 <style>
+
+:root {
+  /* tag palette: one value per id, the same in both themes */
+  --tag-red: #e53935; --tag-orange: #f57c00; --tag-amber: #ffb300;
+  --tag-yellow: #fdd835; --tag-green: #43a047; --tag-teal: #00a99d;
+  --tag-blue: #1e88e5; --tag-indigo: #5c6bc0; --tag-purple: #9c4dd0;
+  --tag-pink: #ec407a; --tag-brown: #8d6e63; --tag-slate: #607d8b;
+  --tag-outline: rgba(255, 255, 255, .26);
+}
 :root,.theme-dark{
   --bg:#1a1b1f;--bg-panel:#22232a;--bg-elev:#2a2b34;--fg:#e6e6ea;--fg-muted:#9799a4;
   --accent:#7c9cff;--accent-soft:rgba(124,156,255,.18);--accent-fg:#14151a;
@@ -12,8 +21,6 @@
   --surface-page:var(--bg);--surface-panel:var(--bg-panel);--surface-raised:var(--bg-elev);
   --text-primary:var(--fg);--text-muted:var(--fg-muted);--text-on-accent:var(--accent-fg);
   --danger:#ff6b6b;--danger-soft:rgba(255,107,107,.15);
-  --tag-red:#ff8589;--tag-amber:#e9b96a;--tag-green:#74cf9f;
-  --tag-blue:#6fb9e0;--tag-purple:#b394ee;--tag-slate:#a3b0c4;
   --font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
   --font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
   --text-xs:.72rem;--text-sm:.8rem;--text-ui:.86rem;--text-body:1rem;
@@ -30,15 +37,19 @@
   --accent:#2f5fd0;--accent-soft:rgba(47,95,208,.12);--accent-fg:#ffffff;
   --border:#d8dde4;--border-strong:#78828f;--surface-well:#f0f2f5;
   --danger:#c0392b;
-  --tag-red:#a9433a;--tag-amber:#7f5a12;--tag-green:#1d6b45;
-  --tag-blue:#1f5f7f;--tag-purple:#5b46a8;--tag-slate:#4a5568;
   --shadow-pop:0 6px 24px rgba(0,0,0,.16);
 }
 [data-tag-color="red"]    { --tag-color: var(--tag-red); }
+[data-tag-color="orange"] { --tag-color: var(--tag-orange); }
 [data-tag-color="amber"]  { --tag-color: var(--tag-amber); }
+[data-tag-color="yellow"] { --tag-color: var(--tag-yellow); }
 [data-tag-color="green"]  { --tag-color: var(--tag-green); }
+[data-tag-color="teal"]   { --tag-color: var(--tag-teal); }
 [data-tag-color="blue"]   { --tag-color: var(--tag-blue); }
+[data-tag-color="indigo"] { --tag-color: var(--tag-indigo); }
 [data-tag-color="purple"] { --tag-color: var(--tag-purple); }
+[data-tag-color="pink"]   { --tag-color: var(--tag-pink); }
+[data-tag-color="brown"]  { --tag-color: var(--tag-brown); }
 [data-tag-color="slate"]  { --tag-color: var(--tag-slate); }
 
 *{box-sizing:border-box}html{font-size:14px}
@@ -142,7 +153,7 @@ kbd{font-family:var(--font-mono);font-size:11px;border:1px solid #3a3d48;border-
 <body>
 <div class="page">
   <h1>Tag dialog — mockup</h1>
-  <p class="lede">One form for new and edit: name, six colours, an inline refusal. The frame is the
+  <p class="lede">One form for new and edit: name, twelve colours or your own pair, an inline refusal. The frame is the
   session dialog's; the swatches are native radios so the group is single-select and the arrow keys
   work. This board is illustrative; <code>docs/ui/tag-dialog.md</code> is normative.</p>
 
@@ -173,10 +184,16 @@ kbd{font-family:var(--font-mono);font-size:11px;border:1px solid #3a3d48;border-
                 <span class="settings-label" id="dc">Colour</span>
                 <div class="tag-swatches" role="radiogroup" aria-labelledby="dc">
                   <label class="tag-swatch" data-tag-color="red"><input type="radio" name="live-color" value="red"><span class="tag-swatch-dot"></span><span class="sr-only">Red</span></label>
+                  <label class="tag-swatch" data-tag-color="orange"><input type="radio" name="live-color" value="orange"><span class="tag-swatch-dot"></span><span class="sr-only">Orange</span></label>
                   <label class="tag-swatch" data-tag-color="amber"><input type="radio" name="live-color" value="amber"><span class="tag-swatch-dot"></span><span class="sr-only">Amber</span></label>
+                  <label class="tag-swatch" data-tag-color="yellow"><input type="radio" name="live-color" value="yellow"><span class="tag-swatch-dot"></span><span class="sr-only">Yellow</span></label>
                   <label class="tag-swatch" data-tag-color="green"><input type="radio" name="live-color" value="green"><span class="tag-swatch-dot"></span><span class="sr-only">Green</span></label>
+                  <label class="tag-swatch" data-tag-color="teal"><input type="radio" name="live-color" value="teal"><span class="tag-swatch-dot"></span><span class="sr-only">Teal</span></label>
                   <label class="tag-swatch" data-tag-color="blue"><input type="radio" name="live-color" value="blue" checked><span class="tag-swatch-dot"></span><span class="sr-only">Blue</span></label>
+                  <label class="tag-swatch" data-tag-color="indigo"><input type="radio" name="live-color" value="indigo"><span class="tag-swatch-dot"></span><span class="sr-only">Indigo</span></label>
                   <label class="tag-swatch" data-tag-color="purple"><input type="radio" name="live-color" value="purple"><span class="tag-swatch-dot"></span><span class="sr-only">Purple</span></label>
+                  <label class="tag-swatch" data-tag-color="pink"><input type="radio" name="live-color" value="pink"><span class="tag-swatch-dot"></span><span class="sr-only">Pink</span></label>
+                  <label class="tag-swatch" data-tag-color="brown"><input type="radio" name="live-color" value="brown"><span class="tag-swatch-dot"></span><span class="sr-only">Brown</span></label>
                   <label class="tag-swatch" data-tag-color="slate"><input type="radio" name="live-color" value="slate"><span class="tag-swatch-dot"></span><span class="sr-only">Slate</span></label>
                 </div>
               </div>
@@ -211,10 +228,16 @@ kbd{font-family:var(--font-mono);font-size:11px;border:1px solid #3a3d48;border-
                 <span class="settings-label">Colour</span>
                 <div class="tag-swatches" role="radiogroup" aria-label="Colour">
                   <label class="tag-swatch" data-tag-color="red"><input type="radio" name="edit-color" value="red"><span class="tag-swatch-dot"></span></label>
+                  <label class="tag-swatch" data-tag-color="orange"><input type="radio" name="edit-color" value="orange"><span class="tag-swatch-dot"></span></label>
                   <label class="tag-swatch" data-tag-color="amber"><input type="radio" name="edit-color" value="amber"><span class="tag-swatch-dot"></span></label>
+                  <label class="tag-swatch" data-tag-color="yellow"><input type="radio" name="edit-color" value="yellow"><span class="tag-swatch-dot"></span></label>
                   <label class="tag-swatch" data-tag-color="green"><input type="radio" name="edit-color" value="green"><span class="tag-swatch-dot"></span></label>
+                  <label class="tag-swatch" data-tag-color="teal"><input type="radio" name="edit-color" value="teal"><span class="tag-swatch-dot"></span></label>
                   <label class="tag-swatch" data-tag-color="blue"><input type="radio" name="edit-color" value="blue"><span class="tag-swatch-dot"></span></label>
+                  <label class="tag-swatch" data-tag-color="indigo"><input type="radio" name="edit-color" value="indigo"><span class="tag-swatch-dot"></span></label>
                   <label class="tag-swatch" data-tag-color="purple"><input type="radio" name="edit-color" value="purple" checked><span class="tag-swatch-dot"></span></label>
+                  <label class="tag-swatch" data-tag-color="pink"><input type="radio" name="edit-color" value="pink"><span class="tag-swatch-dot"></span></label>
+                  <label class="tag-swatch" data-tag-color="brown"><input type="radio" name="edit-color" value="brown"><span class="tag-swatch-dot"></span></label>
                   <label class="tag-swatch" data-tag-color="slate"><input type="radio" name="edit-color" value="slate"><span class="tag-swatch-dot"></span></label>
                 </div>
               </div>
@@ -249,10 +272,16 @@ kbd{font-family:var(--font-mono);font-size:11px;border:1px solid #3a3d48;border-
               <div class="settings-row"><span class="settings-label">Colour</span>
                 <div class="tag-swatches">
                   <label class="tag-swatch" data-tag-color="red"><input type="radio" name="f1"><span class="tag-swatch-dot"></span></label>
+                  <label class="tag-swatch" data-tag-color="orange"><input type="radio" name="f1"><span class="tag-swatch-dot"></span></label>
                   <label class="tag-swatch" data-tag-color="amber"><input type="radio" name="f1"><span class="tag-swatch-dot"></span></label>
+                  <label class="tag-swatch" data-tag-color="yellow"><input type="radio" name="f1"><span class="tag-swatch-dot"></span></label>
                   <label class="tag-swatch" data-tag-color="green"><input type="radio" name="f1" checked><span class="tag-swatch-dot"></span></label>
+                  <label class="tag-swatch" data-tag-color="teal"><input type="radio" name="f1"><span class="tag-swatch-dot"></span></label>
                   <label class="tag-swatch" data-tag-color="blue"><input type="radio" name="f1"><span class="tag-swatch-dot"></span></label>
+                  <label class="tag-swatch" data-tag-color="indigo"><input type="radio" name="f1"><span class="tag-swatch-dot"></span></label>
                   <label class="tag-swatch" data-tag-color="purple"><input type="radio" name="f1"><span class="tag-swatch-dot"></span></label>
+                  <label class="tag-swatch" data-tag-color="pink"><input type="radio" name="f1"><span class="tag-swatch-dot"></span></label>
+                  <label class="tag-swatch" data-tag-color="brown"><input type="radio" name="f1"><span class="tag-swatch-dot"></span></label>
                   <label class="tag-swatch" data-tag-color="slate"><input type="radio" name="f1"><span class="tag-swatch-dot"></span></label>
                 </div></div>
               <div class="auth-error" role="alert">A tag called “finance” already exists.</div>
@@ -279,10 +308,16 @@ kbd{font-family:var(--font-mono);font-size:11px;border:1px solid #3a3d48;border-
               <div class="settings-row"><span class="settings-label">Colour</span>
                 <div class="tag-swatches">
                   <label class="tag-swatch" data-tag-color="red"><input type="radio" name="f2"><span class="tag-swatch-dot"></span></label>
+                  <label class="tag-swatch" data-tag-color="orange"><input type="radio" name="f2"><span class="tag-swatch-dot"></span></label>
                   <label class="tag-swatch" data-tag-color="amber"><input type="radio" name="f2"><span class="tag-swatch-dot"></span></label>
+                  <label class="tag-swatch" data-tag-color="yellow"><input type="radio" name="f2"><span class="tag-swatch-dot"></span></label>
                   <label class="tag-swatch" data-tag-color="green"><input type="radio" name="f2" checked><span class="tag-swatch-dot"></span></label>
+                  <label class="tag-swatch" data-tag-color="teal"><input type="radio" name="f2"><span class="tag-swatch-dot"></span></label>
                   <label class="tag-swatch" data-tag-color="blue"><input type="radio" name="f2"><span class="tag-swatch-dot"></span></label>
+                  <label class="tag-swatch" data-tag-color="indigo"><input type="radio" name="f2"><span class="tag-swatch-dot"></span></label>
                   <label class="tag-swatch" data-tag-color="purple"><input type="radio" name="f2"><span class="tag-swatch-dot"></span></label>
+                  <label class="tag-swatch" data-tag-color="pink"><input type="radio" name="f2"><span class="tag-swatch-dot"></span></label>
+                  <label class="tag-swatch" data-tag-color="brown"><input type="radio" name="f2"><span class="tag-swatch-dot"></span></label>
                   <label class="tag-swatch" data-tag-color="slate"><input type="radio" name="f2"><span class="tag-swatch-dot"></span></label>
                 </div></div>
               <div class="auth-error" role="alert">A tag called “finance” already exists.</div>
@@ -315,10 +350,16 @@ kbd{font-family:var(--font-mono);font-size:11px;border:1px solid #3a3d48;border-
               <div class="settings-row"><span class="settings-label">Colour</span>
                 <div class="tag-swatches">
                   <label class="tag-swatch" data-tag-color="red"><input type="radio" name="p1"><span class="tag-swatch-dot"></span></label>
+                  <label class="tag-swatch" data-tag-color="orange"><input type="radio" name="p1"><span class="tag-swatch-dot"></span></label>
                   <label class="tag-swatch" data-tag-color="amber"><input type="radio" name="p1"><span class="tag-swatch-dot"></span></label>
+                  <label class="tag-swatch" data-tag-color="yellow"><input type="radio" name="p1"><span class="tag-swatch-dot"></span></label>
                   <label class="tag-swatch" data-tag-color="green"><input type="radio" name="p1"><span class="tag-swatch-dot"></span></label>
+                  <label class="tag-swatch" data-tag-color="teal"><input type="radio" name="p1"><span class="tag-swatch-dot"></span></label>
                   <label class="tag-swatch" data-tag-color="blue"><input type="radio" name="p1" checked><span class="tag-swatch-dot"></span></label>
+                  <label class="tag-swatch" data-tag-color="indigo"><input type="radio" name="p1"><span class="tag-swatch-dot"></span></label>
                   <label class="tag-swatch" data-tag-color="purple"><input type="radio" name="p1"><span class="tag-swatch-dot"></span></label>
+                  <label class="tag-swatch" data-tag-color="pink"><input type="radio" name="p1"><span class="tag-swatch-dot"></span></label>
+                  <label class="tag-swatch" data-tag-color="brown"><input type="radio" name="p1"><span class="tag-swatch-dot"></span></label>
                   <label class="tag-swatch" data-tag-color="slate"><input type="radio" name="p1"><span class="tag-swatch-dot"></span></label>
                 </div></div>
               <div class="settings-form-actions">
@@ -335,7 +376,7 @@ kbd{font-family:var(--font-mono);font-size:11px;border:1px solid #3a3d48;border-
   </section>
 
   <p class="hint"><b>Notes.</b> The live board is a drawing, not the app: it fakes the write. On the live board the header drags and the maximize control works; the resize grip is drawn but not wired. That chrome is what <code>NB.windows</code> injects into every dialog, and it is the part the first drawing left out. The
-  behaviours it shows — the inline refusal, the kept name, the six radios, <kbd>Enter</kbd> and
+  behaviours it shows — the inline refusal, the kept name, the twelve radios, <kbd>Enter</kbd> and
   <kbd>Esc</kbd> — are the ones <code>tag-dialog.md</code> requires.</p>
 </div>
 

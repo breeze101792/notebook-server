@@ -28,11 +28,12 @@
   // are written through POST /api/workspace-state; the top-level copies are
   // the pre-workspace format and the fallback for a page without one.
   //
-  // Two of these keys are maps rather than lists (`tabTags`, `tagColors`), so
-  // the adopt copy and the loaded-config overlay take a plain-object guard for
-  // them. Both sit last in the two lists below, which fixes their order in
-  // `stateKey`.
-  const WORKSPACE_MAP_KEYS = ["tabTags", "tagColors"];
+  // Three of these keys are maps rather than lists (`tabTags`, `tagColors`,
+  // `tagCustom`), so the adopt copy and the loaded-config overlay take a
+  // plain-object guard for them. A map missing from WORKSPACE_MAP_KEYS is
+  // coerced to [], which wipes it. They sit last in the two lists below, which
+  // fixes their order in `stateKey`.
+  const WORKSPACE_MAP_KEYS = ["tabTags", "tagColors", "tagCustom"];
   const WORKSPACE_STATE_KEYS = [
     "lastFile", "openFiles", "activeFile", "pinnedFiles", "sessions",
     "activeSessionId", "recentFiles", "bookmarks", "pinnedFolders",
@@ -167,12 +168,14 @@
     // sidebar reorders them via drag-and-drop. Folders that vanish from
     // the tree (e.g. after a delete) are pruned on the next refresh.
     pinnedFolders: [],
-    // Tab tags, the two shared maps beside bookmarks: `tabTags` is
-    // path -> tag name, `tagColors` is name -> one of six palette ids
+    // Tab tags, the shared maps beside bookmarks: `tabTags` is
+    // path -> tag name, `tagColors` is name -> one of twelve palette ids and
+    // `tagCustom` is name -> "#rrggbb:#rrggbb", dark first
     // (static/js/tags.js). A tag is created once and reused, so the colour
     // lives on the name and a re-colour repaints every note that carries it.
     tabTags: {},
     tagColors: {},
+    tagCustom: {},
     // Which section fills the Explorer view's top slot: "pinned" for the
     // pinned-folder list, "bookmarks" for an inline copy of the bookmark
     // list, or "none". The header toggle cycles all three.
@@ -765,10 +768,12 @@
     if (NB.bookmarks && NB.bookmarks.set) {
       NB.bookmarks.set(cfg.bookmarks || []);
     }
-    // Same for tab tags: the two maps reach the model here, so the strip and
+    // Same for tab tags: the three maps reach the model here, so the strip and
     // the Tabs view paint the stored colours before the first poll arrives.
     if (NB.tags && NB.tags.set) {
-      NB.tags.set({ tabTags: cfg.tabTags, tagColors: cfg.tagColors });
+      NB.tags.set({
+        tabTags: cfg.tabTags, tagColors: cfg.tagColors, tagCustom: cfg.tagCustom,
+      });
     }
     // Same for pinned folders: hand the loaded list to the sidebar so the
     // Pinned section renders before the first tree refresh arrives.
@@ -1116,6 +1121,7 @@
       pinnedFolders: list(s && s.pinnedFolders),
       tabTags: plainMap(s && s.tabTags),
       tagColors: plainMap(s && s.tagColors),
+      tagCustom: plainMap(s && s.tagCustom),
       sessions: src.map(x => [x && x.id, x && x.name, (x && x.openFiles) || []]),
     });
   }
@@ -1152,7 +1158,9 @@
     // rebuild below must not rewrite the maps from NB.tags, or stateKey would
     // report a diff on every adopt.
     if (NB.tags && NB.tags.set) {
-      NB.tags.set({ tabTags: cfg.tabTags, tagColors: cfg.tagColors });
+      NB.tags.set({
+        tabTags: cfg.tabTags, tagColors: cfg.tagColors, tagCustom: cfg.tagCustom,
+      });
     }
     // The key of the state as just adopted, before the model is rebuilt: a
     // rebuild that could not take the server's copy verbatim rewrites it and
@@ -2428,13 +2436,14 @@
       cfg.bookmarks = Array.isArray(list) ? list.slice() : [];
       persistConfig();
     },
-    // Replace both tag maps. tags.js is the only caller on the user-mutation
+    // Replace every tag map. tags.js is the only caller on the user-mutation
     // path; the config load path goes via NB.tags.set directly (applyConfig).
     // Persists + emits config:changed so any listener can react.
     setTabTags: (state) => {
       const maps = (state && typeof state === "object") ? state : {};
       cfg.tabTags = plainMap(maps.tabTags);
       cfg.tagColors = plainMap(maps.tagColors);
+      cfg.tagCustom = plainMap(maps.tagCustom);
       persistConfig();
     },
     // Replace the full pinned-folder list. The sidebar is the only

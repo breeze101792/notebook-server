@@ -572,14 +572,40 @@ const html = `<!DOCTYPE html><html><head>
         </div>
         <div class="settings-row">
           <span class="settings-label" id="tag-color-label">Colour</span>
-          <div class="tag-swatches" role="radiogroup" aria-labelledby="tag-color-label">
-            <label class="tag-swatch" data-tag-color="red"><input type="radio" name="tag-color" value="red"><span class="tag-swatch-dot"></span></label>
-            <label class="tag-swatch" data-tag-color="amber"><input type="radio" name="tag-color" value="amber"><span class="tag-swatch-dot"></span></label>
-            <label class="tag-swatch" data-tag-color="green"><input type="radio" name="tag-color" value="green"><span class="tag-swatch-dot"></span></label>
-            <label class="tag-swatch" data-tag-color="blue"><input type="radio" name="tag-color" value="blue"><span class="tag-swatch-dot"></span></label>
-            <label class="tag-swatch" data-tag-color="purple"><input type="radio" name="tag-color" value="purple"><span class="tag-swatch-dot"></span></label>
-            <label class="tag-swatch" data-tag-color="slate"><input type="radio" name="tag-color" value="slate"><span class="tag-swatch-dot"></span></label>
+          <div class="tag-picker">
+            <div class="tag-swatches" role="radiogroup" aria-labelledby="tag-color-label">
+              <label class="tag-swatch" data-tag-color="red"><input type="radio" name="tag-color" value="red"><span class="tag-swatch-dot"></span></label>
+              <label class="tag-swatch" data-tag-color="orange"><input type="radio" name="tag-color" value="orange"><span class="tag-swatch-dot"></span></label>
+              <label class="tag-swatch" data-tag-color="amber"><input type="radio" name="tag-color" value="amber"><span class="tag-swatch-dot"></span></label>
+              <label class="tag-swatch" data-tag-color="yellow"><input type="radio" name="tag-color" value="yellow"><span class="tag-swatch-dot"></span></label>
+              <label class="tag-swatch" data-tag-color="green"><input type="radio" name="tag-color" value="green"><span class="tag-swatch-dot"></span></label>
+              <label class="tag-swatch" data-tag-color="teal"><input type="radio" name="tag-color" value="teal"><span class="tag-swatch-dot"></span></label>
+              <label class="tag-swatch" data-tag-color="blue"><input type="radio" name="tag-color" value="blue"><span class="tag-swatch-dot"></span></label>
+              <label class="tag-swatch" data-tag-color="indigo"><input type="radio" name="tag-color" value="indigo"><span class="tag-swatch-dot"></span></label>
+              <label class="tag-swatch" data-tag-color="purple"><input type="radio" name="tag-color" value="purple"><span class="tag-swatch-dot"></span></label>
+              <label class="tag-swatch" data-tag-color="pink"><input type="radio" name="tag-color" value="pink"><span class="tag-swatch-dot"></span></label>
+              <label class="tag-swatch" data-tag-color="brown"><input type="radio" name="tag-color" value="brown"><span class="tag-swatch-dot"></span></label>
+              <label class="tag-swatch" data-tag-color="slate"><input type="radio" name="tag-color" value="slate"><span class="tag-swatch-dot"></span></label>
+            </div>
+            <button type="button" class="tag-swatch-custom" id="tag-custom-toggle"
+                    aria-label="Custom colour" aria-pressed="false"
+                    aria-controls="tag-custom-panel">
+              <span class="tag-swatch-custom-ring" aria-hidden="true">
+                <span class="tag-swatch-custom-dot" id="tag-custom-dot"></span>
+              </span>
+              <span class="tag-swatch-custom-text">Custom…</span>
+            </button>
           </div>
+        </div>
+        <div class="tag-custom-panel" id="tag-custom-panel" hidden>
+          <div class="tag-custom-colour">
+            <label class="tag-custom-label" for="tag-custom-color">Colour</label>
+            <input type="color" id="tag-custom-color" class="tag-custom-input" value="#1e88e5">
+            <input type="text" id="tag-custom-hex" class="tag-custom-hex"
+                   value="#1e88e5" maxlength="7" autocomplete="off" spellcheck="false"
+                   aria-label="Colour hex">
+          </div>
+          <p class="tag-custom-contrast" id="tag-custom-contrast"></p>
         </div>
         <div class="auth-error" id="tag-error" role="alert"></div>
         <div class="settings-form-actions">
@@ -53489,14 +53515,37 @@ function check(label, cond, extra) {
     const appSrc = read("static/js/app.js");
     const applyAt = appSrc.indexOf("function applyConfig(c, serverFetched)");
     const bookAt = appSrc.indexOf("NB.bookmarks.set(cfg.bookmarks || [])", applyAt);
+    // The seed call spans three lines since tagCustom joined the two maps, so
+    // the whole call is matched: a map dropped from the boot seed fails here.
     const seedAt = appSrc.indexOf(
-      "NB.tags.set({ tabTags: cfg.tabTags, tagColors: cfg.tagColors })", applyAt);
+      "NB.tags.set({\n" +
+      "        tabTags: cfg.tabTags, tagColors: cfg.tagColors, " +
+      "tagCustom: cfg.tagCustom,\n" +
+      "      });", applyAt);
     check("tags boot: applyConfig seeds NB.tags next to the bookmarks seed",
       applyAt >= 0 && bookAt > applyAt && seedAt > bookAt,
       "apply=" + applyAt + " bookmarks=" + bookAt + " tags=" + seedAt);
     check("tags boot: workspaceState overlays both maps with a plain-object guard",
       /cfg\[key\] = isMapKey\(key\) \? plainMap\(state\[key\]\) : state\[key\]/
         .test(appSrc));
+    // tag-colours.md §2 rule 8: the third map joins every state list. A map
+    // missing from WORKSPACE_MAP_KEYS is coerced to [] by the adopt copy, so
+    // each line below is load-bearing, not bookkeeping.
+    check("tags boot: tagCustom is a map key and rides both state-key lists",
+      /const WORKSPACE_MAP_KEYS = \["tabTags", "tagColors", "tagCustom"\];/
+        .test(appSrc) &&
+      (appSrc.match(/\.\.\.WORKSPACE_MAP_KEYS,\n  \];/g) || []).length === 2,
+      "mapKeys=" + /const WORKSPACE_MAP_KEYS = (\[[^\]]*\])/
+        .test(appSrc));
+    check("tags boot: tagCustom is in DEFAULTS, the snapshot and setTabTags",
+      /^\s*tagCustom: \{\},$/m.test(appSrc) &&
+      /tagCustom: plainMap\(s && s\.tagCustom\),/.test(appSrc) &&
+      /cfg\.tagCustom = plainMap\(maps\.tagCustom\);/.test(appSrc),
+      "defaults=" + /^\s*tagCustom: \{\},$/m.test(appSrc) +
+        " projection=" + /tagCustom: plainMap\(s && s\.tagCustom\),/
+          .test(appSrc) +
+        " setTabTags=" + /cfg\.tagCustom = plainMap\(maps\.tagCustom\);/
+          .test(appSrc));
     const wsGets = () => fetchLog.filter(
       (l) => l.startsWith("GET /api/workspace-state")).length;
     await window.NB.tabs.open("notes/a.md");
@@ -53693,7 +53742,7 @@ function check(label, cond, extra) {
       $("tag-error").textContent ===
         "Tags are at their 12 KiB limit. Delete one first." &&
       colorKeys() === "bulk" && T.tagOf("notes/a.md") === "" &&
-      T.colorOf(bulkPath(filler)) === "blue",
+      T.specKey(T.colorOf(bulkPath(filler))) === "blue",
       $("tag-error").textContent + " / " + colorKeys());
     check("tags new: a refused assign rolls the new definition back",
       commits.length === 2 && colorKeys() === "bulk" &&
@@ -53754,9 +53803,10 @@ function check(label, cond, extra) {
     check("tags set: a later spelling differing only in case is the same tag",
       colorKeys() === "Finance" && tagKeys() === "notes/q.md,notes/r.md" &&
       T.tagOf("notes/r.md") === "Finance" &&
-      T.colorOf("notes/q.md") === "green" && T.colorOf("notes/r.md") === "green",
+      T.specKey(T.colorOf("notes/q.md")) === "green" &&
+      T.specKey(T.colorOf("notes/r.md")) === "green",
       colorKeys() + " / " + tagKeys() + " / " + T.tagOf("notes/r.md") + ":" +
-      T.colorOf("notes/r.md"));
+      T.specKey(T.colorOf("notes/r.md")));
     T.set({ tabTags: { "notes/q.md": "Finance", "notes/r.md": 7,
       "notes/s.md": "ghost", "§graph": "Finance" },
       tagColors: { Finance: "green" } });
@@ -53774,12 +53824,14 @@ function check(label, cond, extra) {
     const readBack = T.get();
     check("tags set: the input is copied, not aliased",
       T.tagOf("notes/q.md") === "Finance" &&
-      T.colorOf("notes/q.md") === "green" && T.tagOf("notes/extra.md") === "",
-      T.tagOf("notes/q.md") + "/" + T.colorOf("notes/q.md"));
+      T.specKey(T.colorOf("notes/q.md")) === "green" &&
+      T.tagOf("notes/extra.md") === "",
+      T.tagOf("notes/q.md") + "/" + T.specKey(T.colorOf("notes/q.md")));
     readBack.tabTags["notes/q.md"] = "other";
     readBack.tagColors.Finance = "blue";
     check("tags set: get() hands out a copy too",
-      T.tagOf("notes/q.md") === "Finance" && T.colorOf("notes/q.md") === "green");
+      T.tagOf("notes/q.md") === "Finance" &&
+      T.specKey(T.colorOf("notes/q.md")) === "green");
     let setEmits = 0;
     const onSetChanged = () => { setEmits++; };
     window.NB.evt.on("tags:changed", onSetChanged);
@@ -53798,6 +53850,188 @@ function check(label, cond, extra) {
     check("tags set: the boot/remote path does not persist",
       cfgPosts() === cfgPostsBefore,
       "delta=" + (cfgPosts() - cfgPostsBefore));
+
+    // --- custom colours: the third map (tag-colours.md §2, §5) ---------
+    // One definition per name across both maps, custom winning; a custom-only
+    // tag is a definition with no assignment; a tag has ONE colour in both
+    // themes, stored as a single "#rrggbb" in `tagCustom`.
+    const COLOR = "#123456";
+    const customKeys = () => Object.keys(T.get().tagCustom).join(",");
+    const ownsIn = (map, key) => Object.prototype.hasOwnProperty.call(
+      T.get()[map], key);
+
+    reset();
+    T.set({ tabTags: {}, tagColors: { finance: "green", Later: "amber" },
+      tagCustom: { LATER: "#102030", board: COLOR } });
+    check("tags defs: the preset map's order first, then the custom-only names",
+      T.defs().map((d) => d.name).join(",") === "finance,Later,board",
+      T.defs().map((d) => d.name).join(","));
+    check("tags defs: a name in both maps is custom once, case-insensitively",
+      T.defs().length === 3 &&
+      T.defs().filter((d) => d.name.toLowerCase() === "later").length === 1 &&
+      T.specKey(T.specOf("later")) === "custom:#102030" &&
+      T.specKey(T.specOf("LATER")) === "custom:#102030",
+      T.specKey(T.specOf("later")) + " defs=" +
+        T.defs().map((d) => d.name).join(","));
+    T.set({ tabTags: {}, tagColors: { bad: "chartreuse" },
+      tagCustom: { worse: "notacolour" } });
+    check("tags defs: a name with neither a valid id nor a valid colour is not one",
+      T.defs().length === 0 && T.specOf("bad") === null &&
+      T.specOf("worse") === null,
+      T.defs().length + "/" + T.specKey(T.specOf("bad")) + "/" +
+        T.specKey(T.specOf("worse")));
+    // The earlier build stored a pair; it migrates to its first value.
+    T.set({ tabTags: {}, tagColors: {}, tagCustom: { board: "#0a0b0c:#0d0e0f" } });
+    check("tags custom: a stored pair migrates to its first value",
+      T.get().tagCustom.board === "#0a0b0c" &&
+      T.specKey(T.specOf("board")) === "custom:#0a0b0c",
+      JSON.stringify(T.get().tagCustom));
+
+    // A custom-only tag is a definition: assignable, counted by entries(), and
+    // kept by a boot that carries no assignment at all (§2 rule 4).
+    reset();
+    T.set({ tabTags: {}, tagColors: {}, tagCustom: { board: COLOR } });
+    check("tags custom: a colour with no assignment is still a definition",
+      T.tagOf("x.md") === "" && T.specOf("board").kind === "custom" &&
+      T.entries().length === 1 && T.entries()[0].paths.length === 0,
+      JSON.stringify(T.entries()));
+    const boardAssign = T.assign("notes/board.md", "board");
+    check("tags custom: a custom tag is assignable and tagOf returns it",
+      boardAssign.ok === true && T.tagOf("notes/board.md") === "board" &&
+      T.specKey(T.colorOf("notes/board.md")) === "custom:" + COLOR,
+      JSON.stringify(boardAssign) + " " +
+        T.specKey(T.colorOf("notes/board.md")));
+    check("tags custom: entries counts the assignment in defs() order",
+      T.entries().length === 1 && T.entries()[0].name === "board" &&
+      T.entries()[0].paths.join(",") === "notes/board.md",
+      JSON.stringify(T.entries()));
+    T.set({ tabTags: {}, tagColors: {}, tagCustom: { board: COLOR } });
+    check("tags custom: a bare definition survives a boot with no assignments",
+      T.get().tagCustom.board === COLOR &&
+      T.defs().map((d) => d.name).join(",") === "board" &&
+      T.tagOf("notes/board.md") === "" && T.tagOf("board") === "",
+      JSON.stringify(T.get().tagCustom) + " / " +
+        T.defs().map((d) => d.name).join(","));
+
+    // One colour, one source: a pick clears the other map (§2 rule 2).
+    const toPreset = T.setColor("board", { kind: "preset", id: "teal" });
+    check("tags setColor: a preset pick moves a custom tag to the preset map",
+      toPreset.ok === true && T.get().tagColors.board === "teal" &&
+      !ownsIn("tagCustom", "board") && customKeys() === "" &&
+      T.specKey(T.specOf("board")) === "teal",
+      JSON.stringify(toPreset) + " " + customKeys() + "/" + colorKeys());
+    const toCustom = T.setColor("board", { kind: "custom", color: "#0a0b0c" });
+    check("tags setColor: a custom pick deletes the preset entry",
+      toCustom.ok === true && T.get().tagCustom.board === "#0a0b0c" &&
+      !ownsIn("tagColors", "board") && colorKeys() === "",
+      JSON.stringify(toCustom) + " " + customKeys() + "/" + colorKeys());
+
+    check("tags specKey: a preset's key is its id and null's is empty",
+      T.specKey({ kind: "preset", id: "green" }) === "green" &&
+      T.specKey(null) === "" && T.specKey(undefined) === "",
+      T.specKey({ kind: "preset", id: "green" }) + "/" + T.specKey(null));
+    check("tags specKey: two different colours have different keys",
+      T.specKey({ kind: "custom", color: "#111111" }) === "custom:#111111" &&
+      T.specKey({ kind: "custom", color: "#111111" }) !==
+        T.specKey({ kind: "custom", color: "#111112" }),
+      T.specKey({ kind: "custom", color: "#111111" }));
+
+    // paint(): the mark is the attribute, the colour rides in one custom
+    // property, and a malformed value never renders transparent (§5).
+    const mark = window.document.createElement("span");
+    T.paint(mark, { kind: "custom", color: "#102030" });
+    check("tags paint: a custom colour marks the element and sets its value",
+      mark.dataset.tagColor === "custom" &&
+      mark.style.getPropertyValue("--tag-custom") === "#102030",
+      mark.dataset.tagColor + " " + mark.getAttribute("style"));
+    T.paint(mark, { kind: "preset", id: "green" });
+    check("tags paint: a preset clears the inline colour",
+      mark.dataset.tagColor === "green" &&
+      mark.style.getPropertyValue("--tag-custom") === "",
+      mark.dataset.tagColor + " " + mark.getAttribute("style"));
+    T.paint(mark, { kind: "custom", color: "#zzzzzz" });
+    check("tags paint: a malformed colour falls back to slate, never transparent",
+      mark.dataset.tagColor === "slate" &&
+      mark.style.getPropertyValue("--tag-custom") === "",
+      mark.dataset.tagColor + " " + mark.getAttribute("style"));
+
+    // The cap counts the union of both maps, not each map on its own (§2
+    // rule 7).
+    const hexOf = (n) => "#" + ("00000" + n.toString(16)).slice(-6);
+    reset();
+    for (let i = 1; i <= 12; i++) T.create("p" + i, "green");
+    for (let i = 1; i <= 12; i++) {
+      T.create("c" + i, { kind: "custom", color: hexOf(i) });
+    }
+    check("tags cap: twelve presets and twelve custom colours are the 24-tag limit",
+      T.defs().length === 24 && Object.keys(T.get().tagColors).length === 12 &&
+      Object.keys(T.get().tagCustom).length === 12,
+      T.defs().length + "/" + colorKeys().split(",").length + "/" +
+        customKeys().split(",").length);
+    const overUnion = T.create("t25", "green");
+    check("tags cap: the 25th definition across both maps is refused",
+      overUnion.ok === false && overUnion.code === "tag_full" &&
+      T.defs().length === 24 && notices.length === 1 &&
+      notices[0] === "24 tags is the limit. Delete one first.",
+      JSON.stringify(overUnion) + " notices=" + JSON.stringify(notices));
+
+    // get()/set(): the three maps round-trip, each a copy.
+    reset();
+    const three = { tabTags: { "notes/a.md": "board" },
+      tagColors: { finance: "teal" }, tagCustom: { board: COLOR } };
+    T.set(three);
+    check("tags get: all three maps round-trip through set()",
+      JSON.stringify(T.get()) === JSON.stringify(three),
+      JSON.stringify(T.get()));
+    const readThree = T.get();
+    readThree.tagCustom.board = "#000000";
+    readThree.tagColors.finance = "red";
+    check("tags get: the custom map is a copy, not the model's own",
+      T.get().tagCustom.board === COLOR && T.get().tagColors.finance === "teal",
+      JSON.stringify(T.get().tagCustom) + "/" +
+        JSON.stringify(T.get().tagColors));
+
+    // stateSize covers all three maps: a state that fits on the preset and
+    // not on the custom colour is trimmed at the colour.
+    reset();
+    const pairBudget = 12 * 1024;
+    const budgetPath = (n) => "docs/" + "q".repeat(n) + ".md";
+    const sizeAt = (n, custom) => JSON.stringify({
+      tabTags: { [budgetPath(n)]: "bulk" },
+      tagColors: custom ? {} : { bulk: "blue" },
+      tagCustom: custom ? { bulk: COLOR } : {},
+    }).length;
+    let pairFiller = 0;
+    while (pairFiller < 20000 && sizeAt(pairFiller, true) <= pairBudget) {
+      pairFiller++;
+    }
+    check("tags budget: the fixture fits the preset and not the custom colour",
+      sizeAt(pairFiller, false) <= pairBudget &&
+      sizeAt(pairFiller, true) > pairBudget,
+      sizeAt(pairFiller, false) + " -> " + sizeAt(pairFiller, true));
+    T.set({ tabTags: { [budgetPath(pairFiller)]: "bulk" },
+      tagColors: { bulk: "blue" } });
+    check("tags budget: the same assignment fits with the preset alone",
+      T.tagOf(budgetPath(pairFiller)) === "bulk",
+      String(T.tagOf(budgetPath(pairFiller))));
+    T.set({ tabTags: { [budgetPath(pairFiller)]: "bulk" },
+      tagColors: {}, tagCustom: { bulk: COLOR } });
+    check("tags budget: the custom colour is counted, so it and its assignment are trimmed",
+      T.tagOf(budgetPath(pairFiller)) === "" && customKeys() === "" &&
+      T.defs().length === 0,
+      customKeys() + " / " + T.defs().length);
+    reset();
+    const maxName = "t".repeat(24);
+    const pairMax = {};
+    for (let i = 0; i < 24; i++) {
+      pairMax[maxName.slice(0, 22) + String(i).padStart(2, "0")] = COLOR;
+    }
+    T.set({ tabTags: {}, tagColors: {}, tagCustom: pairMax });
+    check("tags budget: 24 maximum-length custom colours stay under the 12 KiB cap",
+      T.defs().length === 24 &&
+      Object.keys(T.get().tagCustom).length === 24 &&
+      JSON.stringify(T.get()).length < pairBudget,
+      T.defs().length + " / " + JSON.stringify(T.get()).length);
 
     // --- read-only (§7) ------------------------------------------------
     const roleOrig = window.NB.pageRole;
@@ -53838,8 +54072,8 @@ function check(label, cond, extra) {
     window.NB.tabs.clearAll();
     // Both the model and `cfg` start with empty maps, so the peer's maps are
     // the only difference the adopt sees.
-    T.set({ tabTags: {}, tagColors: {} });
-    window.NB.app.setTabTags({ tabTags: {}, tagColors: {} });
+    T.set({ tabTags: {}, tagColors: {}, tagCustom: {} });
+    window.NB.app.setTabTags({ tabTags: {}, tagColors: {}, tagCustom: {} });
     await tick(400);
     window.document.documentElement.dataset.workspace = WS_TEST_ID;
     try {
@@ -53860,7 +54094,7 @@ function check(label, cond, extra) {
         bookmarks: (cfgNow().bookmarks || []).slice(),
         recentFiles: (cfgNow().recentFiles || []).slice(),
         pinnedFolders: (cfgNow().pinnedFolders || []).slice(),
-        tabTags: {}, tagColors: {},
+        tabTags: {}, tagColors: {}, tagCustom: {},
         openFiles: window.NB.tabs.getOpen().slice(),
         activeFile: window.NB.tabs.getActive(),
         lastFile: cfgNow().lastFile,
@@ -53879,6 +54113,9 @@ function check(label, cond, extra) {
       const peer = JSON.parse(JSON.stringify(baseline));
       peer.tabTags = { "notes/a.md": "finance" };
       peer.tagColors = { finance: "green" };
+      // The third map is the one WORKSPACE_MAP_KEYS must carry: the list rule
+      // in the adopt copy would turn it into [] and wipe it.
+      peer.tagCustom = { board: "#123456:#abcdef" };
       wsGetOverride = { ok: true, id: WS_TEST_ID, rev: startRev + 2,
         state: peer };
       const writesBeforeAdopt = wsWrites();
@@ -53886,14 +54123,24 @@ function check(label, cond, extra) {
       await tick(400);
       check("tags adopt: a peer's tag reaches the model",
         T.tagOf("notes/a.md") === "finance" &&
-        T.colorOf("notes/a.md") === "green",
-        T.tagOf("notes/a.md") + "/" + T.colorOf("notes/a.md"));
+        T.specKey(T.colorOf("notes/a.md")) === "green",
+        T.tagOf("notes/a.md") + "/" +
+          T.specKey(T.colorOf("notes/a.md")));
       check("tags adopt: the shared maps are maps, not the [] the list rule builds",
         !Array.isArray(cfgNow().tabTags) && !Array.isArray(cfgNow().tagColors) &&
         !!cfgNow().tabTags && cfgNow().tabTags["notes/a.md"] === "finance" &&
         !!cfgNow().tagColors && cfgNow().tagColors.finance === "green",
         JSON.stringify(cfgNow().tabTags) + "/" +
           JSON.stringify(cfgNow().tagColors));
+      // cfg keeps the server's copy verbatim so stateKey does not diverge; the
+      // model normalises a legacy pair to its one colour on install.
+      check("tags adopt: the server's tagCustom map is installed, never []",
+        !Array.isArray(cfgNow().tagCustom) && !!cfgNow().tagCustom &&
+        cfgNow().tagCustom.board === "#123456:#abcdef" &&
+        !Array.isArray(T.get().tagCustom) &&
+        T.get().tagCustom.board === "#123456",
+        JSON.stringify(cfgNow().tagCustom) + "/" +
+          JSON.stringify(T.get().tagCustom));
       check("tags adopt: the adopt republishes nothing",
         wsWrites() === writesBeforeAdopt,
         "delta=" + (wsWrites() - writesBeforeAdopt));
@@ -53909,9 +54156,12 @@ function check(label, cond, extra) {
         !Array.isArray(sentState.tabTags) &&
         sentState.tabTags["notes/a.md"] === "finance" &&
         !!sentState.tagColors &&
-        sentState.tagColors.finance === "green",
+        sentState.tagColors.finance === "green" &&
+        !!sentState.tagCustom && !Array.isArray(sentState.tagCustom) &&
+        sentState.tagCustom.board === "#123456:#abcdef",
         JSON.stringify(sentState.tabTags) + "/" +
-          JSON.stringify(sentState.tagColors));
+          JSON.stringify(sentState.tagColors) + "/" +
+          JSON.stringify(sentState.tagCustom));
     } finally {
       SY.stop();
       window.NB.menu.close();
@@ -54008,9 +54258,12 @@ function check(label, cond, extra) {
       rowOf(name).dispatchEvent(new window.MouseEvent("contextmenu",
         { bubbles: true, clientX: 20, clientY: 20 }));
     };
-    const colourRows = () => {
+    const colourPanel = () => {
       const fly = flyoutBtn("Colour");
-      const panel = fly ? fly.querySelector(":scope > .context-menu") : null;
+      return fly ? fly.querySelector(":scope > .context-menu") : null;
+    };
+    const colourRows = () => {
+      const panel = colourPanel();
       return panel ? Array.from(panel.querySelectorAll(":scope > button")) : [];
     };
     const reset = () => T.set({ tabTags: {}, tagColors: {} });
@@ -54089,10 +54342,10 @@ function check(label, cond, extra) {
     check("tags view: the dialog starts closed", dlgOpen() === false);
     $("tags-add").click();
     await tick(10);
-    check("tags view: + opens the dialog with a name field and six colours",
+    check("tags view: + opens the dialog with a name field and twelve colours",
       dlgOpen() && $("tag-dialog-title").textContent === "New tag" &&
       $("tag-submit").textContent === "Create" &&
-      $("tag-form").querySelectorAll('input[name="tag-color"]').length === 6 &&
+      $("tag-form").querySelectorAll('input[name="tag-color"]').length === 12 &&
       window.document.activeElement === dlgName(),
       "open=" + dlgOpen() + " focus=" +
         (window.document.activeElement && window.document.activeElement.id));
@@ -54174,7 +54427,7 @@ function check(label, cond, extra) {
     check("tags view: Esc closes the dialog and leaves the tag alone",
       dlgOpen() === false && T.get().tagColors.Finance === "green");
 
-    // --- colour: six rows, Current marked, one setColor -----------------
+    // --- colour: twelve rows plus Custom…, Current marked, one setColor --
     openMenu("Finance");
     await tick(10);
     check("tags view: the row menu is Rename, Colour, Delete",
@@ -54183,22 +54436,128 @@ function check(label, cond, extra) {
       Array.from($("nb-menu").querySelectorAll(":scope > button"))
         .map(labelOf).join(","));
     const swatches = colourRows();
-    check("tags view: the colour flyout has six rows in palette order",
+    check("tags view: the colour flyout lists twelve presets then Custom…",
       swatches.map(labelOf).join(",") ===
-        "Red,Amber,Green,Blue,Purple,Slate" &&
-      swatches.length === 6,
+        "Red,Orange,Amber,Yellow,Green,Teal,Blue,Indigo,Purple,Pink,Brown," +
+        "Slate,Custom…" &&
+      swatches.length === 13,
       swatches.map(labelOf).join(","));
+    // One rule separates the twelve presets from the one control that reopens
+    // the dialog (tag-colours.md §4.2); the menu hosts no form.
+    const panel = colourPanel();
+    const ruleAt = panel ? Array.from(panel.children)
+      .indexOf(panel.querySelector(":scope > hr")) : -1;
+    check("tags view: a rule sits between the presets and Custom…",
+      !!panel && ruleAt === 12 && panel.children.length === 14 &&
+      labelOf(panel.children[13]) === "Custom…" &&
+      panel.querySelectorAll(":scope > hr").length === 1,
+      "rule=" + ruleAt + " children=" +
+        (panel ? panel.children.length : "none"));
     check("tags view: the stored colour is marked Current",
       swatches.filter((b) => b.querySelector("kbd") &&
         b.querySelector("kbd").textContent === "Current").length === 1 &&
-      swatches[2].querySelector("kbd") !== null,
+      swatches.find((b) => labelOf(b) === "Green").querySelector("kbd") !== null,
       String(swatches.filter((b) => b.querySelector("kbd")).length));
-    menuBtn("Amber") ? menuBtn("Amber").click() : swatches[1].click();
+    swatches.find((b) => labelOf(b) === "Amber").click();
     await tick(10);
     check("tags view: picking a colour re-colours the tag",
       T.get().tagColors.Finance === "amber" &&
       rowOf("Finance").dataset.tagColor === "amber",
       T.get().tagColors.Finance);
+
+    // --- the Custom… control (tag-colours.md §4.1, AC13) -----------------
+    // selectedColor() is private, so every assertion here reads the value the
+    // public seam hands to onPick -- the same discriminated value a caller
+    // writes with NB.tags.setColor.
+    const picks = [];
+    const capturePick = (name, spec) => {
+      picks.push(spec);
+      return { ok: true, code: "", name: name };
+    };
+    window.NB.tagDialog.open({ mode: "create", onPick: capturePick });
+    check("tags view: the dialog opens on a preset with the panel hidden",
+      checkedColor() === "blue" &&
+      $("tag-custom-toggle").getAttribute("aria-pressed") === "false" &&
+      $("tag-custom-panel").hidden === true,
+      checkedColor() + " pressed=" +
+        $("tag-custom-toggle").getAttribute("aria-pressed") + " hidden=" +
+        $("tag-custom-panel").hidden);
+    pickColor("teal");
+    dlgName().value = "probe";
+    dlgSubmit();
+    await tick(10);
+    check("tags view: selectedColor() hands back a discriminated preset spec",
+      picks.length === 1 && picks[0].kind === "preset" &&
+      picks[0].id === "teal" &&
+      Object.keys(picks[0]).sort().join(",") === "id,kind",
+      JSON.stringify(picks));
+
+    // Selecting Custom… unchecks every preset: one colour, one source.
+    window.NB.tagDialog.open({ mode: "create", onPick: capturePick });
+    $("tag-custom-toggle").click();
+    await tick(10);
+    check("tags view: selecting Custom… unchecks every preset and opens the panel",
+      checkedColor() === "" &&
+      $("tag-custom-toggle").getAttribute("aria-pressed") === "true" &&
+      $("tag-custom-panel").hidden === false &&
+      window.document.activeElement === $("tag-custom-color"),
+      checkedColor() + " pressed=" +
+        $("tag-custom-toggle").getAttribute("aria-pressed") + " focus=" +
+        (window.document.activeElement && window.document.activeElement.id));
+    $("tag-custom-color").value = "#102030";
+    $("tag-custom-color").dispatchEvent(
+      new window.Event("input", { bubbles: true }));
+    check("tags view: the hex field follows the colour input",
+      $("tag-custom-hex").value === "#102030",
+      $("tag-custom-hex").value);
+    dlgName().value = "probe";
+    dlgSubmit();
+    await tick(10);
+    check("tags view: selectedColor() hands back a discriminated custom spec",
+      picks.length === 2 && picks[1].kind === "custom" &&
+      picks[1].color === "#102030" &&
+      Object.keys(picks[1]).sort().join(",") === "color,kind",
+      JSON.stringify(picks));
+
+    // Edit mode on a custom tag preselects Custom… and fills the control, so
+    // an untouched Save passes the same colour back (AC4).
+    const boardSpec = { kind: "custom", color: "#0a0b0c" };
+    window.NB.tagDialog.open({ mode: "edit", name: "board", spec: boardSpec,
+      onPick: capturePick });
+    check("tags view: an edit of a custom tag preselects Custom… with its colour",
+      $("tag-dialog-title").textContent === "Edit tag" &&
+      dlgName().value === "board" &&
+      $("tag-custom-toggle").getAttribute("aria-pressed") === "true" &&
+      $("tag-custom-panel").hidden === false && checkedColor() === "" &&
+      $("tag-custom-color").value === "#0a0b0c",
+      checkedColor() + " " + $("tag-custom-color").value);
+    dlgSubmit();
+    await tick(10);
+    check("tags view: an untouched custom edit hands the same specKey back",
+      picks.length === 3 && T.specKey(picks[2]) === T.specKey(boardSpec) &&
+      picks[2].color === "#0a0b0c",
+      JSON.stringify(picks[2]) + " vs " + T.specKey(boardSpec));
+
+    // A standard swatch is exclusive with the custom colour: picking one hides
+    // the panel, clears the custom pick and wins on submit.
+    window.NB.tagDialog.open({ mode: "create", onPick: capturePick });
+    $("tag-custom-toggle").click();
+    await tick(10);
+    pickColor("green");
+    $("tag-form").querySelector('input[name="tag-color"][value="green"]')
+      .dispatchEvent(new window.Event("change", { bubbles: true }));
+    await tick(10);
+    check("tags view: picking a standard swatch clears the custom pick",
+      $("tag-custom-toggle").getAttribute("aria-pressed") === "false" &&
+      $("tag-custom-panel").hidden === true && checkedColor() === "green",
+      checkedColor() + " pressed=" +
+        $("tag-custom-toggle").getAttribute("aria-pressed"));
+    dlgName().value = "probe";
+    dlgSubmit();
+    await tick(10);
+    check("tags view: the preset then wins over the discarded colour",
+      picks.length === 4 && picks[3].kind === "preset" && picks[3].id === "green",
+      JSON.stringify(picks[3]));
 
     // --- delete: definition and every assignment ------------------------
     openMenu("someday");
