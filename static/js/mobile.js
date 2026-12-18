@@ -1416,18 +1416,30 @@
 
   function startSheetDrag(e) {
     const sheet = shell.viewsSheet;
-    if (!sheet || sheetDrag || layer !== "views") return;
+    if (!sheet || layer !== "views") return;
     if (typeof e.button === "number" && e.button !== 0) return;
     const target = e.target;
     if (!target || !target.closest) return;
     if (!target.closest(".capture-grabber, .mobile-more-head")) return;
     // The close button keeps its own tap: the head is a handle, not the ×.
     if (target.closest(".mobile-sheet-close")) return;
+    if (sheetDrag) {
+      // The same pointer down twice is a duplicate; a different one means the
+      // previous release was lost, so this grab takes over instead of wedging.
+      if (e.pointerId !== undefined && sheetDrag.id === e.pointerId) return;
+      resetSheetDrag();
+    }
+    const base = sheetOffset(sheet);
+    // Write the origin in the same recalc that drops the transition. Adding
+    // .is-dragging alone cancels an open or snap-back slide, and a cancelled
+    // transform snaps to the rule's `none` -- the sheet would jump to rest
+    // before the first move.
+    sheet.style.transform = "translateY(" + base + "px)";
     e.preventDefault();
     sheetDrag = {
       id: e.pointerId,
       y: e.clientY,
-      base: sheetOffset(sheet),
+      base: base,
       dy: 0,
       moved: false,
     };
@@ -1442,6 +1454,12 @@
     if (!sheetDrag || !sheet || layer !== "views") return;
     if (sheetDrag.id !== undefined && e.pointerId !== undefined &&
         e.pointerId !== sheetDrag.id) return;
+    // A mouse released outside the window never delivers pointerup; the next
+    // move with no button held ends the gesture instead of stranding it.
+    if (e.pointerType === "mouse" && e.buttons === 0) {
+      endSheetDrag(e);
+      return;
+    }
     if (e.cancelable) e.preventDefault();
     const dy = Math.max(0, e.clientY - sheetDrag.y);
     sheetDrag.dy = dy;

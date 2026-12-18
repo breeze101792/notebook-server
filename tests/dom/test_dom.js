@@ -48976,16 +48976,30 @@ function check(label, cond, extra) {
     const sheetGrabber = () => viewsSheet.querySelector(".capture-grabber");
     const realSheetRect = viewsSheet.getBoundingClientRect;
     viewsSheet.getBoundingClientRect = () => ({ top: 374, bottom: 844, height: 470, width: 390 });
-    const dragSheet = (dy) => {
-      sheetGrabber().dispatchEvent(new window.MouseEvent("pointerdown",
-        { bubbles: true, clientY: 400 }));
-      window.dispatchEvent(new window.MouseEvent("pointermove",
-        { bubbles: true, clientY: 400 + dy }));
-      window.dispatchEvent(new window.MouseEvent("pointerup",
-        { bubbles: true, clientY: 400 + dy }));
+    const sheetDown = (y) => sheetGrabber().dispatchEvent(
+      new window.MouseEvent("pointerdown", { bubbles: true, clientY: y }));
+    const sheetMove = (y) => window.dispatchEvent(
+      new window.MouseEvent("pointermove", { bubbles: true, clientY: y }));
+    const sheetUp = (y) => window.dispatchEvent(
+      new window.MouseEvent("pointerup", { bubbles: true, clientY: y }));
+    const dragSheet = (dy) => { sheetDown(400); sheetMove(400 + dy); sheetUp(400 + dy); };
+    const openViewsSheet = async () => {
+      $("activity-more-btn").dispatchEvent(new window.Event("click", { bubbles: true }));
+      await tick(60);
     };
 
-    dragSheet(100);
+    sheetDown(400);
+    check("mobile more drag: the grab writes its origin before the first move",
+      viewsSheet.style.transform === "translateY(0px)" &&
+      viewsSheet.classList.contains("is-dragging"),
+      "transform=" + JSON.stringify(viewsSheet.style.transform));
+    sheetMove(500);
+    check("mobile more drag: the sheet follows the pointer with an inline transform",
+      viewsSheet.style.transform === "translateY(100px)" &&
+      viewsSheet.classList.contains("is-dragging"),
+      "transform=" + JSON.stringify(viewsSheet.style.transform) +
+        " class=" + viewsSheet.className);
+    sheetUp(500);
     await tick(40);
     check("mobile more drag: a drag under a quarter of the sheet snaps back and stays open",
       !viewsSheet.hidden &&
@@ -48995,8 +49009,8 @@ function check(label, cond, extra) {
       "hidden=" + viewsSheet.hidden +
         " transform=" + JSON.stringify(viewsSheet.style.transform));
 
-    sheetGrabber().dispatchEvent(new window.MouseEvent("pointerdown", { bubbles: true, clientY: 400 }));
-    window.dispatchEvent(new window.MouseEvent("pointermove", { bubbles: true, clientY: 460 }));
+    sheetDown(400);
+    sheetMove(460);
     window.dispatchEvent(new window.MouseEvent("pointercancel", { bubbles: true }));
     await tick(40);
     check("mobile more drag: pointercancel tears the drag down and leaves the sheet open",
@@ -49004,8 +49018,8 @@ function check(label, cond, extra) {
       !viewsSheet.classList.contains("is-dragging"),
       "transform=" + JSON.stringify(viewsSheet.style.transform));
 
-    sheetGrabber().dispatchEvent(new window.MouseEvent("pointerdown", { bubbles: true, clientY: 400 }));
-    window.dispatchEvent(new window.MouseEvent("pointermove", { bubbles: true, clientY: 460 }));
+    sheetDown(400);
+    sheetMove(460);
     viewsSheet.querySelector(".mobile-sheet-close")
       .dispatchEvent(new window.Event("click", { bubbles: true }));
     await tick(120);
@@ -49016,8 +49030,11 @@ function check(label, cond, extra) {
       "hidden=" + viewsSheet.hidden +
         " transform=" + JSON.stringify(viewsSheet.style.transform));
 
-    $("activity-more-btn").dispatchEvent(new window.Event("click", { bubbles: true }));
-    await tick(60);
+    // AC15: a commit closes the sheet and leaves it at rest for the next
+    // open. The entry accounting is asserted by the view-row check above and
+    // by the browser suite: jsdom's traversal leaves `history.state` stale, so
+    // it cannot witness the pop.
+    await openViewsSheet();
     dragSheet(130);
     await tick(120);
     check("mobile more drag: passing the threshold closes the sheet and returns focus to More",
@@ -49027,6 +49044,38 @@ function check(label, cond, extra) {
       window.document.activeElement === $("activity-more-btn"),
       "hidden=" + viewsSheet.hidden +
         " active=" + ((window.document.activeElement && window.document.activeElement.id) || "none"));
+
+    // AC16: the 72 px floor decides for a short sheet. At 180 the ratio is 45,
+    // so the floor is what makes 60 px stay open and 80 px close.
+    await openViewsSheet();
+    viewsSheet.getBoundingClientRect = () => ({ top: 664, bottom: 844, height: 180, width: 390 });
+    dragSheet(60);
+    await tick(40);
+    check("mobile more drag: a short sheet keeps the 72 px floor",
+      !viewsSheet.hidden && viewsSheet.style.transform === "",
+      "hidden=" + viewsSheet.hidden);
+    dragSheet(80);
+    await tick(120);
+    check("mobile more drag: the floor still closes a short sheet past it",
+      viewsSheet.hidden, "hidden=" + viewsSheet.hidden);
+
+    // AC17: a drag never opens the row it ends on, even when it snaps back.
+    await openViewsSheet();
+    viewsSheet.getBoundingClientRect = () => ({ top: 374, bottom: 844, height: 470, width: 390 });
+    dragSheet(100);
+    await tick(40);
+    viewsSheet.querySelector(".mobile-more-row")
+      .dispatchEvent(new window.Event("click", { bubbles: true }));
+    await tick(60);
+    check("mobile more drag: the click a drag synthesises is swallowed, not the row under it",
+      !viewsSheet.hidden &&
+      window.document.body.classList.contains("views-open") &&
+      !window.document.body.classList.contains("drawer-open"),
+      "hidden=" + viewsSheet.hidden +
+        " drawer=" + window.document.body.classList.contains("drawer-open"));
+    viewsSheet.querySelector(".mobile-sheet-close")
+      .dispatchEvent(new window.Event("click", { bubbles: true }));
+    await tick(120);
 
     viewsSheet.getBoundingClientRect = realSheetRect;
 

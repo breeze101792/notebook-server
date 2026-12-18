@@ -1,7 +1,6 @@
 # Mobile More sheet — the sidebar items the phone rail cannot hold
 
-Status: Current spec — shipped, except the drag-to-dismiss gesture (§4.1, AC15–AC18): designed and
-not yet built.
+Status: Current spec — shipped.
 
 Reference mockup: [`mobile-shell-mockup.html`](mobile-shell-mockup.html) — the rail with five views and
 More, the More sheet open over a note, dark and light (board 8), and one frame of the sheet mid-drag
@@ -216,7 +215,7 @@ only as a drag.
 | Pointer down on `.capture-grabber` or `.mobile-more-head`, not on `.mobile-sheet-close` | record `clientY` and the sheet's current computed `translateY`; add `pointermove`/`pointerup`/`pointercancel` on `window` and the `.is-dragging` class; no pointer capture (`windows.js:143` is the in-repo pattern) |
 | Pointer move | `dy = max(0, clientY - startY)`; the sheet carries an inline `translateY(startTranslate + dy)` with no transition, so its edge stays under the finger and never rises above rest |
 | Release past the threshold | teardown, then `requestCloseLayer()` — the same single history step as `×`, the scrim, Esc and hardware back |
-| Release under the threshold | the same teardown; the sheet returns to rest and stays open |
+| Release under the threshold | the same teardown; the sheet glides back to rest over the open rule's 220 ms and stays open |
 | `pointercancel` | the same teardown; the sheet stays open |
 | A second pointer down mid-drag | ignored: the gesture tracks its first pointer and does not restart |
 | Any other close arriving mid-drag (scrim, `×`, Esc, back, a view row, auth lock, mode flip) | `hideLayerUi("views")` runs the teardown, so no offset, class or listener outlives the layer |
@@ -224,12 +223,16 @@ only as a drag.
 
 **Threshold and constants.** `dy >= max(sheetHeight × SHEET_DRAG_RATIO, SHEET_DRAG_MIN_PX)`, with
 `SHEET_DRAG_RATIO = 0.25`, `SHEET_DRAG_MIN_PX = 72`, `SHEET_DRAG_SLOP_PX = 8` in `mobile.js`'s
-declaration block, beside the other module constants (`mobile.js:25-30`). The floor matters: the sheet
-caps at `min(72dvh, 560px)`, so a five-row sheet is ~470 px at 390 and a quarter of it is ~118 px.
+declaration block, beside the other module constants (`mobile.js:30-36`). The floor matters: the sheet
+caps at `min(72dvh, 560px)`, so a five-row sheet is ~470 px at 390 and a quarter of it is ~118 px,
+while a sheet with no Views group and no Sign out row is ~180 px and the floor decides instead.
 
-**The origin is read, not assumed.** At pointer down the drag reads the sheet's current computed
-`translateY` and offsets from it. The open slide is 220 ms (`style.css:9349-9355`); a user who grabs
-the sheet the instant it appears must continue from where it is drawn, not jump to its resting place.
+**The origin is read and written, not assumed.** At pointer down the drag reads the sheet's current
+computed `translateY`, writes it back as an inline transform, and only then adds `.is-dragging`. Both
+land in one style recalc. Adding the class alone would cancel the running slide — the open is 220 ms
+(`style.css:9349-9355`) — and a cancelled transform snaps to the open rule's `none`, so the sheet would
+jump to rest before the first move. The inline transform is also what makes a re-grab during the
+snap-back glide continuous.
 
 **The close does not animate.** Every phone close is `hidden = true`, i.e. `display: none`
 (`hideLayerUi`, `mobile.js:255-277`), and a layer owns exactly one history entry. A close that waits
@@ -293,7 +296,8 @@ rail and this sheet obey the result. The phone editor never drags.
 |---|---|
 | Sheet slide | 220 ms `cubic-bezier(.2, .8, .2, 1)`, the `#capture-sheet` motion (`style.css:9346-9355`) |
 | Drag follow | none — an inline transform per `pointermove` with `transition: none` while `.is-dragging`. Direct manipulation, not a transition |
-| Drag release | none — a committed drag closes on `display: none`, like every other close; a below-threshold release clears the transform |
+| Drag release, short | the open rule's 220 ms glide back to rest; a re-grab stops it mid-way and continues from there |
+| Drag release, past the threshold | none — the sheet closes on `display: none`, like every other close |
 | Scrim | opacity `.16s ease`, shared |
 | Row press | none — `:active` face only |
 | Reduced motion | the host id joins the existing block (`style.css:9756-9765`); the open slide becomes instant, and the gesture animates nothing to suppress, so no new rule |

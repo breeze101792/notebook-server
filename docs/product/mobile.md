@@ -1,6 +1,6 @@
 # Mobile (iPhone-first) — functional spec
 
-Status: shipped for M1–M10 (phone shell: read, capture, WYSIWYG edit, sidebar access), except the More sheet's drag-to-dismiss ([`../ui/mobile-more-sheet.md`](../ui/mobile-more-sheet.md) §4.1), designed and not yet built. M6's wallpaper rows and activity-bar editor are designed, not yet shipped ([`../ui/mobile-settings.md`](../ui/mobile-settings.md)). Owner: `product-designer`.
+Status: shipped for M1–M10 (phone shell: read, capture, WYSIWYG edit, sidebar access, and the More sheet's drag-to-dismiss). M6's wallpaper rows and activity-bar editor are designed, not yet shipped ([`../ui/mobile-settings.md`](../ui/mobile-settings.md)). Owner: `product-designer`.
 Applies to: the mobile layout of the existing shell (`templates/index.html`, `static/css/style.css`, `static/js/*`), `tests/dom/test_dom.js`, and a new real-browser mobile harness.
 Related: [mobile-support research](../research/mobile-support.md) owns the fact pack (tested devices, iOS floor, viewport units, keyboard and safe-area measurements, touch quirks). This document owns observable product behaviour; where it depends on a device fact, the fact lives there.
 

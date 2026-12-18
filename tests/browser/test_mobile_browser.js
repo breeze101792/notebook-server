@@ -778,6 +778,8 @@ async function main() {
       // exercise touch-action.
       const grab = await page.locator("#mobile-views-sheet .capture-grabber")
         .boundingBox();
+      check(size.name + ": the More grabber has a box to drag", !!grab,
+        JSON.stringify(grab));
       const dragX = Math.round(grab.x + grab.width / 2);
       const dragY = Math.round(grab.y + grab.height / 2);
       const cdp = await page.context().newCDPSession(page);
@@ -786,7 +788,23 @@ async function main() {
         touchPoints: type === "touchEnd" ? [] : [{ x: dragX, y }],
       });
       await touch("touchStart", dragY);
-      for (let step = 1; step <= 6; step++) await touch("touchMove", dragY + step * 30);
+      let follow = null;
+      for (let step = 1; step <= 6; step++) {
+        await touch("touchMove", dragY + step * 30);
+        if (step === 3) {
+          follow = await page.evaluate(() => {
+            const sheet = document.getElementById("mobile-views-sheet");
+            return {
+              tf: sheet.style.transform,
+              dragging: sheet.classList.contains("is-dragging"),
+            };
+          });
+        }
+      }
+      const followDy = follow && parseFloat((follow.tf.match(/translateY\(([\d.]+)px\)/) || [])[1]);
+      check(size.name + ": the sheet follows the finger and drops the slide",
+        !!follow && follow.dragging && followDy >= 60 && followDy <= 95,
+        JSON.stringify(follow));
       await touch("touchEnd", 0);
       await page.waitForFunction(
         () => document.getElementById("mobile-views-sheet").hidden,
@@ -797,6 +815,7 @@ async function main() {
           document.getElementById("mobile-views-sheet").style.transform === "" &&
           !document.getElementById("mobile-views-sheet").classList.contains("is-dragging") &&
           document.activeElement === document.getElementById("activity-more-btn")));
+      await cdp.detach();
       await page.click("#activity-more-btn");
       await page.waitForFunction(
         () => !document.getElementById("mobile-views-sheet").hidden,
