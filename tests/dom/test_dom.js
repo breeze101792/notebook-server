@@ -55,6 +55,10 @@ const MTIMES = {
   "notes/a.md": 1,
   "notes/b.md": 1,
 };
+// Paths whose next /api/file GET answers 500 once, then behaves normally.
+// The boot-pipeline prefetch tests use it to fail a prefetch and check that
+// the activate which follows still opens the note with its own request.
+const fileFailOnce = new Set();
 // Build a graph from the current FILES fixture, mirroring the backend's
 // build_graph() so the graph view has something to render. Recognises
 // [[wikilinks]] by stem and [text](x.md) links by relative path.
@@ -1880,6 +1884,7 @@ const html = `<!DOCTYPE html><html><head>
     </div>
   </div>
   <div id="mobile-home" hidden></div>
+  <div id="mobile-loading" role="status" aria-live="polite">Loading…</div>
   <div id="mobile-scrim" hidden></div>
   <section id="capture-sheet" role="dialog" aria-modal="true" aria-labelledby="capture-title" hidden>
     <div class="capture-grabber" aria-hidden="true"></div>
@@ -2376,6 +2381,13 @@ window.fetch = async (url, opts) => {
           n.path === p || (n.children && hit(n.children)));
         return hit(TREE);
       };
+      // One-shot refusal for the prefetch-failure row (boot-pipeline.md §5):
+      // the boot prefetch sees 500, the activate that follows sees the file.
+      if (fileFailOnce.delete(fp)) {
+        return { ok: false, status: 500,
+          text: async () => JSON.stringify({ error: "File read failed" }),
+          json: async () => ({ error: "File read failed" }) };
+      }
       if (FILES[fp] === undefined && !pathInTree(fp)) {
         // Unknown path -> 404 (the server answers the same); the watcher
         // poller treats a missing file the same way. Paths that exist in
@@ -3051,6 +3063,9 @@ function check(label, cond, extra) {
   window.document.dispatchEvent(new window.Event("DOMContentLoaded", { bubbles: true }));
   await tick(120);
   check("no init errors", errors.length === 0, errors.join("; "));
+  // Snapshot the boot's own requests before any test adds to the log; the
+  // boot-pipeline checks at the end of the file read the shape from here.
+  const bootLog = fetchLog.slice();
 
   console.log("== side-panel search options ==");
   // Covers the D rows of docs/product/search-options.md §7 (AC1-AC7,
@@ -27642,7 +27657,7 @@ function check(label, cond, extra) {
   // app.js is what keeps a special id through the boot tree filter; guard
   // the source shape because the boot path itself runs only once.
   check("graph: app.js preserves special tab ids through the boot filter",
-    /const known = \(p\) => isSpecialTab\(p\) \|\| treeHas\(tree, p\)/
+    /\(p\) => isSpecialTab\(p\) \|\| treeHas\(tree, p\)/
       .test(read("static/js/app.js")));
 
   const graphTabFinal = window.document.querySelector('.tab[data-path="§graph"]');
@@ -47371,6 +47386,72 @@ function check(label, cond, extra) {
     check("mobile: sw.js precaches mobile.js",
       read("static/sw.js").indexOf("/static/js/mobile.js") !== -1);
 
+    // --- boot hold: the waiting card stands in for Home until settle --
+    // docs/ui/mobile-boot-paint.md AC2, AC3, AC4, AC12, AC13.
+    const loadingEl = $("mobile-loading");
+    check("mobile: the waiting card is a polite status region",
+      loadingEl.getAttribute("role") === "status" &&
+      loadingEl.getAttribute("aria-live") === "polite",
+      loadingEl.getAttribute("role") + "/" + loadingEl.getAttribute("aria-live"));
+    check("mobile: the waiting card's copy is exactly Loading\u2026",
+      loadingEl.textContent === "Loading\u2026", JSON.stringify(loadingEl.textContent));
+    window.NB.mobile.beginBoot();
+    window.NB.tabs.clearAll();
+    await tick(60);
+    check("mobile: an open hold keeps Home hidden before the note is known",
+      $("mobile-home").hidden);
+    check("mobile: an open hold shows the waiting card", loadingEl.hidden === false);
+    await window.NB.tabs.open("notes/a.md");
+    await tick(140);
+    check("mobile: a note arriving during the hold hides the card",
+      loadingEl.hidden === true && window.NB.tabs.getActive() === "notes/a.md",
+      window.NB.tabs.getActive());
+    check("mobile: a note arriving during the hold never paints Home",
+      $("mobile-home").hidden);
+    window.NB.mobile.endBoot();
+    await tick(60);
+    check("mobile: a hold that closed on a note keeps Home hidden",
+      $("mobile-home").hidden);
+    window.NB.mobile.beginBoot();
+    window.NB.tabs.clearAll();
+    await tick(60);
+    check("mobile: a reopened hold hides Home again", $("mobile-home").hidden);
+    window.NB.mobile.endBoot();
+    await tick(60);
+    check("mobile: a hold that closed with no note paints Home",
+      !$("mobile-home").hidden);
+    check("mobile: a closed hold hides the waiting card", loadingEl.hidden === true);
+
+    // A failed deep link keeps its address, so ?file= survives a settled
+    // boot with no note (AC12).
+    const urlBefore = window.location.pathname + window.location.search;
+    const stateBefore = window.history.state;
+    window.history.replaceState(null, "", window.location.origin + "/?file=notes%2Fgone.md");
+    window.NB.mobile.beginBoot();
+    window.NB.tabs.clearAll();
+    await tick(60);
+    window.NB.mobile.endBoot();
+    await tick(60);
+    check("mobile: a settled boot with no note keeps a ?file= address",
+      window.location.search === "?file=notes%2Fgone.md", window.location.search);
+    window.history.replaceState(stateBefore, "", urlBefore);
+
+    // The card's markup is what ships, not what the fixture spells.
+    check("mobile: index.html ships the card visible, with the copy and role",
+      /<div id="mobile-loading" class="mobile-loading" role="status" aria-live="polite">Loading\u2026<\/div>/
+        .test(mobileIndex));
+
+    // AC5 is a property of app.js's boot shape: the finally wraps the gate and
+    // the whole boot body, so a thrown tree fetch still reaches endBoot().
+    const appSrc = read("static/js/app.js");
+    check("mobile: app.js wraps the whole boot body in try/finally",
+      /booted = true;\n\s*let settled = false;\n\s*try \{/.test(appSrc) &&
+      /\} finally \{\n(?:\s*\/\/.*\n)*(?:\s*if \(NB\.mobile && NB\.mobile\.endBoot\) NB\.mobile\.endBoot\(\);\n)/.test(appSrc));
+
+    // The hold's note-open left a resume point behind; the next block asserts
+    // an empty device history.
+    clearMobileStorage();
+
     // --- Home, Continue, and device-local resume ---------------------
     window.NB.tabs.clearAll();
     await tick(60);
@@ -54729,6 +54810,206 @@ function check(label, cond, extra) {
     reset();
     window.prompt = promptBefore;
     window.document.documentElement.dataset.role = roleBefore;
+  }
+
+  console.log("== boot pipeline: auth gate, prefetch, one fetch ==");
+  // docs/architecture/boot-pipeline.md: the gate decision table (§3.2), the
+  // prefetch seam (§5), the config-write guard (invariant 8), one auth request
+  // per boot (invariant 9) and the watcher's silence at boot (AC12).
+  {
+    const root = window.document.documentElement.dataset;
+    const savedAuthHint = root.auth;
+    const savedRoleHint = root.role;
+    const realReady = window.NB.auth.ready;
+    let readyCalls = 0;
+    // The boot's own log: the harness document has no data-* attributes, so
+    // this boot took the "absent hint, auth off" row (§3.2).
+    const count = (needle) => bootLog.filter(x => x === needle).length;
+    check("boot: one GET /api/auth per boot",
+      count("GET /api/auth") === 1, JSON.stringify(bootLog));
+    check("boot: the tree starts alongside the config fetch",
+      bootLog.indexOf("GET /api/tree") >= 0 &&
+      bootLog.indexOf("GET /api/tree") < bootLog.lastIndexOf("GET /api/config"),
+      JSON.stringify(bootLog));
+    // Against the full log, not the 120 ms snapshot: flushConfig's debounce is
+    // 250 ms, so a snapshot taken before it cannot see the write this asserts
+    // is absent (boot-pipeline.md §8 invariant 8, AC13).
+    const firstConfigRead = fetchLog.indexOf("GET /api/config");
+    const writesBeforeRead = fetchLog
+      .slice(0, firstConfigRead < 0 ? fetchLog.length : firstConfigRead)
+      .filter(x => x.startsWith("POST /api/config"));
+    check("boot: no config write before the config read",
+      firstConfigRead >= 0 && writesBeforeRead.length === 0,
+      "firstRead=" + firstConfigRead + " writes=" + JSON.stringify(writesBeforeRead));
+    check("boot: the watcher issues no request before the boot settles",
+      count("GET /api/tree") === 1, JSON.stringify(bootLog));
+
+    const gate = (hint, status) => {
+      if (hint.auth === undefined) delete root.auth; else root.auth = hint.auth;
+      if (hint.role === undefined) delete root.role; else root.role = hint.role;
+      readyCalls = 0;
+      window.NB.auth.ready = () => { readyCalls++; return Promise.resolve(status); };
+      return window.NB.app.bootGate();
+    };
+    check("gate: auth off starts the boot from the hint, without asking",
+      (await gate({ auth: "off", role: "" }, { enabled: true, role: null })) === true &&
+      readyCalls === 0);
+    check("gate: auth on with a session role starts from the hint",
+      (await gate({ auth: "on", role: "admin" }, null)) === true && readyCalls === 0);
+    check("gate: auth on with no role stops on a role-less status",
+      (await gate({ auth: "on", role: "" }, { enabled: true, role: null })) === false &&
+      readyCalls === 1);
+    check("gate: auth on with no role starts when auth was turned off after the render",
+      (await gate({ auth: "on", role: "" }, { enabled: false })) === true);
+    check("gate: an absent hint starts when auth is off",
+      (await gate({}, { enabled: false })) === true);
+    check("gate: an absent hint starts on a role",
+      (await gate({}, { enabled: true, role: "viewer" })) === true);
+    check("gate: an absent hint stops on a role-less status",
+      (await gate({}, { enabled: true, role: null })) === false);
+    check("gate: an unreachable server fails open",
+      (await gate({}, null)) === true);
+    window.NB.auth.ready = realReady;
+    if (savedAuthHint === undefined) delete root.auth; else root.auth = savedAuthHint;
+    if (savedRoleHint === undefined) delete root.role; else root.role = savedRoleHint;
+  }
+
+  {
+    const fileGets = () => fetchLog.filter(x => x === "GET /api/file").length;
+    const opens = [];
+    const onOpen = (p) => opens.push(p);
+    await window.NB.tabs.open("Welcome.md");
+    await tick(20);
+    try { await window.NB.tabs.close("notes/b.md", { force: true }); } catch (_) {}
+    window.NB.viewer.close("notes/b.md");      // cold cache, no mtime baseline
+    const activeBefore = window.NB.viewer.getPath();
+    const contentBefore = $("viewer-content").innerHTML;
+    const getsBefore = fileGets();
+    window.NB.evt.on("file:open", onOpen);
+    const ok = await window.NB.viewer.prefetch("notes/b.md");
+    check("prefetch: warms the cache with one request",
+      ok === true && fileGets() === getsBefore + 1,
+      "ok=" + ok + " gets=" + getsBefore + "->" + fileGets());
+    check("prefetch: leaves the active note alone",
+      window.NB.viewer.getPath() === activeBefore &&
+      $("viewer-content").innerHTML === contentBefore,
+      String(window.NB.viewer.getPath()));
+    check("prefetch: emits no file:open", opens.length === 0, opens.join(","));
+    // The poller only re-checks a path that has an mtime baseline, so one
+    // tick naming this file proves prefetch seeded it (§5, AC10). Restart the
+    // poller first: the suite locked the shell earlier, which stops it.
+    const realMeta = window.NB.api.getFileMeta;
+    const metaCalls = [];
+    window.NB.api.getFileMeta = (p, since) => { metaCalls.push(p); return realMeta(p, since); };
+    window.NB.watcher.disable();
+    window.NB.watcher.startPolling();     // an explicit start ticks immediately
+    await tick(60);
+    window.NB.api.getFileMeta = realMeta;
+    check("prefetch: seeds the watcher's mtime baseline",
+      metaCalls.indexOf("notes/b.md") >= 0, JSON.stringify(metaCalls));
+    const getsWarm = fileGets();
+    await window.NB.tabs.open("notes/b.md");
+    await tick(20);
+    check("prefetch: the open paints from the warm cache with no second request",
+      fileGets() === getsWarm && window.NB.tabs.getActive() === "notes/b.md",
+      "gets=" + getsWarm + "->" + fileGets());
+    // AC5: a failed prefetch must not drop the tab. The stub fails the first
+    // GET, so prefetch answers false and activate's own request still opens it.
+    try { await window.NB.tabs.close("notes/a.md", { force: true }); } catch (_) {}
+    window.NB.viewer.close("notes/a.md");
+    fileFailOnce.add("notes/a.md");
+    const failsBefore = fileGets();
+    const failed = await window.NB.viewer.prefetch("notes/a.md");
+    check("prefetch: a failed request resolves false", failed === false);
+    let threw = false;
+    try { await window.NB.tabs.open("notes/a.md"); } catch (_) { threw = true; }
+    check("prefetch: a failure does not drop the tab (activate retries)",
+      !threw && window.NB.tabs.isOpen("notes/a.md") &&
+      window.NB.tabs.getActive() === "notes/a.md" &&
+      fileGets() === failsBefore + 2,
+      "threw=" + threw + " gets=" + failsBefore + "->" + fileGets());
+    window.NB.evt.off("file:open", onOpen);
+  }
+
+  {
+    // Invariant 2 / AC11: a locked shell never repaints, and prefetch makes no
+    // gated read for it.
+    window.document.body.classList.add("auth-locked");
+    const activeBefore = window.NB.viewer.getPath();
+    const contentBefore = $("viewer-content").innerHTML;
+    const logBefore = fetchLog.length;
+    const ok = await window.NB.viewer.prefetch("Welcome.md");
+    check("locked: prefetch resolves false without a request",
+      ok === false && fetchLog.length === logBefore,
+      "ok=" + ok + " requests=" + (fetchLog.length - logBefore));
+    await window.NB.viewer.activate("notes/b.md").catch(() => {});
+    check("locked: activate does not paint over the wipe",
+      $("viewer-content").innerHTML === contentBefore &&
+      window.NB.viewer.getPath() === activeBefore,
+      String(window.NB.viewer.getPath()));
+    window.document.body.classList.remove("auth-locked");
+  }
+
+  {
+    // Item 1 (P0): the boot's tree fetch must not paint. A row drawn against
+    // an empty bookmark / pin model shows the wrong star, and the star is a
+    // toggle, so the click that follows deletes the real bookmark.
+    const treeHtml = $("file-tree").innerHTML;
+    TREE.push({ name: "deferred.md", type: "file", path: "deferred.md" });
+    const loaded = await window.NB.sidebar.refresh({ paint: false });
+    check("boot: a data-only tree refresh stores the tree without painting",
+      loaded === true && $("file-tree").innerHTML === treeHtml &&
+      !!window.NB.sidebar.getTree().some((n) => n.path === "deferred.md"),
+      "loaded=" + loaded);
+    window.NB.sidebar.paintTree();
+    check("boot: paintTree paints the stored tree",
+      !!window.document.querySelector('#file-tree .tree-row[data-path="deferred.md"]'));
+    TREE.pop();
+    await window.NB.sidebar.refresh();
+    // The star follows the loaded model, not the paint order: with the list
+    // in place the row is starred and reads "Remove bookmark".
+    const savedMarks = window.NB.sidebar.getBookmarks();
+    window.NB.bookmarks.set(["Welcome.md"]);
+    await window.NB.sidebar.refresh();
+    const star = () => window.document.querySelector(
+      '#file-tree .tree-row[data-path="Welcome.md"] .tree-star');
+    check("boot: a painted row reads the loaded bookmark list",
+      star().classList.contains("is-bookmarked") &&
+      star().title === "Remove bookmark", star() ? star().title : "no star");
+    window.NB.bookmarks.set(savedMarks);
+    await window.NB.sidebar.refresh();
+  }
+
+  {
+    // Item 8: a lock suspends change detection outright -- the poller and the
+    // focus catch-up both stop, so nothing keeps 401ing behind the modal. The
+    // suite locked the shell once above, which is why the watcher is re-armed
+    // here first (a fresh login reloads the page and arms it again).
+    const treeFetches = () => fetchLog.filter(x => x === "GET /api/tree").length;
+    window.NB.watcher.arm();
+    check("watcher: arming starts the poller again",
+      window.NB.watcher.state() === "polling", window.NB.watcher.state());
+    window.NB.evt.emit("auth:locked");
+    await tick(20);
+    check("watcher: a lock stops the poller",
+      window.NB.watcher.state() === "off", window.NB.watcher.state());
+    const lockedFetches = treeFetches();
+    window.dispatchEvent(new window.Event("focus"));
+    await tick(60);
+    check("watcher: a locked shell answers no focus check",
+      treeFetches() === lockedFetches,
+      lockedFetches + " -> " + treeFetches());
+    window.NB.watcher.arm();
+    // disable() must keep the focus catch-up: a user with watching off still
+    // asks for the tree when they come back, because arming is what the
+    // handler needs and disable() leaves it set (boot-pipeline.md §9).
+    window.NB.watcher.disable();
+    const focusBefore = treeFetches();
+    window.dispatchEvent(new window.Event("focus"));
+    await tick(60);
+    check("watcher: a disabled watcher still answers focus with a tree check",
+      treeFetches() > focusBefore, focusBefore + " -> " + treeFetches());
+    window.NB.watcher.startPolling();
   }
 
   console.log("\nRESULT: " + (fail === 0 ? "PASS" : "FAIL") + "  (" + pass + " ok, " + fail + " failed)");

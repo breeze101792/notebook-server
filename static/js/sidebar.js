@@ -1450,9 +1450,24 @@
   /* --- helpers -------------------------------------------------------- */
   let treeCache = [];
   let didInitialCollapse = false;   // collapse every folder on first load
-  async function refresh() {
+  /* Reload the tree from the server.
+   *
+   * `opts.paint === false` fetches and stores the tree without painting it:
+   * the boot does that alongside /api/config, because the rows read the
+   * bookmark and pin lists that only the config carries. A row painted
+   * against an empty model shows "Add bookmark" / "Pin folder" for a path
+   * that is already bookmarked or pinned, and the click that follows removes
+   * it. Every other caller paints, as before.
+   *
+   * Returns true when the tree data arrived: that is what the boot's strict
+   * "does this file still exist" predicate is keyed on. False means the fetch
+   * failed, and the boot treats every saved path as existing for that run. */
+  async function refresh(opts) {
+    const paint = !(opts && opts.paint === false);
+    let loaded = false;
     try {
       treeCache = await NB.api.getTree();
+      loaded = true;
       // On the first load of the session the tree starts fully collapsed:
       // every folder closed, so a page reload lands on a tidy sidebar
       // instead of replaying every expansion. Only the first fetch -- the
@@ -1461,26 +1476,42 @@
         didInitialCollapse = true;
         markAllCollapsed(treeCache);
       }
-      // Prune any bookmarks whose file vanished (delete, rename) BEFORE
-      // render so the row never appears against a missing file.
-      if (NB.bookmarks) NB.bookmarks.prune(treeCache);
-      // Same for pinned folders, so a pin never points at a missing folder.
-      prunePins(treeCache);
-      // Drop selected paths that vanished (delete / move / rename) so the
-      // set never holds a row the tree can no longer render.
-      for (const p of Array.from(selectedPaths)) {
-        if (!findNode(treeCache, p)) selectedPaths.delete(p);
-      }
-      if (selectionAnchor && !findNode(treeCache, selectionAnchor)) {
-        selectionAnchor = null;
-      }
-      render(treeCache);
-      syncTreeAria();
-      // The Pinned section lives above the tree; refresh it after render
-      // so its rows reflect the tree we just built.
-      renderPins();
-      NB.evt.emit("tree:refreshed", treeCache);
+      if (paint) paintTree();
     } catch (e) { console.error("tree fetch failed", e); }
+    return loaded;
+  }
+
+  /* Paint the stored tree: drop the rows whose path left it, then render the
+   * tree, the Pinned section and the selection. refresh() calls it for every
+   * user- or watcher-driven load; the boot calls it once /api/config has
+   * loaded the bookmark and pin lists, so no row is ever painted against an
+   * empty model. */
+  function paintTree() {
+    pruneTree(treeCache);
+    render(treeCache);
+    syncTreeAria();
+    // The Pinned section lives above the tree; refresh it after render
+    // so its rows reflect the tree we just built.
+    renderPins();
+    NB.evt.emit("tree:refreshed", treeCache);
+  }
+
+  /* Drop bookmarks, pins and selections whose path left `tree`, BEFORE a
+   * render paints them. */
+  function pruneTree(tree) {
+    // Prune any bookmarks whose file vanished (delete, rename) BEFORE
+    // render so the row never appears against a missing file.
+    if (NB.bookmarks) NB.bookmarks.prune(tree);
+    // Same for pinned folders, so a pin never points at a missing folder.
+    prunePins(tree);
+    // Drop selected paths that vanished (delete / move / rename) so the
+    // set never holds a row the tree can no longer render.
+    for (const p of Array.from(selectedPaths)) {
+      if (!findNode(tree, p)) selectedPaths.delete(p);
+    }
+    if (selectionAnchor && !findNode(tree, selectionAnchor)) {
+      selectionAnchor = null;
+    }
   }
   function getTree() { return treeCache; }
 
@@ -1672,7 +1703,7 @@
   }
 
   NB.sidebar = {
-    refresh, render, openFile, createAtRoot, getTree,
+    refresh, render, openFile, createAtRoot, getTree, paintTree,
     collapseAll, revealFile,
     setVimCursor, getVimCursor, vimCursorNext, vimCursorPrev,
     vimCursorOpen, vimCursorCollapse,

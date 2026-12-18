@@ -84,12 +84,21 @@ activity-bar icon order, and wallpaper classes.
 Notebook content (`recentFiles`, `openFiles`, `bookmarks`) is never embedded,
 because the page is served before auth (`app.py`). When auth is on
 and no session exists, only the theme is embedded and everything else falls
-back to defaults (`app.py`). The embedded defaults must stay in sync
+back to defaults (`app.py`). Alongside the chrome, `<html>` carries `data-role`
+(the session role) and `data-auth` (`on` / `off`) — the client's first-byte answer to
+"may I fetch anything". `/api/auth` stays authoritative; the two attributes only
+let the boot start without a round trip. See [`boot-pipeline.md`](boot-pipeline.md) §3.
+The embedded defaults must stay in sync
 with `DEFAULTS` in `app.js`. `_ACTIVE_VIEWS`
 (`app.py`) must equal the views `activity.js` registers and the
 `data-view` hosts in `index.html`; `tests/test_app.py` enforces the sync.
 
 ### `app.js` — the orchestrator
+
+The request order is specified in [`boot-pipeline.md`](boot-pipeline.md): an auth gate, then config,
+tree and the candidate note in flight together, then the settle steps below in the order they appear.
+The tree is fetched without painting and rendered after config (`sidebar.paintTree()`), so a star or a
+pin never renders against an empty bookmark model.
 
 `app.js` registers a `DOMContentLoaded` listener (its `boot()` at
 `app.js`). `boot()` wires DOM handlers, applies the server
@@ -110,6 +119,17 @@ reconciles only if a successful `GET /api/config` names a different view
 and the user has not switched since (`resolveBootView`). On a failed fetch
 it restores the shell-painted panels (`shellPanelState`) instead of
 repainting `DEFAULTS`.
+
+### The phone boot window
+
+([`mobile-boot-paint.md`](../ui/mobile-boot-paint.md))
+
+`mobile.js` paints the phone's no-note screen, and it runs before `boot()` finishes. The phone
+therefore opens a **boot hold** with the page: the content area shows the waiting card instead of
+Home until `boot()` settles. `boot()` calls `NB.mobile.beginBoot()` before the restore and
+`NB.mobile.endBoot()` in a `finally` that wraps its whole body — config, tree, restore and deep link
+— so a thrown step can never leave the card up. `endBoot()` decides the settled screen: the note, or
+Home when the restore opened none. A stalled boot is bounded at 8 s and closes onto the failure card.
 
 ### Service worker
 

@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phone boot paint — mockup</title>
+<style>
+  /* ---- page ------------------------------------------------------- */
+  *, *::before, *::after { box-sizing: border-box; }
+  html { font-size: 14px; }
+  body {
+    margin: 0;
+    padding: 32px 28px 64px;
+    background: #15161a;
+    color: #e6e6ea;
+    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  h1 { font-size: 22px; font-weight: 650; margin: 0 0 6px; }
+  h2 { font-size: 15px; font-weight: 600; margin: 44px 0 4px; letter-spacing: .02em; }
+  h2 .n { color: #8b90a0; font-weight: 400; margin-right: 8px; }
+  p.lede { margin: 0 0 4px; color: #a3a8b8; max-width: 900px; }
+  code { font-family: "SFMono-Regular", Menlo, Consolas, monospace; font-size: 12px; }
+  .row {
+    display: flex;
+    gap: 24px;
+    align-items: flex-start;
+    overflow-x: auto;
+    padding: 18px 0 6px;
+  }
+  .board { flex: 0 0 auto; width: 390px; }
+  .cap { margin: 10px 0 0; font-size: 12px; line-height: 1.45; color: #a3a8b8; }
+  .cap b { color: #e6e6ea; font-weight: 600; }
+  .pill {
+    display: inline-block;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: .03em;
+    vertical-align: 1px;
+    margin-right: 6px;
+  }
+  .pill.now    { background: rgba(255, 107, 107, .16); color: #ff8f8f; }
+  .pill.new    { background: rgba(95, 212, 154, .16); color: #5fd49a; }
+  .pill.alt    { background: rgba(243, 180, 84, .16); color: #f3b454; }
+  .pill.ok     { background: rgba(124, 156, 255, .16); color: #9db4ff; }
+
+  /* ---- themes: the app's base tokens ------------------------------ */
+  .t-dark {
+    --bg: #1a1b1f; --bg-panel: #22232a; --bg-elev: #2a2b34;
+    --fg: #e6e6ea; --fg-muted: #9799a4;
+    --accent: #7c9cff; --accent-fg: #14151a;
+    --accent-soft: rgba(124, 156, 255, .18);
+    --border: #383a45;
+    --text-sm: .8rem;
+  }
+  .t-light {
+    --bg: #ffffff; --bg-panel: #f6f7f9; --bg-elev: #eceef2;
+    --fg: #1f2330; --fg-muted: #5d6470;
+    --accent: #2f5fd0; --accent-fg: #ffffff;
+    --accent-soft: rgba(47, 95, 208, .12);
+    --border: #d8dde4;
+    --text-sm: .8rem;
+  }
+
+  /* ---- the phone frame: 390 x 844 -------------------------------- */
+  .phone {
+    width: 390px;
+    height: 844px;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+    color: var(--fg);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    overflow: hidden;
+    font: 15px/1.3 inherit;
+  }
+  /* topbar 52: back 44 | title flex | capture 44 | more 44 */
+  .topbar { display: flex; align-items: center; gap: 4px; height: 52px; padding: 0 4px; flex: 0 0 52px; }
+  .tb-btn { width: 44px; height: 44px; flex: 0 0 44px; display: flex; align-items: center; justify-content: center; color: var(--fg); font-size: 20px; line-height: 1; }
+  .tb-title {
+    flex: 1 1 auto; min-width: 0; height: 44px; display: flex; align-items: center;
+    padding: 0 4px; font-weight: 600; font-size: 16px; line-height: 1.25;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .tb-btn.dim { color: var(--fg-muted); opacity: .4; }
+  /* content column */
+  .body-area { flex: 1 1 auto; min-height: 0; position: relative; overflow: hidden; }
+  /* rail 48: five views + More */
+  .rail { display: flex; align-items: center; height: 48px; flex: 0 0 48px; padding: 0 12px; gap: 0; }
+  .rail-btn { flex: 1 1 0; min-width: 0; height: 48px; display: flex; align-items: center; justify-content: center; color: var(--fg-muted); position: relative; }
+  .rail-btn .g { width: 17px; height: 17px; }
+  .rail-btn.on { color: var(--fg); }
+  .rail-btn.on::before { content: ""; position: absolute; top: 0; left: 50%; width: 52%; height: 2px; margin-left: -26%; background: var(--accent); opacity: .7; }
+  .i { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; display: block; }
+  .i.sm { width: 16px; height: 16px; }
+
+  /* ---- Home (mobile-shell.md §5) --------------------------------- */
+  .home { height: 100%; overflow: hidden; padding: 24px 20px; }
+  .home-title { font-size: 22px; font-weight: 600; margin: 4px 0; }
+  .home-sub { color: var(--fg-muted); font-size: 14px; margin: 0 0 20px; }
+  .home-list { display: flex; flex-direction: column; gap: 2px; }
+  .home-row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 0 12px; border-radius: 10px; font-size: 15px; }
+  .home-row .box { flex: 0 0 24px; width: 24px; display: flex; align-items: center; color: var(--fg-muted); }
+  .home-row .meta { margin-left: auto; max-width: 45%; color: var(--fg-muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .home-sep { border-top: 1px solid var(--border); margin: 12px 4px; }
+
+  /* ---- reader (a note) ------------------------------------------- */
+  .reader { height: 100%; overflow: hidden; padding: 20px 20px 24px; }
+  .reader h3 { margin: 0 0 12px; font-size: 21px; font-weight: 650; line-height: 1.25; }
+  .reader p { margin: 0 0 12px; font-size: 16px; line-height: 1.65; }
+  .reader p + p { color: var(--fg); }
+
+  /* ---- the waiting card (this doc) ------------------------------- */
+  .wait {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--bg);
+  }
+  .wait span { font-size: var(--text-sm); line-height: 1.35; color: var(--fg-muted); }
+
+  /* ---- the failure card, painted over the hold ------------------- */
+  .statecard {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 32px 28px;
+    text-align: center;
+    background: var(--bg);
+  }
+  .statecard .glyph { font-size: 40px; line-height: 1; }
+  .statecard .stitle { margin: 0; font-size: 20px; font-weight: 600; }
+  .statecard .smsg { margin: 0; max-width: 300px; color: var(--fg-muted); font-size: 14px; }
+  .statecard .sbtn {
+    min-height: 44px; padding: 0 22px; margin-top: 8px;
+    border: 1px solid var(--accent); border-radius: 10px;
+    background: var(--accent); color: var(--accent-fg);
+    font: 600 15px/1 inherit;
+  }
+
+  /* ---- tables ---------------------------------------------------- */
+  table { border-collapse: collapse; margin: 12px 0 0; font-size: 12.5px; }
+  th, td { text-align: left; vertical-align: top; padding: 6px 14px 6px 0; border-bottom: 1px solid #2c2e37; }
+  th { color: #a3a8b8; font-weight: 600; }
+  td.k { color: #e6e6ea; font-weight: 600; white-space: nowrap; }
+  .mono { font-family: "SFMono-Regular", Menlo, Consolas, monospace; font-size: 11.5px; color: #c9cddb; }
+  .note { margin: 10px 0 0; padding: 10px 14px; background: #1d1f25; border-left: 2px solid #3a3d49; color: #a3a8b8; max-width: 980px; font-size: 12.5px; }
+</style>
+</head>
+<body>
+
+<h1>Phone boot paint — Home held until the first note is ready</h1>
+<p class="lede">
+  Spec: <code>docs/ui/mobile-boot-paint.md</code>. Frames are 390 × 844 with the shipped phone
+  geometry: topbar 52, rail 48, gutter 20, Home rows 56, 17 px sprite glyphs. Each caption names the
+  boot event, not a duration — the hold lasts as long as the restore takes.
+</p>
+
+<!-- sprite: simple stand-ins for the desktop symbols, same 17 px size -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4"/><path d="M10 10l3.5 3.5"/></symbol>
+  <symbol id="i-file" viewBox="0 0 16 16"><path d="M4 2h5l3 3v9H4z"/><path d="M9 2v3h3"/></symbol>
+  <symbol id="i-bookmark" viewBox="0 0 16 16"><path d="M4 2h8v12l-4-3-4 3z"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></symbol>
+  <symbol id="i-explorer" viewBox="0 0 16 16"><path d="M2 4h4l1.5 2H14v7H2z"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.4"/><path d="M8 2v1.6M8 12.4V14M2 8h1.6M12.4 8H14M3.8 3.8l1.1 1.1M11.1 11.1l1.1 1.1M12.2 3.8l-1.1 1.1M4.9 11.1l-1.1 1.1"/></symbol>
+  <symbol id="i-sessions" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="3"/><rect x="2" y="8" width="12" height="3"/></symbol>
+  <symbol id="i-pinned" viewBox="0 0 16 16"><path d="M5 2h6v4l2 3H3l2-3z"/><path d="M8 9v5"/></symbol>
+  <symbol id="i-more" viewBox="0 0 16 16"><circle cx="3.5" cy="8" r="1"/><circle cx="8" cy="8" r="1"/><circle cx="12.5" cy="8" r="1"/></symbol>
+  <symbol id="i-back" viewBox="0 0 16 16"><path d="M10 3L5 8l5 5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol>
+</svg>
+
+<!-- ============================ 1. now ============================ -->
+<h2><span class="n">1</span>Now — the flash</h2>
+<p class="lede">The no-note screen paints, then the note replaces it. Both frames are the same cold boot.</p>
+
+<div class="row">
+  <div class="board t-dark">
+    <div class="phone">
+      <div class="topbar">
+        <div class="tb-btn dim"><svg class="i sm"><use href="#i-back"/></svg></div>
+        <div class="tb-title">Notebook</div>
+        <div class="tb-btn"><svg class="i"><use href="#i-plus"/></svg></div>
+        <div class="tb-btn"><svg class="i"><use href="#i-more"/></svg></div>
+      </div>
+      <div class="body-area">
+        <div class="home">
+          <p class="home-title">Notebook</p>
+          <p class="home-sub">Read or capture a note.</p>
+          <div class="home-list">
+            <div class="home-row"><span class="box"><svg class="i"><use href="#i-search"/></svg></span>Search</div>
+            <div class="home-row"><span class="box"><svg class="i"><use href="#i-file"/></svg></span>Continue<span class="meta">Welcome.md</span></div>
+            <div class="home-row"><span class="box"><svg class="i"><use href="#i-bookmark"/></svg></span>Bookmarks</div>
+            <div class="home-row"><span class="box"><svg class="i"><use href="#i-clock"/></svg></span>Recent</div>
+            <div class="home-row"><span class="box"><svg class="i"><use href="#i-explorer"/></svg></span>Browse</div>
+          </div>
+          <div class="home-sep"></div>
+          <div class="home-row"><span class="box"><svg class="i"><use href="#i-settings"/></svg></span>Settings</div>
+        </div>
+      </div>
+      <div class="rail">
+        <div class="rail-btn on"><svg class="i g"><use href="#i-explorer"/></svg></div>
+        <div class="rail-btn"><svg class="i g"><use href="#i-sessions"/></svg></div>
+        <div class="rail-btn"><svg class="i g"><use href="#i-pinned"/></svg></div>
+        <div class="rail-btn"><svg class="i g"><use href="#i-bookmark"/></svg></div>
+        <div class="rail-btn"><svg class="i g"><use href="#i-clock"/></svg></div>
+        <div class="rail-btn"><svg class="i g"><use href="#i-more"/></svg></div>
+      </div>
+    </div>
+    <p class="cap"><span class="pill now">Wrong screen</span><b>After DOMContentLoaded, before the restore.</b>
+      <code>updateHome()</code> sees <code>active === null</code> and paints Home. The tree and the note
+      have not been fetched yet.</p>
+  </div>
+
+  <div class="board t-dark">
+    <div class="phone">
+      <div class="topbar">
+        <div class="tb-btn"><svg class="i sm"><use href="#i-back"/></svg></div>
+        <div class="tb-title">Welcome.md</div>
+        <div class="tb-btn"><svg class="i"><use href="#i-plus"/></svg></div>
+        <div class="tb-btn"><svg class="i"><use href="#i-more"/></svg></div>
+      </div>
+      <div class="body-area">
+        <div class="reader">
+          <h3 id="note-a">Welcome to your notebook</h3>
+          <p>Everything here is a plain Markdown file in a folder. Open one from the rail, or capture a
+            thought with the + button; it lands in Inbox.md.</p>
+          <p>Type <code>[[Another note]]</code> to link two notes together, then open Browse to walk
+            the tree.</p>
+          <p>Edit a note with the note menu, or drag its tab on the desktop. The phone shows one note
+            at a time and remembers where you were reading.</p>
+        </div>
+      </div>
+      <div class="rail">
+        <div class="rail-btn on"><svg class="i g"><use href="#i-explorer"/></svg></div>
+        <div class="rail-btn"><svg class="i g"><use href="#i-sessions"/></svg></div>
+        <div class="rail-btn"><svg class="i g"><use href="#i-pinned"/></svg></div>
+        <div class="rail-btn"><svg class="i g"><use href="#i-bookmark"/></svg></div>
+        <div class="rail-btn"><svg class="i g"><use href="#i-clock"/></svg></div>
+        <div class="rail-btn"><svg class="i g"><use href="#i-more"/></svg></div>
+      </div>
+    </div>
+    <p class="cap"><span class="pill ok">Right screen</span><b>After the restore's first <code>file:open</code>.</b>
+      The note replaces Home. This frame does not change in the new design.</p>
+  </div>
+</div>
+
+<!-- ============================ 2. new ============================ -->
+<h2><span class="n">2</span>The hold — one line while the restore runs</h2>
+<p class="lede">Home is not painted at all. The content area holds on a single muted line until the boot
+settles, then shows the note or, when there is no note, Home.</p>
+
+<div class="row">
+  <div class="board t-dark">
+    <div class="phone">
+      <div class="topbar">
+        <div class="tb-btn dim"><svg class="i sm"><use href="#i-back"/></svg></div>
+        <div class="tb-title">Notebook</div>
+        <div class="tb-btn"><svg class="i"><use href="#i-plus"/></svg></div>
+        <div class="tb-btn"><svg class="i"><use href="#i-more"/></svg></div>
+      </div>
+      <div class="body-area">
+        <div class="wait"><span>Loading…</span></div>
+      </div>
+      <div class="rail">
+        <div class="rail-btn on"><svg class="i g"><use href="#i-explorer"/></svg></div>
+        <div class="rail-btn"><svg class="i g"><use href="#i-sessions"/></svg></div>
+        <div class="rail-btn"><svg class="i g"><use href="#i-pinned"/></svg></div>
+        <div class="rail-btn"><svg class="i g"><use href="#i-bookmark"/></svg></div>
+        <div class="rail-btn"><svg class="i g"><use href="#i-clock"/></svg></div>
+        <div class="rail-btn"><svg class="i g"><use href="#i-more"/></svg></div>
+      </div>
+    </div>
+    <p class="cap"><span class="pill new">New — hold</span><b>Dark, from the first paint.</b>
+      <code>#mobile-loading</code> ships visible (no <code>hidden</code> attribute), so the column is
+      never blank: fixed between topbar and rail, opaque <code>--bg</code>, centred,
+      <code>Loading…</code> at the meta role (<code>--text-sm</code>, <code>--text-muted</code>),
+      <code>role="status" aria-live="polite"</code>. No glyph, no action, no motion.</p>
+  </div>
+
+  <div class="board t-dark">
+    <div class="phone">
+      <div class="topbar">
+        <div class="tb-btn dim"><svg class="i sm"><use href="#i-back"/></svg></div>
+        <div class="tb-title">Notebook</div>
+        <div class="tb-btn"><svg class="i"><use href="#i-plus"/></svg></div>
+        <div class="tb-btn"><svg class="i"><use href="#i-more"/></svg></div>
+      </div>
+      <div class="body-area">
+        <div class="home">
+          <p class="home-title">Notebook</p>
+          <p class="home-sub">Read or capture a note.</p>
+          <div class="home-list">
+            <div class="home-row"><span class="box"><svg class="i"><use href="#i-search"/></svg></span>Search</div>
+            <div class="home-row"><span class="box"><svg class="i"><use href="#i-file"/></svg></span>Continue<span class="meta">Welcome.md</span></div>
+            <div class="home-row"><span class="box"><svg class="i"><use href="#i-bookmark"/></svg></span>Bookmarks</div>
+            <div class="home-row"><span class="box"><svg class="i"><use href="#i-clock"/></svg></span>Recent</div>
+            <div class="home-row"><span class="box"><svg class="i"><use href="#i-explorer"/></svg></span>Browse</div>
+          </div>
+          <div class="home-sep"></div>
+          <div class="home-row"><span class="box"><svg class="i"><use href="#i-settings"/></svg></span>Settings</div>
+        </div>
+      </div>
+      <div class="rail">
+        <div class="rail-btn on"><svg class="i g"><use href="#i-explorer"/></svg></div>
+        <div class="rail-btn"><svg class="i g"><use href="#i-sessions"/></svg></div>
+        <div class="rail-btn"><svg class="i g"><use href="#i-pinned"/></svg></div>
+        <div class="rail-btn"><svg class="i g"><use href="#i-bookmark"/></svg></div>
+        <div class="rail-btn"><svg class="i g"><use href="#i-clock"/></svg></div>
+        <div class="rail-btn"><svg class="i g"><use href="#i-more"/></svg></div>
+      </div>
+    </div>
+    <p class="cap"><span class="pill new">New — settled empty</span><b>Dark, empty session.</b> The hold
+      closes on a boot that opened no note: Home paints once, after <code>endBoot()</code>, and never
+      before it.</p>
+  </div>
+</div>
+
+<div class="row">
+  <div class="board t-light">
+    <div class="phone">
+      <div class="topbar">
+        <div class="tb-btn dim"><svg class="i sm"><use href="#i-back"/></svg></div>
+        <div class="tb-title">Notebook</div>
+        <div class="tb-btn"><svg class="i"><use href="#i-plus"/></svg></div>
+        <div class="tb-btn"><svg class="i"><use href="#i-more"/></svg></div>
+      </div>
+      <div class="body-area">
+        <div class="wait"><span>Loading…</span></div>
+      </div>
+      <div class="rail">
+        <div class="rail-btn on"><svg class="i g"><use href="#i-explorer"/></svg></div>
+        <div class="rail-btn"><svg class="i g"><use href="#i-sessions"/></svg></div>
+        <div class="rail-btn"><svg class="i g"><use href="#i-pinned"/></svg></div>
+        <div class="rail-btn"><svg class="i g"><use href="#i-bookmark"/></svg></div>
+        <div class="rail-btn"><svg class="i g"><use href="#i-clock"/></svg></div>
+        <div class="rail-btn"><svg class="i g"><use href="#i-more"/></svg></div>
+      </div>
+    </div>
+    <p class="cap"><span class="pill new">New — hold</span><b>Light.</b> Same node, same one line;
+      colours come from the theme's <code>--bg</code> and <code>--text-muted</code>.</p>
+  </div>
+
+  <div class="board t-light">
+    <div class="phone">
+      <div class="topbar">
+        <div class="tb-btn"><svg class="i sm"><use href="#i-back"/></svg></div>
+        <div class="tb-title">Welcome.md</div>
+        <div class="tb-btn"><svg class="i"><use href="#i-plus"/></svg></div>
+        <div class="tb-btn"><svg class="i"><use href="#i-more"/></svg></div>
+      </div>
+      <div class="body-area">
+        <div class="reader">
+          <h3>Welcome to your notebook</h3>
+          <p>Everything here is a plain Markdown file in a folder. Open one from the rail, or capture a
+            thought with the + button; it lands in Inbox.md.</p>
+          <p>Type <code>[[Another note]]</code> to link two notes together, then open Browse to walk
+            the tree.</p>
+          <p>Edit a note with the note menu, or drag its tab on the desktop. The phone shows one note
+            at a time and remembers where you were reading.</p>
+        </div>
+      </div>
+      <div class="rail">
+        <div class="rail-btn on"><svg class="i g"><use href="#i-explorer"/></svg></div>
+        <div class="rail-btn"><svg class="i g"><use href="#i-sessions"/></svg></div>
+        <div class="rail-btn"><svg class="i g"><use href="#i-pinned"/></svg></div>
+        <div class="rail-btn"><svg class="i g"><use href="#i-bookmark"/></svg></div>
+        <div class="rail-btn"><svg class="i g"><use href="#i-clock"/></svg></div>
+        <div class="rail-btn"><svg class="i g"><use href="#i-more"/></svg></div>
+      </div>
+    </div>
+    <p class="cap"><span class="pill ok">Right screen</span><b>Light, after the restore.</b> The hold
+      closes on the note; the card never coexists with the reader.</p>
+  </div>
+</div>
+
+<!-- ======================= 3. considered ========================== -->
+<h2><span class="n">3</span>Considered, not chosen — a blank hold</h2>
+<p class="lede">The same hold with no text at all. Honest on a slow load, but a blank column on a phone
+is hard to tell from a broken page, so the design spends one muted line instead.</p>
+
+<div class="row">
+  <div class="board t-dark">
+    <div class="phone">
+      <div class="topbar">
+        <div class="tb-btn dim"><svg class="i sm"><use href="#i-back"/></svg></div>
+        <div class="tb-title">Notebook</div>
+        <div class="tb-btn"><svg class="i"><use href="#i-plus"/></svg></div>
+        <div class="tb-btn"><svg class="i"><use href="#i-more"/></svg></div>
+      </div>
+      <div class="body-area"><div class="wait"></div></div>
+      <div class="rail">
+        <div class="rail-btn on"><svg class="i g"><use href="#i-explorer"/></svg></div>
+        <div class="rail-btn"><svg class="i g"><use href="#i-sessions"/></svg></div>
+        <div class="rail-btn"><svg class="i g"><use href="#i-pinned"/></svg></div>
+        <div class="rail-btn"><svg class="i g"><use href="#i-bookmark"/></svg></div>
+        <div class="rail-btn"><svg class="i g"><use href="#i-clock"/></svg></div>
+        <div class="rail-btn"><svg class="i g"><use href="#i-more"/></svg></div>
+      </div>
+    </div>
+    <p class="cap"><span class="pill alt">Alternative</span><b>Blank hold.</b> Same state model, no
+      text node. Not chosen: see <code>mobile-boot-paint.md</code> §2.</p>
+  </div>
+
+  <div class="board t-light">
+    <div class="phone">
+      <div class="topbar">
+        <div class="tb-btn dim"><svg class="i sm"><use href="#i-back"/></svg></div>
+        <div class="tb-title">Notebook</div>
+        <div class="tb-btn"><svg class="i"><use href="#i-plus"/></svg></div>
+        <div class="tb-btn"><svg class="i"><use href="#i-more"/></svg></div>
+      </div>
+      <div class="body-area"><div class="wait"></div></div>
+      <div class="rail">
+        <div class="rail-btn on"><svg class="i g"><use href="#i-explorer"/></svg></div>
+        <div class="rail-btn"><svg class="i g"><use href="#i-sessions"/></svg></div>
+        <div class="rail-btn"><svg class="i g"><use href="#i-pinned"/></svg></div>
+        <div class="rail-btn"><svg class="i g"><use href="#i-bookmark"/></svg></div>
+        <div class="rail-btn"><svg class="i g"><use href="#i-clock"/></svg></div>
+        <div class="rail-btn"><svg class="i g"><use href="#i-more"/></svg></div>
+      </div>
+    </div>
+    <p class="cap"><span class="pill alt">Alternative</span><b>Blank hold, light.</b></p>
+  </div>
+</div>
+
+<!-- ======================= 4. failure over the hold =============== -->
+<h2><span class="n">4</span>When the boot fails or stalls</h2>
+<p class="lede">The failure card is opaque and sits above the hold. It also covers the one exit from a
+stalled request: at <code>BOOT_HOLD_MAX_MS</code> the hold closes onto this card, because a request
+in this app never rejects by itself.</p>
+
+<div class="row">
+  <div class="board t-dark">
+    <div class="phone">
+      <div class="topbar">
+        <div class="tb-btn dim"><svg class="i sm"><use href="#i-back"/></svg></div>
+        <div class="tb-title">Notebook</div>
+        <div class="tb-btn"><svg class="i"><use href="#i-plus"/></svg></div>
+        <div class="tb-btn"><svg class="i"><use href="#i-more"/></svg></div>
+      </div>
+      <div class="body-area">
+        <div class="wait"><span>Loading…</span></div>
+        <div class="statecard">
+          <div class="glyph" aria-hidden="true">⚠</div>
+          <h3 class="stitle">Can't reach the server</h3>
+          <p class="smsg">Nothing is cached on this phone. Check the server, then retry.</p>
+          <button class="sbtn" type="button">Retry</button>
+        </div>
+      </div>
+      <div class="rail">
+        <div class="rail-btn on"><svg class="i g"><use href="#i-explorer"/></svg></div>
+        <div class="rail-btn"><svg class="i g"><use href="#i-sessions"/></svg></div>
+        <div class="rail-btn"><svg class="i g"><use href="#i-pinned"/></svg></div>
+        <div class="rail-btn"><svg class="i g"><use href="#i-bookmark"/></svg></div>
+        <div class="rail-btn"><svg class="i g"><use href="#i-clock"/></svg></div>
+        <div class="rail-btn"><svg class="i g"><use href="#i-more"/></svg></div>
+      </div>
+    </div>
+    <p class="cap"><span class="pill ok">Shipped card</span><b>Failure over the hold.</b> The hold is
+      still open underneath, invisible. The same card ends the 8 s bound. A note that arrives after
+      it hides the card and paints the reader (<code>file:open</code> → <code>hideState()</code>).</p>
+  </div>
+</div>
+
+<!-- ======================= 5. state model ========================= -->
+<h2><span class="n">5</span>State model — one layer at a time</h2>
+<table>
+  <tr><th>State</th><th>Condition</th><th>What paints</th></tr>
+  <tr><td class="k">Hold</td><td class="mono">isOn() &amp;&amp; bootHold &amp;&amp; !active &amp;&amp; !authLocked</td><td>waiting card, <code>z 119</code></td></tr>
+  <tr><td class="k">Note</td><td class="mono">active</td><td>reader</td></tr>
+  <tr><td class="k">Home</td><td class="mono">isOn() &amp;&amp; !bootHold &amp;&amp; !active &amp;&amp; !authLocked</td><td>Home</td></tr>
+  <tr><td class="k">Error</td><td class="mono">#mobile-state shown</td><td>failure card, <code>z 120</code> — above the hold</td></tr>
+  <tr><td class="k">Auth</td><td class="mono">authLocked</td><td>sign-in only; topbar dimmed</td></tr>
+  <tr><td class="k">Desktop</td><td class="mono">!isOn()</td><td>no phone layer displays</td></tr>
+</table>
+<p class="note">
+  The hold opens with the page and closes only in <code>endBoot()</code> — first two statements,
+  before its mode guard — which <code>app.js</code> must reach through a <code>try/finally</code>
+  wrapped around its whole boot body. One failure exit: 8 s without a settled boot closes the hold
+  onto the failure card. There is no minimum, so the note paints the moment it is ready.
+</p>
+
+<!-- ========================= 5. tokens =========================== -->
+<h2><span class="n">6</span>Tokens and geometry</h2>
+<table>
+  <tr><th>Property</th><th>Value</th><th>Comes from</th></tr>
+  <tr><td class="k">Markup</td><td class="mono">visible by default; no hidden attribute</td><td>the card is the phone's first paint</td></tr>
+  <tr><td class="k">Box</td><td class="mono">fixed; top var(--topbar-h); bottom calc(var(--m-rail-h) + env(safe-area-inset-bottom)); left/right 0</td><td><code>#mobile-state</code>, <code>style.css:9283-9290</code></td></tr>
+  <tr><td class="k">Face</td><td class="mono">background: var(--bg)</td><td>theme base token</td></tr>
+  <tr><td class="k">Z-order</td><td class="mono">var(--z-chrome) — 100</td><td>above content, under <code>#mobile-state</code> (120) and the rail (150)</td></tr>
+  <tr><td class="k">Hidden</td><td class="mono">#mobile-loading[hidden] { display: none }</td><td>the author <code>display</code> beats the UA rule</td></tr>
+  <tr><td class="k">Text</td><td class="mono">var(--text-sm) / 400 / var(--lh-snug); color: var(--text-muted)</td><td>meta role, <code>typography.md</code> §2 — 10.1 / 11.2 / 12.9 / 14.6 px at S / M / L / XL</td></tr>
+  <tr><td class="k">Copy</td><td class="mono">Loading…</td><td>U+2026, as <code>Sending…</code></td></tr>
+  <tr><td class="k">ARIA</td><td class="mono">role="status" aria-live="polite"</td><td>as the capture status line, <code>index.html:2219</code></td></tr>
+  <tr><td class="k">Motion</td><td class="mono">none</td><td>no keyframes, no transition</td></tr>
+  <tr><td class="k">Bound</td><td class="mono">BOOT_HOLD_MAX_MS = 8000</td><td>on expiry: close the hold, show the failure card</td></tr>
+  <tr><td class="k">Desktop</td><td class="mono">display: none</td><td>phone query only</td></tr>
+</table>
+<p class="note">
+  No new token. The text size must be a role token: <code>tests/static/test_typography.js</code>
+  fails any unlisted <code>font-size</code> literal in <code>style.css</code> and ratchets the
+  literal count, so a px value here would need an allowlist row and a baseline change.
+</p>
+
+</body>
+</html>

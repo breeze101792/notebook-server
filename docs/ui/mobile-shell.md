@@ -123,6 +123,13 @@ has a name, so a switch that lands on an empty session says where it landed. Row
 `--icon-lg` glyph in a 24 px box, 2 px gap, separators between groups (`style.css:8389-8433`).
 Auth-locked hides Home.
 
+**Home is never a loading state.** From the first paint until the boot restore settles, the phone's
+content area shows the waiting card (`#mobile-loading`, one muted `Loading…` line) and Home does not
+paint. Home appears only when a settled boot has no note to show, so the no-note screen never flashes
+ahead of the note the user is about to read. A boot still unsettled after 8 s closes onto the failure
+card. The hold, its copy and its open/close contract are owned by
+[`mobile-boot-paint.md`](mobile-boot-paint.md).
+
 ---
 
 ## 6. Capture sheet
@@ -188,6 +195,7 @@ body-level dialog is up (`#session-dialog`), back closes the dialog, never the l
 | State | What shows | Source |
 |---|---|---|
 | Online | normal | — |
+| Booting | waiting card `Loading…`; Home held until the boot settles | [`mobile-boot-paint.md`](mobile-boot-paint.md) |
 | Offline | `#mobile-state` card, warn glyph, `You’re offline`, Retry | `:7545-7560`, `mobile.js:540` |
 | Auth-locked | topbar dimmed; Home hidden; sign-in layer | `:7054-7062` |
 | No notes | Home empty copy | §5 |

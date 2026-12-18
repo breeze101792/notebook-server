@@ -3024,6 +3024,80 @@ async function main() {
     }
 
     // ---------------------------------------------------------------
+    console.log("== boot pipeline: prefetch failure, request order ==");
+    // docs/architecture/boot-pipeline.md §5 and §7: a prefetch that fails
+    // after the boot began must not drop the tab, and the note body must not
+    // wait for the tree.
+    {
+      const bootCtx = await browser.newContext({
+        viewport: VIEW, serviceWorkers: "block",
+      });
+      const bootPage = await bootCtx.newPage();
+      const bootErrors = [];
+      bootPage.on("pageerror", (e) => bootErrors.push(String(e)));
+      const log = [];
+      bootPage.on("request", (r) => {
+        const u = new URL(r.url());
+        if (u.pathname.indexOf("/api/") !== 0) return;
+        log.push({ method: r.method(), path: u.pathname, search: u.search,
+          at: Date.now() });
+      });
+      bootPage.on("response", (r) => {
+        const u = new URL(r.url());
+        if (u.pathname.indexOf("/api/") !== 0) return;
+        const hit = log.filter((e) => e.path === u.pathname && !e.answeredAt);
+        if (hit.length) hit[0].answeredAt = Date.now();
+      });
+      // One-shot refusal for the prefetch, then normal service for the
+      // activate that retries. The tree is held past the paint.
+      let refused = false;
+      await bootPage.route("**/api/file*", async (route) => {
+        const u = new URL(route.request().url());
+        if (!refused && u.searchParams.get("path") === "Welcome.md" &&
+            !u.searchParams.has("ifModifiedSince")) {
+          refused = true;
+          await route.fulfill({ status: 500, contentType: "application/json",
+            body: JSON.stringify({ error: "read failed" }) });
+          return;
+        }
+        await route.continue();
+      });
+      await bootPage.route("**/api/tree*", async (route) => {
+        await new Promise((r) => setTimeout(r, 1500));
+        await route.continue();
+      });
+      await bootPage.goto(BASE + "/?file=Welcome.md");
+      await bootPage.waitForFunction(
+        () => /Root note/.test(document.getElementById("viewer-content").textContent),
+        null, { timeout: 20000 });
+      const s = await bootPage.evaluate(() => ({
+        active: NB.tabs.getActive(),
+        open: NB.tabs.getOpen(),
+        content: document.getElementById("viewer-content").textContent.slice(0, 40),
+      }));
+      const plain = (p) => log.filter((e) => e.path === "/api/file" &&
+        e.search.indexOf(p) >= 0 && e.search.indexOf("ifModifiedSince") < 0);
+      const treeEntry = log.find((e) => e.path === "/api/tree");
+      check("AC5: a failed prefetch does not drop the tab",
+        refused && s.active === "Welcome.md" && s.open.indexOf("Welcome.md") >= 0 &&
+        /Root note/.test(s.content),
+        JSON.stringify({ refused, s }));
+      check("AC5: activate retried with its own request (two GETs for the note)",
+        plain("Welcome.md").length === 2,
+        JSON.stringify(plain("Welcome.md").map((e) => e.search)));
+      check("AC2: the prefetch was answered before the tree, and the retry followed it",
+        !!treeEntry && !!treeEntry.answeredAt &&
+        plain("Welcome.md").length === 2 &&
+        plain("Welcome.md")[0].answeredAt < treeEntry.answeredAt &&
+        plain("Welcome.md")[1].at > treeEntry.answeredAt,
+        JSON.stringify({ tree: treeEntry && treeEntry.answeredAt,
+          files: plain("Welcome.md") }));
+      check("AC2: no uncaught page errors in the boot-pipeline context",
+        bootErrors.length === 0, bootErrors.join(" | "));
+      await bootCtx.close();
+    }
+
+    // ---------------------------------------------------------------
     console.log("== page errors ==");
     check("no uncaught page errors", pageErrors.length === 0,
       pageErrors.slice(0, 3).join(" | "));

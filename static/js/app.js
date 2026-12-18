@@ -53,6 +53,10 @@
   // Special tabs with no phone surface. Restoring a shared session may make
   // one active; the phone shows another tab or Home instead of that pane.
   const PHONE_HIDDEN_TABS = ["§graph", "§sessions"];
+  // The first-byte auth hint the shell paints on <html data-auth>
+  // (boot-pipeline.md §3.1).
+  const AUTH_HINT_ON = "on";
+  const AUTH_HINT_OFF = "off";
   // Retired single-panel config keys, migrated on read (secondary-sidebar.md
   // §6.3) and never re-posted. A read-merge-write copies every key the server
   // blob still holds, so the merge must drop these explicitly or the first
@@ -362,6 +366,14 @@
   let wsRev = 0;
   let wsRevKnown = false;
   let wsBootLoaded = false;
+  // True once the first GET /api/config has settled, whether it succeeded or
+  // failed. Nothing may write the config blob before that: the boot's tree
+  // refresh runs alongside the fetch and can prune, which would otherwise
+  // post a blob built on the defaults (boot-pipeline.md §6, invariant 8).
+  let configSettled = false;
+  // A write asked for before that read settled: replayed once it does, so a
+  // hung /api/config cannot swallow every later write for the page's life.
+  let configWriteQueued = false;
   let lastAckKey = "";
   let lastServerState = null;
   let wsSyncDelay = WORKSPACE_SYNC_MS;
@@ -1021,10 +1033,31 @@
    * replaces the file verbatim; it is merged over a fresh read so other
    * workspaces' state is preserved. */
   function persistConfig(keys) {
+    // No config write before the first config read has settled (§8
+    // invariant 8). The boot starts the tree refresh before the config
+    // lands, and that refresh can prune -- its write must not be posted as a
+    // blob built on the defaults. The request is queued, not dropped:
+    // settleConfigRead() replays it, so a slow or hung fetch cannot lose
+    // every later write.
+    if (!configSettled) {
+      configWriteQueued = true;
+      if (Array.isArray(keys)) keys.forEach(k => pendingConfigKeys.add(k));
+      return;
+    }
     clearTimeout(saveTimer);
     if (Array.isArray(keys)) keys.forEach(k => pendingConfigKeys.add(k));
     saveTimer = setTimeout(flushConfig, 250);
     scheduleWorkspaceState();
+  }
+
+  /* The first config read has settled: release the write it held back. A
+   * keyless request is replayed keyless (a no-op on a phone, as before); a
+   * keyed one only names its own keys. */
+  function settleConfigRead() {
+    configSettled = true;
+    if (!configWriteQueued) return;
+    configWriteQueued = false;
+    persistConfig([...pendingConfigKeys]);
   }
 
   function scheduleWorkspaceState() {
@@ -1899,10 +1932,108 @@
   async function boot() {
     if (booted) return;   // idempotent: DOMContentLoaded fires once, but guard anyway
     booted = true;
+    let settled = false;
+    try {
+      // Stage 1: the auth gate. A stopped boot issues nothing and starts no
+      // watcher (boot-pipeline.md §3.2).
+      if (await authGateOpen()) settled = await settleBoot();
+    } finally {
+      // The phone's boot hold closes on every path, including a thrown tree
+      // fetch and a gated-out boot, so the waiting card can never stick.
+      if (NB.mobile && NB.mobile.endBoot) NB.mobile.endBoot();
+    }
+    if (!settled) return;
+    // A lock that landed after the last stage-3 await: nothing may be armed
+    // or started on a locked shell, or the poller and the sync chain would
+    // 401 behind the sign-in modal forever.
+    if (authLocked()) return;
+    // Poll for peer changes only once the view is settled: a poll that ran
+    // earlier could apply a state under the boot restore.
+    armWatcher();
+    if (authLocked()) return;
+    await NB.sync.start();
+  }
+
+  /* Start change detection last: it polls, so it waits for the gate, for the
+   * config that says whether the user wants it, and for the restored view
+   * (boot-pipeline.md §2 stage 3, AC12). Arming is unconditional -- the focus
+   * catch-up and refreshTree need it -- and a saved off choice then stops the
+   * poller, so that user keeps the catch-up without the polling. */
+  function armWatcher() {
+    if (!NB.watcher || authLocked()) return;
+    NB.watcher.arm();
+    if (cfg.watchEnabled === false) NB.watcher.disable();
+  }
+
+  /* The shell is locked right now. auth.js's lock() sets the class
+   * synchronously, so a check placed after any await sees a 401 that landed
+   * during it; nothing may paint, arm or start on a locked shell. */
+  function authLocked() {
+    if (NB.auth && NB.auth.isLocked) return NB.auth.isLocked();
+    return document.body.classList.contains("auth-locked");
+  }
+
+  /* Stage 1: may any gated read leave the client?
+   *
+   * The same request that served the shell paints <html data-auth> and
+   * <html data-role>, so a role (or auth off) answers with no round trip. A
+   * silent or role-less hint asks /api/auth, and an unreachable server fails
+   * open: it enforces auth anyway, and a fail-closed boot would replace the
+   * real network error with a blank screen. Table: boot-pipeline.md §3.2. */
+  async function authGateOpen() {
+    const root = document.documentElement.dataset;
+    if (root.auth === AUTH_HINT_OFF) return true;
+    if (root.auth === AUTH_HINT_ON && root.role) return true;
+    const status = (NB.auth && NB.auth.ready) ? await NB.auth.ready() : null;
+    if (!status) return true;
+    return !status.enabled || !!status.role;
+  }
+
+  /* The note the first byte names (boot-pipeline.md §4, candidates 1-2): the
+   * deep link, else this device's active file. */
+  function firstByteCandidate(deepLink) {
+    if (deepLink && deepLink.file) return deepLink.file;
+    return localActiveFile();
+  }
+
+  /* The note only config can name (§4, candidates 3-4): the active session's
+   * active tab, from this device's session id while it still names one, else
+   * the shared id; then the desktop migration's lastFile. */
+  function configCandidate(c) {
+    const sessions = Array.isArray(c.sessions) ? c.sessions : [];
+    const local = readDeviceLocal(DEVICE_ACTIVE_SESSION_KEY);
+    const names = (id) => !!id && sessions.some(s => s && s.id === id);
+    const id = names(local) ? local : c.activeSessionId;
+    const session = sessions.find(s => s && s.id === id);
+    if (session && session.activeFile) return session.activeFile;
+    return c.lastFile || "";
+  }
+
+  // The boot body: config, tree, session restore and the deep link. boot()
+  // holds the phone's waiting card around it on every exit path.
+  async function settleBoot() {
     wire();
     // Snapshot both panels before the async config fetch so the failed-fetch
     // path below can restore them intact.
     const shellPanel = shellPanelState();
+    // The incoming link is candidate 1, and the phone must not let a resume
+    // note rewrite the URL, so read it before anything opens a note.
+    const deepLink = parseDeepLink();
+    // Stage 2a: the tree and the note the first byte already names start
+    // alongside the config fetch. Only the config result gates the session
+    // model; these two are awaited further down, in stage 3's order.
+    const prefetched = new Set();
+    const startPrefetch = (path) => {
+      // A special tab is not a file; stage 2b also skips a path 2a took.
+      if (!path || prefetched.has(path) || isSpecialTab(path)) return;
+      prefetched.add(path);
+      // Never rejects: a miss settles on the serial path in stage 3 below.
+      void NB.viewer.prefetch(path);
+    };
+    startPrefetch(firstByteCandidate(deepLink));
+    // Fetch the tree without painting it: the rows read the bookmark and pin
+    // lists that only the config carries, so the boot paints once that lands.
+    const treeLoaded = NB.sidebar.refresh({ paint: false });
     let serverCfg = null;
     try {
       serverCfg = await NB.api.getConfig();
@@ -1945,12 +2076,18 @@
           applyingConfig = false;
         }
       }
+    } finally {
+      // The first config read has settled, so a write is safe from here on;
+      // whatever asked for one meanwhile is released now.
+      settleConfigRead();
     }
-    // watcher.js auto-starts the polling fallback at module load; a saved
-    // "off" choice must stop it once config has arrived.
-    if (cfg.watchEnabled === false && NB.watcher && NB.watcher.disable) {
-      NB.watcher.disable();
-    }
+    // Stage 2b: the note only config could name (§4, candidates 3-4), when
+    // stage 2a had no candidate at all.
+    if (serverCfg && !prefetched.size) startPrefetch(configCandidate(cfg));
+    // A lock that landed while config was in flight wipes the shell; stage 3
+    // must not restore or repaint over it (AC11). Checked synchronously: the
+    // 401 handler sets the class before any await resumes.
+    if (authLocked()) return false;
     // Reconcile each side on its own: only when the fetched config names a
     // different, valid view for it AND the user has not switched that side
     // while the fetch was in flight (see resolveBootView). A failed fetch
@@ -1986,7 +2123,14 @@
       if (right) cfg.activeViewRight = right;
     }
 
-    await NB.sidebar.refresh();
+    // Stage 3 starts with the tree 2a fetched: the normaliser prunes paths
+    // that no longer exist, so it must run against the live tree.
+    const treeOk = await treeLoaded;
+    // Paint it now, with cfg's bookmark and pin lists loaded, so no row is
+    // ever drawn against an empty model (a wrong star or pin is a click that
+    // deletes the real one). Paint before the session model so the strip and
+    // the rows come up together, and never into a shell a 401 wiped.
+    if (treeOk && !authLocked()) NB.sidebar.paintTree();
     const tree = NB.sidebar.getTree();
 
     // Init the VIM keymap from the persisted cfg. vimnav.js attaches
@@ -2000,8 +2144,12 @@
     // tree may have changed since the state was written, so `known` is the
     // same predicate the old hand-rolled filter used. The fallback file is
     // used only on the first boot after the upgrade: afterwards an empty
-    // session stays empty.
-    const known = (p) => isSpecialTab(p) || treeHas(tree, p);
+    // session stays empty. A failed tree fetch takes every saved path as
+    // existing for this one run, so the note still opens instead of being
+    // pruned away; the next successful refresh restores the strict predicate.
+    const known = treeOk
+      ? (p) => isSpecialTab(p) || treeHas(tree, p)
+      : () => true;
     // The same predicate prunes the tag map, and only against a tree that
     // loaded: an empty tree means "not loaded", so pruning against it would
     // delete every tag and publish the erasure. No refresh prunes it (D5).
@@ -2017,71 +2165,67 @@
       ? (cfg.lastFile && treeHas(tree, cfg.lastFile) ? cfg.lastFile
         : firstFilePath(tree) || null)
       : null;
-    // Read the incoming link BEFORE restoring anything: a phone boot must
-    // not let a resume note rewrite the URL (mobile.js suppresses its
-    // history entries for the whole boot window) or replace the requested
-    // note.
-    const deepLink = parseDeepLink();
     // The phone's Continue note is its device-local selection and opens after
     // restore; a deep link opens after that and wins. Without either, the
     // shared active session's active tab shows, or Home when it has none. The
     // phone never uses the desktop migration fallback (first file in the tree).
     const phoneResume = (isPhoneMode() && NB.mobile && NB.mobile.resumePath)
       ? NB.mobile.resumePath() : null;
-    const phoneResumeKnown = !!(phoneResume && treeHas(tree, phoneResume));
+    const phoneResumeKnown = !!(phoneResume && known(phoneResume));
     const restoreFallback = isPhoneMode() ? null : fallback;
     if (NB.mobile && NB.mobile.beginBoot) NB.mobile.beginBoot();
     try {
-      try {
-        await NB.tabs.restore([], null, restoreFallback, [], sessionState);
-      } catch (e) { console.warn("restore tabs failed", e); }
+      await NB.tabs.restore([], null, restoreFallback, [], sessionState);
+    } catch (e) { console.warn("restore tabs failed", e); }
 
-      // The shared active session may hold other tabs; the phone still
-      // opens the note it last read on this device, in that session.
-      if (phoneResumeKnown && !deepLink && NB.tabs.getActive() !== phoneResume) {
-        try { await NB.tabs.open(phoneResume); }
-        catch (e) { console.warn("resume open failed", e); }
-      }
-      // A shared active tab may be a desktop-only special view. Keep it in
-      // the model, but never make the phone render it on boot.
-      if (isPhoneMode()) {
-        const active = NB.tabs.getActive();
-        if (active && PHONE_HIDDEN_TABS.indexOf(active) >= 0) {
-          const visible = NB.tabs.getOpen()
-            .find(p => PHONE_HIDDEN_TABS.indexOf(p) < 0);
-          if (visible) await NB.tabs.activate(visible);
-          else { NB.tabs.clearActive(); NB.viewer.showSessionEmpty(); }
-        }
-      }
-
-      // Deep link: if the URL requested a specific file (and optional
-      // heading), override the restored active tab with it. Runs AFTER
-      // restore so session tabs are preserved in the background while
-      // the deep-linked file becomes the visible view. Auth (if any)
-      // reloads the page on success, so this code path is only reached
-      // with a valid session.
-      if (deepLink) {
-        try {
-          const opened = await openDeepLink(deepLink);
-          // Strip the URL (replaceState, NOT push) so a refresh doesn't
-          // re-apply the deep link and the back button doesn't see this
-          // as a navigation. Boot is a fresh entry point, not a history
-          // event. file:// / restricted env: harmless to skip. On a phone
-          // a bad target keeps its address so "Note not found" stays
-          // shareable/retryable. Desktop keeps it too when the tab could
-          // not open (a full session), so a refresh retries.
-          if (!isPhoneMode() && opened) {
-            try { history.replaceState(null, "", window.location.pathname); }
-            catch (_) {}
-          }
-        } catch (e) { console.warn("deep link failed", e); }
-      }
-    } finally {
-      if (NB.mobile && NB.mobile.endBoot) NB.mobile.endBoot();
+    // The shared active session may hold other tabs; the phone still
+    // opens the note it last read on this device, in that session.
+    if (phoneResumeKnown && !deepLink && NB.tabs.getActive() !== phoneResume) {
+      try { await NB.tabs.open(phoneResume); }
+      catch (e) { console.warn("resume open failed", e); }
     }
-    // Poll for peer changes only once the view is settled: a poll that ran
-    // earlier could apply a state under the boot restore.
-    await NB.sync.start();
+    // A shared active tab may be a desktop-only special view. Keep it in
+    // the model, but never make the phone render it on boot.
+    if (isPhoneMode()) {
+      const active = NB.tabs.getActive();
+      if (active && PHONE_HIDDEN_TABS.indexOf(active) >= 0) {
+        const visible = NB.tabs.getOpen()
+          .find(p => PHONE_HIDDEN_TABS.indexOf(p) < 0);
+        if (visible) await NB.tabs.activate(visible);
+        else { NB.tabs.clearActive(); NB.viewer.showSessionEmpty(); }
+      }
+    }
+
+    // Deep link: if the URL requested a specific file (and optional
+    // heading), override the restored active tab with it. Runs AFTER
+    // restore so session tabs are preserved in the background while
+    // the deep-linked file becomes the visible view. Auth (if any)
+    // reloads the page on success, so this code path is only reached
+    // with a valid session. A lock that landed during restore stops it
+    // here: nothing may open a note into a wiped shell.
+    if (deepLink && !authLocked()) {
+      try {
+        const opened = await openDeepLink(deepLink);
+        // Strip the URL (replaceState, NOT push) so a refresh doesn't
+        // re-apply the deep link and the back button doesn't see this
+        // as a navigation. Boot is a fresh entry point, not a history
+        // event. file:// / restricted env: harmless to skip. On a phone
+        // a bad target keeps its address so "Note not found" stays
+        // shareable/retryable. Desktop keeps it too when the tab could
+        // not open (a full session), so a refresh retries.
+        if (!isPhoneMode() && opened) {
+          try { history.replaceState(null, "", window.location.pathname); }
+          catch (_) {}
+        }
+      } catch (e) { console.warn("deep link failed", e); }
+    }
+    // One note per boot, and only if it became a tab: a candidate the session
+    // dropped would otherwise keep its body and its mtime baseline, and the
+    // poller would conditional-GET an unopened note every interval.
+    for (const path of prefetched) {
+      if (NB.tabs.getOpen().indexOf(path) < 0) NB.viewer.close(path);
+    }
+    return true;
   }
 
   function isSpecialTab(path) {
@@ -2220,6 +2364,9 @@
     // The active shell mode (read from mobile.js, which reads the CSS token).
     getMode: () => (isPhoneMode() ? "phone" : "desktop"),
     isMobile: isPhoneMode,
+    // The boot's auth gate decision (boot-pipeline.md §3.2), exposed so the
+    // decision table is testable without re-running a boot.
+    bootGate: authGateOpen,
     setTheme: (pref) => { applyTheme(pref); persistConfig(["theme"]); },
     setFontSize: (name) => { applyFontSize(name); persistConfig(["fontSize"]); },
     getFontSize: () => cfg.fontSize || "medium",

@@ -34,6 +34,9 @@
   const SHEET_DRAG_RATIO = 0.25;
   const SHEET_DRAG_MIN_PX = 72;
   const SHEET_DRAG_SLOP_PX = 8;
+  // A boot that never settles (api.js has no request timeout) closes its hold
+  // here and shows the failure card instead of a frozen card.
+  const BOOT_HOLD_MAX_MS = 8000;
 
   // "drawer" | "capture" | "settings" | "views" | "edit" while a phone layer
   // is open.
@@ -41,6 +44,10 @@
   let layerHistory = false;
   let suppressHistory = false;
   let bootHistory = true;
+  // The boot hold: from the first script execution until the restore settles,
+  // the content column shows the waiting card instead of Home.
+  let bootHold = true;
+  let bootHoldTimer = 0;
   let sending = false;
   let sendFailed = false;
   let captureDirty = false;
@@ -79,6 +86,7 @@
     captureClose: document.getElementById("capture-close"),
     scrim: document.getElementById("mobile-scrim"),
     home: document.getElementById("mobile-home"),
+    loading: document.getElementById("mobile-loading"),
     state: document.getElementById("mobile-state"),
     settings: document.getElementById("mobile-settings"),
     viewsSheet: document.getElementById("mobile-views-sheet"),
@@ -654,8 +662,14 @@
     const home = shell.home;
     if (!home) return;
     const active = activePath();
-    const show = isOn() && !authLocked && !active;
+    // "No tab open yet" is not "no note": until the boot settles, the content
+    // column is still waiting for the restore's note. Home is the answer to
+    // "no note", so it paints only after the hold closes.
+    const settled = isOn() && !authLocked && !active;
+    const show = settled && !bootHold;
     home.hidden = !show;
+    const loading = shell.loading;
+    if (loading) loading.hidden = !(settled && bootHold);
     if (isOn()) {
       const back = shell.backBtn;
       // A layer is closable too: More is reachable from Home, and back is
@@ -663,6 +677,32 @@
       if (back) back.disabled = !active && !layer;
     }
     if (show) renderHome();
+  }
+
+  function clearBootHoldTimer() {
+    clearTimeout(bootHoldTimer);
+    bootHoldTimer = 0;
+  }
+
+  /* Open the hold and bound it. Idempotent: a second call replaces the timer
+   * rather than stacking one, so every hold open gets a full bound (a hold
+   * re-opened by beginBoot() must not inherit the first one's remainder). The
+   * bound is the phone's alone: the desktop has no card to unstick, and the
+   * flag it sets is what a rotation into the phone shell shows. */
+  function armBootHold() {
+    bootHold = true;
+    if (!isOn()) return;
+    clearBootHoldTimer();
+    bootHoldTimer = setTimeout(() => {
+      releaseBootHold();
+      showUnreachable();
+    }, BOOT_HOLD_MAX_MS);
+  }
+
+  function releaseBootHold() {
+    bootHold = false;
+    clearBootHoldTimer();
+    updateHome();
   }
 
   /* --- failure / not-found state ------------------------------------- */
@@ -734,6 +774,7 @@
         { label: "Home", secondary: true, handler: () => {
           hideState();
           if (NB.tabs && NB.tabs.clearAll) NB.tabs.clearAll();
+          releaseBootHold();
           replaceWithHome();
           updateHome();
         } },
@@ -1553,6 +1594,16 @@
   }
 
   /* --- server status ------------------------------------------------- */
+  /* The boot's own reading: the status /api/auth already answered, with no
+     request of its own (boot-pipeline.md §3.3, one auth request per boot). */
+  async function checkServerAtBoot() {
+    if (!isOn() || !NB.auth || !NB.auth.ready) return;
+    setServerOnline(!!(await NB.auth.ready()));
+  }
+
+  /* A user-opened surface re-probes: the drawer and the Settings sheet are
+     the only places the Online / Offline label is read, so each open asks
+     the server again rather than replaying the boot's answer. */
   async function checkServer() {
     if (!isOn() || !NB.api || !NB.api.getAuthStatus) return;
     try {
@@ -1638,8 +1689,19 @@
       document.documentElement.style.setProperty("--m-kb", "0px");
       const home = shell.home;
       if (home) home.hidden = true;
+      // The hold stays open. A desktop boot rotated into the phone shell
+      // before the restore settles must show the card, not Home, so the flag
+      // survives the flip; the card itself is hidden off-phone by CSS. The
+      // timer is cancelled here and re-armed by the phone branch on the way
+      // back, so a phone-only failure card cannot fire at the desktop.
+      clearBootHoldTimer();
+      const loading = shell.loading;
+      if (loading) loading.hidden = true;
       hideState();
     } else {
+      // A rotation into the phone shell during an open hold: the desktop
+      // branch cancelled the bound, so give the card one again.
+      if (bootHold && !bootHoldTimer) armBootHold();
       updateHome();
       updateKeyboardInset();
     }
@@ -1681,6 +1743,8 @@
     if (stateHost && !stateHost.hidden) return;
     const path = activePath();
     if (!path) {
+      // A failed deep link keeps its address, so ?file= survives for a retry.
+      if (new URLSearchParams(location.search).has("file")) return;
       replaceWithHome();
       return;
     }
@@ -1741,9 +1805,12 @@
   // note. Seed history so the first back always lands on Home, then the
   // note is one more entry above it.
   function endBoot() {
+    bootHold = false;
+    clearBootHoldTimer();
     bootHistory = false;
     bootDone = true;
     if (!isOn()) return;
+    updateHome();
     seedPhoneHistory();
   }
 
@@ -2009,7 +2076,8 @@
     refreshMode();
     updateHome();
     updateCaptureButton();
-    if (isOn()) checkServer();
+    armBootHold();
+    checkServerAtBoot();
   }
 
   // Wire events at load: mobile.js runs before app.js, so the listeners are
@@ -2045,7 +2113,7 @@
     showUnreachable,
     onAuthRequired,
     onSignOut,
-    beginBoot: () => { bootHistory = true; },
+    beginBoot: () => { bootHistory = true; armBootHold(); },
     endBoot,
     noteInPage,
   };

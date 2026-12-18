@@ -34,6 +34,12 @@
   // without a fetch) can read the role. null until the fetch resolves.
   let authStatus = null;
 
+  // Resolved in boot()'s finally with the status object, or null when the
+  // request failed. The boot's auth gate awaits it (boot-pipeline.md §3.3);
+  // one promise for the life of the page, and it never rejects.
+  let resolveReady = null;
+  const readyPromise = new Promise((resolve) => { resolveReady = resolve; });
+
   // Device-local keys this app owns: the table overlays, the phone resume
   // point, the unsent capture draft, and the active session / tab (which
   // belong to this device, not to the shared workspace state). Each lives
@@ -187,15 +193,19 @@
     if (booted) return;   // idempotent: wire() would otherwise add duplicate listeners
     booted = true;
     wire();
-    let status;
     try {
-      status = await NB.api.getAuthStatus();
+      authStatus = await NB.api.getAuthStatus();
     } catch (e) {
       // Server unreachable -- nothing useful to show, leave the rest of
       // the app to surface its own error.
       return;
+    } finally {
+      // Resolved here, not after the branch below: an unreachable server or
+      // a thrown parse must not leave the caller's gate pending. authStatus
+      // is null on that path.
+      resolveReady(authStatus);
     }
-    authStatus = status;
+    const status = authStatus;
     NB.evt.emit("auth:status", status);
     if (status && status.enabled) {
       // Auth is on. If a role is already in the session, the logout
@@ -218,6 +228,9 @@
     // predicate the designer's menu gate needs: writes are allowed when
     // auth is off or the signed-in role is admin.
     status:   () => authStatus,
+    // The same object once the one GET /api/auth has settled, or null when
+    // that request failed. Never rejects; one promise for the page's life.
+    ready:    () => readyPromise,
     isAdmin:  () => !!(authStatus && authStatus.enabled && authStatus.role === "admin"),
     // Writes are allowed when auth is off, or when the signed-in session is
     // an admin. Unlike isAdmin(), this is true on an open server.

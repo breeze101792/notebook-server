@@ -33,6 +33,12 @@
 
   // path -> { content, editMode, savedContent }
   const cache = new Map();
+  // path -> in-flight prefetch, so a boot prefetch and the restore's
+  // activate() make one request between them (boot-pipeline.md §5).
+  const prefetching = new Map();
+  // Paths whose only warm copy came from prefetch(): a lock drops them, since
+  // no tab owns them.
+  const prefetchedOnly = new Set();
   let active = null;   // path currently displayed
   // Guards viewer.activate against overlapping async activations: each
   // call increments the token; a call whose fetch resolves after a NEWER
@@ -835,6 +841,47 @@
     void viewer.closeEdit();
   }
 
+  /* --- prefetch -------------------------------------------------------- */
+  // A locked shell has had its note and tab strip wiped; nothing may paint
+  // and no gated read is worth making (boot-pipeline.md §7, invariant 2).
+  function locked() { return document.body.classList.contains("auth-locked"); }
+
+  function isSpecialPath(path) {
+    return !!(NB.tabs && NB.tabs.isSpecial && NB.tabs.isSpecial(path));
+  }
+
+  /* Cache entry for a loaded body: the same shape activate()'s cache-miss
+   * path builds, plus the watcher baseline that only a real open used to
+   * seed (boot-pipeline.md §5). */
+  function warmEntry(path, data) {
+    const content = (data && data.content) || "";
+    const entry = { content, editMode: false, savedContent: content,
+                    mtime: (data && data.mtime) || null };
+    cache.set(path, entry);
+    // Without this baseline the note the boot prefetched is never watched:
+    // watcher.js skips every path that has no mtime.
+    if (NB.watcher) NB.watcher.noteOpened(path, entry.mtime);
+    return entry;
+  }
+
+  /* One GET /api/file per path. A second prefetch() or activate() for the
+   * same path while one is in flight joins it instead of issuing another.
+   * Never rejects: resolves the cache entry, or null when the request failed
+   * or answered something that is not a body. */
+  function fetchInto(path) {
+    const pending = prefetching.get(path);
+    if (pending) return pending;
+    const p = NB.api.getFile(path)
+      .then((data) => (data && typeof data === "object" ? warmEntry(path, data) : null))
+      .catch(() => null)
+      .then((entry) => {
+        if (prefetching.get(path) === p) prefetching.delete(path);
+        return entry;
+      });
+    prefetching.set(path, p);
+    return p;
+  }
+
   /* --- public API ----------------------------------------------------- */
   const viewer = {
     // Shared with hybrid.js and export.js: drop marked's task-item
@@ -868,21 +915,30 @@
       }
       let t = cache.get(path);
       if (!t) {
+        // A boot prefetch may already own this request. Wait for it instead
+        // of issuing a second GET, then fall through to the cache-miss path
+        // below when it failed: a prefetch's failure must not drop the tab,
+        // this activate's own must (tabs.js drops it on a throw).
+        const pending = prefetching.get(path);
+        if (pending) await pending;
+        t = cache.get(path);
+        if (isStale()) return t ? t.content : "";
+      }
+      if (!t) {
         const data = await NB.api.getFile(path);
         if (isStale()) {
           // A newer activate() took over mid-fetch. Still seed the
           // cache (so the file is warm for its next activation) but
           // leave the display to the newer call.
-          const content = (data && data.content) || "";
-          cache.set(path, { content, editMode: false, savedContent: content,
-                            mtime: (data && data.mtime) || null });
-          return content;
+          return warmEntry(path, data).content;
         }
-        const content = (data && data.content) || "";
-        t = { content, editMode: false, savedContent: content, mtime: (data && data.mtime) || null };
-        cache.set(path, t);
-        if (NB.watcher) NB.watcher.noteOpened(path, t.mtime);
+        t = warmEntry(path, data);
       }
+      // Never paint over a wiped shell: a 401 mid-boot locks and clears the
+      // viewer, and a body that lands afterwards must not refill it -- not
+      // even as a return value a caller could render.
+      if (locked()) return "";
+      prefetchedOnly.delete(path);
       active = path;
       if (t.editMode) { NB.cmEditor.setValue(t.content); showEditor(); }
       else { showViewer(); render(); }
@@ -890,6 +946,19 @@
       NB.evt.emit("file:open", path);
       if (NB.mobile && NB.mobile.setTitle) NB.mobile.setTitle(path);
       return t.content;
+    },
+
+    /* Fetch `path` and warm the cache for it without painting: the network
+     * half of activate(), the same request and the same cache entry, plus
+     * the watcher baseline a real open seeds (boot-pipeline.md §5). Never
+     * sets active, renders, or emits file:open. Resolves false without a
+     * request when the shell is locked, and on any failure. */
+    async prefetch(path) {
+      if (!path || isSpecialPath(path) || locked()) return false;
+      if (cache.get(path)) return true;
+      const entry = await fetchInto(path);
+      if (entry) prefetchedOnly.add(path);
+      return !!entry;
     },
 
     /* Drop the cache for a closed tab. */
@@ -1555,6 +1624,12 @@
   NB.evt.on("hybrid:entered", () => { armIdleExit(); });
   NB.evt.on("hybrid:exited", () => { cancelIdleExit(); });
   NB.evt.on("config:changed", () => { armIdleExit(); });
+  // A lock wipes the shell, so a body only a prefetch warmed must not stay in
+  // memory: no tab owns it, and the tab model is cleared by the same event.
+  NB.evt.on("auth:locked", () => {
+    for (const path of prefetchedOnly) cache.delete(path);
+    prefetchedOnly.clear();
+  });
 
   /* --- keyboard scrolling ------------------------------------------- */
   /* Arrow Up/Down and Page Up/Down scroll the markdown content when the

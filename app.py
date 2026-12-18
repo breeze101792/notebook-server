@@ -1746,6 +1746,11 @@ def boot_state(cfg=None):
         "right_empty": right_empty,
         "sidebar_order": sidebar_order,
         "sidebar_hidden": sidebar_hidden,
+        # A server fact, not a config value: the client gates its boot on it
+        # before it asks /api/auth (which is what the flag saves a round trip
+        # for). Present on the locked render too, where the rest of `cfg` is
+        # defaults.
+        "auth_enabled": auth_enabled(),
         **_boot_workspaces(),
     }
 

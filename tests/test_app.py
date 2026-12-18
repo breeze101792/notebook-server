@@ -386,6 +386,33 @@ class TestIndexAndSeed(BaseTest):
         self.assertIn("<title>Secret Title</title>", authed)
         self.assertIn("--font-scale: 1.3", authed)
 
+    def test_boot_state_carries_the_auth_flag(self):
+        # boot-pipeline.md §3.1: <html data-auth> lets the client start its
+        # boot without asking /api/auth first. It is a server fact, not a
+        # config value, so it must survive the locked render that resets the
+        # rest of the shell to defaults.
+        self.assertFalse(nb.boot_state({})["auth_enabled"])
+        html = self.client.get("/").get_data(as_text=True)
+        self.assertIn('data-auth="off"', html)
+        import bcrypt as _bcrypt
+        with open(nb.AUTH_FILE, "w", encoding="utf-8") as f:
+            json.dump({
+                "secret": "x" * 64,
+                "admin_password_hash": _bcrypt.hashpw(
+                    b"admin-pw-secret", _bcrypt.gensalt(4)).decode(),
+            }, f)
+        locked = nb.app.test_client()
+        html = locked.get("/").get_data(as_text=True)
+        self.assertIn('data-auth="on"', html)
+        # The locked render still withholds the chrome it always withheld.
+        self.assertIn('data-role=""', html)
+        self.assertNotIn('id="session-bar"', html)
+        self.assertNotIn("data-workspaces=", html)
+        locked.post("/api/login", json={"password": "admin-pw-secret"})
+        html = locked.get("/").get_data(as_text=True)
+        self.assertIn('data-auth="on"', html)
+        self.assertIn('data-role="admin"', html)
+
     def test_spa_catch_all_also_paints_boot_state(self):
         # The catch-all route (e.g. /README.md) renders the same shell, so
         # a deep-link reload must not flash either.

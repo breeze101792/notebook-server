@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"{% if boot.workspace_id %} data-workspace="{{ boot.workspace_id }}"{% endif %}{% if boot.role is defined %} data-role="{{ boot.role or '' }}"{% endif %} style="--font-scale: {{ boot.font_scale }}; --side-panel-width: {{ boot.side_panel_width }}px; --aux-panel-width: {{ boot.aux_panel_width }}px;{% if boot.explorer_top_height %} --explorer-top-height: {{ boot.explorer_top_height }}px;{% endif %}">
+<html lang="en"{% if boot.workspace_id %} data-workspace="{{ boot.workspace_id }}"{% endif %}{% if boot.auth_enabled is defined %} data-auth="{{ 'on' if boot.auth_enabled else 'off' }}"{% endif %}{% if boot.role is defined %} data-role="{{ boot.role or '' }}"{% endif %} style="--font-scale: {{ boot.font_scale }}; --side-panel-width: {{ boot.side_panel_width }}px; --aux-panel-width: {{ boot.aux_panel_width }}px;{% if boot.explorer_top_height %} --explorer-top-height: {{ boot.explorer_top_height }}px;{% endif %}">
 {% from "_edit_window.html" import edit_header, edit_bar, edit_footer %}
 <head>
   <meta charset="utf-8">
@@ -2229,6 +2229,8 @@
              aria-modal="true" aria-labelledby="mobile-views-title" hidden></section>
 
     <div id="mobile-state" hidden></div>
+
+    <div id="mobile-loading" class="mobile-loading" role="status" aria-live="polite">Loading…</div>
 
   <!-- One template for the four full-screen viewers. lightbox.js clones it
        and assigns the ids each caller expects. -->

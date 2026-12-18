@@ -39,6 +39,12 @@ const BASE = "http://127.0.0.1:" + PORT;
 const ADMIN_PW = "admin-audit-pw";
 const VIEWER_PW = "viewer-audit-pw";
 
+// Every read that needs a session once auth is on (boot-pipeline.md §8
+// invariant 1). A locked boot must issue none of them.
+const GATED_READS = ["/api/config", "/api/tree", "/api/ls", "/api/file",
+  "/api/search", "/api/info", "/api/workspaces", "/api/graph",
+  "/api/workspace-state"];
+
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "nb-auth-export-"));
 const DATA = path.join(tmp, "notebook");
 const CONFIG = path.join(tmp, "config");
@@ -408,6 +414,143 @@ async function main() {
     {
       const r = await pageFetch(page, "/api/tree");
       check("reads are gated without a session (401)", r.status === 401, "status=" + r.status);
+    }
+
+    /* ---------------------------------------------------------------- */
+    section("2b. a locked boot issues no gated read");
+    {
+      // A fresh context with the service worker blocked, so the request log
+      // is the truth about what the client asked for (boot-pipeline.md §11):
+      // the worker would otherwise answer /api/* from its own cache.
+      const lctx = await browser.newContext({
+        viewport: { width: 1280, height: 800 },
+        serviceWorkers: "block",
+      });
+      const lpage = await lctx.newPage();
+      const gated = [];
+      const auths = [];
+      lpage.on("request", (r) => {
+        const u = new URL(r.url());
+        if (u.pathname === "/api/auth") auths.push(r.method());
+        if (GATED_READS.indexOf(u.pathname) >= 0) {
+          gated.push(r.method() + " " + u.pathname + u.search);
+        }
+      });
+      const lockErrors = [];
+      lpage.on("pageerror", (e) => lockErrors.push(String(e)));
+      await lpage.goto(BASE + "/", { waitUntil: "domcontentloaded" });
+      await waitLoginModal(lpage);
+      const locked = await lpage.evaluate(() => ({
+        locked: document.body.classList.contains("auth-locked"),
+        hint: document.documentElement.dataset.auth,
+        role: document.documentElement.dataset.role,
+        treeRows: document.querySelectorAll("#file-tree .tree-row").length,
+      }));
+      // One poll interval plus slack: the watcher used to start polling at
+      // module load, so this window is where a stray gated read would appear.
+      await lpage.waitForTimeout(6000);
+      check("locked boot: the shell says auth is on and carries no role",
+        locked.hint === "on" && locked.role === "", JSON.stringify(locked));
+      check("locked boot: the sign-in modal is up and the shell is locked",
+        locked.locked && locked.treeRows === 0, JSON.stringify(locked));
+      check("AC1: zero gated reads while the modal is up",
+        gated.length === 0, gated.join(", "));
+      check("AC14: one GET /api/auth on the locked boot",
+        auths.length === 1, auths.join(","));
+      check("locked boot: no uncaught page errors",
+        lockErrors.length === 0, lockErrors.join(" | "));
+      // The login reloads the page, so the same context then boots for real.
+      await login(lpage, ADMIN_PW);
+      await lpage.waitForFunction(
+        () => document.querySelector("#file-tree .tree-row"), null, { timeout: 20000 });
+      check("AC7: after login the boot runs its reads",
+        gated.indexOf("GET /api/config") >= 0 && gated.indexOf("GET /api/tree") >= 0,
+        gated.join(", "));
+      await lctx.close();
+    }
+
+    /* ---------------------------------------------------------------- */
+    section("2c. a 401 mid-boot aborts stage 3");
+    {
+      // Signed in, so the shell paints a role and the gate passes at first
+      // byte. The tree then answers 401 while /api/config is still in flight:
+      // the shell locks and wipes, and the boot must not restore or repaint
+      // over it -- not even from the body the stage-2a prefetch warmed.
+      const cctx = await browser.newContext({
+        viewport: { width: 1280, height: 800 },
+        serviceWorkers: "block",
+      });
+      const signedIn = await cctx.request.post(BASE + "/api/login",
+        { data: { password: ADMIN_PW } });
+      if (!signedIn.ok()) {
+        throw new Error("mid-boot login failed: " + signedIn.status());
+      }
+      const cpage = await cctx.newPage();
+      const cerrors = [];
+      cpage.on("pageerror", (e) => cerrors.push(String(e)));
+      await cpage.route("**/api/tree*", (route) => route.fulfill({
+        status: 401, contentType: "application/json",
+        body: JSON.stringify({ error: "Authentication required" }),
+      }));
+      await cpage.route("**/api/config*", async (route) => {
+        await new Promise((r) => setTimeout(r, 400));
+        await route.continue();
+      });
+      await cpage.goto(BASE + "/?file=Welcome.md");
+      await waitLoginModal(cpage);
+      await cpage.waitForTimeout(1200);
+      const mid = await cpage.evaluate(() => ({
+        locked: document.body.classList.contains("auth-locked"),
+        modal: !document.getElementById("auth-overlay").hidden,
+        viewer: document.getElementById("viewer-content").innerHTML.length,
+        rows: document.querySelectorAll("#file-tree .tree-row").length,
+        tabs: window.NB && window.NB.tabs ? window.NB.tabs.getOpen().length : -1,
+        watching: window.NB && window.NB.watcher ? window.NB.watcher.state() : "",
+      }));
+      check("AC11: the 401 locks the shell and raises the modal",
+        mid.locked && mid.modal, JSON.stringify(mid));
+      check("AC11: nothing repaints the wiped shell",
+        mid.viewer === 0 && mid.rows === 0 && mid.tabs === 0, JSON.stringify(mid));
+      check("AC11: an aborted boot leaves the watcher stopped",
+        mid.watching === "off", mid.watching);
+      check("AC11: no uncaught page errors", cerrors.length === 0, cerrors.join(" | "));
+      await cctx.close();
+    }
+
+    /* ---------------------------------------------------------------- */
+    section("2d. a gated-out phone boot still closes its hold");
+    {
+      // endBoot() must run when the gate stops the boot, or the phone's
+      // boot-hold timer (8 s) would paint "Can't reach the server" over the
+      // sign-in screen (boot-pipeline.md §3.2, AC8).
+      const pctx = await browser.newContext({
+        viewport: { width: 390, height: 844 },
+        isMobile: true,
+        hasTouch: true,
+        deviceScaleFactor: 2,
+        serviceWorkers: "block",
+      });
+      const ppage = await pctx.newPage();
+      const gated = [];
+      ppage.on("request", (r) => {
+        const u = new URL(r.url());
+        if (GATED_READS.indexOf(u.pathname) >= 0) gated.push(u.pathname);
+      });
+      await ppage.goto(BASE + "/", { waitUntil: "domcontentloaded" });
+      await waitLoginModal(ppage);
+      await ppage.waitForTimeout(9000);
+      const hold = await ppage.evaluate(() => ({
+        locked: document.body.classList.contains("auth-locked"),
+        modal: !document.getElementById("auth-overlay").hidden,
+        state: document.getElementById("mobile-state").hidden,
+        loading: document.getElementById("mobile-loading").hidden,
+      }));
+      check("AC8: the hold's failure card never replaces the sign-in screen",
+        hold.locked && hold.modal && hold.state === true && hold.loading === true,
+        JSON.stringify(hold));
+      check("AC8: the gated-out phone boot issued no gated read",
+        gated.length === 0, gated.join(", "));
+      await pctx.close();
     }
 
     {

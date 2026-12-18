@@ -47,6 +47,10 @@
   let pollTimer = null;                 // active when native isn't available
   let watchedRoot = null;              // user-visible label, for the UI button
   let nativeHandle = null;             // the directory handle we're observing
+  // Set by arm() once the boot has settled. Nothing polls, and nothing
+  // refreshes the tree on focus, before it: a poll is a gated read, so the
+  // boot's auth gate and config have to answer first (boot-pipeline.md §3).
+  let armed = false;
 
   /* --- public API ----------------------------------------------------- */
 
@@ -102,15 +106,28 @@
           if (e && e.name === "AbortError") return;
         }
       }
-      startPolling_();
+      startPolling_(true);
     },
 
     /* Start just the polling fallback -- no permission prompt, no
-     * native observer. This is the auto-started default at app load.
-     * A no-op if anything is already running. */
+     * native observer. A no-op if anything is already running. */
     startPolling() {
       if (watching || pollTimer) return;
-      startPolling_();
+      startPolling_(true);
+    },
+
+    /* Mark the boot settled and start change detection. Nothing polls and
+     * nothing refreshes the tree on focus before this, because both are
+     * gated reads and the boot's gate and config have to answer first. The
+     * first poll is one POLL_MS later, so it cannot race the boot's own
+     * requests. app.js disables the poller directly after arming when the
+     * user saved watching off; `armed` stays set, so the focus catch-up
+     * keeps working for that user too. */
+    arm() {
+      if (armed) return;
+      armed = true;
+      if (watching || pollTimer) return;
+      startPolling_(false);
     },
 
     disable() {
@@ -177,17 +194,18 @@
   }
 
   /* --- polling fallback ---------------------------------------------- */
-  function startPolling_() {
+  function startPolling_(immediate) {
     pollTimer = setInterval(pollOnce, POLL_MS);
     watching = false;
     watchedRoot = null;
-    // First tick immediately so the UI feels alive, but on a macrotask.
-    // watcher.js is deferred and loads *before* sidebar.js (which creates
-    // NB.sidebar), so a synchronous pollOnce() here has refreshTree()
-    // bail on the missing NB.sidebar and drops the first tree check. A
-    // setTimeout(0) runs after every deferred script has evaluated, so
-    // the sidebar exists by the time this first tick fires.
-    setTimeout(pollOnce, 0);
+    // An explicit start (the Settings toggle, a resume after a hidden tab)
+    // also ticks once on a macrotask so the UI feels alive. watcher.js is
+    // deferred and loads *before* sidebar.js (which creates NB.sidebar), so
+    // a synchronous pollOnce() here has refreshTree() bail on the missing
+    // NB.sidebar and drops the first tree check. A setTimeout(0) runs after
+    // every deferred script has evaluated, so the sidebar exists by then.
+    // arm() passes false: its first tick is the interval's own.
+    if (immediate) setTimeout(pollOnce, 0);
   }
 
   async function pollOnce() {
@@ -232,6 +250,7 @@
    * records (e.g. a git checkout creating many files at once) coalesces
    * into a single fetch. */
   async function refreshTree() {
+    if (!armed) return;                  // no read before the boot arms it
     if (!NB.sidebar || typeof NB.sidebar.getTree !== "function" ||
         typeof NB.sidebar.refresh !== "function") return;
     let fresh;
@@ -275,9 +294,10 @@
    * tree check on focus (the same cheap JSON compare) makes a file
    * created or renamed on disk show up the moment the user looks. No
    * listener while native observing -- the observer is already push-based
-   * and refreshTreeSoon() fires on its records. */
+   * and refreshTreeSoon() fires on its records. Nor before boot has armed
+   * change detection: that catch-up is a gated read too. */
   window.addEventListener("focus", () => {
-    if (watching) return;
+    if (!armed || watching) return;
     refreshTree();
   });
 
@@ -307,9 +327,9 @@
       // permission was revoked while hidden, fall back to polling so
       // change detection keeps working.
       Promise.resolve(observer.observe(nativeHandle, { recursive: true }))
-        .catch(() => { watching = false; startPolling_(); });
+        .catch(() => { watching = false; startPolling_(true); });
     } else if (mode === "polling") {
-      startPolling_();   // immediate first tick covers time spent away
+      startPolling_(true);   // immediate first tick covers time spent away
     }
   });
 
@@ -321,18 +341,26 @@
     rekeyPathMap(selfSaveUntil, from, to);
   });
 
+  // A 401 (or an explicit sign-out) wipes the shell: stop polling at once, or
+  // every tick keeps asking gated reads behind the sign-in modal. `armed` goes
+  // with it, so the focus catch-up stays quiet too; a fresh login reloads the
+  // page, which arms the watcher again.
+  NB.evt.on("auth:locked", () => {
+    armed = false;
+    watcher.disable();
+  });
+
   NB.watcher = watcher;
 
-  /* --- auto-start the polling fallback --------------------------------
-   * External file-change detection is on by default: every 5s we check
-   * whether the file tree changed (refreshing the sidebar when a note
-   * was added / renamed / deleted elsewhere) and re-check any file in
-   * the viewer's cache via a conditional GET. The tree check is one
-   * small fetch per tick even with nothing open -- that's what lets a
-   * new note appear in the sidebar without a page reload. Users who
-   * want push-style native notifications (no polling, no network) can
-   * grant folder access via the "Enable" button in Settings -- that
-   * upgrades them to the FileSystemObserver path and tears down the
-   * poller. */
-  watcher.startPolling();
+  /* Change detection starts when app.js arms it, not here: every tick is a
+   * gated read, so nothing may poll before the boot's auth gate has passed
+   * and the saved `watchEnabled` choice is known (boot-pipeline.md §2, §3).
+   * External file-change detection is still on by default: every 5s we check
+   * whether the file tree changed (refreshing the sidebar when a note was
+   * added / renamed / deleted elsewhere) and re-check any file in the
+   * viewer's cache via a conditional GET -- that's what lets a new note
+   * appear in the sidebar without a page reload. Users who want push-style
+   * native notifications (no polling, no network) can grant folder access via
+   * the "Enable" button in Settings -- that upgrades them to the
+   * FileSystemObserver path and tears down the poller. */
 })();

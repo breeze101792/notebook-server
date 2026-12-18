@@ -8639,6 +8639,7 @@ body[data-theme="light"] #dw-designer-overlay {
 #side-panel .tree-more,
 :where(#aux-panel) .tree-more { display: none; }
 #mobile-home[hidden] { display: none; }
+#mobile-loading { display: none; }
 
 /* Phone shell: narrow windows, or a coarse pointer up to tablet size
  * (the second arm carries a phone in landscape). */
@@ -8753,6 +8754,7 @@ body[data-theme="light"] #dw-designer-overlay {
   body.auth-locked #mobile-more,
   body.auth-locked #hybrid-toggle { display: none; }
   body.auth-locked #mobile-home { display: none; }
+  body.auth-locked #mobile-loading { display: none; }
 
   /* ---- one-column layout ------------------------------------------ */
   /* Sides are a desktop concept: the right rail and the aux panel have no
@@ -9278,6 +9280,24 @@ body[data-theme="light"] #dw-designer-overlay {
     text-overflow: ellipsis;
   }
   .mobile-home-sep { border-top: 1px solid var(--border); margin: 12px 4px; }
+
+  /* The boot hold: one muted line in the content column until the boot
+   * restore settles. Opaque, so a half-painted reader cannot show through.
+   * The id selector is required: the desktop `#mobile-loading { display: none }`
+   * outranks a class and would keep the card off the phone too. */
+  #mobile-loading {
+    position: fixed;
+    inset: var(--topbar-h) 0 calc(var(--m-rail-h) + env(safe-area-inset-bottom)) 0;
+    z-index: var(--z-chrome);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--bg);
+    font-size: var(--text-sm);
+    line-height: var(--lh-snug);
+    color: var(--text-muted);
+  }
+  #mobile-loading[hidden] { display: none; }
 
   /* ---- failure / not-found state --------------------------------- */
   #mobile-state {

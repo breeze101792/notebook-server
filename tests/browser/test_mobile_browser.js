@@ -294,6 +294,458 @@ async function main() {
       await ctx.close();
     }
 
+    // --- Boot pipeline (docs/architecture/boot-pipeline.md §2-§5) ----
+    // The note the first byte names must not wait for the tree, both shells
+    // must issue the same requests, and one boot is one /api/auth.
+    const BOOT_API = ["/api/auth", "/api/config", "/api/tree", "/api/file"];
+    const apiLog = (page, into) => {
+      page.on("request", (r) => {
+        const u = new URL(r.url());
+        if (u.pathname.indexOf("/api/") !== 0) return;
+        into.push({ method: r.method(), path: u.pathname, search: u.search,
+          at: Date.now() });
+      });
+      page.on("response", (r) => {
+        const u = new URL(r.url());
+        if (u.pathname.indexOf("/api/") !== 0) return;
+        const hit = into.filter((e) => e.path === u.pathname && !e.answeredAt);
+        if (hit.length) hit[0].answeredAt = Date.now();
+      });
+    };
+    // The pipeline's own request set: what both shells must issue for the
+    // same workspace state, without the desktop's sync traffic.
+    const bootSet = (log) => log
+      .filter((e) => BOOT_API.indexOf(e.path) >= 0)
+      .map((e) => e.method + " " + e.path)
+      .sort();
+    const setConfigOnlyState = async (activeFile) => {
+      const state = {
+        sessions: [{ id: "main", name: "Main", openFiles: [activeFile],
+          activeFile }],
+        activeSessionId: "main",
+        pinnedFiles: [], openFiles: [activeFile], activeFile,
+        lastFile: null, recentFiles: [], bookmarks: [], pinnedFolders: [],
+      };
+      const base = (await (await fetch(BASE + "/api/workspace-state?id=default"))
+        .json()).state || {};
+      const res = await fetch(BASE + "/api/workspace-state", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: "default", state, base }),
+      });
+      if (!res.ok) throw new Error("config-only state setup failed: " + res.status);
+    };
+
+    {
+      const ctx = await browser.newContext({
+        viewport: { width: 1280, height: 800 },
+        serviceWorkers: "block",
+      });
+      const page = await ctx.newPage();
+      const log = [];
+      apiLog(page, log);
+      // Hold the tree well past the note: the paint must not wait for it.
+      await page.route("**/api/tree*", async (route) => {
+        await new Promise((r) => setTimeout(r, 1500));
+        await route.continue();
+      });
+      await page.goto(BASE + "/?file=Welcome.md");
+      await page.waitForFunction(
+        () => /Phone reader smoke test/.test(
+          document.getElementById("viewer-content").textContent),
+        null, { timeout: 20000 });
+      const paintAt = Date.now();
+      const treeEntry = () => log.find((e) => e.path === "/api/tree");
+      const configEntry = () => log.find((e) => e.path === "/api/config");
+      const fileEntries = () => log.filter(
+        (e) => e.path === "/api/file" && e.search.indexOf("Welcome.md") >= 0);
+      check("AC2 desktop: the note body lands before the tree response",
+        !!treeEntry() && !!treeEntry().answeredAt &&
+        !!fileEntries()[0] && !!fileEntries()[0].answeredAt &&
+        fileEntries()[0].answeredAt < treeEntry().answeredAt,
+        JSON.stringify({ file: fileEntries()[0],
+          treeAnswered: treeEntry().answeredAt }));
+      // §2: the paint waits max(config, tree, prefetch) -- the tree is the
+      // last of the three, so the paint follows it at once rather than
+      // adding the note's own hop.
+      check("AC2 desktop: the paint follows the tree, one hop after config",
+        !!treeEntry().answeredAt &&
+        paintAt >= treeEntry().answeredAt - 100 &&
+        paintAt - treeEntry().answeredAt < 750,
+        JSON.stringify({ paintAt, treeAnswered: treeEntry().answeredAt }));
+      check("AC2 desktop: config, tree and the note start together",
+        !!configEntry() && !!treeEntry() && fileEntries().length > 0 &&
+        Math.abs(fileEntries()[0].at - configEntry().at) < 250 &&
+        Math.abs(fileEntries()[0].at - treeEntry().at) < 250,
+        JSON.stringify({ cfg: configEntry() && configEntry().at,
+          tree: treeEntry() && treeEntry().at,
+          file: fileEntries()[0] && fileEntries()[0].at }));
+      await page.waitForFunction(
+        () => window.NB.tabs.getActive() === "Welcome.md", null, { timeout: 10000 });
+      await page.waitForTimeout(400);
+      check("AC4 desktop: one GET /api/file for the deep-linked note",
+        fileEntries().filter((e) => e.search.indexOf("ifModifiedSince") < 0).length === 1,
+        JSON.stringify(fileEntries().map((e) => e.search)));
+      check("AC14 desktop: one GET /api/auth per boot",
+        log.filter((e) => e.path === "/api/auth").length === 1,
+        String(log.filter((e) => e.path === "/api/auth").length));
+      // The watcher is armed by the boot, so its first poll lands one poll
+      // interval later -- not during the boot.
+      const treeFetches = () => log.filter((e) => e.path === "/api/tree").length;
+      check("AC12 desktop: no watcher poll during the boot", treeFetches() === 1,
+        String(treeFetches()));
+      await page.waitForTimeout(6000);
+      check("AC12 desktop: the first poll follows the boot by one interval",
+        treeFetches() === 2,
+        "tree fetches=" + treeFetches());
+      await ctx.close();
+    }
+
+    let configOnlySet = null;
+    {
+      // AC3: with no note known at first byte, the file request starts on the
+      // config response -- not on the tree, which is held past it.
+      await setConfigOnlyState("Second.md");
+      const ctx = await browser.newContext({
+        viewport: { width: 1280, height: 800 },
+        serviceWorkers: "block",
+      });
+      const page = await ctx.newPage();
+      const log = [];
+      apiLog(page, log);
+      await page.route("**/api/tree*", async (route) => {
+        await new Promise((r) => setTimeout(r, 1500));
+        await route.continue();
+      });
+      await page.goto(BASE + "/");
+      await page.waitForFunction(
+        () => window.NB && window.NB.tabs && window.NB.tabs.getActive() === "Second.md",
+        null, { timeout: 20000 });
+      await page.waitForFunction(
+        () => /Another root note/.test(
+          document.getElementById("viewer-content").textContent),
+        null, { timeout: 20000 });
+      const paintAt = Date.now();
+      const configEntry = log.find((e) => e.path === "/api/config");
+      const treeEntry = log.find((e) => e.path === "/api/tree");
+      const fileEntry = log.filter((e) => e.path === "/api/file")
+        .find((e) => e.search.indexOf("Second.md") >= 0);
+      check("AC3: the config-only candidate is prefetched",
+        !!fileEntry, JSON.stringify(log.map((e) => e.path)));
+      check("AC3: the file request starts when config lands, not after the tree",
+        !!fileEntry && !!configEntry && !!treeEntry &&
+        !!configEntry.answeredAt && fileEntry.at >= configEntry.answeredAt &&
+        fileEntry.at > treeEntry.at,
+        JSON.stringify({ file: fileEntry && fileEntry.at,
+          cfgAnswered: configEntry && configEntry.answeredAt,
+          treeAt: treeEntry && treeEntry.at }));
+      check("AC3: the note body lands before the tree response",
+        !!fileEntry && !!fileEntry.answeredAt && !!treeEntry &&
+        !!treeEntry.answeredAt &&
+        fileEntry.answeredAt < treeEntry.answeredAt,
+        JSON.stringify({ file: fileEntry && fileEntry.answeredAt,
+          tree: treeEntry && treeEntry.answeredAt }));
+      check("AC3: the paint follows the tree rather than adding a third hop",
+        !!treeEntry && !!treeEntry.answeredAt &&
+        paintAt >= treeEntry.answeredAt - 100 &&
+        paintAt - treeEntry.answeredAt < 750,
+        JSON.stringify({ paintAt, treeAnswered: treeEntry && treeEntry.answeredAt }));
+      check("AC4: the config-only prefetch is not refetched on activate",
+        log.filter((e) => e.path === "/api/file" &&
+          e.search.indexOf("Second.md") >= 0 &&
+          e.search.indexOf("ifModifiedSince") < 0).length === 1,
+        JSON.stringify(log.filter((e) => e.path === "/api/file")
+          .map((e) => e.search)));
+      configOnlySet = bootSet(log);
+      await ctx.close();
+    }
+
+    {
+      // AC6: a failed tree fetch still opens the prefetched note. The note is
+      // the session's active tab, so the restore path opens it; a deep link
+      // would be refused by openDeepLink's own tree guard (§4, unchanged).
+      await setConfigOnlyState("Second.md");
+      const ctx = await browser.newContext({
+        viewport: { width: 1280, height: 800 },
+        serviceWorkers: "block",
+      });
+      const page = await ctx.newPage();
+      const pageErrors = [];
+      page.on("pageerror", (e) => pageErrors.push(String(e)));
+      await page.route("**/api/tree*", (route) => route.abort());
+      await page.goto(BASE + "/");
+      await page.waitForFunction(
+        () => /Another root note/.test(
+          document.getElementById("viewer-content").textContent),
+        null, { timeout: 20000 });
+      const s = await page.evaluate(() => ({
+        active: window.NB.tabs.getActive(),
+        open: window.NB.tabs.getOpen(),
+        rows: document.querySelectorAll("#file-tree .tree-row").length,
+      }));
+      check("AC6: the note opens with a failed tree fetch",
+        s.active === "Second.md" && s.open.indexOf("Second.md") >= 0,
+        JSON.stringify(s));
+      check("AC6: the failed tree leaves no rows and no page error",
+        s.rows === 0 && pageErrors.length === 0,
+        "rows=" + s.rows + " errors=" + pageErrors.join(" | "));
+      await ctx.close();
+    }
+
+    {
+      // AC9: a special tab id is never a prefetch candidate, not even as a
+      // deep link (§4: "a special tab is never a candidate").
+      const ctx = await browser.newContext({
+        viewport: { width: 1280, height: 800 },
+        serviceWorkers: "block",
+      });
+      const page = await ctx.newPage();
+      const log = [];
+      apiLog(page, log);
+      const special = encodeURIComponent("§graph");
+      await page.goto(BASE + "/?file=" + special);
+      await page.waitForFunction(
+        () => document.querySelector("#file-tree .tree-row"), null, { timeout: 20000 });
+      await page.waitForTimeout(400);
+      const asked = log.filter((e) => e.path === "/api/file" &&
+        decodeURIComponent(e.search).indexOf("§graph") >= 0);
+      check("AC9: a special tab id is never prefetched",
+        asked.length === 0, JSON.stringify(asked.map((e) => e.search)));
+      await ctx.close();
+    }
+
+    {
+      // AC14 + AC15 on the phone: one /api/auth per boot (the drawer and the
+      // settings sheet reuse it), and the same request set a desktop boot of
+      // the same workspace state issues.
+      await setConfigOnlyState("Second.md");
+      const ctx = await browser.newContext({
+        viewport: { width: 390, height: 844 },
+        isMobile: true,
+        hasTouch: true,
+        deviceScaleFactor: 2,
+        serviceWorkers: "block",
+      });
+      const page = await ctx.newPage();
+      const log = [];
+      apiLog(page, log);
+      await page.goto(BASE + "/");
+      await page.waitForFunction(
+        () => /Another root note/.test(
+          document.getElementById("viewer-content").textContent),
+        null, { timeout: 20000 });
+      check("AC15 phone: the phone issues the desktop's request set",
+        JSON.stringify(bootSet(log)) === JSON.stringify(configOnlySet),
+        JSON.stringify(bootSet(log)) + " vs " + JSON.stringify(configOnlySet));
+      const authReads = () => log.filter((e) => e.path === "/api/auth").length;
+      check("AC14 phone: the boot makes one GET /api/auth",
+        authReads() === 1, String(authReads()));
+      // A user-opened surface re-probes on purpose (a live check, not the
+      // boot's cached answer), so each open adds exactly one.
+      await openDrawer(page);
+      const afterDrawer = authReads();
+      check("phone: opening the drawer adds one live auth read",
+        afterDrawer === 2, String(afterDrawer));
+      await page.evaluate(() => window.NB.mobile.openSettings());
+      await page.waitForFunction(
+        () => !document.getElementById("mobile-settings").hidden,
+        null, { timeout: 5000 });
+      await page.waitForTimeout(400);
+      check("phone: opening Settings adds one live auth read",
+        authReads() === 3, String(authReads()));
+      await page.evaluate(() => window.NB.mobile.closeTopLayer());
+      await ctx.close();
+    }
+
+    {
+      // docs/ui/mobile-boot-paint.md §9: the card's computed style, which no
+      // jsdom run can see (jsdom has no media query engine).
+      const ctx = await browser.newContext({
+        viewport: { width: 390, height: 844 },
+        isMobile: true,
+        hasTouch: true,
+        deviceScaleFactor: 2,
+        serviceWorkers: "block",
+      });
+      const page = await ctx.newPage();
+      await page.goto(BASE + "/");
+      await bootApp(page);
+      const card = await page.evaluate(() => {
+        const el = document.getElementById("mobile-loading");
+        const state = document.getElementById("mobile-state");
+        const read = () => {
+          const cs = getComputedStyle(el);
+          const r = el.getBoundingClientRect();
+          return {
+            display: cs.display, position: cs.position,
+            zIndex: Number(cs.zIndex), top: Math.round(r.top),
+            bottom: Math.round(r.bottom),
+            animation: cs.animationName, transition: cs.transitionDuration,
+            background: cs.backgroundColor,
+          };
+        };
+        const wasHidden = el.hidden;
+        el.hidden = true;
+        const hiddenDisplay = getComputedStyle(el).display;
+        el.hidden = false;
+        const shown = read();
+        document.body.classList.add("auth-locked");
+        const lockedDisplay = getComputedStyle(el).display;
+        document.body.classList.remove("auth-locked");
+        el.hidden = wasHidden;
+        return {
+          hiddenDisplay, shown, lockedDisplay,
+          stateZ: Number(getComputedStyle(state).zIndex),
+          topbar: Math.round(document.getElementById("topbar").getBoundingClientRect().height),
+          rail: Math.round(document.getElementById("activity-bar").getBoundingClientRect().height),
+          vh: window.innerHeight,
+          text: el.textContent,
+          role: el.getAttribute("role"),
+          live: el.getAttribute("aria-live"),
+          controls: el.querySelectorAll("button, a, input, select, textarea").length,
+        };
+      });
+      check("AC2/AC7 phone: the card is a fixed flex box spanning the column",
+        card.shown.display === "flex" && card.shown.position === "fixed" &&
+        Math.abs(card.shown.top - card.topbar) <= 1 &&
+        Math.abs(card.vh - card.shown.bottom - card.rail) <= 2,
+        JSON.stringify(card.shown));
+      check("AC2/AC7 phone: [hidden] computes to display none",
+        card.hiddenDisplay === "none", card.hiddenDisplay);
+      check("AC8 phone: the card sits below the failure card",
+        card.shown.zIndex < card.stateZ, card.shown.zIndex + " vs " + card.stateZ);
+      check("AC9 phone: body.auth-locked hides the card",
+        card.lockedDisplay === "none", card.lockedDisplay);
+      check("AC14 phone: nothing on the card moves",
+        card.shown.animation === "none" &&
+        /^[\d.]+s(?:, [\d.]+s)*$/.test(card.shown.transition) &&
+        card.shown.transition.split(",").every((d) => parseFloat(d) === 0),
+        card.shown.animation + " / " + card.shown.transition);
+      check("AC2/AC13 phone: the card reads Loading… with the status role",
+        card.text === "Loading\u2026" && card.role === "status" &&
+        card.live === "polite" && card.controls === 0,
+        JSON.stringify({ text: card.text, role: card.role, live: card.live }));
+      await ctx.close();
+    }
+
+    {
+      // AC6: the desktop shell never displays the card, hidden or not.
+      const ctx = await browser.newContext({
+        viewport: { width: 1280, height: 800 },
+        serviceWorkers: "block",
+      });
+      const page = await ctx.newPage();
+      await page.goto(BASE + "/");
+      await bootApp(page);
+      const display = await page.evaluate(() => {
+        const el = document.getElementById("mobile-loading");
+        const wasHidden = el.hidden;
+        el.hidden = true;
+        const hidden = getComputedStyle(el).display;
+        el.hidden = false;
+        const shown = getComputedStyle(el).display;
+        el.hidden = wasHidden;
+        return { hidden, shown };
+      });
+      check("AC6 desktop: the card never displays",
+        display.hidden === "none" && display.shown === "none",
+        JSON.stringify(display));
+      await ctx.close();
+    }
+
+    {
+      // §9's real flash proof: a poller installed before any script records
+      // the first moment Home becomes visible. With the note body held 1.5 s
+      // the record must stay empty and the reader must paint after it.
+      const ctx = await browser.newContext({
+        viewport: { width: 390, height: 844 },
+        isMobile: true,
+        hasTouch: true,
+        deviceScaleFactor: 2,
+        serviceWorkers: "block",
+      });
+      const page = await ctx.newPage();
+      await page.addInitScript(() => {
+        window.__bootRecord = { home: [], note: 0 };
+        let ticks = 0;
+        const sample = () => {
+          const home = document.getElementById("mobile-home");
+          if (home && !home.hidden && home.getBoundingClientRect().height > 0) {
+            window.__bootRecord.home.push(Date.now());
+          }
+          const vc = document.getElementById("viewer-content");
+          if (vc && /Phone reader smoke test/.test(vc.textContent)) {
+            window.__bootRecord.note++;
+          }
+          if (++ticks < 400) setTimeout(sample, 10);
+        };
+        setTimeout(sample, 0);
+      });
+      await page.route("**/api/file*", async (route) => {
+        await new Promise((r) => setTimeout(r, 1500));
+        await route.continue();
+      });
+      await page.goto(BASE + "/?file=Welcome.md");
+      await page.waitForFunction(
+        () => /Phone reader smoke test/.test(
+          document.getElementById("viewer-content").textContent),
+        null, { timeout: 20000 });
+      const record = await page.evaluate(() => window.__bootRecord);
+      check("AC1/AC3 phone: Home never becomes visible during the boot",
+        record.home.length === 0, String(record.home.length));
+      check("AC1/AC3 phone: the reader paints after the held body",
+        record.note > 0, String(record.note));
+      await ctx.close();
+    }
+
+    {
+      // §6 of the boot-paint spec: a desktop boot rotated into the phone shell
+      // before stage 3 settles still shows the card, not Home.
+      const ctx = await browser.newContext({
+        viewport: { width: 1280, height: 800 },
+        serviceWorkers: "block",
+      });
+      const page = await ctx.newPage();
+      let releaseConfig = null;
+      const held = new Promise((resolve) => { releaseConfig = resolve; });
+      await page.route("**/api/config*", async (route) => {
+        await held;
+        await route.continue();
+      });
+      await page.goto(BASE + "/?file=Welcome.md");
+      await page.waitForFunction(() => !!(window.NB && window.NB.mobile),
+        null, { timeout: 20000 });
+      await page.setViewportSize({ width: 390, height: 844 });
+      // The mode flip goes through mobile.js's 150 ms resize debounce, so wait
+      // for the card itself, not just for the CSS token.
+      await page.waitForFunction(() => {
+        const el = document.getElementById("mobile-loading");
+        return el && !el.hidden;
+      }, null, { timeout: 8000 });
+      const mid = await page.evaluate(() => ({
+        home: document.getElementById("mobile-home").hidden,
+        card: document.getElementById("mobile-loading").hidden,
+        mode: getComputedStyle(document.documentElement)
+          .getPropertyValue("--ui-mode").trim(),
+      }));
+      check("rotate desktop -> phone mid-boot: the card shows, not Home",
+        mid.mode === "phone" && mid.home === true && mid.card === false,
+        JSON.stringify(mid));
+      releaseConfig();
+      await page.waitForFunction(
+        () => /Phone reader smoke test/.test(
+          document.getElementById("viewer-content").textContent),
+        null, { timeout: 20000 });
+      const after = await page.evaluate(() => ({
+        active: window.NB.tabs.getActive(),
+        home: document.getElementById("mobile-home").hidden,
+        card: document.getElementById("mobile-loading").hidden,
+      }));
+      check("rotate desktop -> phone mid-boot: the note paints once it settles",
+        after.active === "Welcome.md" && after.card === true &&
+        after.home === true, JSON.stringify(after));
+      await ctx.close();
+    }
+
     // --- Phone portrait and landscape ------------------------------
     const phoneSizes = [
       { name: "390x844", width: 390, height: 844 },
