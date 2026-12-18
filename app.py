@@ -2239,7 +2239,7 @@ def set_config():
             _read_stored_config()
             for key in _CONFIG_STATE_KEYS + _WORKSPACE_SCOPED_CONFIG_KEYS:
                 data.pop(key, None)
-            atomic_write(CONFIG_FILE, json.dumps(data, indent=2))
+            atomic_write(CONFIG_FILE, json.dumps(data, indent=2, sort_keys=True))
     except (OSError, ValueError) as exc:
         return err("Could not write config: %s" % exc, 500,
                    code="write_failed")
