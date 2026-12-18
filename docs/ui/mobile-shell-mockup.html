@@ -119,6 +119,11 @@ h1{font-size:24px;margin:0 0 6px}.lede{color:#9aa0ad;margin:0 0 22px;max-width:7
 .rail.has-glyphs button{display:grid;place-items:center;padding:0}
 .rail .g{width:var(--icon-lg);height:var(--icon-lg);display:block;color:inherit}
 .more-sheet .grab{width:36px;height:4px;flex:0 0 4px;margin:var(--space-2) auto var(--space-1);border-radius:var(--radius-pill);background:var(--border)}
+/* The grabber and the head are the drag handle: a downward drag of a quarter
+   of the sheet closes it (mobile-more-sheet.md §4.1). A still board cannot
+   show the gesture, so the handle is drawn at rest except on board 8a, which
+   freezes one frame of the follow. */
+.more-sheet.is-dragging{transform:translateY(25%);transition:none}
 .more-head{height:52px;flex:0 0 52px;display:flex;align-items:center;padding:0 6px 0 var(--space-4);border-bottom:1px solid var(--border)}
 .more-head h2{flex:1 1 auto;margin:0;font:600 16px/1.25 var(--font-ui);letter-spacing:0;text-transform:none;color:var(--text-primary)}
 .more-head .close{margin-left:auto;width:44px;height:44px;display:grid;place-items:center;border:0;background:transparent;color:var(--text-muted);font-size:24px;line-height:1}
@@ -972,6 +977,52 @@ h1{font-size:24px;margin:0 0 6px}.lede{color:#9aa0ad;margin:0 0 22px;max-width:7
       Views group lists the three views that are not on the rail — Search, Tabs, Tags — and the App group
       lists Settings and, when signed in, Sign out: five rows and two labels in 346.2, so the sheet is 414.2
       (grabber 16 + header 52 + body 346.2) under the 560 cap and does not scroll.</p>
+  </section>
+
+  <section class="sec">
+    <h2>8a · More sheet mid-drag — the grabber follows the finger</h2>
+    <div class="gallery">
+      <div class="phone">
+        <div class="status"><span>9:41</span><span>▮▮▮</span></div>
+        <div class="top"><span class="chip">▦ Lab notebook</span><button class="back">←</button><span class="title">I2C bus notes</span><button class="icon">＋</button><button class="icon">⋯</button></div>
+        <div class="body"><div class="prose">
+          <h1>I2C bus notes</h1>
+          <p>The bus runs at 400 kHz. Pull-ups are 4.7 kΩ on both lines.</p>
+          <h2>Timing</h2>
+          <p>Use <code>t_low</code> and <code>t_high</code> from the scope capture, not the datasheet typicals.</p>
+        </div></div>
+        <div class="rail has-glyphs">
+          <button type="button" aria-label="Explorer" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-explorer"/></svg></button>
+          <button type="button" class="active" aria-label="Sessions" aria-pressed="true"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-session"/></svg></button>
+          <button type="button" aria-label="Pinned folders" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-pin"/></svg></button>
+          <button type="button" aria-label="Bookmarks" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-bookmark"/></svg></button>
+          <button type="button" aria-label="Recent files" aria-pressed="false"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-clock"/></svg></button>
+          <button type="button" class="more" aria-label="More views" aria-haspopup="dialog" aria-expanded="true" title="More views"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-menu"/></svg></button>
+        </div>
+        <div class="scrim"></div>
+        <div class="sheet more-sheet is-dragging" role="dialog" aria-modal="true" aria-labelledby="more-title-drag">
+          <div class="grab" aria-hidden="true"></div>
+          <div class="more-head"><h2 id="more-title-drag">More</h2><button type="button" class="close" aria-label="Close">×</button></div>
+          <div class="more-body">
+            <div class="more-group">Views</div>
+            <button type="button" class="more-row"><span class="more-icon"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-search"/></svg></span><span class="more-label">Search</span></button>
+            <button type="button" class="more-row"><span class="more-icon"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-tabs"/></svg></span><span class="more-label">Tabs</span></button>
+            <button type="button" class="more-row"><span class="more-icon"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-tag"/></svg></span><span class="more-label">Tags</span></button>
+            <div class="more-group">App</div>
+            <button type="button" class="more-row"><span class="more-icon"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-settings"/></svg></span><span class="more-label">Settings</span></button>
+            <button type="button" class="more-row is-danger"><span class="more-icon"><svg class="g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-logout"/></svg></span><span class="more-label">Sign out</span></button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="foot-note">One frame of the follow, not an animation: the sheet sits a quarter of its own height
+      (25 % of 414.2 ≈ 103.5) below rest, which is the point where a release commits. The sheet tracks the
+      pointer with an inline transform and no transition, so no easing is drawn; its bottom edge is simply
+      clipped by the frame. Nothing else moves — the grabber and the header keep their 52 px band and the
+      × its 44 px target, the rows keep their 52, the scrim stays .45, and the rail is still covered, so
+      More keeps <code>aria-expanded="true"</code> and no open face. A release under the threshold puts the
+      sheet back at rest; at or past it, the sheet closes through the same path as the × — one history
+      step, focus back on More.</p>
   </section>
 
   <p class="foot-note">Static boards. Drawer, sheet and history behaviour is described in

@@ -382,7 +382,7 @@ No server change; no config key is added.
 |---|---|
 | One scrolling list instead of segments | It measured 1038 px against a 479 px body; the Rail editor started ~440 px down, and Sign out was two screens away |
 | A content-sized bottom sheet with detents | It keeps the reader visible behind short panels, but the tab strip jumps ~190 px between segments and the Rail panel still needs the tallest detent; the full page fixes the frame and gives every panel the viewport |
-| Pull-to-expand from the sheet | A second detent needs a drag gesture on the grabber, overscroll handling and its own tests; the grabber is decorative today |
+| Pull-to-expand from the sheet | A second detent needs a drag gesture on the grabber, overscroll handling and its own tests; the grabber is decorative here (the More sheet's grabber dismisses — [`mobile-more-sheet.md`](mobile-more-sheet.md) §4.1 — and this page has none) |
 | A second page or a nested layer for any segment | It would inherit the Settings history entry and need the trap, `focusOpener`, auth-close and scrim branches; back would land on the note (§1 rule 4) |
 | A fifth segment | Four is the whole set; anything else belongs to a view, not to preferences |
 | Remembering the segment across reloads | The desktop modal resets to its first tab; a phone that opens on `Server` after a reload hides the setting the user came for |

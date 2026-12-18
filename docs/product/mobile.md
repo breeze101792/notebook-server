@@ -1,6 +1,6 @@
 # Mobile (iPhone-first) — functional spec
 
-Status: shipped for M1–M10 (phone shell: read, capture, WYSIWYG edit, sidebar access). M6's wallpaper rows and activity-bar editor are designed, not yet shipped ([`../ui/mobile-settings.md`](../ui/mobile-settings.md)). Owner: `product-designer`.
+Status: shipped for M1–M10 (phone shell: read, capture, WYSIWYG edit, sidebar access), except the More sheet's drag-to-dismiss ([`../ui/mobile-more-sheet.md`](../ui/mobile-more-sheet.md) §4.1), designed and not yet built. M6's wallpaper rows and activity-bar editor are designed, not yet shipped ([`../ui/mobile-settings.md`](../ui/mobile-settings.md)). Owner: `product-designer`.
 Applies to: the mobile layout of the existing shell (`templates/index.html`, `static/css/style.css`, `static/js/*`), `tests/dom/test_dom.js`, and a new real-browser mobile harness.
 Related: [mobile-support research](../research/mobile-support.md) owns the fact pack (tested devices, iOS floor, viewport units, keyboard and safe-area measurements, touch quirks). This document owns observable product behaviour; where it depends on a device fact, the fact lives there.
 
@@ -194,9 +194,10 @@ Tagged **[H]** manual on a real phone (device matrix in the research document) o
 29. M10 — Every view with a phone surface that is not hidden is reachable on the phone: each is a rail button or a More row, and choosing one opens it in the drawer. AI is in neither [D].
 30. M10 — Switching sessions on the phone changes the active session and its open note through the desktop tab-switch path; Rename, Delete, Move up/down and the 20 cap work from the row menu and `+` [D].
 31. M10 — Back from a view opened through More takes one step to the note, and back with More open closes the sheet, including from Home where no note is active [H].
-32. M6 — One tap of Move up or Move down swaps a view with the adjacent visible view, the rail and More follow immediately, and the same order is read back after a reload on desktop [D].
-33. M6 — Hide removes a view from the rail and More and lists it under Hidden; Show restores it at its saved position, and the row states before the tap whether it lands on the rail or in More [D].
-34. M6 — A viewer sees “Admin only” for theme, text size, wallpaper and the activity-bar editor, and no config write is attempted [D].
+32. M10 — A downward drag on the More sheet's grabber, past a quarter of its height or 72 px, closes the sheet; a shorter drag returns it to rest, and `×`, the scrim, Esc and back still close [D].
+33. M6 — One tap of Move up or Move down swaps a view with the adjacent visible view, the rail and More follow immediately, and the same order is read back after a reload on desktop [D].
+34. M6 — Hide removes a view from the rail and More and lists it under Hidden; Show restores it at its saved position, and the row states before the tap whether it lands on the rail or in More [D].
+35. M6 — A viewer sees “Admin only” for theme, text size, wallpaper and the activity-bar editor, and no config write is attempted [D].
 
 ## 7. Out-of-scope confirmation and the v2 boundary
 

@@ -773,6 +773,35 @@ async function main() {
         "danger=" + sheet.danger + " auth=" + sheet.authEnabled);
       await page.screenshot({ path: path.join(tmp, "phone-more-" + size.name + ".png") });
 
+      // AC15: the grabber is a drag handle. Driven as a real touch drag over
+      // CDP, because page.mouse reports pointerType "mouse" and would never
+      // exercise touch-action.
+      const grab = await page.locator("#mobile-views-sheet .capture-grabber")
+        .boundingBox();
+      const dragX = Math.round(grab.x + grab.width / 2);
+      const dragY = Math.round(grab.y + grab.height / 2);
+      const cdp = await page.context().newCDPSession(page);
+      const touch = (type, y) => cdp.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: type === "touchEnd" ? [] : [{ x: dragX, y }],
+      });
+      await touch("touchStart", dragY);
+      for (let step = 1; step <= 6; step++) await touch("touchMove", dragY + step * 30);
+      await touch("touchEnd", 0);
+      await page.waitForFunction(
+        () => document.getElementById("mobile-views-sheet").hidden,
+        null, { timeout: 5000 });
+      check(size.name + ": a touch drag on the grabber closes the sheet and resets it",
+        await page.evaluate(() =>
+          !document.body.classList.contains("views-open") &&
+          document.getElementById("mobile-views-sheet").style.transform === "" &&
+          !document.getElementById("mobile-views-sheet").classList.contains("is-dragging") &&
+          document.activeElement === document.getElementById("activity-more-btn")));
+      await page.click("#activity-more-btn");
+      await page.waitForFunction(
+        () => !document.getElementById("mobile-views-sheet").hidden,
+        null, { timeout: 5000 });
+
       await page.locator("#mobile-views-sheet .mobile-more-row").first().click();
       await page.waitForFunction(
         () => document.body.classList.contains("drawer-open"), null, { timeout: 5000 });

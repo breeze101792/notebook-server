@@ -1,9 +1,11 @@
 # Mobile More sheet — the sidebar items the phone rail cannot hold
 
-Status: Current spec — shipped.
+Status: Current spec — shipped, except the drag-to-dismiss gesture (§4.1, AC15–AC18): designed and
+not yet built.
 
 Reference mockup: [`mobile-shell-mockup.html`](mobile-shell-mockup.html) — the rail with five views and
-More, and the More sheet open over a note, dark and light at 390 × 844.
+More, the More sheet open over a note, dark and light (board 8), and one frame of the sheet mid-drag
+(board 8a).
 
 **Normative source.** This document owns two things: how many activity-bar views the phone rail carries
 and which ones, and the **More sheet** that lists the rest. The rail's box, height, glyph size and
@@ -118,7 +120,7 @@ reorder.
   └── svg #nb-icon-menu       --icon-lg 17 px, centred
 
 #mobile-views-sheet            joins the existing sheet selector list (see 8.2)
-├── .capture-grabber          36 × 4, shared
+├── .capture-grabber          36 × 4, shared — the drag handle
 ├── .mobile-more-head         52 high: h2 "More" + .mobile-sheet-close (44 × 44, ×)
 └── .mobile-more-body
     ├── .mobile-more-group    "Views"       12 / 600, .08em, uppercase, --fg-muted
@@ -139,7 +141,8 @@ and the check.
 |---|---|---|
 | Sheet | `position: fixed`, `bottom: var(--m-kb, 0px)`, `max-height: min(72dvh, 560px)`, radius 16 top, z 600 | the `#capture-sheet` block, `style.css:8480-8499` |
 | Header | 52 high, padding `0 6px 0 16px`, title 16 / 600 | `.mobile-settings-head`, `style.css:8518-8526` |
-| Close | 44 × 44, `×`, `aria-label="Close"` | `--m-hit`, `.mobile-sheet-close`, `style.css:8526-8540` |
+| Close | 44 × 44, `×`, `aria-label="Close"` | `--m-hit`, `.mobile-sheet-close`, `style.css:9389-9403` |
+| Drag handle | `.capture-grabber` plus `.mobile-more-head`, minus `.mobile-sheet-close`; `touch-action: none` on both, so the phone never claims the vertical gesture for scroll or refresh. The `×` still taps | §4.1 |
 | Body | `padding: 0`, `overflow-y: auto` — the host already owns `calc(12px + safe-area-inset-bottom)`, so a body inset would double it | the `#capture-sheet` block, `style.css:8480-8499` |
 | Group label | `--text-xs` (0.72 rem → 10.1 px at the 14 px root) / 600, tracking `.08em`, uppercase, `--fg-muted`, padding `12px 16px 4px` | `--text-xs`; a raw `12px` would raise the typography ratchet count (`tests/static/test_typography.js`) |
 | Row | 52 min-height, flex, gap 12, padding `0 16px`, full width | `.mobile-settings-row`, `style.css:8584-8592` |
@@ -166,6 +169,7 @@ The row carries a sprite icon, not an emoji: the sheet mirrors the bar, and the 
 | Row focus-visible | — | `--focus-ring`, offset −2 |
 | No off-rail view | — | `Views` group not rendered; `App` starts at the top |
 | No auth | — | Sign out row absent (not disabled) |
+| Drag | `aria-expanded="true"`, unchanged | host carries `.is-dragging`; translated downward under the pointer, never above rest; scrim unchanged |
 | Viewer | — | Sign out present; Settings opens the gated sheet, and a More view row still opens its drawer |
 | Auth locked | whole app inert (`style.css:2700-2709`) | unreachable |
 | Edit mode | rail hidden (`style.css:8014-8016`) | unreachable |
@@ -200,6 +204,52 @@ still returns to the topbar `…`.
 The sheet never switches the note, never writes config, and never changes the active view by itself.
 Only the row the user taps acts, and a view row's action is the drawer.
 
+### 4.1 Drag to dismiss
+
+The grabber is drawn as a handle, so it is one. A downward drag on the grabber or the head closes the
+sheet; nothing else about the surface changes, and every existing close path stays. It is additive:
+`×`, the scrim, Esc and back still close, so `foundations.md` §10.5 rule 4 holds — no action exists
+only as a drag.
+
+| Step | What happens |
+|---|---|
+| Pointer down on `.capture-grabber` or `.mobile-more-head`, not on `.mobile-sheet-close` | record `clientY` and the sheet's current computed `translateY`; add `pointermove`/`pointerup`/`pointercancel` on `window` and the `.is-dragging` class; no pointer capture (`windows.js:143` is the in-repo pattern) |
+| Pointer move | `dy = max(0, clientY - startY)`; the sheet carries an inline `translateY(startTranslate + dy)` with no transition, so its edge stays under the finger and never rises above rest |
+| Release past the threshold | teardown, then `requestCloseLayer()` — the same single history step as `×`, the scrim, Esc and hardware back |
+| Release under the threshold | the same teardown; the sheet returns to rest and stays open |
+| `pointercancel` | the same teardown; the sheet stays open |
+| A second pointer down mid-drag | ignored: the gesture tracks its first pointer and does not restart |
+| Any other close arriving mid-drag (scrim, `×`, Esc, back, a view row, auth lock, mode flip) | `hideLayerUi("views")` runs the teardown, so no offset, class or listener outlives the layer |
+| Tap on the grabber or the head | under `SHEET_DRAG_SLOP_PX` nothing moves and nothing closes; a tap on `×` closes as before |
+
+**Threshold and constants.** `dy >= max(sheetHeight × SHEET_DRAG_RATIO, SHEET_DRAG_MIN_PX)`, with
+`SHEET_DRAG_RATIO = 0.25`, `SHEET_DRAG_MIN_PX = 72`, `SHEET_DRAG_SLOP_PX = 8` in `mobile.js`'s
+declaration block, beside the other module constants (`mobile.js:25-30`). The floor matters: the sheet
+caps at `min(72dvh, 560px)`, so a five-row sheet is ~470 px at 390 and a quarter of it is ~118 px.
+
+**The origin is read, not assumed.** At pointer down the drag reads the sheet's current computed
+`translateY` and offsets from it. The open slide is 220 ms (`style.css:9349-9355`); a user who grabs
+the sheet the instant it appears must continue from where it is drawn, not jump to its resting place.
+
+**The close does not animate.** Every phone close is `hidden = true`, i.e. `display: none`
+(`hideLayerUi`, `mobile.js:255-277`), and a layer owns exactly one history entry. A close that waits
+for a `transitionend` would fire after the layer has become the drawer or a reopened sheet, and
+`onPopState` closes whatever `layer` is at that moment (`mobile.js:1600-1611`). The gesture therefore
+does not own the inline transform past the drag: `hideLayerUi` clears the transform and `.is-dragging`,
+so the next open paints the sheet at rest.
+
+**A drag is not a click.** Once the pointer passes `SHEET_DRAG_SLOP_PX`, the next click on the sheet is
+swallowed in the capture phase. Without it, a snap-back that ends over a row opens that view. The
+pointerdown is `preventDefault`ed so the drag cannot select the `More` heading.
+
+**Distance only.** There is no velocity rule: a fast 40 px flick does not close, a slow 120 px drag
+does. It is one predicate, and jsdom dispatches pointer events with no elapsed time, so a velocity rule
+could not be asserted on the host.
+
+**One sheet.** Capture keeps its non-interactive grabber (§11 P8); Settings has no grabber and no
+gesture. The handler is attached once to the static `#mobile-views-sheet` node (`shell.viewsSheet`,
+`mobile.js:72`) behind a flag, never per open. Board 8a of the mockup freezes one frame of the follow.
+
 ---
 
 ## 5. What changing the order does
@@ -233,6 +283,7 @@ rail and this sheet obey the result. The phone editor never drags.
 | Esc | closes the sheet before any other layer (`closeTopLayer`) |
 | Back | consumes the sheet's own entry. The back button is enabled while a layer is open even with no note; `updateHome` currently disables it on `!active` (`mobile.js:545-547`) and must include `layer` |
 | Focus on close | `#activity-more-btn`; the Settings path returns to it too, through the recorded opener |
+| Drag | no ARIA and no new control: the gesture is additive, and the `×` (`aria-label="Close"`) is still the announced close. A drag never moves focus |
 
 ---
 
@@ -240,10 +291,12 @@ rail and this sheet obey the result. The phone editor never drags.
 
 | Property | Value |
 |---|---|
-| Sheet slide | 220 ms `cubic-bezier(.2, .8, .2, 1)`, the `#capture-sheet` motion (`style.css:8494-8498`) |
+| Sheet slide | 220 ms `cubic-bezier(.2, .8, .2, 1)`, the `#capture-sheet` motion (`style.css:9346-9355`) |
+| Drag follow | none — an inline transform per `pointermove` with `transition: none` while `.is-dragging`. Direct manipulation, not a transition |
+| Drag release | none — a committed drag closes on `display: none`, like every other close; a below-threshold release clears the transform |
 | Scrim | opacity `.16s ease`, shared |
 | Row press | none — `:active` face only |
-| Reduced motion | the host id joins the existing block (`style.css:8654-8658`); no new rule |
+| Reduced motion | the host id joins the existing block (`style.css:9756-9765`); the open slide becomes instant, and the gesture animates nothing to suppress, so no new rule |
 
 ---
 
@@ -281,8 +334,16 @@ without position, motion or reduced-motion handling.
   .mobile-more-check { flex: 0 0 16px; width: 16px; height: 16px; color: var(--accent); }
   .mobile-more-row.is-danger, .mobile-more-row.is-danger .mobile-more-icon { color: var(--danger); }
   .mobile-more-body > .mobile-settings-row:last-child { border-bottom: 0; }
+  #mobile-views-sheet .capture-grabber,
+  #mobile-views-sheet .mobile-more-head { touch-action: none; }
+  body.views-open #mobile-views-sheet.is-dragging { transition: none; user-select: none; }
 }
 ```
+
+`touch-action` is scoped to the two drag strips, never to the sheet: `.mobile-more-body` keeps its
+native scroll and `overscroll-behavior: contain`. The `.is-dragging` rule is scoped to
+`body.views-open` because the open rule (`style.css:9351-9355`) outranks a bare id + class, and the
+drag would otherwise inherit the 220 ms slide. It is removed on every release, cancel and close.
 
 `.mobile-more-row` adds no geometry: the row is `.mobile-settings-row` (52 high, gap 12,
 `padding: 0 16px`, 1 px `--border`), and only the sheet's last row drops its border. Desktop carries
@@ -307,6 +368,7 @@ group label 12, icon 24 wide × 17 high, check 16, cap `min(72dvh, 560px)`.
 | E6 | Sprite icons in the rows | The sheet mirrors the bar, whose icons are sprites | none |
 | E7 | Row label 15 px, group label `--text-xs` (10.1 px at the 14 px root) | `.mobile-settings-label` is the phone's 15 px label; `--text-ui-lg` is 13 px and `--text-xs` is the smallest legal role for the group label | none |
 | E8 | The scrim and the reduced-motion rule are extended, not copied | A copied sheet has no position or motion | none |
+| E9 | The grabber drags the sheet closed | It is drawn as a handle and did nothing; a handle that lies is worse than no handle | none |
 
 At 320 px, five view slots plus More with the 12 px gutters measure 50.4 each — above the 44 floor.
 Six view slots would break it (42.3).
@@ -331,6 +393,10 @@ Six view slots would break it (42.3).
 | AC12 | No new token and no raw duration | `style.css` | The block adds no hex, no px radius, no literal ms |
 | AC13 | Desktop is unchanged | `style.css`, `activity.js` | At 1280 each rail renders every visible view assigned to it (eight left, one right by default), with no More button, and the five-slot slice is not applied |
 | AC14 | The mockup is self-contained | `mobile-shell-mockup.html` | Opens offline, dark and light |
+| AC15 | The grabber closes the sheet | `mobile.js`, `style.css` | A downward drag of at least `max(25 % of the sheet height, 72 px)` from `.capture-grabber` or `.mobile-more-head` ends with the sheet hidden, `body.views-open` gone, one history entry popped, and focus on `#activity-more-btn` |
+| AC16 | The sheet is never left displaced | `mobile.js` | After a below-threshold drag, a `pointercancel`, and a close that lands mid-drag (scrim, `×`, back, a view row, auth lock, mode flip): `style.transform` is empty, `.is-dragging` is absent, no `pointermove` listener remains, and the next open draws the sheet at rest |
+| AC17 | The gesture is dismiss-only, additive and touch-safe | `mobile.js`, `style.css` | A drag that ends over a row opens nothing; `.mobile-more-body` still scrolls natively; `touch-action: none` covers only the grabber and the head; `×`, scrim, Esc and back still close; the Capture sheet and the Settings page are unchanged |
+| AC18 | Desktop is unchanged | `mobile.js`, `style.css` | Above the breakpoint `openViews` returns at its phone gate (`mobile.js:1349-1351`), no drag listener is attached, and `.is-dragging` matches no element |
 
 ---
 
@@ -345,6 +411,7 @@ Six view slots would break it (42.3).
 | P5 | Show a count badge on Sessions | Shows that other sessions have work open | A live count and a second active-state signal |
 | P6 | A long-press on a rail icon to jump to its More row | Fewer taps | Invisible gesture; conflicts with text selection |
 | P7 | Merge More into the topbar `…` menu on Home | One fewer rail slot | The topbar menu is per-note; the rail is global |
+| P8 | The same drag on the Capture sheet | Its grabber is then the only decorative one left, and one gesture across both sheets is easier to learn than one each | One call to the shared attach from `openCapture` plus a test; deferred because Capture saves a draft on close (`mobile.js:339-352`) and needs its own close-order assertion |
 
 ---
 
@@ -356,4 +423,6 @@ Six view slots would break it (42.3).
 - More rows for AI or Graph. Neither has a phone surface today; a row that opens nothing is worse than no row. Adding one means building the surface first (P1).
 - More rows for actions already on Home (Capture, Continue, Browse). Home is the no-note screen; the rail is global, and the sheet lists only what the rail cannot carry.
 - A sheet that also mirrors the five rail views. The rail already shows them, one tap closer.
-- Drag reorder inside the More sheet. The order is edited in the phone Settings page with buttons ([`mobile-settings.md`](mobile-settings.md) §4.1); More only shows the result.
+- Drag reorder inside the More sheet. The order is edited in the phone Settings page with buttons ([`mobile-settings.md`](mobile-settings.md) §4.1); More only shows the result. The grabber drag dismisses only — it never reorders and never pulls a second detent.
+- A close animation for the sheet. Every phone close is `display: none`; a close that waits on a transition outlives its own history entry and can dismiss the surface that replaced it (§4.1).
+- A velocity or flick rule on the drag. One distance predicate is testable on the host; velocity is not (§4.1).

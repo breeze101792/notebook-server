@@ -611,7 +611,7 @@ Today the drawer has no role, no trap and no inert background (`mobile.js:344-35
 ### 6.3 Back
 
 One rule, already shipped: the top layer closes first, then the viewer's visit stack, then
-browser history (`mobile.js:317-330`). Layers in order: menu → drawer / capture / settings / edit
+browser history (`mobile.js:317-330`). Layers in order: menu → drawer / capture / settings / views / edit
 → history. `Esc` uses the same path (`:1158-1166`). The shell adds nothing.
 
 ### 6.4 Orientation

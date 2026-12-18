@@ -9732,6 +9732,17 @@ body[data-theme="light"] #dw-designer-overlay {
   .mobile-more-row.is-danger,
   .mobile-more-row.is-danger .mobile-more-icon { color: var(--danger); }
   .mobile-more-body > .mobile-settings-row:last-child { border-bottom: 0; }
+  /* The grabber and the head are the More sheet's dismiss handle: these two
+   * strips claim the vertical gesture so the phone never scrolls or refreshes
+   * instead, and the body keeps its own native scroll. */
+  #mobile-views-sheet .capture-grabber,
+  #mobile-views-sheet .mobile-more-head { touch-action: none; }
+  /* Scoped to the open sheet: `body.views-open #mobile-views-sheet` sets the
+   * slide and outranks a bare id + class, so the drag must match it. */
+  body.views-open #mobile-views-sheet.is-dragging {
+    transition: none;
+    user-select: none;
+  }
 
   /* ---- toast + menu ---------------------------------------------- */
   .toast {

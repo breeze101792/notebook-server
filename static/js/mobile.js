@@ -27,6 +27,13 @@
   const CAPTURE_BLOCK = "\n\n";
   const MENU_WIDTH = 196;
   const SVG_NS = "http://www.w3.org/2000/svg";
+  // More-sheet drag to dismiss (docs/ui/mobile-more-sheet.md 4.1). A release
+  // past a quarter of the sheet's height, or the 72 px floor for a short
+  // sheet, closes it; slop is how far a pointer must move before the gesture
+  // counts as a drag rather than a tap.
+  const SHEET_DRAG_RATIO = 0.25;
+  const SHEET_DRAG_MIN_PX = 72;
+  const SHEET_DRAG_SLOP_PX = 8;
 
   // "drawer" | "capture" | "settings" | "views" | "edit" while a phone layer
   // is open.
@@ -52,6 +59,11 @@
   // The element that opened the settings sheet, so focus returns to the
   // rail More button or the top-bar menu and never to a MouseEvent.
   let settingsOpener = null;
+  // The live More-sheet drag, or null. One pointer at a time, and the
+  // release's synthesised click is swallowed once after a real drag.
+  let sheetDrag = null;
+  let sheetDragBound = false;
+  let swallowSheetClick = false;
 
   // Static shell nodes are captured once at load: notes render into the
   // viewer before these ids in document order, so a lazy getElementById can
@@ -247,7 +259,12 @@
       if (sheet) sheet.hidden = false;
     } else if (kind === "views") {
       const sheet = shell.viewsSheet;
-      if (sheet) sheet.hidden = false;
+      // A closed sheet must open at rest, never with a gesture's offset left
+      // on it.
+      if (sheet) {
+        sheet.style.removeProperty("transform");
+        sheet.hidden = false;
+      }
     }
     updateScrim();
   }
@@ -271,6 +288,11 @@
       // a close -- a mode flip to desktop would leave the nodes in the DOM.
       if (sheet) { sheet.hidden = true; sheet.innerHTML = ""; }
     } else if (kind === "views") {
+      // The drag owns the sheet's inline transform and its window listeners;
+      // this is the one teardown every close path reaches, so a scrim tap, a
+      // row, auth, a mode flip or a hardware back can never leave either.
+      resetSheetDrag();
+      swallowSheetClick = false;
       const sheet = shell.viewsSheet;
       if (sheet) sheet.hidden = true;
     }
@@ -1349,6 +1371,7 @@
   function openViews() {
     if (!isOn()) return;
     buildViews();
+    bindSheetDrag();
     setLayer("views");
     setTimeout(() => {
       // The layer may already have become the drawer or closed.
@@ -1357,6 +1380,122 @@
         ? shell.viewsSheet.querySelector(".mobile-more-row") : null;
       if (first) { try { first.focus({ preventScroll: true }); } catch (_) {} }
     }, 220);
+  }
+
+  /* --- More sheet: drag to dismiss ---------------------------------- */
+  // The grabber and the head are the handle; the body keeps its scroll. The
+  // sheet follows the pointer through an inline transform, and the release
+  // either clears it or closes the layer. There is no close animation: every
+  // phone close is display:none, and a deferred close would outlive the
+  // layer's single history entry (onPopState closes whatever `layer` is).
+  function sheetOffset(sheet) {
+    try {
+      const tf = getComputedStyle(sheet).transform;
+      if (tf && tf !== "none" && window.DOMMatrixReadOnly) {
+        return new window.DOMMatrixReadOnly(tf).m42 || 0;
+      }
+    } catch (_) { /* no layout (jsdom): start from rest */ }
+    return 0;
+  }
+
+  function sheetDragThreshold(sheet) {
+    const height = sheet.getBoundingClientRect().height || 0;
+    return Math.max(height * SHEET_DRAG_RATIO, SHEET_DRAG_MIN_PX);
+  }
+
+  function resetSheetDrag() {
+    sheetDrag = null;
+    window.removeEventListener("pointermove", moveSheetDrag);
+    window.removeEventListener("pointerup", endSheetDrag);
+    window.removeEventListener("pointercancel", cancelSheetDrag);
+    const sheet = shell.viewsSheet;
+    if (!sheet) return;
+    sheet.classList.remove("is-dragging");
+    sheet.style.removeProperty("transform");
+  }
+
+  function startSheetDrag(e) {
+    const sheet = shell.viewsSheet;
+    if (!sheet || sheetDrag || layer !== "views") return;
+    if (typeof e.button === "number" && e.button !== 0) return;
+    const target = e.target;
+    if (!target || !target.closest) return;
+    if (!target.closest(".capture-grabber, .mobile-more-head")) return;
+    // The close button keeps its own tap: the head is a handle, not the ×.
+    if (target.closest(".mobile-sheet-close")) return;
+    e.preventDefault();
+    sheetDrag = {
+      id: e.pointerId,
+      y: e.clientY,
+      base: sheetOffset(sheet),
+      dy: 0,
+      moved: false,
+    };
+    sheet.classList.add("is-dragging");
+    window.addEventListener("pointermove", moveSheetDrag);
+    window.addEventListener("pointerup", endSheetDrag);
+    window.addEventListener("pointercancel", cancelSheetDrag);
+  }
+
+  function moveSheetDrag(e) {
+    const sheet = shell.viewsSheet;
+    if (!sheetDrag || !sheet || layer !== "views") return;
+    if (sheetDrag.id !== undefined && e.pointerId !== undefined &&
+        e.pointerId !== sheetDrag.id) return;
+    if (e.cancelable) e.preventDefault();
+    const dy = Math.max(0, e.clientY - sheetDrag.y);
+    sheetDrag.dy = dy;
+    if (dy > SHEET_DRAG_SLOP_PX) sheetDrag.moved = true;
+    sheet.style.transform = "translateY(" + (sheetDrag.base + dy) + "px)";
+  }
+
+  function endSheetDrag(e) {
+    if (!sheetDrag) return;
+    if (sheetDrag.id !== undefined && e && e.pointerId !== undefined &&
+        e.pointerId !== sheetDrag.id) return;
+    // The layer closed under the finger (a second pointer on the × or the
+    // scrim): throw the drag away instead of closing something else.
+    if (layer !== "views") { resetSheetDrag(); return; }
+    const drag = sheetDrag;
+    const sheet = shell.viewsSheet;
+    const closes = !!sheet && drag.dy >= sheetDragThreshold(sheet);
+    // The release still synthesises a click on whatever sits under the
+    // pointer; a drag must never open the row it ended on.
+    if (drag.moved) swallowSheetClick = true;
+    resetSheetDrag();
+    if (closes) requestCloseLayer();
+  }
+
+  function cancelSheetDrag() {
+    if (!sheetDrag) return;
+    resetSheetDrag();
+  }
+
+  function onSheetClick(e) {
+    if (!swallowSheetClick) return;
+    swallowSheetClick = false;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
+  function clearSheetClickGuard() {
+    swallowSheetClick = false;
+  }
+
+  // Bound once per page, on the static host: a per-open bind would stack a
+  // listener on every tap of More.
+  function bindSheetDrag() {
+    if (sheetDragBound) return;
+    const sheet = shell.viewsSheet;
+    if (!sheet) return;
+    sheetDragBound = true;
+    sheet.addEventListener("pointerdown", startSheetDrag);
+    sheet.addEventListener("click", onSheetClick, true);
+    // The guard exists only for the click a release synthesises. A new
+    // pointer or a key press means that click never landed, so it must not
+    // swallow a later, legitimate one.
+    document.addEventListener("pointerdown", clearSheetClickGuard, true);
+    document.addEventListener("keydown", clearSheetClickGuard, true);
   }
 
   /* --- note menu ----------------------------------------------------- */

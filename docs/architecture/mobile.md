@@ -342,12 +342,19 @@ function offRailViews() {
 | Layer | `layer = "views"`: a fourth phone sheet, same mechanics as `settings` — `setLayer`, a branch in `showLayerUi`/`hideLayerUi`, `body.views-open`, the shared scrim, `onKeydown`'s trap branch, `focusOpener` |
 | Host | `#mobile-views-sheet`, a sibling of `#mobile-settings` inside `#app`; `hidden` at rest; joins the four shipped sheet selector lists |
 | Build | `buildViews()` runs on every open and renders from `offRailViews()` and the auth status, so a hide/unhide or reorder needs no live subscription. It reuses the grabber/head/close/body construction of `buildSettings()` (`mobile.js:670-760`); factor that four-line header once instead of copying it |
-| Owned state | `aria-expanded` and `body.views-open` are written only in `showLayerUi`/`hideLayerUi` (`mobile.js:213-250`), the single owner of every layer transition — including the drawer takeover, `onAuthLocked`'s blanket close, and a mode flip |
+| Owned state | `aria-expanded` and `body.views-open` are written only in `showLayerUi`/`hideLayerUi` (`mobile.js:225-277`), the single owner of every layer transition — including the drawer takeover, `onAuthLocked`'s blanket close, and a mode flip |
+| Dismiss gesture | A pointer drag on `.capture-grabber` or `.mobile-more-head`, past `max(25 % of the sheet, 72 px)`, closes through `requestCloseLayer()`. The sheet follows the pointer with an inline transform and no transition; there is no close animation, because a deferred close would outlive the layer's one history entry. `hideLayerUi("views")` owns the teardown (transform, `.is-dragging`, window listeners), so every other close path resets the sheet. Spec: [`../ui/mobile-more-sheet.md`](../ui/mobile-more-sheet.md) §4.1 |
 | View row | `NB.mobile.openDrawer(id)`; `setLayer("drawer")` reuses the one history entry, so back goes note-ward, not sheet-ward |
 | Settings row | `openSettings(opener)`: the opener is an element with a `focus` method, otherwise `#mobile-more`. The Home row passes a wrapper, never the bare function (`mobile.js:535`), or a `MouseEvent` becomes the opener |
 | Log out row | `NB.auth.status().enabled` gates the row; the click closes the layer and calls `NB.auth.logout()` |
 
 `openMore()` keeps its name and its job (the note menu). The new entry point is `openViews()`.
+
+**The gesture owns no state that survives a frame.** The handler is attached once to the static
+`#mobile-views-sheet` and keys on the first pointer; one reset clears the inline transform, the
+`.is-dragging` class and the window listeners, and `hideLayerUi("views")` calls it before it hides the
+host. Capture and Settings keep no gesture (§11 P8 in the spec). A drag is not a click: past an 8 px
+slop the next click on the sheet is swallowed, or a snap-back over a row would open that view.
 
 `updateHome` (`mobile.js:545-547`) enables the back button on `!active`; it must be `!active && !layer`,
 because More is reachable from Home and back is the only close control there besides the scrim.
@@ -431,6 +438,8 @@ carry the phone exception.
 | `tests/dom/test_dom.js` | `app.js` boot with a saved `activeView: "sessions"` leaves the active view as Sessions on the phone (the `PHONE_HIDDEN_VIEWS` change) |
 | `tests/browser/test_mobile_browser.js` | At 390 × 844: six rail controls (five views + More), each ≥44 wide, a 12 px gutter each side, no horizontal overflow; tap Sessions → drawer with 44 px rows; tap a row → session switches and the drawer closes (same-note and empty-session cases included); tap More → sheet with Settings and Log out; back walks drawer → note |
 | `tests/dom/test_dom.js` | Home rows carry `<svg><use href="#nb-icon-…"/>` and no emoji text; `#hybrid-toggle` is not rendered on the phone; the note menu's first item is `Edit note` for a writer and absent for a viewer |
+| `tests/dom/test_dom.js` | A drag on the grabber closes the sheet (stub the rect first: jsdom has no layout); a drag under the threshold leaves it open with `style.transform` cleared; `pointercancel` does the same |
+| `tests/browser/test_mobile_browser.js` | A touch drag from the grabber (`Input.dispatchTouchEvent` over a CDP session — `page.mouse` reports `pointerType: "mouse"` and proves nothing about `touch-action`) 200 px down closes the sheet and pops one history entry |
 | Desktop regression | At 1280 × 800: ten views, no `#activity-more-btn`, `railViews()` unfiltered, `#hybrid-toggle` shown for a writable note, Home rows untouched |
 
 ### 14.6 Wiring the spec did not spell out

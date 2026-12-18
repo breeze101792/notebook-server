@@ -48965,6 +48965,71 @@ function check(label, cond, extra) {
       window.document.activeElement === $("activity-more-btn"),
       (window.document.activeElement && window.document.activeElement.id) || "none");
 
+    // AC15/AC16: the grabber is the dismiss handle. jsdom has no layout, so
+    // the sheet's height is stubbed: 470 * 0.25 = 117.5 beats the 72 px floor,
+    // which is what makes a 100 px drag a below-threshold case. The grabber
+    // is re-read on every use: buildViews() replaces the sheet's children, so
+    // a held reference goes stale on the next open.
+    $("activity-more-btn").dispatchEvent(new window.Event("click", { bubbles: true }));
+    await tick(60);
+    const viewsSheet = $("mobile-views-sheet");
+    const sheetGrabber = () => viewsSheet.querySelector(".capture-grabber");
+    const realSheetRect = viewsSheet.getBoundingClientRect;
+    viewsSheet.getBoundingClientRect = () => ({ top: 374, bottom: 844, height: 470, width: 390 });
+    const dragSheet = (dy) => {
+      sheetGrabber().dispatchEvent(new window.MouseEvent("pointerdown",
+        { bubbles: true, clientY: 400 }));
+      window.dispatchEvent(new window.MouseEvent("pointermove",
+        { bubbles: true, clientY: 400 + dy }));
+      window.dispatchEvent(new window.MouseEvent("pointerup",
+        { bubbles: true, clientY: 400 + dy }));
+    };
+
+    dragSheet(100);
+    await tick(40);
+    check("mobile more drag: a drag under a quarter of the sheet snaps back and stays open",
+      !viewsSheet.hidden &&
+      window.document.body.classList.contains("views-open") &&
+      viewsSheet.style.transform === "" &&
+      !viewsSheet.classList.contains("is-dragging"),
+      "hidden=" + viewsSheet.hidden +
+        " transform=" + JSON.stringify(viewsSheet.style.transform));
+
+    sheetGrabber().dispatchEvent(new window.MouseEvent("pointerdown", { bubbles: true, clientY: 400 }));
+    window.dispatchEvent(new window.MouseEvent("pointermove", { bubbles: true, clientY: 460 }));
+    window.dispatchEvent(new window.MouseEvent("pointercancel", { bubbles: true }));
+    await tick(40);
+    check("mobile more drag: pointercancel tears the drag down and leaves the sheet open",
+      !viewsSheet.hidden && viewsSheet.style.transform === "" &&
+      !viewsSheet.classList.contains("is-dragging"),
+      "transform=" + JSON.stringify(viewsSheet.style.transform));
+
+    sheetGrabber().dispatchEvent(new window.MouseEvent("pointerdown", { bubbles: true, clientY: 400 }));
+    window.dispatchEvent(new window.MouseEvent("pointermove", { bubbles: true, clientY: 460 }));
+    viewsSheet.querySelector(".mobile-sheet-close")
+      .dispatchEvent(new window.Event("click", { bubbles: true }));
+    await tick(120);
+    check("mobile more drag: a close that lands mid-drag clears the offset",
+      viewsSheet.hidden && !window.document.body.classList.contains("views-open") &&
+      viewsSheet.style.transform === "" &&
+      !viewsSheet.classList.contains("is-dragging"),
+      "hidden=" + viewsSheet.hidden +
+        " transform=" + JSON.stringify(viewsSheet.style.transform));
+
+    $("activity-more-btn").dispatchEvent(new window.Event("click", { bubbles: true }));
+    await tick(60);
+    dragSheet(130);
+    await tick(120);
+    check("mobile more drag: passing the threshold closes the sheet and returns focus to More",
+      viewsSheet.hidden && !window.document.body.classList.contains("views-open") &&
+      viewsSheet.style.transform === "" &&
+      $("activity-more-btn").getAttribute("aria-expanded") === "false" &&
+      window.document.activeElement === $("activity-more-btn"),
+      "hidden=" + viewsSheet.hidden +
+        " active=" + ((window.document.activeElement && window.document.activeElement.id) || "none"));
+
+    viewsSheet.getBoundingClientRect = realSheetRect;
+
     // With auth on, Sign out is the sheet's danger row and closes the layer
     // before it signs out.
     const realAuthStatus = window.NB.auth.status;
