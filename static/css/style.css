@@ -791,25 +791,6 @@ body.resizing-v { cursor: row-resize; user-select: none; }
 }
 .collapse-btn:hover { color: var(--fg); background: var(--accent-soft); }
 
-/* A thin vertical strip shown when the sidebar is collapsed; clicking it
- * (or the chevron) expands the sidebar again. */
-.expand-btn {
-  display: none;
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  border: none;
-  background: var(--bg-panel);
-  color: var(--fg-muted);
-  cursor: pointer;
-  font-size: 1rem;
-  align-items: center;
-  justify-content: center;
-  z-index: 2;
-}
-.expand-btn:hover { color: var(--fg); background: var(--accent-soft); }
-
-#side-panel.collapsed .expand-btn { display: flex; }
 #side-panel.collapsed .side-panel-view,
 #side-panel.collapsed .panel-header,
 #aux-panel.collapsed .side-panel-view,
@@ -8942,7 +8923,6 @@ body[data-theme="light"] #dw-designer-overlay {
   }
   #side-panel.collapsed .side-panel-view:not([hidden]) { display: flex; }
   #side-panel.collapsed .panel-header { display: flex; }
-  #side-panel.collapsed .expand-btn { display: none; }
   #side-panel .resize-handle { display: none; }
   /* No splitter on a phone: the drawer's top section keeps the auto height
    * and the 30 vh cap (side-panel-views.md §7), even if a fit was toggled

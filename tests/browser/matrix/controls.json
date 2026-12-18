@@ -38,28 +38,28 @@
    },
    "tree": {
     "desktop-auth-off": {
-     "min": 49,
-     "max": 49
+     "min": 48,
+     "max": 48
     },
     "desktop-admin": {
-     "min": 49,
-     "max": 49
+     "min": 48,
+     "max": 48
     },
     "dark": {
-     "min": 49,
-     "max": 49
+     "min": 48,
+     "max": 48
     },
     "menu-open": {
      "min": 11,
      "max": 11
     },
     "row-hover": {
-     "min": 49,
-     "max": 49
+     "min": 48,
+     "max": 48
     },
     "rename-inline": {
-     "min": 49,
-     "max": 49
+     "min": 48,
+     "max": 48
     }
    },
    "tabs": {
@@ -332,28 +332,28 @@
      "max": 14
     },
     "drawer-explorer": {
-     "min": 68,
-     "max": 68
+     "min": 67,
+     "max": 67
     },
     "drawer-open": {
-     "min": 78,
-     "max": 78
+     "min": 77,
+     "max": 77
     },
     "drawer-tags": {
-     "min": 68,
-     "max": 68
+     "min": 67,
+     "max": 67
     },
     "drawer-bookmarks": {
-     "min": 68,
-     "max": 68
+     "min": 67,
+     "max": 67
     },
     "drawer-tabs": {
-     "min": 68,
-     "max": 68
+     "min": 67,
+     "max": 67
     },
     "drawer-sessions": {
-     "min": 68,
-     "max": 68
+     "min": 67,
+     "max": 67
     },
     "views-sheet": {
      "min": 5,
@@ -397,7 +397,6 @@
    "id:dw-error-edit-source",
    "id:dw-readonly-edit-source",
    "id:dw-retry",
-   "id:sidebar-expand",
    "name:#ai-chat-manager:button:\"Clear search\"",
    "name:#ai-chat-manager:button:\"Delete all chats\"",
    "name:#dw-alert:button:\"Dismiss error\"",
@@ -508,24 +507,6 @@
    "reversible": false,
    "behaviour": "C1",
    "layoutChange": true
-  },
-  {
-   "id": "tree.sidebar-expand",
-   "surface": "tree",
-   "state": "desktop-auth-off",
-   "key": "id:sidebar-expand",
-   "kind": "action",
-   "action": {
-    "gesture": "click"
-   },
-   "expect": null,
-   "destructive": false,
-   "reversible": false,
-   "behaviour": "C1",
-   "reveal": [
-    "#sidebar-collapse"
-   ],
-   "noop": "the control never paints in any matrix state (G6 orphan)"
   },
   {
    "id": "tree.sidebar-refresh",
@@ -10371,21 +10352,6 @@
    "destructive": false,
    "reversible": false,
    "behaviour": "C14"
-  },
-  {
-   "id": "mobile.sidebar-expand",
-   "surface": "mobile",
-   "state": "drawer-explorer",
-   "key": "id:sidebar-expand",
-   "kind": "action",
-   "action": {
-    "gesture": "click"
-   },
-   "expect": null,
-   "destructive": false,
-   "reversible": false,
-   "behaviour": "C14",
-   "noop": "the control never paints in any matrix state (G6 orphan)"
   },
   {
    "id": "mobile.sidebar-refresh",

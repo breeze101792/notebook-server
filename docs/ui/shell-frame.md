@@ -424,7 +424,7 @@ drag `--accent`. Bar colour transitions at `--dur-1`; there is no transition whi
 | Rail icon toggle | `#activity-bar`, `#activity-bar-right` | Always. Clicking the active view collapses its own panel; any view click expands it. |
 | Header `‹` / `›` | panel header, last action | Expanded only. Desktop collapse, glyph pointing away from the panel edge. |
 | Header `×` | same node, phone drawer | Closes the drawer. |
-| `.expand-btn` strip | inside `#sidebar`, `:437-448` | **Retired.** The collapsed width is 0, so the strip has no area. The rail icon is the re-expand affordance (`templates/index.html:274-276`). Remove the element and its CSS when the panel next changes. |
+| `.expand-btn` strip | — | **Removed.** The collapsed width is 0, so the strip had no area and could never paint; the rail icon is the re-expand affordance (`templates/index.html:274-276`). The element, its CSS and its typography allowlist entry are gone. |
 
 Collapse is a width of 0 plus `[hidden]` on the children (`style.css:444-452`), not a second mini
 panel. There is no hover-to-peek and no drag-to-open.

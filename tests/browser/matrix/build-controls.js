@@ -42,7 +42,6 @@ const ORPHANS = [
   "id:dw-error-edit-source",
   "id:dw-readonly-edit-source",
   "id:dw-retry",
-  "id:sidebar-expand",
   'name:#ai-chat-manager:button:"Clear search"',
   'name:#ai-chat-manager:button:"Delete all chats"',
   'name:#dw-alert:button:"Dismiss error"',
@@ -133,9 +132,6 @@ const ROW_OVERRIDES = {
   "tree|id:sidebar-collapse": {
     layoutChange: true,
     expect: { dom: "!#file-tree" },
-  },
-  "tree|id:sidebar-expand": {
-    reveal: ["#sidebar-collapse"],
   },
   "settings|id:settings-auth-viewer-remove": {
     /* Confirm clears the viewer password and reloads the app. */

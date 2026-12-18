@@ -335,8 +335,8 @@ ask for it.
 One line per failure, grouped by surface. The gate line has two shapes:
 
 ```
-ok   675 controls: 773 rows, 0 unclassified, 0 stale, 12 orphan(s), effect 93% (721/773 rows: 75 declared expect, 552 observed effect, 52 noop, 42 disabled) | 52 row(s) unpainted with no other claim | slowest shard 17m49s, wall 17m49s
-FAIL 675 controls: 773 rows driven of 773, 0 unclassified, 0 stale, 12 orphan(s), 0 new orphan(s), 1 failure(s), effect 93% (...) | ... | slowest shard 17m49s, wall 17m49s
+ok   674 controls: 771 rows, 0 unclassified, 0 stale, 11 orphan(s), effect 93% (719/771 rows: 75 declared expect, 552 observed effect, 50 noop, 42 disabled) | 52 row(s) unpainted with no other claim | slowest shard 17m38s, wall 17m38s
+FAIL 674 controls: 771 rows driven of 771, 0 unclassified, 0 stale, 11 orphan(s), 0 new orphan(s), 1 failure(s), effect 93% (...) | ... | slowest shard 17m38s, wall 17m38s
 FAIL settings/settings.settings-auth-viewer-remove (admin) U10 no observable effect: no DOM mutation, same-origin request, focus, control state, [hidden] or scroll change in 300 ms (focus #settings-tab-security -> #settings-tab-security; control unchanged)
 ```
 
@@ -428,7 +428,7 @@ still kills a timed-out child's process group, so no suite leaks its server.
 
 The crawl is regenerated on every run and committed; the rows are built from it
 by `node tests/browser/matrix/build-controls.js` (see "Row schema notes"). A
-full run is **one crawl plus 773 rows**.
+full run is **one crawl plus 771 rows**.
 
 ### Discovered per surface and state
 
@@ -437,7 +437,7 @@ full run is **one crawl plus 773 rows**.
 | `shell` | `desktop-auth-off`, `desktop-admin`, `dark` | 5, 5, 5 |
 | `tree` | `desktop-auth-off`, `desktop-admin`, `dark` | 49, 49, 49 |
 | `tree` | `menu-open` | 11 |
-| `tree` | `row-hover`, `rename-inline` | 49, 49 |
+| `tree` | `row-hover`, `rename-inline` | 48, 48 |
 | `tabs` | `desktop-auth-off`, `desktop-admin`, `dark` | 2, 2, 2 |
 | `tabs` | `pinned`, `overflow`, `strip-hidden` | 5, 28, 4 |
 | `activity-bar` | `desktop-auth-off`, `desktop-admin`, `dark` | 14, 14, 14 |
@@ -457,16 +457,18 @@ full run is **one crawl plus 773 rows**.
 | `ai-panel` | `no-agent`, `stub-agent`, `streaming` | 15, 15, 15 |
 | `ai-panel` | `tool-approval`, `chat-manager`, `error` | 19, 20, 17 |
 | `export` | `preview`, `html`, `print` | 16, 16, 16 |
-| `mobile` | `phone-390`, `drawer-explorer`, `drawer-open` | 14, 68, 78 |
-| `mobile` | `drawer-tags`, `drawer-bookmarks`, `drawer-tabs`, `drawer-sessions` | 68, 68, 68, 68 |
+| `mobile` | `phone-390`, `drawer-explorer`, `drawer-open` | 14, 67, 77 |
+| `mobile` | `drawer-tags`, `drawer-bookmarks`, `drawer-tabs`, `drawer-sessions` | 67, 67, 67, 67 |
 | `mobile` | `views-sheet`, `settings-page` | 5, 45 |
 | `lightbox` | `image`, `svg`, `none` | 4, 4, 0 |
 | `pwa` | `first-load`, `offline` | 0, 0 |
 
-Distinct keys: **675**. Rows: **773** (a key discovered in two surfaces is
+Distinct keys: **674**. Rows: **771** (a key discovered in two surfaces is
 driven once per surface, which is what makes the dialog triggers reachable).
 `meta.baseline` in `matrix/controls.json` pins these counts; G4 compares the
-live count to them on every later run.
+live count to them on every later run. A `SURFACES=…` run writes its crawl to a
+temp file, so a subset can never shrink the committed inventory; only a full
+run, or an explicit `CRAWL_OUT`, writes `matrix/controls-crawl.json`.
 
 `reader/source` is 0 on purpose: the copy buttons live in the rendered note and
 source mode shows the CodeMirror host instead; the `reader` keys are still
@@ -476,17 +478,17 @@ driven, in the mode where they paint. `lightbox/none` and both `pwa` states are
 ### Gate line
 
 ```
-ok   675 controls: 773 rows, 0 unclassified, 0 stale, 12 orphan(s), effect 93% (721/773 rows: 75 declared expect, 552 observed effect, 52 noop, 42 disabled) | 52 row(s) unpainted with no other claim | slowest shard 17m49s, wall 17m49s
+ok   674 controls: 771 rows, 0 unclassified, 0 stale, 11 orphan(s), effect 93% (719/771 rows: 75 declared expect, 552 observed effect, 50 noop, 42 disabled) | 52 row(s) unpainted with no other claim | slowest shard 17m38s, wall 17m38s
 ```
 
-One full run (crawl + drive) takes **17m49s wall** on `nixlab` in four shards
+One full run (crawl + drive) takes **17m38s wall** on `nixlab` in four shards
 (it was 60 minutes in one process; the sharding is what changed). The slowest
-shard owns `mobile` (194 rows in 17m49s); the other three finish in 7–10
+shard owns `mobile` (194 rows in 17m38s); the other three finish in 7–10
 minutes. Before the viewer "Remove" fix the same run ended `1 failure(s)` with
-that row named; it is green now. 65 of the 773 rows are driven with the control unpainted in their
-state: U4 and U10 are not scored there, and the row still scores U1–U3, U6–U9
-and its own `expect`. 52 of those 65 have no other claim, which is the coverage
-gap the line names.
+that row named; it is green now. Some rows are driven with the control
+unpainted in their state: U4 and U10 are not scored there, and the row still
+scores U1–U3, U6–U9 and its own `expect`. The trailing count names the 52 that
+have no other claim; that is the coverage gap the line reports, not rounds up.
 
 ### Findings from this stage (one fixed, the rest reported)
 
@@ -494,10 +496,13 @@ Application source is not this harness's to change, so these are reported:
 each one is either a control that cannot be painted, or a writer whose
 behaviour the matrix can now name precisely.
 
-1. **`#sidebar-expand` is dead markup.** `templates/_side_panels.html:33` ships
-   the button; the stylesheet paints it only under `#side-panel.collapsed`,
-   which also sets `#sidebar { display: none }`. Nothing in `static/js` ever
-   removes `hidden`. G6 names it every run.
+1. **`#sidebar-expand` was dead markup — removed.** The button shipped in
+   `templates/_side_panels.html`, but the stylesheet showed it only under
+   `#side-panel.collapsed`, which also hides the view it lives in, so no state
+   could paint it. `docs/ui/shell-frame.md:427` had already retired the strip
+   and asked for the element and its CSS to go. The button, its `.expand-btn`
+   rules, the phone override, the typography allowlist entry and the matrix row
+   are removed; the rail icon is the re-expand affordance.
 2. **`POST /api/config` rewrites the file on the first save of a session.**
    `set_config` (`app.py:2169`) writes the client's key order with
    `json.dumps(data, indent=2)`, while `GET /api/config` answers Flask-sorted
@@ -642,18 +647,20 @@ FAIL 33 controls: 33 rows driven of 33, 0 unclassified, 0 stale, 0 orphan(s), 2 
 Every other row in that run passed, so the two failures are the injected
 faults and nothing else.
 
-### G6 names dead markup
+### G6 names a control no state paints
 
-`tree/sidebar-expand` has a row and is never painted in any state: the
-stylesheet shows it only under `#side-panel.collapsed`, which also sets
-`#sidebar { display: none }`. The run names it, and the 19 other controls it
-cannot paint, split into dead markup and error-path controls:
+`#sidebar-expand` had a row and was never painted in any state: the stylesheet
+showed it only under `#side-panel.collapsed`, which also hides the view it lives
+in. G6 named it on every run until it was removed (§Findings 1), which is the
+outcome the gate exists for. The 11 it still names are error-path and
+suppressed controls (`#designer-retry`, the AI chat manager's Clear search, the
+phone Outline Close panel), pinned in `meta.orphans`:
 
 ```
-G6 orphan control: id:sidebar-expand  (tree, dead markup: Show files)
+G6 orphan control: id:designer-inspector-grabber  (designers, dead markup: drag handle)
 G6 orphan control: id:designer-retry  (designers, error-path control, needs a failed render: Retry)
 ...
-ok   675 controls: 773 rows, 0 unclassified, 0 stale, 20 orphan(s)
+ok   674 controls: 771 rows, 0 unclassified, 0 stale, 11 orphan(s)
 ```
 
 Before the missing states existed, the same gate named 84 controls, including
@@ -661,7 +668,7 @@ the five U4 failures of the first run (`#sidebar-expand`,
 `#settings-ai-cancel`, `#settings-ai-saveas`, `#graph-view-chip-close`,
 `#graph-view-state-action`). Adding `settings/provider-edit`,
 `side-panels/graph/selected` and `side-panels/graph/error` made four of them
-drivable; the fifth is the dead markup above.
+drivable; `#sidebar-expand` was removed as dead markup.
 
 ### The gate fails when the app's code does
 

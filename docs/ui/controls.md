@@ -74,7 +74,6 @@ one component with one rule. **replace** = the markup changes as well as the CSS
 |---|---|---|---|---|---|---|
 | `.activity-btn` | `:242` | 36 × 36 | 6 | none | alias | Icon button, lg |
 | `.collapse-btn` | `:423` | ≈20 | 4 | none | merge | Icon button, sm |
-| `.expand-btn` | `:437` | fills the strip | — | none | keep, one-off | Pane affordance. Not a button: it is the whole gutter. |
 | `.icon-btn` | `:1345` | ≈26 | 6 | none outside Settings (`:1445`) | alias | Icon button, md |
 | `#topbar button` | `:192` | ≈30 | 6 | none | alias | Button, md, secondary + primary |
 | `#topbar button.primary` | `:203` | — | — | — | keep, fix D1 | Button, md, primary |
@@ -909,7 +908,6 @@ against the DOM suite; steps 4, 5 and 10 change JS.
 
 | Thing | Why it stays |
 |---|---|
-| `.expand-btn` | It is the whole collapsed gutter, not a button in a row. Its box is set by the pane. |
 | `.dw-cell` and the designer canvas hits | Canvas cells painted on an SVG. They are drawing surface, not chrome (`foundations.md` §3.1 exempts canvas surfaces). |
 | `.markdown-body li > input[type=checkbox]` | Task-list boxes are note content. They follow prose, not chrome. |
 | `.tab` top-only radius | A tab is a tab: it joins the page below it. |

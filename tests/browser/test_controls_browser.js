@@ -64,10 +64,16 @@ const CHROMIUM_PATH = process.env.CHROMIUM_PATH || findChromium();
 const VIEW = { width: 1280, height: 800 };
 
 const MATRIX_DIR = path.join(__dirname, "matrix");
+/* A subset run must not overwrite the committed inventory: only a full run
+ * (or an explicit CRAWL_OUT) writes matrix/controls-crawl.json. */
+const SUBSET = !!String(process.env.SURFACES || "").trim();
+const CRAWL_SHARDED = !!(SHARD && SHARD.count > 1);
+const CRAWL_TO_TMP = CRAWL_SHARDED || SUBSET;
 const CRAWL_FILE = process.env.CRAWL_OUT || path.join(
-  SHARD && SHARD.count > 1 ? os.tmpdir() : MATRIX_DIR,
-  SHARD && SHARD.count > 1 ? "nb-controls-crawl-shard" + SHARD.index + ".json"
-    : "controls-crawl.json");
+  CRAWL_TO_TMP ? os.tmpdir() : MATRIX_DIR,
+  CRAWL_SHARDED ? "nb-controls-crawl-shard" + SHARD.index + ".json"
+    : SUBSET ? "nb-controls-crawl-subset-" + process.pid + ".json"
+      : "controls-crawl.json");
 const ROWS_FILE = process.env.ROWS_FILE || path.join(MATRIX_DIR, "controls.json");
 const SPEC_FILE = path.join(PROJ, "docs", "testing", "behaviour-spec.md");
 
