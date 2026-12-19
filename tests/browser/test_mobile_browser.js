@@ -7,6 +7,8 @@
  *   - 390x844 portrait and 932x430 landscape phones: the CSS token picks
  *     the phone shell, the reader is non-zero, nothing overflows sideways,
  *     the drawer lifecycle works, and controls meet the 44 px target;
+ *   - 844x390 landscape with the keyboard open: the hybrid edit bar keeps
+ *     its 52 px row and its 44 px controls (it must never flex smaller);
  *   - a phone note open, header menu, capture append, and browser back.
  *
  * Run:  node tests/browser/test_mobile_browser.js

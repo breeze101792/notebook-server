@@ -397,6 +397,9 @@
     const open = fly.hidden;
     closeExampleSubmenus();
     fly.hidden = !open;
+    /* The flyout opens to the right of its row; near the bar's right edge it
+     * must shift back inside the bar like the panels it hangs from. */
+    fitPopoverToBar(fly);
   }
 
   /* Wrap the selection with `marker` on each side, or insert a
@@ -1090,6 +1093,13 @@
     if (emojiPanel && !emojiPanel.hidden && !e.target.closest(".eb-emoji-wrap")) {
       closeEmojiPanel();
     }
+  });
+
+  /* A resize re-wraps the bar, so an open panel can lose the edge it was
+   * clamped to. Re-fit whichever panel is showing; hidden ones return at
+   * once, so the common case is four attribute-free no-ops. */
+  window.addEventListener("resize", () => {
+    [listMenu, tableMenu, exampleMenu, emojiPanel].forEach(fitPopoverToBar);
   });
 
   /* The Ctrl/Cmd+B and Ctrl/Cmd+I keyboard shortcuts are bound
