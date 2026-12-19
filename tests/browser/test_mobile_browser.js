@@ -2802,6 +2802,67 @@ async function main() {
       await page.screenshot({ path: path.join(tmp, "phone-capture.png") });
       await ctx.close();
     }
+
+    // --- The hybrid edit bar never shrinks to fit a short column -----
+    /*
+     * The phone bar is a flex item with `overflow-x: auto`, so its automatic
+     * minimum size is 0. Before `#edit-bar { flex: 0 0 auto }` a landscape
+     * phone with the keyboard open (844x390, 250 px of keyboard) squashed the
+     * bar from 52 px to 23 and clipped every 44 px control; the column must
+     * take that loss from the page, never from the toolbar.
+     */
+    {
+      const ctx = await browser.newContext({
+        viewport: { width: 844, height: 390 },
+        isMobile: true,
+        hasTouch: true,
+        deviceScaleFactor: 2,
+        serviceWorkers: "block",
+      });
+      const page = await ctx.newPage();
+      await page.goto(BASE + "/?file=Welcome.md");
+      await bootApp(page);
+      await page.waitForFunction(
+        () => /Phone reader smoke test/.test(
+          document.getElementById("viewer-content").textContent),
+        null, { timeout: 10000 });
+      await page.evaluate(() => window.NB.hybrid.enter());
+      await page.waitForFunction(
+        () => document.getElementById("viewer-content")
+          .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
+      await page.evaluate(() =>
+        document.documentElement.style.setProperty("--m-kb", "250px"));
+      await page.waitForTimeout(300);
+      const bar = await page.evaluate(() => {
+        const el = document.getElementById("edit-bar");
+        const b = el.getBoundingClientRect();
+        const btns = [...el.querySelectorAll("button.eb")].filter((n) =>
+          n.offsetParent && !n.closest(".eb-menu, .eb-emoji-panel"));
+        const clipped = btns.filter((n) => {
+          const r = n.getBoundingClientRect();
+          return r.top < b.top - 0.5 || r.bottom > b.bottom + 0.5;
+        }).length;
+        const pageEl = document.getElementById("viewer-content")
+          .getBoundingClientRect();
+        return {
+          height: b.height,
+          controlH: btns.length ? btns[0].getBoundingClientRect().height : 0,
+          clipped,
+          scrolls: el.scrollWidth > el.clientWidth,
+          pageTop: pageEl.top,
+          barBottom: b.bottom,
+        };
+      });
+      check("phone landscape + keyboard: the edit bar keeps its full height",
+        Math.round(bar.height) === 52, JSON.stringify(bar));
+      check("phone landscape + keyboard: every control is 44 px and unclipped",
+        Math.round(bar.controlH) === 44 && bar.clipped === 0, JSON.stringify(bar));
+      check("phone landscape + keyboard: the strip still scrolls sideways",
+        bar.scrolls === true, JSON.stringify(bar));
+      check("phone landscape + keyboard: the page starts at the bar's bottom",
+        Math.abs(bar.pageTop - bar.barBottom) <= 1, JSON.stringify(bar));
+      await ctx.close();
+    }
   } finally {
     await browser.close();
     child.kill("SIGTERM");

@@ -119,7 +119,7 @@ see §13).
     ├── #side-panel                 240 px  left panel, resizable on its right edge
     │   ├── .panel-header          34 px
     │   └── .side-panel-view       flex    the active left view
-    ├── #editor-pane               1fr     absorbs every change, min 0
+    ├── #editor-pane               1fr     absorbs every change, min 0, clips (never a scroller)
     │   ├── #tab-bar               34 px   no outline toggle (§7)
     │   ├── #edit-bar              content-driven
     │   └── reader                 1fr

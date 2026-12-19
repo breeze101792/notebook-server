@@ -803,7 +803,12 @@ body.resizing-v { cursor: row-resize; user-select: none; }
   display: flex;
   flex-direction: column;
   min-width: 0;
-  overflow: hidden;
+  /* clip, not hidden: the pane must never scroll. A scroll container --
+   * even `overflow: hidden` -- is scrolled by the UA when focus or
+   * scrollIntoView targets a child at its edge, and that offset sticks:
+   * the tab bar and the edit bar end up 20 px left of the pane with no
+   * scrollbar to explain it. */
+  overflow: clip;
 }
 
 /* ------------------------------------------------------------------ */
@@ -901,16 +906,25 @@ body.resizing-v { cursor: row-resize; user-select: none; }
  * rail so a long name shows in full. The region caps and scrolls instead. */
 .tab-pinned .tab { flex: 0 0 auto; max-width: none; }
 
-/* Edit bar: a thin row of formatting buttons that sits between the tab
- * bar and the textarea. Hidden by default; viewer.js shows it on
- * startEdit(). The [hidden] attribute is the source of truth -- a class
- * selector for display would outrank the UA's hidden rule. */
+/* Edit bar: the formatting toolbar between the tab bar and the editing
+ * surface. Its controls are the 44 px toolbar target (--control-h-touch),
+ * the same target the phone strip gives every control, in a 56 px line.
+ * The row wraps, so the bar grows 57 / 105 / 153 / 201 px as it gains rows.
+ * Hidden by default; viewer.js shows it on startEdit(). The [hidden]
+ * attribute is the source of truth -- a class selector for display would
+ * outrank the UA's hidden rule. */
 #edit-bar {
+  --edit-bar-pad-y: 6px;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 2px;
-  padding: 4px 8px;
+  /* The bar's height is fixed by its row: never let a short column squash
+   * it. The phone rule makes it a sideways scroller, which zeroes its
+   * automatic minimum size, so flex shrink collapsed it to 23 px in a
+   * landscape phone with the keyboard open. The page takes that loss. */
+  flex: 0 0 auto;
+  gap: var(--space-1);
+  padding: var(--edit-bar-pad-y) var(--space-2);
   background: var(--bg-panel);
   border-bottom: 1px solid var(--border);
 }
@@ -919,13 +933,13 @@ body.resizing-v { cursor: row-resize; user-select: none; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 28px;
-  height: 26px;
-  padding: 0 6px;
+  min-width: var(--control-h-touch);
+  height: var(--control-h-touch);
+  padding: 0 var(--space-2);
   background: transparent;
   color: var(--fg-muted);
   border: 1px solid transparent;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   font: inherit;
   font-size: .93rem;
@@ -943,8 +957,8 @@ body.resizing-v { cursor: row-resize; user-select: none; }
 #edit-bar .eb-sep {
   display: inline-block;
   width: 1px;
-  height: 18px;
-  margin: 0 4px;
+  height: var(--space-6);
+  margin: 0 var(--space-1);
   background: var(--border);
 }
 /* Overflow menu */

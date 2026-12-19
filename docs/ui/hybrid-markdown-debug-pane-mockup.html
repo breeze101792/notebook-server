@@ -122,17 +122,17 @@
   .tab { display: flex; align-items: center; gap: 6px; padding: 0 12px; font-size: 11.5px; color: var(--text-muted); border-right: 1px solid var(--border); }
   .tab.current { background: var(--surface-page); color: var(--text-primary); box-shadow: inset 0 2px 0 var(--accent); }
 
-  /* Edit bar (26 px controls, wraps) */
+  /* Edit bar (44 px controls in a 56 px line, wraps) */
   .editbar {
-    display: flex; align-items: center; flex-wrap: wrap; gap: 2px;
-    padding: 4px 8px;
+    display: flex; align-items: center; flex-wrap: wrap; gap: 4px;
+    padding: 6px 8px;
     background: var(--surface-panel);
     border-bottom: 1px solid var(--border);
   }
   .eb {
     display: inline-flex; align-items: center; justify-content: center;
-    min-width: 28px; height: 26px; padding: 0 6px;
-    border: 1px solid transparent; border-radius: 4px;
+    min-width: 44px; height: 44px; padding: 0 8px;
+    border: 1px solid transparent; border-radius: 6px;
     background: transparent; color: var(--text-muted);
     font: inherit; font-size: .93rem; line-height: 1;
   }
@@ -230,8 +230,8 @@
   <h1>Markdown debug pane — hybrid mode</h1>
   <p>Six boards. The left column is the hybrid page and never changes. The right column is the
      read-only Markdown the next <b>Save</b> would write — <code>domToMarkdown()</code> of the live DOM,
-     not the frozen file on disk. The two columns scroll together, proportionally. The toggle is a 26 px
-     edit-bar control using the new <code>#nb-icon-split</code> symbol.</p>
+     not the frozen file on disk. The two columns scroll together, proportionally. The toggle is a 32 px
+     edit-bar control (44 px) using the new <code>#nb-icon-split</code> symbol.</p>
   <p>Tokens are the app's foundation tokens; no new token is introduced. The pane is a sibling of
      <code>#viewer</code> inside <code>#edit-split</code>, so the serializer never sees it.</p>
 </div>

@@ -576,6 +576,70 @@ async function main() {
       readNote(NOTE) === SOURCE && fs.statSync(p).mtimeMs === mtimeBefore,
       JSON.stringify(readNote(NOTE)));
 
+    // --- chrome: the edit bar is a toolbar at the body tier -------------
+    // Regression: the bar shipped 26 px controls, the only control in the
+    // app off the 24 / 30 / 32 / 36 ladder, so it read as a cramped strip.
+    // The contract: 44 px controls in a 56 px line; the bar's height is its
+    // rows, padding, row gaps and seam (source-editor.md E8, AC19;
+    // controls.md AC26).
+    await page.click("#hybrid-toggle");
+    await page.waitForFunction(
+      () => document.getElementById("viewer-content")
+        .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
+    const barGeo = await page.evaluate(() => {
+      const bar = document.getElementById("edit-bar");
+      const root = getComputedStyle(document.documentElement);
+      const tool = parseFloat(root.getPropertyValue("--control-h-touch"));
+      const radiusToken = root.getPropertyValue("--radius-sm").trim();
+      const cs = getComputedStyle(bar);
+      const buttons = [...bar.querySelectorAll(
+        ":scope > .eb, :scope > .eb-overflow > .eb, :scope > .eb-emoji-wrap > .eb," +
+        " :scope > .eb-actions > .eb")].filter((b) => !b.hidden && b.offsetParent);
+      const rect = bar.getBoundingClientRect();
+      const padY = parseFloat(cs.paddingTop);
+      const rowGap = parseFloat(cs.rowGap);
+      const seam = parseFloat(cs.borderBottomWidth);
+      const rowTops = [];
+      for (const b of buttons) {
+        const top = b.getBoundingClientRect().top;
+        if (!rowTops.some((t) => Math.abs(t - top) < 2)) rowTops.push(top);
+      }
+      const rows = rowTops.length;
+      const heights = [...new Set(buttons.map((b) =>
+        Math.round(b.getBoundingClientRect().height)))];
+      const widths = buttons.map((b) => b.getBoundingClientRect().width);
+      const clipped = buttons.filter((b) => {
+        const r = b.getBoundingClientRect();
+        return r.top < rect.top - 0.5 || r.bottom > rect.bottom + 0.5;
+      }).length;
+      const page = document.getElementById("viewer-content").getBoundingClientRect();
+      return {
+        tool, rows, heights,
+        minWidth: Math.min(...widths),
+        btnRadius: getComputedStyle(buttons[0]).borderRadius,
+        radiusToken,
+        barHeight: rect.height,
+        expected: 2 * padY + seam + rows * tool + (rows - 1) * rowGap,
+        clipped,
+        pageTop: page.top,
+        barBottom: rect.bottom,
+      };
+    });
+    check("real browser: every edit-bar control is the " + barGeo.tool +
+      " px toolbar tier",
+      barGeo.heights.length === 1 && barGeo.heights[0] === barGeo.tool &&
+      barGeo.minWidth >= barGeo.tool && barGeo.btnRadius === barGeo.radiusToken,
+      JSON.stringify(barGeo));
+    check("real browser: the edit bar's height is its rows, padding and seam",
+      Math.abs(barGeo.barHeight - barGeo.expected) <= 0.5 && barGeo.rows >= 1,
+      JSON.stringify(barGeo));
+    check("real browser: no edit-bar control is clipped, and the page starts at the bar",
+      barGeo.clipped === 0 && Math.abs(barGeo.pageTop - barGeo.barBottom) <= 0.5,
+      JSON.stringify(barGeo));
+    await page.click("#close-edit-btn");
+    await page.waitForFunction(
+      () => !window.NB.hybrid.isActive(), null, { timeout: 8000 });
+
     // --- the topbar pencil and Mod+E never discard unsaved work ------
     // Both used to leave through exit(false), dropping the buffer with no
     // prompt while Close asked. With autosave on the toggle writes

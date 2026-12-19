@@ -34,6 +34,30 @@
   const listMenu  = bar.querySelector(".eb-list-menu");
   const exampleMenu = bar.querySelector(".eb-example-menu");
 
+  /* Inset from the bar's inline edges. The bar wraps, so a trigger can land
+   * at either end of the pane; a fixed anchor would push its panel over the
+   * side panels. Matches the bar's row gap. */
+  const POPOVER_INSET = 4;
+
+  /* Shift an open popover horizontally so it stays inside the bar's inline
+   * box. The panel is positioned from its trigger wrapper (left: 0, or
+   * right: 0 for the list menu), so the shift is written as a wrapper-
+   * relative left offset. Re-running it is idempotent: the wrapper position
+   * and the panel width do not depend on the previous offset. */
+  function fitPopoverToBar(panel) {
+    if (!panel || panel.hidden || !panel.parentElement) return;
+    const barRect = bar.getBoundingClientRect();
+    const wrapRect = panel.parentElement.getBoundingClientRect();
+    const width = panel.getBoundingClientRect().width;
+    if (!width) return;
+    const left = Math.min(
+      Math.max(wrapRect.left, barRect.left + POPOVER_INSET),
+      barRect.right - POPOVER_INSET - width
+    );
+    panel.style.left = Math.round(left - wrapRect.left) + "px";
+    panel.style.right = "auto";
+  }
+
   /* --- emoji picker -------------------------------------------------
    * A curated set (not a full Unicode table): enough to cover everyday
    * notes without vendoring a dataset. `keywords` holds lowercase
@@ -255,6 +279,7 @@
   function openEmojiPanel() {
     emojiPanel.hidden = false;
     renderEmojiGrid();
+    fitPopoverToBar(emojiPanel);
     if (emojiSearch) emojiSearch.focus();
   }
 
@@ -688,6 +713,7 @@
             b.disabled = !inList;
             b.setAttribute("aria-disabled", String(!inList));
           });
+        fitPopoverToBar(listMenu);
       }
     },
     "list-move-up":   () => moveItemLine("up"),
@@ -734,6 +760,7 @@
       if (!exampleMenu) return;
       exampleMenu.hidden = !exampleMenu.hidden;
       if (exampleMenu.hidden) closeExampleSubmenus();
+      else fitPopoverToBar(exampleMenu);
     },
 
     /* Horizontal rule on its own line. */
@@ -818,6 +845,7 @@
     /* Table actions dropdown trigger. */
     "table-menu"() {
       tableMenu.hidden = !tableMenu.hidden;
+      if (!tableMenu.hidden) fitPopoverToBar(tableMenu);
     },
 
     /* --- table operations (markdown source) ---------------------- */

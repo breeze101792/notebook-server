@@ -61,6 +61,7 @@ exception in its own doc.
 | Button, secondary | `--control-h-md` 30 | `--surface-raised` | `--text-ui` | `--border-strong` | `--radius-sm` |
 | Button, primary | 30 | `--accent` | `--text-on-accent` | `--accent` | `--radius-sm` |
 | Icon button | 24 / 30 / 32 / 36 by role | transparent | `--text-muted` | none | `--radius-sm` |
+| Toolbar button | `--control-h-touch` 44 | transparent | `--text-muted` | none | `--radius-sm` |
 | Chip / filter pill | 30 | `--surface-raised` | `--text-ui` | `--border-strong` | `--radius-pill` |
 | Switch track | 36 × 20 | `--surface-well` off, `--accent` on | — | `--border-strong` | `--radius-pill` |
 | Table cell control | 32 (`--control-h-body`) | transparent | `--text-ui` | none | `--radius-xs` |
@@ -83,9 +84,17 @@ takes; it never says how big a font is.
 | Busy | `aria-busy="true"`, label + `…`, `cursor: progress` |
 | Invalid | `--danger` border, `aria-invalid`, `aria-describedby`; on a `--danger-soft` block use `--text-primary` |
 
-**The one exception to the ladder is the edit bar.** The markdown toolbar is 26 px high with
-26 px buttons, because it is a dense formatting strip above the reader. The modal edit bar is
-44 px. Both keep the focus ring at +1 px; see §4.
+**The markdown toolbar uses the touch target on every surface.** A toolbar button is
+`--control-h-touch` 44 in a 56 px line (6 px either side); the bar wraps, so its height
+grows by rows — 57 / 105 / 153 / 201 px with the bottom seam (§5). The modal edit bar keeps
+its own 32 px tools in a 57 px line (§6). Both keep the +1 px focus offset.
+
+**Fixed-height chrome never flexes.** A bar whose height is set by its row is
+`flex: 0 0 auto`, like `#topbar`. A bar that also scrolls (`overflow-x: auto`) loses its
+automatic minimum size, so without it flexbox shrinks the bar — and clips its controls —
+as soon as the column is shorter than the chrome above it. The page gives the space, never
+the bar. The phone edit strip was squashed from 52 to 23 px this way until `source-editor.md`
+E10.
 
 ### 2.1 The list-row contract
 
@@ -192,8 +201,8 @@ footer content. Settings and the dialogs reference it; they do not redefine its 
 | Side panel | 240 default, 140 floor, 480 cap |
 | Outline | 220 default, 520 cap |
 | Tab bar | 34 px; 0 when `hideTabBar` is on |
-| Markdown edit bar | 65 px at 704 (2 rows), 92 at 393 (3 rows) |
-| Modal edit bar | 57 px line, 44 px controls |
+| Markdown edit bar | 44 px controls in a 56 px line; 57 / 105 / 153 / 201 px at 1 / 2 / 3 / 4 rows, wrapping |
+| Modal edit bar | 57 px bar; 32 px controls in a 44 px line |
 | Modal box | `min(1320px, 96vw) × min(85vh, 92vh)` |
 | Menu panel, flyout | A `#nb-menu` panel opens right/down from the pointer and flips left/up when that side does not fit. A flyout overlaps its parent item by 4 px (`--space-1`) — never a positive gap — opens away from its owning panel, and flips when that side does not fit. Every `#nb-menu` panel and flyout stays 10 px inside the window (`context-menus.md` §5.3); the edit-bar flyout keeps the seam only |
 | Settings box | `min(75vw, 96vw) × min(85vh, 92vh)` |
@@ -217,7 +226,7 @@ recording the decision.
 |---|---|---|
 | Explorer tree | Shipped look: 18 px guide cells, continuous `-3px` strokes, 22 px rows, accent text | The user chose this look; only ARIA/keyboard change |
 | Search + Recent | Cursor row is a listbox option, wash + `--text-primary` without weight or bar | A transient keyboard cursor is not a selection |
-| Markdown edit bar | 26 px controls, +1 px focus offset | Dense formatting strip |
+| Markdown edit bar | +1 px focus offset | The rows sit 4 px apart, so the shared 2 px outset ring reaches the gap and meets the row below |
 | Auth / workspace / session / export | +1 px focus offset | The dialog body pads by 14–18 px; an outset 2 px ring would touch the seam |
 | Edit-window bar | 44 px line; 32 px tools | Modal chrome |
 | List editor | 44 px bar tools and 44 px rows at ≤520 | Coarse-pointer floor; the table editor's precedent (`list-editor.md` E1, E2) |

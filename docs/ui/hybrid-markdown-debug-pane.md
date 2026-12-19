@@ -16,8 +16,8 @@ The product definition is
 
 **Prerequisite.** None. The control and pane are additive: no existing token,
 geometry, or rule changes. The pane reads tokens from
-[`foundations.md`](foundations.md); the toggle follows the markdown edit bar's
-recorded 26 px exception in [`guidelines.md`](guidelines.md) §6.
+[`foundations.md`](foundations.md); the toggle is the markdown edit bar's
+toolbar button (44 px, `--control-h-touch`; [`source-editor.md`](source-editor.md) E8).
 
 Paths: `index.html` is `templates/index.html`; `hybrid.js` is
 `static/js/hybrid.js`; `style.css` is `static/css/style.css`.
@@ -47,8 +47,8 @@ implementation detail (product P-AC13).
 | --- | --- | --- |
 | Element | `<button id="hybrid-debug-btn" class="eb" type="button" aria-pressed="false" aria-controls="hybrid-debug-pane" aria-label="Show the Markdown source" title="Show the Markdown source Save writes" hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="#nb-icon-split"/></svg></button>` | new |
 | Glyph | sprite symbol `#nb-icon-split`, 16 px (`--icon-md`), `currentColor`; no text label | §2.4, `foundations.md` §9 |
-| Box | the markdown edit bar's 26 px control: `min-width: 28px`, `height: 26px`, `padding: 0 6px`, `--radius-xs` (4) — the shipped `.eb` value | `style.css:791-805`, `:240`; exception in `guidelines.md` §6 |
-| Icon box | 16 × 16 inside the 26 px `.eb`; the bar's font rules are inherited but unused | `style.css:791-805`; `foundations.md` §9.1 |
+| Box | the markdown edit bar's toolbar button: `min-width: 44px`, `height: 44px`, `padding: 0 8px`, `--radius-sm` (6) — the shared `.eb` value | `style.css:918-933`; `source-editor.md` E8 |
+| Icon box | 16 × 16 inside the 44 px `.eb`; the bar's font rules are inherited but unused | `style.css:918-933`; `foundations.md` §9.1 |
 | Rest face | transparent, `--text-muted` | `style.css:801-805` |
 | Hover | `--accent-soft` face, `--text-primary` | `style.css:807-810` |
 | Pressed (`aria-pressed="true"`) | `--accent-soft` face, `--accent` 1 px border, `--accent` glyph — the toggle contract, never a filled accent | `controls.md` §2.2; graph-view toggle face `style.css:5067-5071` |
@@ -327,10 +327,10 @@ existing edit bar.
 | Header title / hint size | `--text-xs` (.72rem), `--lh-tight`; the label role's 600 and 400 variants | `style.css:210`, `:221`; `typography.md` §2 |
 | Toggle glyph | `--icon-md` (16 px); the control carries no text | `style.css:281`; `foundations.md` §9.1 |
 | Spacing | `--space-2` (8) header gap; `--space-3` / `--space-4` (12/16) pane padding | `style.css:232-234` |
-| Radius | `--radius-xs` (4) on the toggle; the pane is square | `style.css:240` |
+| Radius | `--radius-sm` (6) on the toggle; the pane is square | `style.css:928` |
 | Focus | toggle +1 px (shipped); pane `--focus-offset-inset` (−2 px) | `style.css:9231-9233`, `:298-299` |
 | Pane width | `flex: 1 1 45%`; page floor `--shell-reader-min` | `style.css:286`; §4.1 |
-| Header height | 26 px | the edit bar's control height, `style.css:797` |
+| Header height | 26 px | the pane's own row; it is not a control and does not follow the bar, `style.css:11514-11522` |
 
 ## 6. States matrix
 
@@ -369,8 +369,9 @@ existing edit bar.
 
 ## 8. Exceptions
 
-None. The control reuses the edit bar's recorded 26 px exception; the pane is
-new surface, so its geometry is spec, not a delta. No existing pixel changes.
+None. The control is the edit bar's toolbar button (44 px, `source-editor.md` E8);
+the pane is new surface, so its geometry is spec, not a delta. No existing pixel
+changes.
 
 ## 9. Proposals, not applied
 
@@ -387,7 +388,7 @@ new surface, so its geometry is spec, not a delta. No existing pixel changes.
 
 | # | Criterion | File / proof |
 | --- | --- | --- |
-| AC1 | The toggle is a 26 px `.eb` showing `#nb-icon-split` at 16 px, placed after `Tx` in its own separator group | `templates/index.html:502-508`; `tests/dom/test_dom.js` |
+| AC1 | The toggle is a 44 px `.eb` showing `#nb-icon-split` at 16 px, placed after `Tx` in its own separator group | `templates/index.html:502-508`; `tests/dom/test_dom.js` |
 | AC2 | Pressed: `--accent-soft` face, `--accent` border and glyph; rest: transparent and muted; held-down: the soft face, never the bar's filled accent | `static/css/style.css`; inspection |
 | AC3 | The pane is a sibling of `#viewer` inside `#edit-split`, never inside `#viewer-content` | `tests/dom/test_dom.js` asserts `#viewer-content.contains(pane) === false` |
 | AC4 | Header 26 px; title **MARKDOWN** at the label role 600; hint `what Save writes` at 400 | `tests/dom/test_dom.js`; `hybrid-markdown-debug-pane-mockup.html` board B |

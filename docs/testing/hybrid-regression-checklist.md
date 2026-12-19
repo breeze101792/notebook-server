@@ -251,6 +251,7 @@ whitespace are the two that have escaped before; A15 is the guard.
 | K2 | Phone back leaves the edit layer before navigating | Same note, edit closed | `AUTO-js` `mobile edit: back leaves edit mode`, `mobile edit: back stays on the same note` |
 | K3 | A phone WYSIWYG edit saves to disk | Text on disk, edit closed | **GAP** (jsdom has no real contentEditable engine; the browser mobile suite has no hybrid typing/save case) |
 | K4 | Phone config writes are keyed/merged, never clobber desktop | The global config body has no `openFiles`/`activeFile`/`lastFile`/`sidebarCollapsed`; tab and session changes go through `/api/workspace-state` | `AUTO-js` phone config gate checks in `== mobile ==`; Playwright `sharing:` checks in `test_mobile_browser.js` |
+| K5 | The phone bar keeps its full row in a short column | 52 px bar, 44 px controls, none clipped, page starts at the bar; a landscape phone with the keyboard open (844×390, `--m-kb` 250) is the repro | `AUTO-br` `phone landscape + keyboard: the edit bar keeps its full height`, `… every control is 44 px and unclipped`; `test_mobile_browser.js` |
 
 ### L. IME / composition
 
