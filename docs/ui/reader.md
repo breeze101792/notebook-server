@@ -84,10 +84,10 @@ for lines and `24px` for the grid, so lines track the prose line-height on deskt
 | Server render | `#viewer` is visible, `#viewer-content` is empty, `#welcome` is `hidden`. The saved `--font-scale` and pane widths are inline on `<html>` before the stylesheets, so the first frame has the right type size. | `index.html:2`, `:381-383`, `:400` |
 | Boot | Nothing is drawn in the page until the first `viewer.activate()` resolves and `render()` fills it. There is no loading UI, so the first paint is a blank padded page. | `viewer.js:791-831`, `:425-436` |
 | Cached note | `render()` runs inside the click task; the swap is one `innerHTML` assignment. No transition, no fade. | `viewer.js:434`; `foundations.md` §7.4 |
-| Tab switch | `activate()` → `showViewer()` + `render()` (`viewer.js:821-822`). The scroller is not reset, so the new note inherits the old `scrollTop`, clamped to its own height. | `viewer.js:791-832`; no `scrollTop` reset exists outside `vimnav.js:278` |
-| Back / deep link | `applyNavEntry()` writes `viewerScrollEl.scrollTop` one frame after the switch; the per-file `scrollPositions` map is written but never read. | `viewer.js:589-599`, `:1518-1546` |
-| Heading jump | `scrollIntoView({ behavior: "smooth", block: "start" })`, no reduced-motion guard. | `viewer.js:1110-1112` |
-| Phone resume | The last offset is restored from the mobile shell. | `mobile.js:1078-1085` |
+| Tab switch | `activate()` → `showViewer()` + `render()` (`viewer.js:909-949`). The offset of the activated tab is written after the render — the stored one, or `0` when the tab has none — so a new note opens at the top and a revisited one opens where it was left. | `viewer.js:448-461`, `:624-649`; [`../architecture/read-position.md`](../architecture/read-position.md) |
+| Back / deep link | `applyNavEntry()` writes `viewerScrollEl.scrollTop` one frame after the switch, and the history entry's offset wins over the tab's stored one. A heading jump wins over both. | `viewer.js:1719-1741`, `:1262` |
+| Heading jump | `scrollIntoView({ behavior: "smooth", block: "start" })`, no reduced-motion guard. | `viewer.js:1262-1267` |
+| Phone resume | The phone uses the same per-tab store as the desktop; `nb:mobileResume` keeps only the path for Home's Continue row. | [`../architecture/read-position.md`](../architecture/read-position.md) §5.5 |
 
 The page carries no entrance animation and no content transition. Reader text layout,
 font size, line height and scroll position may never animate (`foundations.md` §7.4).
@@ -536,6 +536,8 @@ Each is observable in the app or in the mockup and names its file.
 | **AC13** | Content links show a 2 px accent ring on `:focus-visible` | `static/css/style.css` | Tabbing from the tab strip into a note lands on a link with a visible ring at offset 2. |
 | **AC14** | The mockup is self-contained and renders the note at 1280, 861 and 390 | `docs/ui/reader-mockup.html` | Opening the file offline shows all boards with zero network requests. |
 | **AC15** | The heading level badge exists in hybrid mode only, hidden at rest and shown on the caret's heading | `static/css/style.css`, `static/js/hybrid.js` | In read mode no heading ever shows a label, hovered or not; in hybrid the label moves from an h2 to an h4 with the caret and clears when the caret leaves the headings, and hovering a heading shows it before the click; none at 390 px, in print, or on a heading inside a list item, quote or table. |
+| **AC16** | A note with no stored position opens at `#viewer-scroll.scrollTop === 0`; a note with one opens within ±2 px of it, and the same note open in two sessions keeps two offsets. | `static/js/viewer.js` | Open a long note, scroll to 1000, open a short note (top), return (1000); open the long note in a second session and scroll it elsewhere; switch back (each session keeps its own). |
+| **AC17** | A deep link with `heading=`, a search result jump, or Back/Forward lands on its own target, never on the stored offset. | `static/js/viewer.js` | `?file=<long note>&heading=<section>` lands on the heading; Back returns to the pre-jump offset. |
 
 AC11–AC13 are the applied exceptions; every other criterion describes shipped behaviour.
 

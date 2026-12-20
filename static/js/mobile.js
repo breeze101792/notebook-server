@@ -10,11 +10,11 @@
   "use strict";
   window.NB = window.NB || {};
 
-  // Device-local state that belongs to one workspace: the resume position
-  // and the quick-capture draft must not leak between roots. The default
+  // Device-local state that belongs to one workspace: the resume note and
+  // the quick-capture draft must not leak between roots. The default
   // workspace (and a page without one) keeps the original keys
   // (`nb:mobileResume`, `nb:captureDraft`) so an upgrade keeps its resume
-  // point and draft; only other workspaces are namespaced.
+  // note and draft; only other workspaces are namespaced.
   const DEFAULT_WORKSPACE_ID = "default";
   function workspaceKey(base) {
     const id = (NB.workspaceId && NB.workspaceId()) || "";
@@ -23,6 +23,10 @@
   }
   const resumeKey = () => workspaceKey("mobileResume");
   const draftKey  = () => workspaceKey("captureDraft");
+  // v2 dropped `scroll`: the reading offset's only owner is nb:readpos
+  // (viewer.js). A v1 entry is still read, so an installed PWA keeps its
+  // Continue row across the upgrade.
+  const RESUME_SCHEMA_VERSION = 2;
   const CAPTURE_PATH = "Inbox.md";
   const CAPTURE_BLOCK = "\n\n";
   const MENU_WIDTH = 196;
@@ -52,14 +56,10 @@
   let sendFailed = false;
   let captureDirty = false;
   let draftTimer = 0;
-  let resumeTimer = 0;
-  let scrollRaf = 0;
   let booted = false;
   let bootDone = false;
   let lastMode = null;
   let resizeTimer = 0;
-  let resumeState = null;
-  let resumeScrollDone = false;
   let serverOnline = true;
   let authLocked = false;
   let signingOut = false;
@@ -196,8 +196,10 @@
     if (!raw) return null;
     try {
       const v = JSON.parse(raw);
-      if (!v || v.v !== 1 || typeof v.path !== "string" || !v.path) return null;
-      return { path: v.path, scroll: Number(v.scroll) || 0 };
+      if (!v || typeof v.path !== "string" || !v.path) return null;
+      // v1 stored `scroll` beside the path; only the path is read now.
+      if (v.v !== RESUME_SCHEMA_VERSION && v.v !== 1) return null;
+      return { path: v.path };
     } catch (_) { return null; }
   }
 
@@ -208,14 +210,7 @@
   function saveResumeNow() {
     const path = activePath();
     if (!path) return;
-    const vc = shell.viewerScroll;
-    const scroll = vc ? Math.round(vc.scrollTop) : 0;
-    lsSet(resumeKey(), JSON.stringify({ v: 1, path, scroll }));
-  }
-
-  function scheduleResume() {
-    clearTimeout(resumeTimer);
-    resumeTimer = setTimeout(saveResumeNow, 200);
+    lsSet(resumeKey(), JSON.stringify({ v: RESUME_SCHEMA_VERSION, path }));
   }
 
   function saveDraftNow() {
@@ -1918,17 +1913,6 @@
       setTitle(path);
       updateHome();
       saveResumeNow();
-      scheduleResume();
-      if (!resumeScrollDone) {
-        resumeScrollDone = true;
-        const resume = resumeState;
-        if (resume && resume.path === path && resume.scroll > 0) {
-          const vc = shell.viewerScroll;
-          requestAnimationFrame(() => {
-            requestAnimationFrame(() => { if (vc) vc.scrollTop = resume.scroll; });
-          });
-        }
-      }
       pushNoteHistory(path);
     });
 
@@ -1960,7 +1944,6 @@
       showUnreachable();
     });
     NB.evt.on("mobile:mode", () => {
-      resumeScrollDone = false;
       updateHome();
     });
 
@@ -2042,17 +2025,6 @@
       });
     }
 
-    const vc = shell.viewerScroll;
-    if (vc) {
-      vc.addEventListener("scroll", () => {
-        if (!isOn() || scrollRaf) return;
-        scrollRaf = requestAnimationFrame(() => {
-          scrollRaf = 0;
-          scheduleResume();
-        });
-      }, { passive: true });
-    }
-
     window.addEventListener("resize", onResize);
     if (window.visualViewport) {
       window.visualViewport.addEventListener("resize", updateKeyboardInset);
@@ -2070,7 +2042,6 @@
   function boot() {
     if (booted) return;
     booted = true;
-    resumeState = readResume();
     buildDrawerStatus();
     wireUi();
     refreshMode();

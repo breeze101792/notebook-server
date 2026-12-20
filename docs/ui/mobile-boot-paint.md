@@ -147,7 +147,7 @@ usable, and a region-level busy flag would claim them too.
 | Case | Result |
 |---|---|
 | Empty session, no resume note | Hold → Home, one transition, after the restore |
-| Resume note (`nb:mobileResume`) | Hold → reader, at the saved scroll (`mobile.js:1837-1846`) |
+| Resume note (`nb:mobileResume`) | Hold → reader, at the offset stored for that tab in `nb:readpos` ([`../architecture/read-position.md`](../architecture/read-position.md)); the path comes from `nb:mobileResume` (`mobile.js:1837-1846`) |
 | `?file=` deep link | Hold → reader; a bad target paints the not-found card over the hold |
 | Not-found card's **Home** action during the hold | The action releases the hold (`releaseBootHold()`), then paints Home. If the restore opens a note afterwards, the note wins — the same as any boot |
 | Deleted resume target | Restore opens the shared active tab or nothing; the Continue-row fallback is unchanged and only runs after boot |

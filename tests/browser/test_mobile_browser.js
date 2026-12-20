@@ -2537,6 +2537,9 @@ async function main() {
     }
     {
       // Resume boot: the note is above a Home entry, so back reaches Home.
+      // `nb:mobileResume` carries the path only; the offset's owner is
+      // `nb:readpos` under the resumed tab's scope
+      // (docs/architecture/read-position.md §5.5).
       await resetWorkspaceState();
       const ctx = await browser.newContext({
         viewport: { width: 390, height: 844 },
@@ -2547,8 +2550,16 @@ async function main() {
       const page = await ctx.newPage();
       await page.goto(BASE + "/");
       await bootApp(page);
-      await page.evaluate(() => localStorage.setItem("nb:mobileResume",
-        JSON.stringify({ v: 1, path: "Long.md", scroll: 600 })));
+      await page.evaluate(() => {
+        localStorage.setItem("nb:mobileResume",
+          JSON.stringify({ v: 2, path: "Long.md" }));
+        // The resumed tab opens in session "main", so its scope is
+        // s:main:Long.md.
+        localStorage.setItem("nb:readpos", JSON.stringify({
+          v: 1,
+          e: { "s:main:Long.md": { t: 600, u: 1 } },
+        }));
+      });
       await page.reload();
       await bootApp(page);
       await page.waitForFunction(
@@ -2556,14 +2567,27 @@ async function main() {
       const resumeActive = await page.evaluate(() => window.NB.tabs.getActive());
       check("history: resume boot opens the note",
         resumeActive === "Long.md", resumeActive);
-      // The resume offset must be applied to the scrollport, not to the
-      // page element (which does not scroll).
+      // The offset must be applied to the scrollport, not to the page
+      // element (which does not scroll).
       const resumeScroll = await page.waitForFunction(
         () => Math.abs(document.getElementById("viewer-scroll").scrollTop - 600) < 2,
         null, { timeout: 5000 }).then(() => true).catch(() => false);
-      check("history: resume boot restores the scroll position",
+      check("history: resume boot restores nb:readpos on the scrollport",
         resumeScroll,
         await page.evaluate(() => document.getElementById("viewer-scroll").scrollTop));
+      // The resume record itself is path-only: no scroll field survives.
+      const resumeBlob = await page.waitForFunction(
+        () => {
+          const raw = localStorage.getItem("nb:mobileResume");
+          if (!raw) return null;
+          try {
+            const v = JSON.parse(raw);
+            return (v.v === 2 && v.path === "Long.md") ? v : null;
+          } catch (_) { return null; }
+        }, null, { timeout: 5000 }).then((h) => h.jsonValue()).catch(() => null);
+      check("history: nb:mobileResume is {v:2, path} with no scroll",
+        !!resumeBlob && resumeBlob.v === 2 && resumeBlob.path === "Long.md" &&
+        !("scroll" in resumeBlob), JSON.stringify(resumeBlob));
       await page.goBack();
       await page.waitForFunction(
         () => !document.getElementById("mobile-home").hidden, null, { timeout: 5000 });

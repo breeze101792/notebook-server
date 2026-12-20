@@ -34620,6 +34620,744 @@ function check(label, cond, extra) {
     await tick(10);
   }
 
+  console.log("== read position ==");
+  // Per-tab reading offsets in localStorage
+  // (docs/architecture/read-position.md §4, §5). The store loads once per
+  // page and is then cached, so the load-time rules (tolerant parse, both
+  // caps) are exercised in a fresh viewport built from the same markup with
+  // the real viewer.js below.
+  {
+    const V = window.NB.viewer;
+    const T = window.NB.tabs;
+    const vc = () => $("viewer-scroll");
+    const frame = () => new Promise((r) => window.requestAnimationFrame(r));
+    const settle = async () => { await frame(); await frame(); await tick(5); };
+    const rpKey = () => (window.NB.deviceKey
+      ? window.NB.deviceKey("readpos") : "nb:readpos");
+    const rpBlob = () => {
+      try { return JSON.parse(window.localStorage.getItem(rpKey())); }
+      catch (_) { return null; }
+    };
+    const rpEntry = (scope) => {
+      const b = rpBlob();
+      return (b && b.e) ? b.e[scope] : null;
+    };
+    const rpScopes = () => Object.keys((rpBlob() || { e: {} }).e);
+    // Fresh page with the real viewer.js and a stubbed neighbourhood: the
+    // only honest way to exercise load-time behaviour on a cached store.
+    const freshReader = (seedRaw) => {
+      const fdom = new JSDOM(html, {
+        pretendToBeVisual: true,
+        runScripts: "outside-only",
+        url: "http://127.0.0.1:5000/",
+      });
+      const fw = fdom.window;
+      const fctx = fdom.getInternalVMContext();
+      fw.requestAnimationFrame = (cb) => setTimeout(() => cb(Date.now()), 0);
+      fw.cancelAnimationFrame = (id) => clearTimeout(id);
+      fw.HTMLElement.prototype.scrollIntoView = function () {};
+      if (seedRaw !== undefined) fw.localStorage.setItem("nb:readpos", seedRaw);
+      vm.runInContext(read("static/vendor/marked.min.js"), fctx);
+      vm.runInContext([
+        "window.NB = window.NB || {};",
+        "window.NB.deviceKey = (b) => 'nb:' + b;",
+        "window.NB.tabs = { isPinned: () => false, getActiveSessionId: () => 'main' };",
+        "window.NB.evt = { emit() {}, on() {}, off() {} };",
+        "window.NB.api = { getFile: async (p) => ({ content: '# ' + p + '\\n\\nbody\\n', mtime: 1 }) };",
+        "window.NB.cmEditor = { scrollDOM: () => null, blur() {}, setValue() {},",
+        "  getValue: () => '', isReady: () => true, focus() {},",
+        "  load: async () => {}, onChange: () => {} };",
+      ].join("\n"), fctx);
+      vm.runInContext(read("static/js/viewer.js"), fctx);
+      return {
+        window: fw,
+        scroller: () => fw.document.getElementById("viewer-scroll"),
+        raw: () => fw.localStorage.getItem("nb:readpos"),
+        store: () => {
+          try { return JSON.parse(fw.localStorage.getItem("nb:readpos")); }
+          catch (_) { return null; }
+        },
+        close: () => fdom.window.close(),
+      };
+    };
+    const frames = async (n) => {
+      for (let i = 0; i < n; i++) await frame();
+      await tick(5);
+    };
+
+    check("readpos: the default workspace stores nb:readpos",
+      rpKey() === "nb:readpos", rpKey());
+
+    // A known tree + strip; the blocks after this one re-seed their own.
+    TREE.length = 0;
+    TREE.push({ name: "notes", type: "dir", path: "notes", children: [
+      { name: "a.md", type: "file", path: "notes/a.md" },
+      { name: "b.md", type: "file", path: "notes/b.md" },
+    ]});
+    TREE.push({ name: "Welcome.md", type: "file", path: "Welcome.md" });
+    FILES["notes/a.md"] = "# File A\n\nbody a\n\n## Sub A\n\nx\n";
+    FILES["notes/b.md"] = "# File B\n\nbody b\n";
+    FILES["Welcome.md"] = "# Welcome\n\nWelcome content.\n";
+    T.clearAll();
+    if (T.getSessionList().some((s) => s.id === "main")) await T.swapTo("main");
+    await window.NB.sidebar.refresh();
+    await tick(20);
+    const MAIN = T.getActiveSessionId();
+    const S_A = "s:" + MAIN + ":notes/a.md";
+
+    // --- scope derivation ---------------------------------------------
+    await T.open("notes/a.md");
+    await settle();
+    vc().scrollTop = 480;
+    V.flushReadPos();
+    check("readpos: an unpinned tab writes s:<sessionId>:<path>",
+      !!rpEntry(S_A) && rpEntry(S_A).t === 480,
+      S_A + "=" + JSON.stringify(rpEntry(S_A)));
+
+    T.togglePin("notes/a.md");
+    await tick(10);
+    vc().scrollTop = 640;
+    V.flushReadPos();
+    check("readpos: a pinned tab writes p:<path>",
+      !!rpEntry("p:notes/a.md") && rpEntry("p:notes/a.md").t === 640,
+      "p=" + JSON.stringify(rpEntry("p:notes/a.md")));
+    check("readpos: a pinned tab holds one entry, not one per session",
+      !rpEntry(S_A), S_A + "=" + JSON.stringify(rpEntry(S_A)));
+    T.togglePin("notes/a.md");
+    await tick(10);
+    check("readpos: togglePin moves the entry back and keeps the offset",
+      !!rpEntry(S_A) && rpEntry(S_A).t === 640 && !rpEntry("p:notes/a.md"),
+      S_A + "=" + JSON.stringify(rpEntry(S_A)));
+
+    // A special tab never scrolls #viewer-scroll, so it is never stored.
+    FILES["\u00a7graph"] = "# Graph\n\nnot a reader surface\n";
+    await V.activate("\u00a7graph");
+    await settle();
+    vc().scrollTop = 900;
+    V.flushReadPos();
+    check("readpos: a \u00a7 path is active (precondition)",
+      V.getPath() === "\u00a7graph", String(V.getPath()));
+    check("readpos: a \u00a7 special path writes nothing",
+      !rpScopes().some((k) => k.indexOf("\u00a7graph") >= 0),
+      rpScopes().filter((k) => k.indexOf("\u00a7") >= 0).join(","));
+    delete FILES["\u00a7graph"];
+
+    // --- the dirty check ----------------------------------------------
+    await T.open("notes/a.md");
+    await settle();
+    vc().scrollTop = 300;
+    V.flushReadPos();
+    vc().scrollTop = 512;
+    V.flushReadPos();
+    check("readpos: a changed offset rewrites t",
+      rpEntry(S_A).t === 512, JSON.stringify(rpEntry(S_A)));
+    const uBefore = rpEntry(S_A).u;
+    const stampA = Date.now();
+    await tick(60);
+    vc().scrollTop = 512;
+    V.flushReadPos();
+    const stampB = Date.now();
+    check("readpos: a repeated identical offset does not rewrite u",
+      rpEntry(S_A).u === uBefore && rpEntry(S_A).u < stampB &&
+      stampB - rpEntry(S_A).u >= 50,
+      "u=" + rpEntry(S_A).u + " before=" + uBefore +
+      " stamps=" + stampA + "/" + stampB);
+
+    // --- restore on activate ------------------------------------------
+    FILES["notes/rp-new.md"] = "# Brand new\n\nnever scrolled\n";
+    TREE[0].children.push({ name: "rp-new.md", type: "file", path: "notes/rp-new.md" });
+    await window.NB.sidebar.refresh();
+    await tick(20);
+    await T.open("notes/rp-new.md");
+    await settle();
+    check("readpos: a tab with no stored entry opens at 0",
+      vc().scrollTop === 0, "scrollTop=" + vc().scrollTop);
+
+    await T.open("notes/a.md");
+    await settle();
+    vc().scrollTop = 640;
+    V.flushReadPos();
+    await T.open("notes/b.md");
+    await settle();
+    vc().scrollTop = 500;              // the outgoing note's leftover offset
+    await T.open("notes/a.md");
+    await settle();
+    check("readpos: activate() replaces the inherited offset with the stored one",
+      vc().scrollTop === 640, "leftover=500 scrollTop=" + vc().scrollTop);
+
+    // --- endEdit(): a visible preview keeps the live offset, a collapsed
+    // --- preview restores the stored one (§5.2, §6) --------------------
+    await T.open("notes/b.md");
+    await settle();
+    const S_B = "s:" + MAIN + ":notes/b.md";
+    vc().scrollTop = 777;
+    V.flushReadPos();
+    await V.startEdit();
+    await tick(20);
+    check("readpos: source mode is up (precondition)", !$("cm-host").hidden);
+    check("readpos: the split preview keeps the reader visible (precondition)",
+      $("viewer").hidden === false, "viewerHidden=" + $("viewer").hidden);
+    vc().scrollTop = 1500;             // the reader's live offset in the split
+    V.endEdit();
+    await settle();
+    check("readpos: endEdit() with the preview visible keeps the live offset",
+      vc().scrollTop === 1500, "scrollTop=" + vc().scrollTop);
+    check("readpos: endEdit() with the preview visible stores the live offset",
+      !!rpEntry(S_B) && rpEntry(S_B).t === 1500,
+      S_B + "=" + JSON.stringify(rpEntry(S_B)));
+
+    // Collapse the preview through its real control: #viewer is display:none,
+    // so the reader is no longer the visible surface.
+    await V.startEdit();
+    await tick(20);
+    $("preview-btn").click();          // the edit bar's Preview toggle
+    await tick(10);
+    check("readpos: the collapsed preview hides the reader (precondition)",
+      $("viewer").hidden === true, "viewerHidden=" + $("viewer").hidden);
+    vc().scrollTop = 0;                // what a hidden scroller reads
+    window.dispatchEvent(new window.Event("pagehide"));
+    V.flushReadPos();
+    check("readpos: a save while the preview is collapsed keeps the entry",
+      !!rpEntry(S_B) && rpEntry(S_B).t === 1500,
+      S_B + "=" + JSON.stringify(rpEntry(S_B)));
+    V.endEdit();
+    await settle();
+    check("readpos: endEdit() with the preview collapsed restores the stored offset",
+      vc().scrollTop === 1500, "scrollTop=" + vc().scrollTop);
+
+    // --- pagehide flushes without waiting for the debounce -------------
+    vc().scrollTop = 321;              // not flushed yet
+    window.dispatchEvent(new window.Event("pagehide"));
+    check("readpos: pagehide flushes the offset at once",
+      !!rpEntry("s:" + MAIN + ":notes/b.md") &&
+      rpEntry("s:" + MAIN + ":notes/b.md").t === 321,
+      JSON.stringify(rpEntry("s:" + MAIN + ":notes/b.md")));
+
+    // --- rename re-keys every scope ------------------------------------
+    await T.open("notes/a.md");
+    await settle();
+    vc().scrollTop = 500;
+    V.flushReadPos();
+    vc().scrollTop = 505;              // not flushed yet
+    const rpSession = await T.createSession("Readpos");
+    const RP = (rpSession && rpSession.id) ? rpSession.id : T.getActiveSessionId();
+    check("readpos: a session swap files the outgoing offset under the old session",
+      !!rpEntry(S_A) && rpEntry(S_A).t === 505,
+      S_A + "=" + JSON.stringify(rpEntry(S_A)));
+    await T.open("notes/a.md");
+    await settle();
+    vc().scrollTop = 900;
+    V.flushReadPos();
+    check("readpos: the same note in two sessions keeps two offsets",
+      rpEntry(S_A).t === 505 &&
+      rpEntry("s:" + RP + ":notes/a.md").t === 900,
+      "main=" + JSON.stringify(rpEntry(S_A)) +
+      " rp=" + JSON.stringify(rpEntry("s:" + RP + ":notes/a.md")));
+
+    // --- M2: a session swap inside the debounce keeps the old scope -----
+    // The split reader is the visible surface, so its offset must be filed
+    // under the session that was reading it before activeSessionId moves
+    // (§5.1, flushReadPos).
+    await V.startEdit();
+    await tick(20);
+    check("readpos: M2 source mode keeps the preview (the reader) visible",
+      !$("cm-host").hidden && $("viewer").hidden === false,
+      "cmHidden=" + $("cm-host").hidden + " viewerHidden=" + $("viewer").hidden);
+    vc().scrollTop = 617;
+    vc().dispatchEvent(new window.Event("scroll", { bubbles: true }));  // arms the saver
+    await T.swapTo(MAIN);
+    check("readpos: M2 a swap inside the debounce files the offset under the old session",
+      !!rpEntry("s:" + RP + ":notes/a.md") &&
+      rpEntry("s:" + RP + ":notes/a.md").t === 617,
+      "rp=" + JSON.stringify(rpEntry("s:" + RP + ":notes/a.md")));
+    check("readpos: M2 the outgoing offset is not filed under the new session",
+      !!rpEntry(S_A) && rpEntry(S_A).t === 505,
+      S_A + "=" + JSON.stringify(rpEntry(S_A)));
+
+    // The preview (not edit) path is the one where only flushReadPos() can
+    // file the offset: no endEdit() runs to save it first.
+    await T.swapTo(RP);
+    await settle();
+    vc().scrollTop = 733;
+    vc().dispatchEvent(new window.Event("scroll", { bubbles: true }));
+    await T.swapTo(MAIN);
+    await tick(320);                   // past the 250 ms debounce
+    check("readpos: M2 a preview swap inside the debounce files the offset under the old session",
+      !!rpEntry("s:" + RP + ":notes/a.md") &&
+      rpEntry("s:" + RP + ":notes/a.md").t === 733,
+      "rp=" + JSON.stringify(rpEntry("s:" + RP + ":notes/a.md")));
+    check("readpos: M2 a late debounce cannot overwrite the new session's entry",
+      !!rpEntry(S_A) && rpEntry(S_A).t === 505,
+      S_A + "=" + JSON.stringify(rpEntry(S_A)));
+
+    await T.swapTo(RP);
+    await T.open("notes/a.md");
+    await settle();
+    vc().scrollTop = 900;
+    V.flushReadPos();
+
+    T.togglePin("notes/a.md");
+    await tick(10);
+    check("readpos: pinning in one session keeps the other session's entry",
+      !!rpEntry("p:notes/a.md") && rpEntry("p:notes/a.md").t === 900 &&
+      rpEntry(S_A).t === 505,
+      "p=" + JSON.stringify(rpEntry("p:notes/a.md")));
+
+    T.rename("notes/a.md", "notes/renamed-a.md");
+    await tick(20);
+    check("readpos: rename re-keys the pinned scope",
+      !!rpEntry("p:notes/renamed-a.md") && rpEntry("p:notes/renamed-a.md").t === 900,
+      JSON.stringify(rpEntry("p:notes/renamed-a.md")));
+    check("readpos: rename re-keys every session scope for that path",
+      !!rpEntry("s:" + MAIN + ":notes/renamed-a.md") &&
+      rpEntry("s:" + MAIN + ":notes/renamed-a.md").t === 505,
+      JSON.stringify(rpEntry("s:" + MAIN + ":notes/renamed-a.md")));
+    check("readpos: rename leaves no orphan entry",
+      !rpScopes().some((k) => k.endsWith("notes/a.md")),
+      rpScopes().filter((k) => k.endsWith("notes/a.md")).join(","));
+
+    T.rename("notes/renamed-a.md", "notes/a.md");
+    await tick(20);
+    check("readpos: the reverse rename re-keys both scopes again",
+      !!rpEntry("p:notes/a.md") && rpEntry("p:notes/a.md").t === 900 &&
+      !!rpEntry(S_A) && rpEntry(S_A).t === 505);
+
+    // Clean up: unpin under the main session, drop the extra session.
+    if (RP !== MAIN) {
+      await T.swapTo(MAIN);
+      T.togglePin("notes/a.md");
+      await tick(10);
+      await T.deleteSession(RP);
+    }
+    check("readpos: unpinning under the main session keeps the offset",
+      !!rpEntry(S_A) && rpEntry(S_A).t === 900,
+      JSON.stringify(rpEntry(S_A)));
+    T.close("notes/rp-new.md", { force: true });
+    await tick(10);
+
+    // --- M6b: a folder move re-keys every entry under it ----------------
+    // renameReadPos maps the whole subtree, not only the one path the call
+    // names (read-position.md §6, "Rename or folder move").
+    {
+      const S_B_MAIN = "s:" + MAIN + ":notes/b.md";
+      const S_WELCOME = "s:" + MAIN + ":Welcome.md";
+      const underOldFolder = () => rpScopes().filter((k) => /(^|:)notes\//.test(k));
+      await T.open("notes/b.md");
+      await settle();
+      vc().scrollTop = 333;
+      V.flushReadPos();
+      T.close("notes/b.md", { force: true });
+      await T.open("notes/a.md");
+      await settle();
+      vc().scrollTop = 900;
+      V.flushReadPos();
+      await T.open("Welcome.md");
+      await settle();
+      vc().scrollTop = 111;
+      V.flushReadPos();
+      check("readpos: M6b three entries seeded, one outside the folder (precondition)",
+        (rpEntry(S_A) || {}).t === 900 && (rpEntry(S_B_MAIN) || {}).t === 333 &&
+        (rpEntry(S_WELCOME) || {}).t === 111,
+        JSON.stringify({ a: rpEntry(S_A), b: rpEntry(S_B_MAIN),
+          welcome: rpEntry(S_WELCOME) }));
+
+      V.rename("notes", "notes-moved");
+      check("readpos: M6b a folder move re-keys the named path",
+        (rpEntry("s:" + MAIN + ":notes-moved/a.md") || {}).t === 900,
+        JSON.stringify(rpEntry("s:" + MAIN + ":notes-moved/a.md")));
+      check("readpos: M6b it re-keys a second entry under the folder",
+        (rpEntry("s:" + MAIN + ":notes-moved/b.md") || {}).t === 333,
+        JSON.stringify(rpEntry("s:" + MAIN + ":notes-moved/b.md")));
+      check("readpos: M6b the whole old folder is gone, with no orphan",
+        underOldFolder().length === 0, underOldFolder().join(","));
+      check("readpos: M6b an entry outside the folder keeps its offset",
+        (rpEntry(S_WELCOME) || {}).t === 111,
+        JSON.stringify(rpEntry(S_WELCOME)));
+
+      V.rename("notes-moved", "notes");
+      check("readpos: M6b the reverse folder move restores every entry",
+        (rpEntry(S_A) || {}).t === 900 &&
+        (rpEntry(S_B_MAIN) || {}).t === 333 &&
+        (rpEntry(S_WELCOME) || {}).t === 111,
+        JSON.stringify({ a: rpEntry(S_A), b: rpEntry(S_B_MAIN) }));
+      T.close("Welcome.md", { force: true });
+      await tick(10);
+    }
+
+    // --- B1: a hidden reader never files a 0 ---------------------------
+    // A special tab hides #viewer through the real tabs.activate() path, so
+    // scrollTop reads 0 there. pagehide, a background tab, a tab switch and
+    // a session swap must each leave the note's entry intact (§5.1, §6).
+    {
+      const b1Session = await T.createSession("ReadposB1");
+      const B1 = (b1Session && b1Session.id) ? b1Session.id : T.getActiveSessionId();
+      const S_A_B1 = "s:" + MAIN + ":notes/a.md";
+      if (B1 !== MAIN) await T.swapTo(MAIN);
+      await T.open("notes/a.md");
+      await settle();
+      vc().scrollTop = 1200;
+      V.flushReadPos();
+      check("readpos: B1 seed: notes/a.md holds 1200 (precondition)",
+        (rpEntry(S_A_B1) || {}).t === 1200, JSON.stringify(rpEntry(S_A_B1)));
+
+      await T.openSpecial("\u00a7graph");
+      await settle();
+      check("readpos: M6a the special-tab path hides the reader (NB.tabs.activate)",
+        $("viewer").hidden === true, "viewerHidden=" + $("viewer").hidden);
+      check("readpos: M6a the note is still the viewer's path behind the special tab",
+        V.getPath() === "notes/a.md", String(V.getPath()));
+
+      window.dispatchEvent(new window.Event("pagehide"));
+      check("readpos: B1 pagehide with a special tab active keeps 1200",
+        (rpEntry(S_A_B1) || {}).t === 1200, JSON.stringify(rpEntry(S_A_B1)));
+
+      let vis = "visible";
+      Object.defineProperty(window.document, "visibilityState",
+        { configurable: true, get: () => vis });
+      vis = "hidden";
+      window.document.dispatchEvent(new window.Event("visibilitychange"));
+      check("readpos: B1 visibilitychange -> hidden with a special tab active keeps 1200",
+        (rpEntry(S_A_B1) || {}).t === 1200, JSON.stringify(rpEntry(S_A_B1)));
+      delete window.document.visibilityState;
+      check("readpos: B1 the visibility stub is removed (precondition)",
+        window.document.visibilityState === "visible",
+        String(window.document.visibilityState));
+
+      await T.open("notes/b.md");
+      await settle();
+      check("readpos: B1 a tab switch away from a special tab keeps 1200",
+        (rpEntry(S_A_B1) || {}).t === 1200, JSON.stringify(rpEntry(S_A_B1)));
+
+      await T.activate("\u00a7graph");
+      await settle();
+      await T.swapTo(B1);
+      await settle();
+      check("readpos: B1 a session swap away from a special tab keeps 1200",
+        (rpEntry(S_A_B1) || {}).t === 1200, JSON.stringify(rpEntry(S_A_B1)));
+      check("readpos: B1 the hidden offset is not filed under the new session",
+        !rpEntry("s:" + B1 + ":notes/a.md"),
+        JSON.stringify(rpEntry("s:" + B1 + ":notes/a.md")));
+
+      if (B1 !== MAIN) {
+        await T.swapTo(MAIN);
+        await T.deleteSession(B1);
+      }
+      T.close("\u00a7graph", { force: true });
+      await settle();
+      await T.open("notes/a.md");
+      await settle();
+    }
+
+    // --- M6a: the negative control for B1 ------------------------------
+    // Only tabs.activate() hides #viewer. A direct viewer.activate("§graph")
+    // leaves the reader visible, so a B1-style check built on it could
+    // never see the hidden-reader rule fail.
+    {
+      const f = freshReader();
+      await f.window.NB.viewer.activate("\u00a7graph");
+      await tick(20);
+      check("readpos: M6a viewer.activate() of a \u00a7 path leaves #viewer visible",
+        f.window.document.getElementById("viewer").hidden === false,
+        "hidden=" + f.window.document.getElementById("viewer").hidden);
+      check("readpos: M6a the direct call still writes no \u00a7 entry",
+        !(f.store() && f.store().e && f.store().e["s:main:\u00a7graph"]),
+        JSON.stringify(f.store()));
+      f.close();
+    }
+
+    // --- AC7: Back / Forward land on their history offset --------------
+    // jsdom does not clamp, so an unopposed restore would finish on frame 1
+    // and the navigation's frame would win for the wrong reason. Clamp the
+    // fake geometry so the note's own restore is still pending when the
+    // history entry is applied (§5.3, §5.4). The pending saver also keeps
+    // the stored 900 through the leave, so the two offsets really differ.
+    {
+      for (let i = 0; i < 100 && V.canGoBack(); i++) {
+        await V.goBack();
+        await settle();
+      }
+      FILES["notes/a.md"] = "# File A\n\nbody\n\n[to B](notes/b.md)\n";
+      V.close("notes/a.md");
+      await T.open("notes/a.md");
+      await settle();
+      vc().scrollTop = 900;
+      V.flushReadPos();
+      check("readpos: AC7 seed: notes/a.md holds 900 (precondition)",
+        (rpEntry(S_A) || {}).t === 900, JSON.stringify(rpEntry(S_A)));
+      await T.open("notes/b.md");
+      await settle();
+
+      let top = 0;
+      let maxTop = 150;                // short: the stored 900 is out of reach
+      Object.defineProperty(vc(), "scrollTop", {
+        configurable: true,
+        get: () => top,
+        set: (v) => { top = Math.max(0, Math.min(Number(v) || 0, maxTop)); },
+      });
+      await T.open("notes/a.md");       // a clamped restore stays pending
+      await frames(2);
+      check("readpos: AC7 a's restore is pending at the clamped position (precondition)",
+        top === 150, "top=" + top);
+
+      const link = $("viewer-content").querySelector('a[href$="notes/b.md"]');
+      check("readpos: AC7 a cross-note link is in the DOM (precondition)", !!link);
+      if (link) {
+        link.dispatchEvent(new window.MouseEvent("click",
+          { bubbles: true, button: 0, cancelable: true }));
+      }
+      for (let i = 0; i < 40 && V.getPath() !== "notes/b.md"; i++) await frame();
+      check("readpos: AC7 the cross-note click reached notes/b.md (precondition)",
+        V.getPath() === "notes/b.md", String(V.getPath()));
+      check("readpos: AC7 the stored 900 survived the leave (precondition)",
+        (rpEntry(S_A) || {}).t === 900, JSON.stringify(rpEntry(S_A)));
+
+      const leaveTop = top;            // where b is left: the forward offset
+      await V.goBack();
+      await frames(3);
+      check("readpos: AC7 Back lands on the history offset, not the stored one",
+        top === 150, "top=" + top + " stored=900");
+      maxTop = 1600;                   // the content grows: a live loop reaches 900
+      await frames(6);
+      check("readpos: AC7 a surviving restore loop cannot pull Back to the stored offset",
+        top === 150, "top=" + top + " stored=900");
+
+      check("readpos: AC7 Forward is available (precondition)",
+        V.canGoForward() === true);
+      maxTop = 150;                    // short again: a restore stays pending
+      await V.goForward();
+      await frames(3);
+      check("readpos: AC7 Forward lands on its history offset",
+        top === leaveTop, "top=" + top + " leave=" + leaveTop +
+        " b=" + JSON.stringify(rpEntry("s:" + MAIN + ":notes/b.md")));
+      maxTop = 1600;
+      await frames(6);
+      check("readpos: AC7 a surviving restore loop cannot pull Forward off the history offset",
+        top === leaveTop, "top=" + top + " leave=" + leaveTop +
+        " b=" + JSON.stringify(rpEntry("s:" + MAIN + ":notes/b.md")));
+      delete vc().scrollTop;
+      vc().scrollTop = 0;
+      T.close("notes/b.md", { force: true });
+      await tick(10);
+    }
+
+    // --- caps and the tolerant load (fresh pages) ----------------------
+    {
+      const f = freshReader("{not json at all");
+      await f.window.NB.viewer.activate("notes/x.md");
+      await tick(20);
+      check("readpos: a malformed blob starts empty",
+        f.scroller().scrollTop === 0, "scrollTop=" + f.scroller().scrollTop);
+      f.scroller().scrollTop = 42;
+      f.window.NB.viewer.flushReadPos();
+      const b = f.store();
+      check("readpos: the next save after a malformed blob writes a clean blob",
+        !!b && b.v === 1 && !!b.e["s:main:notes/x.md"] &&
+        b.e["s:main:notes/x.md"].t === 42, JSON.stringify(b));
+      f.close();
+    }
+    {
+      const seeded = JSON.stringify({ v: 2,
+        e: { "s:main:notes/x.md": { t: 555, u: 1 } } });
+      const f = freshReader(seeded);
+      await f.window.NB.viewer.activate("notes/x.md");
+      await tick(20);
+      check("readpos: a wrong schema version discards the blob",
+        f.scroller().scrollTop === 0, "scrollTop=" + f.scroller().scrollTop);
+      f.close();
+    }
+    {
+      const e = {};
+      for (let i = 0; i < 121; i++) e["s:main:c" + i + ".md"] = { t: 10, u: 1000 + i };
+      const f = freshReader(JSON.stringify({ v: 1, e }));
+      await f.window.NB.viewer.activate("notes/x.md");
+      await tick(20);
+      f.window.NB.viewer.flushReadPos();
+      const b = f.store();
+      const keys = Object.keys(b.e);
+      check("readpos: more than 120 entries prune to 120",
+        keys.length === 120, "entries=" + keys.length);
+      check("readpos: the lowest-u entries are the ones evicted",
+        !("s:main:c0.md" in b.e) && !("s:main:c1.md" in b.e) &&
+        ("s:main:c2.md" in b.e) && ("s:main:c120.md" in b.e) &&
+        ("s:main:notes/x.md" in b.e),
+        "c0=" + ("s:main:c0.md" in b.e) + " c1=" + ("s:main:c1.md" in b.e) +
+        " c2=" + ("s:main:c2.md" in b.e) + " c120=" + ("s:main:c120.md" in b.e));
+      f.close();
+    }
+    {
+      const pad = "d".repeat(300);
+      const e = {};
+      for (let i = 0; i < 110; i++) {
+        e["s:main:" + pad + "-" + i + ".md"] = { t: 10, u: 1000 + i };
+      }
+      const seeded = JSON.stringify({ v: 1, e });
+      const f = freshReader(seeded);
+      await f.window.NB.viewer.activate("notes/x.md");
+      await tick(20);
+      f.window.NB.viewer.flushReadPos();
+      const raw = f.raw();
+      check("readpos: the seeded blob is over the byte cap (precondition)",
+        seeded.length > 32768, "bytes=" + seeded.length);
+      check("readpos: an over-size blob prunes under 32 KiB on write",
+        raw.length <= 32768, "bytes=" + raw.length);
+      const b = JSON.parse(raw);
+      check("readpos: the byte prune evicts the lowest-u entries first",
+        !(("s:main:" + pad + "-0.md") in b.e) &&
+        (("s:main:" + pad + "-109.md") in b.e) &&
+        ("s:main:notes/x.md" in b.e),
+        "entries=" + Object.keys(b.e).length);
+      f.close();
+    }
+    {
+      // UTF-8 bytes, not UTF-16 code units: a CJK character is three bytes
+      // on the wire and one unit in the string. The blob is over the byte
+      // cap while its string length is under it, so a length-based cap
+      // would keep everything and never prune.
+      const pad = "\u65e5".repeat(300);
+      const N = 90;
+      const e = {};
+      for (let i = 0; i < N; i++) {
+        e["s:main:" + pad + "-" + i + ".md"] = { t: 10, u: 1000 + i };
+      }
+      const seeded = JSON.stringify({ v: 1, e });
+      const seededBytes = Buffer.byteLength(seeded, "utf8");
+      const f = freshReader(seeded);
+      await f.window.NB.viewer.activate("notes/x.md");
+      await tick(20);
+      f.window.NB.viewer.flushReadPos();
+      const raw = f.raw();
+      check("readpos: the non-ASCII blob is under the cap in units but over it in bytes (precondition)",
+        seeded.length <= 32768 && seededBytes > 32768,
+        "units=" + seeded.length + " bytes=" + seededBytes);
+      check("readpos: the byte cap counts UTF-8 bytes, not string length",
+        Buffer.byteLength(raw, "utf8") <= 32768,
+        "units=" + raw.length + " bytes=" + Buffer.byteLength(raw, "utf8"));
+      const b = JSON.parse(raw);
+      check("readpos: the non-ASCII byte prune leaves entries to evict",
+        Object.keys(b.e).length < N, "entries=" + Object.keys(b.e).length);
+      check("readpos: the non-ASCII byte prune evicts the lowest-u entries first",
+        !(("s:main:" + pad + "-0.md") in b.e) &&
+        (("s:main:" + pad + "-" + (N - 1) + ".md") in b.e) &&
+        ("s:main:notes/x.md" in b.e),
+        "entries=" + Object.keys(b.e).length);
+      f.close();
+    }
+
+    // --- a pending restore stands down on a deliberate jump -----------
+    {
+      // Fake geometry with clamping: the first write lands while the
+      // content is short, so the settle loop stays alive and only the
+      // outline row's cancel can stop it (§5.3, §5.4).
+      await T.open("notes/a.md");
+      await settle();
+      vc().scrollTop = 900;
+      V.flushReadPos();
+      await T.open("notes/b.md");
+      await settle();
+      let top = 0;
+      let maxTop = 100;
+      Object.defineProperty(vc(), "scrollTop", {
+        configurable: true,
+        get: () => top,
+        set: (v) => { top = Math.max(0, Math.min(Number(v) || 0, maxTop)); },
+      });
+      await T.open("notes/a.md");
+      await frames(3);
+      check("readpos: the restore is still pending while the content is short",
+        top === 100, "top=" + top);
+      // The saver is suspended until the loop exits (§5.1): a clamped
+      // intermediate value must never replace the good one.
+      V.flushReadPos();
+      check("readpos: the saver does not run while a restore is settling",
+        !!rpEntry(S_A) && rpEntry(S_A).t === 900,
+        "stored=" + JSON.stringify(rpEntry(S_A)) + " top=" + top);
+      const rowLink = $("outline").querySelector(".outline-item a");
+      check("readpos: the outline has a row to click (precondition)", !!rowLink);
+      if (rowLink) {
+        rowLink.dispatchEvent(new window.MouseEvent("click",
+          { bubbles: true, cancelable: true }));
+      }
+      await tick(10);
+      maxTop = 1600;                   // the content grew
+      await frames(6);
+      check("readpos: an outline click is not pulled back to the stored offset",
+        top === 100, "top=" + top + " target=900");
+      // User input stands the loop down too (§5.4 rule 1). The listener
+      // keys off the event type, so a plain Event of that type is enough.
+      top = 0;
+      maxTop = 100;                    // still short: the target is unreachable
+      await V.activate("notes/a.md");
+      await frames(2);
+      check("readpos: a fresh restore is pending again (precondition)",
+        top === 100, "top=" + top);
+      vc().dispatchEvent(new window.Event("wheel", { bubbles: true }));
+      top = 0;                         // the user's own position
+      maxTop = 1600;                   // room to overshoot, were the loop alive
+      await frames(6);
+      check("readpos: a wheel on the scroller stops the restore",
+        top === 0, "top=" + top);
+      delete vc().scrollTop;
+      vc().scrollTop = 0;
+    }
+
+    // --- sign-out purges every variant --------------------------------
+    {
+      const LOGOUT = $("logout-btn");
+      window.localStorage.setItem("nb:readpos", "{}");
+      window.localStorage.setItem("nb:otherws:readpos", "{}");
+      window.localStorage.setItem("nb:otherws:tableView", "{}");
+      window.localStorage.setItem("nb:aiChats", JSON.stringify({
+        v: 1, activeId: "secretchat",
+        chats: [{
+          id: "secretchat", file: "", title: "secret", custom: false,
+          createdAt: 1, updatedAt: 2,
+          conversation: [{ role: "user", content: "private note text" }],
+          toolFlags: [false], lastPrompt: "private note text",
+        }],
+      }));
+      const aiLogEl = window.document.getElementById("ai-chat-log");
+      window.NB.ai._restoreHistoryForTests(aiLogEl);
+      check("readpos: a live AI transcript is loaded before sign-out",
+        window.NB.ai._getConversationForTests().length === 1);
+      window.localStorage.setItem("nb:aiChat", '{"messages":[]}');
+      window.localStorage.setItem("nb:windowGeometry", "{}");
+      window.localStorage.setItem("nb:unrelatedkeep", "x");
+      authEnabled = true;
+      authRole = "admin";
+      LOGOUT.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+      await tick(60);
+      check("readpos: sign-out removes nb:readpos",
+        window.localStorage.getItem("nb:readpos") === null,
+        String(window.localStorage.getItem("nb:readpos")));
+      check("readpos: sign-out removes every nb:<workspace>:readpos",
+        window.localStorage.getItem("nb:otherws:readpos") === null,
+        String(window.localStorage.getItem("nb:otherws:readpos")));
+      check("readpos: sign-out still clears its sibling device keys",
+        window.localStorage.getItem("nb:otherws:tableView") === null);
+      check("readpos: sign-out removes the AI chat transcripts",
+        window.localStorage.getItem("nb:aiChats") === null,
+        String(window.localStorage.getItem("nb:aiChats")));
+      check("readpos: sign-out removes the legacy AI chat key",
+        window.localStorage.getItem("nb:aiChat") === null,
+        String(window.localStorage.getItem("nb:aiChat")));
+      check("readpos: sign-out empties the live transcript in memory",
+        window.NB.ai._getConversationForTests().length === 0);
+      check("readpos: sign-out empties the AI panel DOM",
+        !aiLogEl || !/private note text/.test(aiLogEl.textContent));
+      check("readpos: sign-out keeps storage that needs no auth",
+        window.localStorage.getItem("nb:windowGeometry") === "{}");
+      check("readpos: sign-out leaves unrelated storage alone",
+        window.localStorage.getItem("nb:unrelatedkeep") === "x");
+      window.NB.ai._resetForTests();
+      window.localStorage.removeItem("nb:unrelatedkeep");
+      window.localStorage.removeItem("nb:windowGeometry");
+      window.NB.auth.hideModal();
+      LOGOUT.hidden = true;
+      authEnabled = false;
+      authRole = null;
+    }
+  }
+
   console.log("== back button ==");
   // The back button (#back-btn) in the topbar returns to the previous
   // note (cross-note) or the previous scroll position (in-page).
@@ -34678,9 +35416,9 @@ function check(label, cond, extra) {
       backBtn && backBtn.classList.contains("icon-btn"));
 
     // Set up a controlled scroll-position tracker. The viewer's
-    // rAF-debounced scroll listener updates scrollPositions on every
-    // scroll event; for the test we directly poke viewerContentEl
-    // and dispatch a scroll event so the listener fires.
+    // debounced scroll listener feeds the read-position store
+    // (docs/architecture/read-position.md §5.1); for the test we poke
+    // the scroller directly and dispatch a scroll event so it fires.
     const vc = window.document.getElementById("viewer-scroll");
     function setViewerScroll(px) {
       vc.scrollTop = px;

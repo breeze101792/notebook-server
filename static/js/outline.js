@@ -62,6 +62,7 @@
           e.preventDefault();
           // Use the stored node: getElementById could return a note element
           // earlier in document order that reused the heading id.
+          if (NB.viewer && NB.viewer.cancelReadPosRestore) NB.viewer.cancelReadPosRestore();
           h.el.scrollIntoView({ behavior: "smooth", block: "start" });
         });
         li.appendChild(a);
@@ -159,6 +160,7 @@
     if (!vimCursorId) return false;
     const heading = headings.find(h => h.id === vimCursorId);
     if (!heading || !heading.el) return false;
+    if (NB.viewer && NB.viewer.cancelReadPosRestore) NB.viewer.cancelReadPosRestore();
     heading.el.scrollIntoView({ behavior: "smooth", block: "start" });
     return true;
   }

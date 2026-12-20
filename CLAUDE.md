@@ -642,9 +642,10 @@ open pushes a note entry, Home replaces it with `{nbHome:true}`, and both the
 back button and Android back go through `history.back()` → `popstate`; the
 viewer's own `popstate` handler is gated off in phone mode. Phone config
 writes are keyed read-merge-writes (never `openFiles`/`activeFile`/`lastFile`/
-`sidebarCollapsed`), so a phone cannot clobber the desktop. Continue/scroll
-live in `localStorage["nb:mobileResume"]`; quick capture appends one block to
-`Inbox.md` via `/api/file/append {create:true}` and keeps
+`sidebarCollapsed`), so a phone cannot clobber the desktop. Continue lives in
+`localStorage["nb:mobileResume"]` as a path only; every tab's scroll offset
+lives in `localStorage["nb:readpos"]` (`viewer.js`); quick capture appends one
+block to `Inbox.md` via `/api/file/append {create:true}` and keeps
 `localStorage["nb:captureDraft"]` across a 401. Editing is WYSIWYG only: the
 top-bar ✎ (`#hybrid-toggle`, shown when a note is open and the role can write)
 and the note `…` menu's **Edit note** enter hybrid mode; the edit bar becomes a

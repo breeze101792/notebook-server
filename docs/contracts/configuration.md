@@ -703,9 +703,10 @@ IndexedDB.
 | --- | --- | --- |
 | `nb:windowGeometry` | `static/js/windows.js` | Per-modal position and size for the floating windows |
 | `nb:tableView` · `nb:<id>:tableView` | `static/js/table-view.js` | Versioned per-file, per-table view state (hidden rows/columns, sort), schema v2. Applies only when the header text, a hash of every cell, and the table's same-header ordinal all match; otherwise it is ignored. The default workspace keeps `nb:tableView`; other workspaces use `nb:<id>:tableView`. |
-| `nb:aiChats` | `static/js/ai.js` | Versioned per-file AI chats (`{v, activeId, chats[]}`; each chat carries its file, title, conversation, tool flags and newest prompt). Deleting the last chat removes it; **Clear** only empties the active chat. The old `nb:aiChat` key is migrated once and removed. |
-| `nb:mobileResume` · `nb:<id>:mobileResume` | `static/js/mobile.js` | Phone Home resume state: last path and scroll. The default workspace keeps the legacy key. |
+| `nb:aiChats` | `static/js/ai.js` | Versioned per-file AI chats (`{v, activeId, chats[]}`; each chat carries its file, title, conversation, tool flags and newest prompt). Deleting the last chat removes it; **Clear** only empties the active chat. The old `nb:aiChat` key is migrated once and removed. Both are removed on sign-out. |
+| `nb:mobileResume` · `nb:<id>:mobileResume` | `static/js/mobile.js` | Phone Home resume path, schema v2 `{v, path}`. A `v:1` entry with a `scroll` field is read as `{v:2, path}`; the offset itself now lives in `nb:readpos`. The default workspace keeps the legacy key. |
 | `nb:captureDraft` · `nb:<id>:captureDraft` | `static/js/mobile.js` | Quick-capture draft, kept across a 401. The default workspace keeps the legacy key. |
+| `nb:readpos` · `nb:<id>:readpos` | `static/js/viewer.js` | Per-tab reading offset, schema v1: `{v, e: {"<scope>": {t, u}}}`, where `scope` is `p:<path>` for a pinned tab or `s:<sessionId>:<path>` for an unpinned one and `t` is the offset in CSS pixels. Caps 120 entries and 32 KiB, LRU by `u`. Never leaves the device. The default workspace keeps the legacy key. |
 
 The default workspace deliberately keeps the pre-workspace key names so an
 upgrade keeps its overlays, resume point, and draft, and a rollback that only

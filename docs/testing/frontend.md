@@ -493,7 +493,64 @@ address), the shared workspace state (a desktop session and its tab appear on
 the phone; a phone tab open reaches the server and survives a reload; a resumed
 phone catches up in one conditional read without arming a timer), and the
 history invariant: cold-boot deep link and resume both back to Home, and
-A → B → back shows A with A's URL.
+A → B → back shows A with A's URL. The resume test seeds `nb:readpos` and
+asserts the restored offset; `nb:mobileResume` is asserted to be `{v:2, path}`
+with no `scroll` field — the offset has one owner (see below).
+
+### Read position (`== read position ==`, `== reading position ==`)
+
+Implementation:
+[`architecture/read-position.md`](../architecture/read-position.md). The jsdom
+block drives the store and the restore path; the browser block proves the
+layout half in real Chromium.
+
+jsdom (`tests/dom/test_dom.js`):
+
+- Store: scope derivation (`p:<path>` pinned, `s:<sessionId>:<path>` unpinned,
+  a `§` tab writes nothing), the dirty check (an identical offset leaves `u`
+  alone, a changed one rewrites it), and the lazy-load rules on a fresh page —
+  bad JSON and a wrong `v` start empty, 121 entries prune to 120 evicting the
+  lowest `u`, and an over-size blob prunes under 32 KiB evicting the lowest `u`
+  first. A non-ASCII blob that is under the cap in UTF-16 units but over it in
+  UTF-8 bytes proves the cap is measured in bytes.
+- Writes: `flushReadPos()`, and the pre-switch save in `activate()`. A session
+  swap inside the 250 ms debounce files the outgoing offset under the session
+  that was reading it, in both source mode with the split preview up and plain
+  preview mode; the new session's entry is never touched.
+- Hidden reader: with a special tab active through the real
+  `NB.tabs.activate("§graph")` path, `pagehide`, a `visibilitychange` to hidden,
+  a tab switch and a session swap each leave the note's 1200 intact rather than
+  writing `0`; a collapsed preview behaves the same way. The negative control
+  shows that a direct `viewer.activate("§graph")` leaves `#viewer` visible, so
+  only the `tabs` path exercises the rule.
+- Restore: `activate()` writes the stored offset over the inherited one and a
+  tab with no entry writes `0`. `endEdit()` keeps the live offset and stores it
+  when the split preview is visible, and restores the stored offset when the
+  Preview control has collapsed the reader.
+- Cancel: with a faked clamping `scrollTop`, a restore that cannot reach its
+  target stays pending across frames; an outline row click stops it, and growing
+  the content afterwards does not move the scroller. Back and Forward land on
+  their history offset while the tab's own restore is still pending, and growing
+  the content does not let the pending loop pull them back to the stored offset.
+- Re-key: `rename` re-keys the pinned entry and every session entry for that
+  path (no orphan left), in both directions; a folder move re-keys every entry
+  under the folder, not just the named path, and leaves an outside entry alone;
+  `togglePin` moves `s:…` to `p:…` and back with the offset intact.
+- Purge: signing out removes `nb:readpos` and every `nb:<ws>:readpos`, still
+  removes its sibling device keys, and leaves unrelated storage alone.
+
+Browser (`tests/browser/test_core_ui_browser.js`), AC1-AC3, AC5, AC6, AC9,
+AC10, AC14: a long note then a short one and a long note then an equal-length
+one both open at `scrollTop === 0`; a switch round-trip lands within ±2 px with
+the saver's stored entry checked; the same note in two sessions keeps two
+offsets across a session switch; a reload returns the active tab to its offset;
+a `heading=` deep link lands on the heading rather than the stored offset;
+`endEdit()` keeps and stores the split preview's live offset and, with the
+preview collapsed through the Preview control, restores the stored one; a
+`wheel` inside the settle window is not snapped back; and no request issues
+from any of it. AC4, AC7 and AC11-AC13 are the jsdom rows above. AC8 (a
+diagram-heavy cold render on a slow link, and a touch drag) stays manual on a
+real iPhone, per the design's §9.
 
 ### Cross-device sync (`== workspace sync ==`)
 

@@ -70,6 +70,7 @@ Start here depending on the job:
 | [`architecture/mermaid-designer.md`](architecture/mermaid-designer.md) | The visual Mermaid editor: the Visimer decision, the modal, parse/serialize boundaries, history keys, and Apply. |
 | [`architecture/mermaid-designer-coverage.md`](architecture/mermaid-designer-coverage.md) | The add-sidebar coverage per Mermaid diagram type. |
 | [`architecture/mobile.md`](architecture/mobile.md) | The mobile v1 implementation record: mode signal, bottom rail, drawer, persistence gate, capture request, and the test plan. |
+| [`architecture/read-position.md`](architecture/read-position.md) | Per-tab reading position: the `nb:readpos` store, one entry per tab (pinned or session-scoped), the save/restore/settle rules, the race with deep links and Back, and the phone's path-only resume. |
 | [`architecture/bugfix-preview-overflow-tabs-focus.md`](architecture/bugfix-preview-overflow-tabs-focus.md) | Shipped structural fixes for preview overflow, modal focus, and tab-strip scroll. |
 | [`architecture/typography.md`](architecture/typography.md) | The type-size contract: root cause, roles, `--font-scale` semantics, the static check, the browser audit, and the per-surface migration order. |
 

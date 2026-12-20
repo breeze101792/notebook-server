@@ -508,7 +508,9 @@ happened to its proposals.
 `conversation` is the **active chat's** live array. Chats are browser-local
 and per file: one chat belongs to the note it was started from, and the
 panel's bar and manager switch between them. There is no server API and no
-server persistence for chats.
+server persistence for chats. Sign-out removes the key, legacy key included
+(`auth.js` `DEVICE_LOCAL_KEY_RE`); a 401 lock does not, so a recovered session
+keeps its transcript.
 
 The store is one `localStorage["nb:aiChats"]` key, version 1:
 

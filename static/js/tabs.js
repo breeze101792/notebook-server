@@ -883,6 +883,11 @@
     // later pick wins over this one.
     if (!ok || stale() || sessionOrder.indexOf(id) < 0) return false;
 
+    // Before the session id moves: the read-position scope is resolved from
+    // the active session, so the outgoing note must be filed under the one
+    // that was reading it.
+    if (NB.viewer && NB.viewer.flushReadPos) NB.viewer.flushReadPos();
+
     storeOutgoing();
     activeSessionId = id;
     installSession(id);
@@ -1160,6 +1165,8 @@
       ordered.splice(i, 1);
       ordered.splice(pinnedCount() - 1, 0, path); // end of pinned section
     }
+    // The offset follows the tab across the scope change, both ways.
+    if (NB.viewer && NB.viewer.pinReadPos) NB.viewer.pinReadPos(path, pinned.has(path));
     render();
     emitChanged();
   }

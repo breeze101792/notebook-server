@@ -2641,4 +2641,8 @@
     shellPanelState,
     resolveBootView,
   };
+
+  // The device-local key builder, one variant per workspace. Exposed under
+  // this name for viewer.js's read-position store (read-position.md §4.1).
+  NB.deviceKey = deviceLocalKey;
 })();

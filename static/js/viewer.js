@@ -590,6 +590,7 @@
     if (srcMax <= 0 || tgtMax <= 0) return;
     const pct = source.scrollTop / srcMax;
     syncing = true;
+    if (target === viewerScrollEl) cancelReadPosRestore();
     target.scrollTop = pct * tgtMax;
     requestAnimationFrame(() => { syncing = false; });
   }
@@ -603,23 +604,295 @@
     if (scroller) syncScroll(viewerScrollEl, scroller);
   }
 
-  /* --- per-file scroll position memory ------------------------------ */
-  /* The back button restores where the user was reading on the source
-   * note. We track scroll position per file in this Map (path -> last
-   * scrollTop) on every scroll event, debounced via rAF. The Map is
-   * updated by both preview-mode and edit-mode scrolling -- the user's
-   * reading position in either case is what back should restore. */
-  const scrollPositions = new Map();
-  let scrollTrackTicking = false;
+  /* --- reading position --------------------------------------------- */
+  /* One stored vertical offset per tab, device-local: `p:<path>` for a
+   * pinned tab (one tab shared by every session) or
+   * `s:<sessionId>:<path>` for an unpinned one. Blob:
+   * {v:1, e:{"<scope>":{t,u}}}. Spec:
+   * docs/architecture/read-position.md.
+   *
+   * The store is loaded on first use, never at module scope: viewer.js is
+   * evaluated before app.js and tabs.js, so NB.deviceKey and NB.tabs do not
+   * exist yet. */
+  const READPOS_SCHEMA_VERSION = 1;
+  const READPOS_MAX_ENTRIES = 120;
+  const READPOS_MAX_BYTES = 32768;
+  const READPOS_MAX_OFFSET = 1000000;  // px; a hand-edited blob can hold 1e300
+  const READPOS_PIN_SCOPE = "p:";
+  const READPOS_SESSION_SCOPE = "s:";
+  const READPOS_SAVE_DELAY_MS = 250;
+  const READPOS_SETTLE_FRAMES = 120;   // one re-apply per frame, then give up
+  const READPOS_CANCEL_EVENTS = ["wheel", "pointerdown", "touchstart",
+                                 "touchmove", "keydown"];
+
+  let readPosStore = null;        // the blob, loaded lazily
+  let readPosSaveTimer = null;    // debounce for the scroll listener
+  let readPosRestoring = false;   // a settle loop owns the scroller
+  let readPosTarget = 0;          // offset the loop is aiming at
+  let readPosRestorePath = null;  // the path the loop is restoring
+  let readPosFrames = 0;
+  let readPosFrameId = 0;
+
+  function readPosKey() {
+    return (NB.deviceKey) ? NB.deviceKey("readpos") : "";
+  }
+
+  /* A special tab (id starts with §) never scrolls #viewer-scroll, so it
+   * owns no entry. tabs.js is the owner of that rule; the local test keeps
+   * this module working when tabs.js is absent. */
+  function readPosSpecial(path) {
+    if (NB.tabs && NB.tabs.isSpecial) return NB.tabs.isSpecial(path);
+    return typeof path === "string" && path.startsWith("§");
+  }
+
+  /* True while #viewer-scroll is a surface the user is looking at: a file
+   * tab is active and #viewer is shown. A special tab and a collapsed
+   * preview both hide #viewer, where scrollTop always reads 0 -- writing
+   * that 0 would wipe a good entry. */
+  function readPosVisible() {
+    return !!active && !viewerEl.hidden;
+  }
+
+  function clampReadPosOffset(value) {
+    const t = Math.round(Number(value));
+    if (!Number.isFinite(t)) return 0;
+    return Math.min(Math.max(t, 0), READPOS_MAX_OFFSET);
+  }
+
+  /* The entry key for `path`, or "" for a path this store does not track. */
+  function readPosScope(path) {
+    if (typeof path !== "string" || !path || readPosSpecial(path)) return "";
+    if (NB.tabs && NB.tabs.isPinned && NB.tabs.isPinned(path)) {
+      return READPOS_PIN_SCOPE + path;
+    }
+    return READPOS_SESSION_SCOPE + readPosSessionId() + ":" + path;
+  }
+
+  function readPosSessionId() {
+    return (NB.tabs && NB.tabs.getActiveSessionId && NB.tabs.getActiveSessionId()) || "";
+  }
+
+  /* The path a scope names, or null when the scope is malformed. The
+   * session id is everything between the session prefix and the next
+   * colon. */
+  function readPosPathIn(scope) {
+    if (scope.startsWith(READPOS_PIN_SCOPE)) {
+      return scope.slice(READPOS_PIN_SCOPE.length);
+    }
+    if (!scope.startsWith(READPOS_SESSION_SCOPE)) return null;
+    const i = scope.indexOf(":", READPOS_SESSION_SCOPE.length);
+    return (i < 0) ? null : scope.slice(i + 1);
+  }
+
+  /* The blob's size in bytes, which is what the quota counts; a UTF-16
+   * fallback keeps the cap working where Blob is unavailable. */
+  function readPosByteLength(json) {
+    try { return new Blob([json]).size; } catch (_) { return json.length; }
+  }
+
+  /* Evict the least recently written entries until the blob holds at most
+   * MAX_ENTRIES and MAX_BYTES, both at once: a path may be long, so the
+   * entry count alone does not bound the size. A loaded offset is clamped
+   * here, so a hand-edited blob cannot aim the settle loop off the page. */
+  function pruneReadPos(store) {
+    const entries = store.e;
+    for (const scope of Object.keys(entries)) {
+      const rec = entries[scope];
+      if (!rec || typeof rec !== "object" ||
+          !Number.isFinite(rec.t) || !Number.isFinite(rec.u)) {
+        delete entries[scope];
+        continue;
+      }
+      rec.t = clampReadPosOffset(rec.t);
+    }
+    for (;;) {
+      const scopes = Object.keys(entries);
+      if (!scopes.length) return;
+      if (scopes.length <= READPOS_MAX_ENTRIES &&
+          readPosByteLength(JSON.stringify(store)) <= READPOS_MAX_BYTES) return;
+      scopes.sort((a, b) => entries[a].u - entries[b].u);
+      delete entries[scopes[0]];
+    }
+  }
+
+  /* Tolerant load: bad JSON, a wrong version or a non-object blob starts
+   * empty. Never throws, so a corrupt blob cannot break an activation. */
+  function loadReadPos() {
+    if (readPosStore) return readPosStore;
+    readPosStore = { v: READPOS_SCHEMA_VERSION, e: {} };
+    const key = readPosKey();
+    if (key) {
+      try {
+        const raw = localStorage.getItem(key);
+        const blob = raw ? JSON.parse(raw) : null;
+        if (blob && typeof blob === "object" && !Array.isArray(blob) &&
+            blob.v === READPOS_SCHEMA_VERSION && blob.e &&
+            typeof blob.e === "object" && !Array.isArray(blob.e)) {
+          readPosStore = { v: READPOS_SCHEMA_VERSION, e: blob.e };
+        }
+      } catch (_) { /* unreadable or malformed: start empty */ }
+    }
+    pruneReadPos(readPosStore);
+    return readPosStore;
+  }
+
+  function writeReadPos() {
+    const key = readPosKey();
+    if (!key) return;
+    try {
+      localStorage.setItem(key, JSON.stringify(readPosStore));
+    } catch (_) { /* quota or private mode: offsets just stop persisting */ }
+  }
+
+  /* Write the active tab's offset when it changed. */
+  function writeActiveReadPos() {
+    const scope = readPosScope(active);
+    if (!scope) return;
+    const store = loadReadPos();
+    const t = clampReadPosOffset(viewerScrollEl.scrollTop);
+    const prev = store.e[scope];
+    if (prev && prev.t === t) return;
+    store.e[scope] = { t, u: Date.now() };
+    pruneReadPos(store);
+    writeReadPos();
+  }
+
+  /* Write the active tab's offset when it changed. No-op while the reader
+   * is hidden or a restore settles, so a 0 or a clamped intermediate
+   * value cannot overwrite the stored one. The debounce is cleared only
+   * once the write is certain: an early return must not drop it. */
+  function saveReadPos() {
+    if (!readPosVisible() || readPosRestoring) return;
+    clearTimeout(readPosSaveTimer);
+    readPosSaveTimer = null;
+    writeActiveReadPos();
+  }
+
+  /* tabs.swapTo() runs this before the active session changes, so the
+   * outgoing note is filed under the session that was reading it. Forced,
+   * because the debounce may still be armed. */
+  function flushReadPos() {
+    if (!readPosVisible() || readPosRestoring) return;
+    clearTimeout(readPosSaveTimer);
+    readPosSaveTimer = null;
+    writeActiveReadPos();
+  }
+
+  function scheduleReadPosSave() {
+    clearTimeout(readPosSaveTimer);
+    readPosSaveTimer = setTimeout(saveReadPos, READPOS_SAVE_DELAY_MS);
+  }
+
+  /* The scroll listener feeds the saver. A programmatic write during a
+   * settle is not a reading position, so it is skipped. */
   function onViewerScrollTrack() {
-    if (scrollTrackTicking) return;
-    scrollTrackTicking = true;
-    requestAnimationFrame(() => {
-      if (active != null) scrollPositions.set(active, viewerScrollEl.scrollTop);
-      scrollTrackTicking = false;
-    });
+    if (readPosRestoring) return;
+    scheduleReadPosSave();
   }
   viewerScrollEl.addEventListener("scroll", onViewerScrollTrack, { passive: true });
+
+  /* A pending restore must never win a race against a deliberate jump:
+   * user input on the scroller stands the loop down. Input events, not
+   * `scroll` -- our own writes fire `scroll` too. */
+  for (const type of READPOS_CANCEL_EVENTS) {
+    viewerScrollEl.addEventListener(type, () => cancelReadPosRestore(), { passive: true });
+  }
+
+  function cancelReadPosRestore() {
+    readPosRestoring = false;
+    readPosTarget = 0;
+    readPosRestorePath = null;
+    readPosFrames = 0;
+    if (readPosFrameId) {
+      cancelAnimationFrame(readPosFrameId);
+      readPosFrameId = 0;
+    }
+  }
+
+  /* One attempt per frame until the offset is reached: content (diagrams,
+   * math, images) is still growing when the first write lands, so it can
+   * clamp. One-sided on purpose -- an overshoot cannot come from our own
+   * write, and every other writer cancels the loop. */
+  function settleReadPos() {
+    readPosFrameId = 0;
+    if (!readPosRestoring) return;
+    // A hidden reader cannot show the offset and always reads 0, so there
+    // is nothing left to aim at.
+    if (!readPosVisible()) { cancelReadPosRestore(); return; }
+    const first = readPosFrames === 0;
+    readPosFrames++;
+    if (first || viewerScrollEl.scrollTop < readPosTarget) {
+      viewerScrollEl.scrollTop = readPosTarget;
+    }
+    if (viewerScrollEl.scrollTop >= readPosTarget ||
+        readPosFrames >= READPOS_SETTLE_FRAMES) {
+      readPosRestoring = false;
+      return;
+    }
+    readPosFrameId = requestAnimationFrame(settleReadPos);
+  }
+
+  /* Move `path`'s offset between the pinned and session scopes so it
+   * follows the tab across a pin change. */
+  function pinReadPos(path, pinnedNow) {
+    if (typeof path !== "string" || !path || readPosSpecial(path)) return;
+    const store = loadReadPos();
+    const sessionScope = READPOS_SESSION_SCOPE + readPosSessionId() + ":" + path;
+    const pinScope = READPOS_PIN_SCOPE + path;
+    const from = pinnedNow ? sessionScope : pinScope;
+    const to = pinnedNow ? pinScope : sessionScope;
+    const rec = store.e[from];
+    if (!rec) return;
+    delete store.e[from];
+    store.e[to] = rec;
+    pruneReadPos(store);
+    writeReadPos();
+  }
+
+  /* Re-key every entry whose path is `from` or below it. Called once per
+   * pair by tabs.js, so a session list, a pin and three stored sessions are
+   * covered by one scan. */
+  function renameReadPos(from, to) {
+    if (!from || !to || from === to) return;
+    const store = loadReadPos();
+    const prefix = from + "/";
+    let touched = false;
+    for (const scope of Object.keys(store.e)) {
+      const tail = readPosPathIn(scope);
+      if (tail === null) continue;
+      const mapped = (tail === from) ? to
+        : (tail.startsWith(prefix) ? to + tail.slice(from.length) : null);
+      if (mapped === null) continue;
+      store.e[scope.slice(0, scope.length - tail.length) + mapped] = store.e[scope];
+      delete store.e[scope];
+      touched = true;
+    }
+    if (!touched) return;
+    pruneReadPos(store);
+    writeReadPos();
+  }
+
+  /* Write the tab's offset unconditionally in the next frame (the stored
+   * one, else 0), then re-apply while the content grows. Writing 0 is what
+   * makes a note with nothing stored open at the top and what replaces an
+   * offset Safari restored itself. */
+  function restoreReadPos(path) {
+    cancelReadPosRestore();
+    if (!readPosVisible()) return;
+    const scope = readPosScope(path);
+    if (!scope) return;
+    const rec = loadReadPos().e[scope];
+    readPosTarget = (rec && rec.t > 0) ? rec.t : 0;
+    readPosRestorePath = path;
+    readPosRestoring = true;
+    readPosFrameId = requestAnimationFrame(settleReadPos);
+  }
+
+  /* The last offset of a page being closed or backgrounded. */
+  window.addEventListener("pagehide", () => { saveReadPos(); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") saveReadPos();
+  });
 
   function showViewer() {
     clearTimeout(liveTimer);
@@ -664,6 +937,10 @@
    * only visible child. The special view's onActivate handler shows
    * its own container. */
   function showSpecial() {
+    // The reader goes away here, so its offset is saved while it is still
+    // the visible surface: a pending debounce would find a hidden scroller
+    // afterwards and drop the write.
+    saveReadPos();
     if (cmHostEl) cmHostEl.hidden = true;
     viewerEl.hidden = true;
     if (welcomeEl) welcomeEl.hidden = true;
@@ -912,6 +1189,9 @@
       if (active && active !== path) {
         const prev = cache.get(active);
         if (prev && prev.editMode) prev.content = NB.cmEditor.getValue();
+        // The outgoing tab's exact offset, captured before the render
+        // replaces the content (read-position.md §5.1).
+        saveReadPos();
       }
       let t = cache.get(path);
       if (!t) {
@@ -942,6 +1222,7 @@
       active = path;
       if (t.editMode) { NB.cmEditor.setValue(t.content); showEditor(); }
       else { showViewer(); render(); }
+      restoreReadPos(path);
       updateDraftBar();
       NB.evt.emit("file:open", path);
       if (NB.mobile && NB.mobile.setTitle) NB.mobile.setTitle(path);
@@ -965,6 +1246,7 @@
     close(path) {
       cache.delete(path);
       if (NB.watcher) NB.watcher.forget(path);
+      if (readPosRestorePath === path) cancelReadPosRestore();
       if (active === path) { active = null; }
       if (draftPath === path) hideDraftBar();
     },
@@ -978,6 +1260,7 @@
       else if (draftPath && draftPath.startsWith(from + "/")) {
         draftPath = to + draftPath.slice(from.length);
       }
+      renameReadPos(from, to);
     },
 
     /* No tabs open: show the welcome page. The page is a sibling of
@@ -1066,8 +1349,16 @@
       t.content = NB.cmEditor.getValue();
       t.editMode = false;
       showPreview = true;  // reset for next edit session
+      // The split preview is the reader's live surface: its offset is the
+      // one to keep, and this must be read before the render can clamp it.
+      // A collapsed preview never showed the reader, so it gets the stored
+      // offset instead; that write needs #viewer shown, hence the branch
+      // on both sides of showViewer().
+      const readerWasVisible = readPosVisible();
+      if (readerWasVisible) saveReadPos();
       showViewer();
       render();
+      if (!readerWasVisible) restoreReadPos(active);
       NB.evt.emit("viewer:dirty-changed", { path: active, dirty: viewer.isDirty(active) });
     },
     /* Close button: exit edit mode, but prompt before discarding unsaved
@@ -1252,6 +1543,16 @@
       NB.evt.emit("viewer:dirty-changed", { path, dirty: false });
     },
 
+    /* Reading position, for tabs.js. flushReadPos() forces the active tab's
+     * offset now, which it must do before the active session changes: the
+     * scope is resolved from that session. cancelReadPosRestore() stands a
+     * pending restore down so it cannot win a race against a deliberate
+     * jump. */
+    flushReadPos,
+    cancelReadPosRestore,
+    /* Move the tab's offset between the pinned and session scopes. */
+    pinReadPos,
+
     /* Scroll the rendered viewer to a heading by its slug.
      * The slug is the base string slugify() derives from the heading
      * text (e.g. "## Core rules" -> "core-rules"), whether or not the
@@ -1263,6 +1564,7 @@
       if (!slug) return false;
       const el = headingForSlug(slug);
       if (!el) return false;
+      cancelReadPosRestore();
       el.scrollIntoView({ behavior: "smooth", block: "start" });
       return true;
     },
@@ -1271,6 +1573,7 @@
      * scroll it into view. Used by the Search panel on result click. */
     jumpToMatch(term, caseSensitive) {
       if (!term) return;
+      cancelReadPosRestore();
       const flags = caseSensitive ? "" : "i";
       const re = new RegExp(escapeRegex(term), flags);
       const walker = document.createTreeWalker(
@@ -1644,6 +1947,7 @@
   const SCROLL_LINE = 48;   // px per Arrow Up/Down press
   function scrollViewerBy(dy) {
     if (!viewerContentEl) return;
+    cancelReadPosRestore();
     viewerScrollEl.scrollTop += dy;
   }
   function viewerScrollTargetHasFocus() {
@@ -1718,6 +2022,9 @@
 
   async function applyNavEntry(entry) {
     if (!entry) return;
+    // The history entry wins over the tab's stored offset. Cancelled again
+    // inside the frame below, because activate() starts a fresh restore.
+    cancelReadPosRestore();
     if (entry.type === "cross-note") {
       if (!entry.fromFile) return;
       try {
@@ -1730,6 +2037,7 @@
         // (activate -> viewer.activate -> render) to settle; setting
         // scrollTop before then would race the layout.
         requestAnimationFrame(() => {
+          cancelReadPosRestore();
           viewerScrollEl.scrollTop = entry.fromScroll || 0;
         });
       } catch (err) {
@@ -1738,6 +2046,7 @@
     } else if (entry.type === "in-page") {
       // Same file -- just restore the scroll. No tab swap.
       requestAnimationFrame(() => {
+        cancelReadPosRestore();
         viewerScrollEl.scrollTop = entry.scroll || 0;
       });
     }
@@ -1804,6 +2113,7 @@
   async function applyForwardTarget(entry) {
     const t = entry._forwardTarget;
     if (!t || !t.file) return;
+    cancelReadPosRestore();
     try {
       if (NB.tabs.isOpen(t.file)) {
         await NB.tabs.activate(t.file);
@@ -1811,6 +2121,7 @@
         await NB.tabs.open(t.file);
       }
       requestAnimationFrame(() => {
+        cancelReadPosRestore();
         viewerScrollEl.scrollTop = t.scroll || 0;
       });
     } catch (err) {

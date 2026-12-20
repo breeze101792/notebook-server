@@ -41,14 +41,15 @@
   const readyPromise = new Promise((resolve) => { resolveReady = resolve; });
 
   // Device-local keys this app owns: the table overlays, the phone resume
-  // point, the unsent capture draft, and the active session / tab (which
-  // belong to this device, not to the shared workspace state). Each lives
-  // under the legacy name (`nb:<base>`, for the default workspace and a
-  // workspace-less page) or one namespaced variant per other workspace
-  // (`nb:<id>:<base>`). Sign-out clears every variant, not just the
-  // workspace the tab happens to be on.
+  // note, the unsent capture draft, the tabs' reading positions, the AI chat
+  // transcripts, and the active session / tab (which belong to this device,
+  // not to the shared workspace state). Each lives under the legacy name
+  // (`nb:<base>`, for the default workspace and a workspace-less page) or one
+  // namespaced variant per other workspace (`nb:<id>:<base>`). Sign-out clears
+  // every variant, not just the workspace the tab happens to be on. The chat
+  // keys are not namespaced; they match through the same optional prefix.
   const DEVICE_LOCAL_KEY_RE =
-    /^nb:(?:.+:)?(?:tableView|mobileResume|captureDraft|activeSession|activeFile)$/;
+    /^nb:(?:.+:)?(?:tableView|mobileResume|captureDraft|readpos|aiChats|aiChat|activeSession|activeFile)$/;
 
   function clearDeviceLocalState() {
     try {
@@ -147,9 +148,12 @@
 
   async function tryLogout() {
     try { await NB.api.logout(); } catch (e) { /* ignore */ }
-    // Explicit sign-out clears device-local phone state for every workspace.
-    // A 401/lock must not do this (the draft is recoverable after signing in).
+    // Explicit sign-out clears every browser store that needs auth, for every
+    // workspace: the device-local state below, plus the live AI transcript in
+    // memory and in the panel DOM. A 401/lock must not do this (the draft is
+    // recoverable after signing in).
     if (NB.mobile && NB.mobile.onSignOut) NB.mobile.onSignOut();
+    if (NB.ai && NB.ai.onSignOut) NB.ai.onSignOut();
     clearDeviceLocalState();
     // The session is gone; drop the cached role so a synchronous caller
     // (the designer menu gate) stops treating us as an admin.

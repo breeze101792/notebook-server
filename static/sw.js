@@ -90,7 +90,11 @@
  * the three precached icon files change name. */
 /* Bumped v45 -> v46: the "/" shell now ships the phone's boot-hold card, so a
  * stale shell would boot without one. */
-const CACHE = "notebook-v46";
+/* Bumped v46 -> v47: each tab remembers its reading position (viewer.js,
+ * tabs.js) and the phone resume carries only the path (mobile.js), so all
+ * three must reach already installed workers, as must the sign-out purge of
+ * the new key (auth.js). */
+const CACHE = "notebook-v47";
 // Only the assets needed to boot are precached. The heavy on-demand
 // renderer bundles (mermaid, graphviz, CodeMirror, KaTeX, WaveDrom) are
 // deliberately NOT listed: precaching 6.8MB at install would make the

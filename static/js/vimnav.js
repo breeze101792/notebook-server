@@ -283,6 +283,7 @@
   function editorJump(where) {
     const vc = document.getElementById("viewer-scroll");
     if (!vc) return;
+    if (NB.viewer && NB.viewer.cancelReadPosRestore) NB.viewer.cancelReadPosRestore();
     if (where === "top") vc.scrollTop = 0;
     else vc.scrollTop = vc.scrollHeight;
   }
@@ -370,12 +371,14 @@
   function scrollEditor(direction) {
     const vc = document.getElementById("viewer-scroll");
     if (!vc) return;
+    if (NB.viewer && NB.viewer.cancelReadPosRestore) NB.viewer.cancelReadPosRestore();
     const lineH = 24;
     vc.scrollTop += (direction === "down" ? 1 : -1) * lineH;
   }
   function scrollEditorHalf(direction) {
     const vc = document.getElementById("viewer-scroll");
     if (!vc) return;
+    if (NB.viewer && NB.viewer.cancelReadPosRestore) NB.viewer.cancelReadPosRestore();
     const half = vc.clientHeight / 2;
     vc.scrollTop += (direction === "down" ? 1 : -1) * half;
   }

@@ -4697,6 +4697,30 @@
     if (mountSyncAttachAffordance) mountSyncAttachAffordance();
   }
 
+  /* Blank the module's in-memory transcript, chat store, composer
+   * attachments and turn controls. Browser storage is left alone. */
+  function resetAiMemory() {
+    conversation = [];
+    systemCache = null;
+    regenerating = false;
+    chatStore = emptyChatStore();
+    storeOverBudget = false;
+    lastStoreBytes = 0;
+    activeChatSig = "";
+    cancelAnyAiTitle();
+    aiTitleToken = 0;
+    aiTitleDone.clear();
+    attachReset();
+    if (mountLog) {
+      removeTurnControls(mountLog);
+      resetLogDom();
+    }
+    regenBtn = null;
+    editBtn = null;
+    lastSentPrompt = "";
+    lastSentFiles = [];
+  }
+
   NB.ai = {
     mount,
     collectFenced,
@@ -4717,6 +4741,14 @@
     /* Restore the latest genuine user turn's prompt + attachments into the
      * composer for resending (the Edit control calls this). */
     editLastMessage,
+    /* Explicit sign-out: drop the transcript from memory, the panel DOM and
+     * browser storage, so nothing stays readable or gets written back. */
+    onSignOut() {
+      resetAiMemory();
+      clearStoredChats();
+      clearLegacyHistory();
+      refreshChatUi();
+    },
     /* Test hooks (tests/dom/test_dom.js resets state between blocks). */
     _setServersForTests(list, deflt) {
       servers = list || [];
@@ -4732,22 +4764,7 @@
     _setImageCodec(codec) { imageCodecOverride = codec || null; },
     _resetImageCodec() { imageCodecOverride = null; },
     _resetForTests() {
-      conversation = [];
-      systemCache = null;
-      regenerating = false;
-      chatStore = emptyChatStore();
-      storeOverBudget = false;
-      lastStoreBytes = 0;
-      activeChatSig = "";
-      cancelAnyAiTitle();
-      aiTitleToken = 0;
-      aiTitleDone.clear();
-      attachReset();
-      if (mountLog) removeTurnControls(mountLog);
-      regenBtn = null;
-      editBtn = null;
-      lastSentPrompt = "";
-      lastSentFiles = [];
+      resetAiMemory();
       clearStoredChats();       // isolate test blocks
       clearLegacyHistory();
       refreshChatUi();
@@ -4755,25 +4772,7 @@
     /* Erase in-memory state WITHOUT touching localStorage, so a test can
      * persist, drop memory, then restore from what was stored. */
     _resetMemoryForTests() {
-      conversation = [];
-      systemCache = null;
-      regenerating = false;
-      chatStore = emptyChatStore();
-      storeOverBudget = false;
-      lastStoreBytes = 0;
-      activeChatSig = "";
-      cancelAnyAiTitle();
-      aiTitleToken = 0;
-      aiTitleDone.clear();
-      attachReset();
-      if (mountLog) {
-        removeTurnControls(mountLog);
-        resetLogDom();
-      }
-      regenBtn = null;
-      editBtn = null;
-      lastSentPrompt = "";
-      lastSentFiles = [];
+      resetAiMemory();
     },
     _restoreHistoryForTests(log) { restoreHistory(log); },
     /* The active chat's stored record, in the shape the single-transcript

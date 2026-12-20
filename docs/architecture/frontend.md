@@ -355,26 +355,29 @@ Two consequences for anyone touching this state:
 
 ### `localStorage`
 
-Seven keys, all namespaced:
+Eight keys, all namespaced:
 
 | Key | Owner | Contents |
 | --- | --- | --- |
 | `nb:windowGeometry` | `windows.js` | Per-modal position and size for the floating settings windows. The maximized state is a transient class and is never stored. |
 | `nb:tableView` | `table-view.js` | Per-file, per-table view state, schema v2. An entry stores the header signature (`sig`), a hash of every cell (`bodySig`), and the table's ordinal among tables with the same header; it applies only when all three match, so a shifted table fails closed. Caps: `MAX_FILES = 50`, `MAX_TABLES = 20`, `MAX_BYTES = 100000`. |
-| `nb:aiChats` | `ai.js` | Versioned per-file AI chats: `{v, activeId, chats[]}`, each chat carrying its file, title, timestamps, conversation, parallel tool flags and newest prompt. Over-size image data URLs are replaced by a placeholder; deleting the last chat removes the key, **Clear** only empties the active chat. The pre-chats `nb:aiChat` key is migrated once and removed. |
-| `nb:mobileResume` | `mobile.js` | Last file and scroll position for the phone Home screen. |
+| `nb:aiChats` | `ai.js` | Versioned per-file AI chats: `{v, activeId, chats[]}`, each chat carrying its file, title, timestamps, conversation, parallel tool flags and newest prompt. Over-size image data URLs are replaced by a placeholder; deleting the last chat removes the key, **Clear** only empties the active chat. The pre-chats `nb:aiChat` key is migrated once and removed. Both keys are removed on sign-out. |
+| `nb:mobileResume` | `mobile.js` | Last file for the phone Home screen, schema v2: `{v, path}`. The scroll offset lives in `nb:readpos`. |
 | `nb:captureDraft` | `mobile.js` | Quick-capture draft, kept across a 401. |
 | `nb:activeSession` | `app.js` | **Planned** (sync §17.8). The session this device last had on screen. Written from the `tabs:changed` listener, skipped while a remote state is being applied. |
 | `nb:activeFile` | `app.js` | **Planned** (sync §17.8). The active tab this device last had in that session. Same write rule. |
+| `nb:readpos` | `viewer.js` | Per-tab reading offset, schema v1: `{v, e: {"<scope>": {t, u}}}`, where `scope` is `p:<path>` for a pinned tab or `s:<sessionId>:<path>` for an unpinned one and `t` is the offset in CSS pixels. Caps 120 entries and 32 KiB, LRU by `u`. See [read-position.md](read-position.md). |
 
-Five of the keys are workspace-scoped with the `nb:<ws>:<base>` prefix:
-`nb:tableView`, `nb:mobileResume`, `nb:captureDraft`, `nb:activeSession` and
-`nb:activeFile` keep the legacy unprefixed name on the default workspace (and on
-a page without one) and become `nb:<workspace id>:<base>` on every other
-workspace, so per-device state does not leak between roots (`table-view.js`
-`storageKey()`, `mobile.js` `workspaceKey()`). Sign-out clears every variant, not
-just the current workspace's (`auth.js` `clearDeviceLocalState()`, whose
-`DEVICE_LOCAL_KEY_RE` names both new keys).
+Six of the keys are workspace-scoped with the `nb:<ws>:<base>` prefix:
+`nb:tableView`, `nb:mobileResume`, `nb:captureDraft`, `nb:activeSession`,
+`nb:activeFile` and `nb:readpos` keep the legacy unprefixed name on the default
+workspace (and on a page without one) and become `nb:<workspace id>:<base>` on
+every other workspace, so per-device state does not leak between roots
+(`table-view.js` `storageKey()`, `mobile.js` `workspaceKey()`). Sign-out clears
+every variant, not just the current workspace's (`auth.js`
+`clearDeviceLocalState()`, whose `DEVICE_LOCAL_KEY_RE` names each
+workspace-scoped key here, plus the two AI chat keys). `nb:windowGeometry` is
+not purged: a modal's size carries nothing private.
 
 `nb:tableView` data never reaches the note, the server, or an export.
 

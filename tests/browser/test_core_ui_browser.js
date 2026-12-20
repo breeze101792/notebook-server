@@ -3098,6 +3098,265 @@ async function main() {
     }
 
     // ---------------------------------------------------------------
+    console.log("== reading position ==");
+    // docs/architecture/read-position.md §8: one stored offset per tab,
+    // restored on activation. The owner's report is AC1 -- a long note
+    // followed by a short one must open at scrollTop === 0.
+    {
+      const rpBlob = () => page.evaluate(() => {
+        try { return JSON.parse(localStorage.getItem("nb:readpos")); }
+        catch (_) { return null; }
+      });
+      const topNow = () => page.evaluate(
+        () => document.getElementById("viewer-scroll").scrollTop);
+      const scopeNow = () => page.evaluate(
+        () => "s:" + NB.tabs.getActiveSessionId() + ":" + NB.tabs.getActive());
+      const setTop = (px) => page.evaluate((v) => {
+        const el = document.getElementById("viewer-scroll");
+        el.scrollTop = v;
+        el.dispatchEvent(new Event("scroll", { bubbles: true }));
+      }, px);
+      const openNote = async (p) => {
+        await page.evaluate(async (f) => { await NB.tabs.open(f); }, p);
+        const ok = await waitFor(() => page.evaluate(
+          (f) => NB.tabs.getActive() === f, p), 8000);
+        if (!ok) throw new Error("tab did not open: " + p);
+        // Let the activation's restore frame land before the caller writes
+        // or measures an offset, so a pending restore cannot overwrite it.
+        await sleep(200);
+      };
+      const atTop = async (want, tol) => waitFor(async () =>
+        Math.abs((await topNow()) - want) <= (tol == null ? 2 : tol), 8000);
+      const storedTop = async (scope) => {
+        const b = await rpBlob();
+        return (b && b.e && b.e[scope]) ? b.e[scope].t : null;
+      };
+
+      // Whatever strip the sessions block left: start from a clean one.
+      await page.evaluate(async () => {
+        if (NB.hybrid.isActive()) await NB.hybrid.exit(false);
+        NB.tabs.clearAll();
+      });
+      const cleared = await waitFor(() => page.evaluate(
+        () => NB.tabs.getOpen().length === 0), 6000);
+      check("readpos: the strip starts empty (precondition)", cleared);
+
+      // A second long note of the same length, so AC1 can be tested
+      // long -> long (the case the defect table names) as well as
+      // long -> short.
+      fs.writeFileSync(path.join(DATA, "Long2.md"),
+        LONG_BODY.replace("# Long", "# Long two"));
+      await page.evaluate(async () => { await NB.sidebar.refresh(); });
+      await waitFor(() => page.evaluate(() =>
+        !!document.querySelector('#file-tree .tree-row[data-path="Long2.md"]')), 6000);
+
+      // The network log for AC14 (nothing is sent to the server).
+      const rpReqs = [];
+      const onRpReq = (r) => {
+        const u = new URL(r.url());
+        if (u.pathname.indexOf("/api/") !== 0) return;
+        rpReqs.push({ method: r.method(), path: u.pathname + u.search,
+          post: r.postData() || "" });
+      };
+      page.on("request", onRpReq);
+
+      // --- AC1 -------------------------------------------------------
+      await openNote("Long.md");
+      await setTop(900);
+      await sleep(500);                 // past the 250 ms saver debounce
+      check("AC1: the long note really scrolled (precondition)",
+        (await topNow()) > 400, "scrollTop=" + await topNow());
+      await openNote("Welcome.md");
+      const shortTop = await waitFor(async () => (await topNow()) === 0, 6000);
+      check("AC1: a short note after a long one opens at scrollTop === 0",
+        shortTop, "scrollTop=" + await topNow());
+      await openNote("Long.md");
+      await setTop(900);
+      await sleep(500);
+      await openNote("Long2.md");
+      const sameLenTop = await waitFor(async () => (await topNow()) === 0, 6000);
+      check("AC1: an equal-length note opens at scrollTop === 0 too",
+        sameLenTop, "scrollTop=" + await topNow());
+
+      // --- AC2 -------------------------------------------------------
+      await openNote("Long.md");
+      await setTop(700);
+      const scope = await scopeNow();
+      check("AC2: the scope names the session and the path",
+        /^s:[^:]+:Long\.md$/.test(scope), scope);
+      const saved = await waitFor(async () =>
+        Math.abs((await storedTop(scope)) - 700) <= 2, 6000);
+      check("AC2: the debounced saver stores the offset under the tab's scope",
+        saved, JSON.stringify(await storedTop(scope)));
+      await openNote("notes/a.md");
+      await openNote("Long.md");
+      const backAt = await atTop(700);
+      check("AC2: switching away and back restores within \u00b12 px",
+        backAt, "scrollTop=" + await topNow());
+
+      // --- AC3 -------------------------------------------------------
+      const mainId = await page.evaluate(() => NB.tabs.getActiveSessionId());
+      const secondId = await page.evaluate(async () => {
+        const r = await NB.tabs.createSession("Readpos");
+        return (r && r.id) ? r.id : null;
+      });
+      check("AC3: a second session exists (precondition)", !!secondId, String(secondId));
+      await openNote("Long.md");
+      await setTop(1400);
+      await sleep(500);
+      const secondScope = await scopeNow();
+      check("AC3: the second session stores under its own scope",
+        secondScope === "s:" + secondId + ":Long.md" &&
+        Math.abs((await storedTop(secondScope)) - 1400) <= 2,
+        secondScope + "=" + JSON.stringify(await storedTop(secondScope)));
+      check("AC3: the first session kept its own offset",
+        Math.abs((await storedTop(scope)) - 700) <= 2,
+        JSON.stringify(await storedTop(scope)));
+      await page.evaluate(async (id) => { await NB.tabs.swapTo(id); }, mainId);
+      await openNote("Long.md");
+      const mainBack = await atTop(700);
+      check("AC3: switching session restores the first session's offset",
+        mainBack, "scrollTop=" + await topNow());
+      await page.evaluate(async (id) => { await NB.tabs.swapTo(id); }, secondId);
+      await openNote("Long.md");
+      const secondBack = await atTop(1400);
+      check("AC3: switching back restores the second session's offset",
+        secondBack, "scrollTop=" + await topNow());
+      await page.evaluate(async (id) => { await NB.tabs.swapTo(id); }, mainId);
+      await page.evaluate(async (id) => { await NB.tabs.deleteSession(id); }, secondId);
+      await waitFor(() => page.evaluate(() => NB.tabs.getSessionList().length === 1), 6000);
+
+      // --- AC5 -------------------------------------------------------
+      await openNote("Long.md");
+      await setTop(820);
+      await sleep(500);
+      check("AC5: the offset is stored before the reload (precondition)",
+        Math.abs((await storedTop(scope)) - 820) <= 2,
+        JSON.stringify(await storedTop(scope)));
+      await page.reload();
+      await page.waitForFunction(() => window.NB && NB.tabs && NB.viewer,
+        null, { timeout: 20000 });
+      const restoredTab = await waitFor(() => page.evaluate(
+        () => NB.tabs.getActive() === "Long.md"), 15000);
+      check("AC5: the reload brings the same tab back (precondition)",
+        restoredTab, await page.evaluate(() => String(NB.tabs.getActive())));
+      const afterReload = await atTop(820);
+      check("AC5: reload returns the active tab to its stored offset",
+        afterReload, "scrollTop=" + await topNow());
+
+      // --- AC9 -------------------------------------------------------
+      // The split preview is the reader's live surface: endEdit() keeps its
+      // offset. A collapsed preview is not, so endEdit() restores the stored
+      // one (§5.2, §6).
+      await page.click("#edit-toggle");
+      const editorUp = await waitFor(() => page.evaluate(() =>
+        !document.getElementById("cm-host").hidden), 8000);
+      check("AC9: source mode is up (precondition)", editorUp);
+      const splitVisible = await page.evaluate(() =>
+        document.getElementById("viewer").hidden === false);
+      check("AC9: the split preview keeps the reader visible (precondition)",
+        splitVisible);
+      await setTop(640);
+      await sleep(400);                 // past the 250 ms saver debounce
+      check("AC9: the split preview's offset was stored (precondition)",
+        Math.abs((await storedTop(scope)) - 640) <= 2,
+        JSON.stringify(await storedTop(scope)));
+      await page.evaluate(() => NB.viewer.endEdit());
+      await waitFor(() => page.evaluate(() =>
+        document.getElementById("cm-host").hidden), 8000);
+      const kept = await atTop(640);
+      check("AC9: endEdit() with the preview visible keeps the live offset",
+        kept, "scrollTop=" + await topNow());
+      check("AC9: endEdit() with the preview visible keeps it stored",
+        Math.abs((await storedTop(scope)) - 640) <= 2,
+        JSON.stringify(await storedTop(scope)));
+
+      // Collapse the preview with its real control: #viewer is display:none,
+      // so the reader is not the visible surface and the stored offset wins.
+      await page.click("#edit-toggle");
+      await waitFor(() => page.evaluate(() =>
+        !document.getElementById("cm-host").hidden), 8000);
+      await page.click("#preview-btn");
+      const collapsed = await waitFor(() => page.evaluate(() =>
+        document.getElementById("viewer").hidden === true), 4000);
+      check("AC9: the Preview control collapses the reader (precondition)",
+        collapsed);
+      await page.evaluate(() => {
+        // The reader's scroller while the source pane owns the screen.
+        document.getElementById("viewer-scroll").scrollTop = 0;
+        NB.viewer.endEdit();
+      });
+      await waitFor(() => page.evaluate(() =>
+        document.getElementById("cm-host").hidden), 8000);
+      const restored = await atTop(640);
+      check("AC9: source mode -> reader restores the offset with the preview collapsed",
+        restored, "scrollTop=" + await topNow());
+
+      // --- AC6 -------------------------------------------------------
+      await setTop(60);
+      await sleep(500);
+      check("AC6: a small offset is stored first (precondition)",
+        Math.abs((await storedTop(scope)) - 60) <= 2,
+        JSON.stringify(await storedTop(scope)));
+      await page.goto(BASE + "/?file=Long.md&heading=section-7");
+      await page.waitForFunction(() => window.NB && NB.tabs && NB.viewer,
+        null, { timeout: 20000 });
+      const headingLanded = await waitFor(() => page.evaluate(() => {
+        const sc = document.getElementById("viewer-scroll");
+        const h = document.getElementById("section-7");
+        if (!h) return false;
+        const r = h.getBoundingClientRect();
+        const s = sc.getBoundingClientRect();
+        return Math.abs(r.top - s.top) < 120;
+      }), 10000);
+      check("AC6: a heading deep link lands on the heading", headingLanded,
+        "headingTop=" + await page.evaluate(() => {
+          const h = document.getElementById("section-7");
+          const s = document.getElementById("viewer-scroll");
+          return h ? Math.round(h.getBoundingClientRect().top -
+            s.getBoundingClientRect().top) : "missing";
+        }));
+      check("AC6: it is not sitting at the stored offset",
+        Math.abs((await topNow()) - 60) > 100, "scrollTop=" + await topNow());
+
+      // --- AC10 ------------------------------------------------------
+      await setTop(300);
+      await sleep(500);
+      const pendingTarget = await storedTop(scope);
+      await page.evaluate(async () => {
+        // Schedule a restore, then win the race in the same task: a wheel
+        // on the scroller stands the settle loop down (§5.4 rule 1).
+        await NB.viewer.activate("Long.md");
+        const el = document.getElementById("viewer-scroll");
+        el.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true }));
+        el.scrollTop = 1234;
+      });
+      await sleep(500);
+      const won = await topNow();
+      check("AC10: a restore was pending at a different offset (precondition)",
+        pendingTarget !== null && Math.abs(pendingTarget - 1234) > 100,
+        String(pendingTarget));
+      check("AC10: a user scroll during the settle window is not snapped back",
+        Math.abs(won - 1234) <= 2, "scrollTop=" + won);
+
+      // --- AC14 ------------------------------------------------------
+      const reqMark = rpReqs.length;
+      await setTop(655);
+      await sleep(600);                 // the saver ran at least once
+      const posts = rpReqs.slice(reqMark).filter((r) => r.method !== "GET");
+      check("AC14: saving an offset issues no write request",
+        posts.length === 0, JSON.stringify(posts));
+      check("AC14: the offset landed in local storage",
+        Math.abs((await storedTop(scope)) - 655) <= 2,
+        JSON.stringify(await storedTop(scope)));
+      check("AC14: no request URL or body ever carries the store",
+        rpReqs.every((r) => r.path.indexOf("readpos") < 0 &&
+          r.post.indexOf("readpos") < 0),
+        rpReqs.length + " request(s) watched");
+      page.off("request", onRpReq);
+    }
+
+    // ---------------------------------------------------------------
     console.log("== page errors ==");
     check("no uncaught page errors", pageErrors.length === 0,
       pageErrors.slice(0, 3).join(" | "));

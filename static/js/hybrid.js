@@ -8570,6 +8570,7 @@
     const tgtMax = target.scrollHeight - target.clientHeight;
     if (srcMax <= 0 || tgtMax <= 0) return;
     debugSyncing = true;
+    if (NB.viewer && NB.viewer.cancelReadPosRestore) NB.viewer.cancelReadPosRestore();
     target.scrollTop = (source.scrollTop / srcMax) * tgtMax;
     requestAnimationFrame(() => { debugSyncing = false; });
   }
@@ -9080,7 +9081,10 @@
     const scrollTop = viewerScrollEl ? viewerScrollEl.scrollTop : 0;
     renderMarkdown(md);
     markAtomicBlocks();
-    if (viewerScrollEl) viewerScrollEl.scrollTop = scrollTop;
+    if (viewerScrollEl) {
+      if (NB.viewer && NB.viewer.cancelReadPosRestore) NB.viewer.cancelReadPosRestore();
+      viewerScrollEl.scrollTop = scrollTop;
+    }
     resetHistory();
     // This path does not call onContentChange, so repaint here.
     if (NB.spellcheck) NB.spellcheck.refresh({ immediate: true });
