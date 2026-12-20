@@ -84,10 +84,11 @@ takes; it never says how big a font is.
 | Busy | `aria-busy="true"`, label + `…`, `cursor: progress` |
 | Invalid | `--danger` border, `aria-invalid`, `aria-describedby`; on a `--danger-soft` block use `--text-primary` |
 
-**The markdown toolbar uses the touch target on every surface.** A toolbar button is
-`--control-h-touch` 44 in a 56 px line (6 px either side); the bar wraps, so its height
-grows by rows — 57 / 105 / 153 / 201 px with the bottom seam (§5). The modal edit bar keeps
-its own 32 px tools in a 57 px line (§6). Both keep the +1 px focus offset.
+**The markdown toolbar has one size per pointer.** On a fine pointer a toolbar button is
+`--control-h-lg` 36 in a 45 px line (4 px either side); the bar wraps, so its height grows by
+rows — 45 / 85 / 125 / 165 px with the bottom seam (§5). A coarse pointer takes
+`--control-h-touch` 44 instead, at every width. The modal edit bar keeps its own 32 px tools in
+a 57 px line (§6). All three keep the +1 px focus offset.
 
 **Fixed-height chrome never flexes.** A bar whose height is set by its row is
 `flex: 0 0 auto`, like `#topbar`. A bar that also scrolls (`overflow-x: auto`) loses its
@@ -201,7 +202,7 @@ footer content. Settings and the dialogs reference it; they do not redefine its 
 | Side panel | 240 default, 140 floor, 480 cap |
 | Outline | 220 default, 520 cap |
 | Tab bar | 34 px; 0 when `hideTabBar` is on |
-| Markdown edit bar | 44 px controls in a 56 px line; 57 / 105 / 153 / 201 px at 1 / 2 / 3 / 4 rows, wrapping |
+| Markdown edit bar | 36 px controls in a 45 px line (44 px controls in a 53 px line on a coarse pointer); 45 / 85 / 125 / 165 px at 1 / 2 / 3 / 4 rows on a fine pointer, wrapping |
 | Modal edit bar | 57 px bar; 32 px controls in a 44 px line |
 | Modal box | `min(1320px, 96vw) × min(85vh, 92vh)` |
 | Menu panel, flyout | A `#nb-menu` panel opens right/down from the pointer and flips left/up when that side does not fit. A flyout overlaps its parent item by 4 px (`--space-1`) — never a positive gap — opens away from its owning panel, and flips when that side does not fit. Every `#nb-menu` panel and flyout stays 10 px inside the window (`context-menus.md` §5.3); the edit-bar flyout keeps the seam only |

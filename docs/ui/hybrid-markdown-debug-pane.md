@@ -17,7 +17,7 @@ The product definition is
 **Prerequisite.** None. The control and pane are additive: no existing token,
 geometry, or rule changes. The pane reads tokens from
 [`foundations.md`](foundations.md); the toggle is the markdown edit bar's
-toolbar button (44 px, `--control-h-touch`; [`source-editor.md`](source-editor.md) E8).
+toolbar button (36 px on a fine pointer, `--control-h-lg`; [`source-editor.md`](source-editor.md) E11).
 
 Paths: `index.html` is `templates/index.html`; `hybrid.js` is
 `static/js/hybrid.js`; `style.css` is `static/css/style.css`.
@@ -47,8 +47,8 @@ implementation detail (product P-AC13).
 | --- | --- | --- |
 | Element | `<button id="hybrid-debug-btn" class="eb" type="button" aria-pressed="false" aria-controls="hybrid-debug-pane" aria-label="Show the Markdown source" title="Show the Markdown source Save writes" hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="#nb-icon-split"/></svg></button>` | new |
 | Glyph | sprite symbol `#nb-icon-split`, 16 px (`--icon-md`), `currentColor`; no text label | §2.4, `foundations.md` §9 |
-| Box | the markdown edit bar's toolbar button: `min-width: 44px`, `height: 44px`, `padding: 0 8px`, `--radius-sm` (6) — the shared `.eb` value | `style.css:918-933`; `source-editor.md` E8 |
-| Icon box | 16 × 16 inside the 44 px `.eb`; the bar's font rules are inherited but unused | `style.css:918-933`; `foundations.md` §9.1 |
+| Box | the markdown edit bar's toolbar button: `min-width: 36px`, `height: 36px`, `padding: 0 8px`, `--radius-sm` (6) — the shared `.eb` value; 44 px on a coarse pointer | `style.css:934-949`; `source-editor.md` E11 |
+| Icon box | 16 × 16 inside the 36 px `.eb`; the bar's font rules are inherited but unused | `style.css:934-949`; `foundations.md` §9.1 |
 | Rest face | transparent, `--text-muted` | `style.css:801-805` |
 | Hover | `--accent-soft` face, `--text-primary` | `style.css:807-810` |
 | Pressed (`aria-pressed="true"`) | `--accent-soft` face, `--accent` 1 px border, `--accent` glyph — the toggle contract, never a filled accent | `controls.md` §2.2; graph-view toggle face `style.css:5067-5071` |
@@ -369,7 +369,7 @@ existing edit bar.
 
 ## 8. Exceptions
 
-None. The control is the edit bar's toolbar button (44 px, `source-editor.md` E8);
+None. The control is the edit bar's toolbar button (36 px on a fine pointer, `source-editor.md` E11);
 the pane is new surface, so its geometry is spec, not a delta. No existing pixel
 changes.
 
@@ -388,7 +388,7 @@ changes.
 
 | # | Criterion | File / proof |
 | --- | --- | --- |
-| AC1 | The toggle is a 44 px `.eb` showing `#nb-icon-split` at 16 px, placed after `Tx` in its own separator group | `templates/index.html:502-508`; `tests/dom/test_dom.js` |
+| AC1 | The toggle is a 36 px `.eb` on a fine pointer showing `#nb-icon-split` at 16 px, placed after `Tx` in its own separator group | `templates/index.html:511-513`; `tests/dom/test_dom.js` |
 | AC2 | Pressed: `--accent-soft` face, `--accent` border and glyph; rest: transparent and muted; held-down: the soft face, never the bar's filled accent | `static/css/style.css`; inspection |
 | AC3 | The pane is a sibling of `#viewer` inside `#edit-split`, never inside `#viewer-content` | `tests/dom/test_dom.js` asserts `#viewer-content.contains(pane) === false` |
 | AC4 | Header 26 px; title **MARKDOWN** at the label role 600; hint `what Save writes` at 400 | `tests/dom/test_dom.js`; `hybrid-markdown-debug-pane-mockup.html` board B |

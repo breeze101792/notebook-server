@@ -68,7 +68,8 @@ The per-surface acceptance criteria are the gate for that phase.
 
 - Explorer tree: 18 px guide cells, continuous `-3px` strokes, 22 px rows, accent text.
 - Search/Recent cursor row: listbox option, wash + text-primary, no weight or bar.
-- Markdown edit bar: 44 px controls in a 56 px line, +1 px focus offset.
+- Markdown edit bar: 36 px controls in a 45 px line on a fine pointer, 44 px on a
+  coarse one, +1 px focus offset.
 - Modal edit bar: 44 px line, 32 px tools.
 - Reader table controls: 24 px toggle, ≈22 px buttons.
 - Lightbox controls: 28 px, radius 5, white ring.

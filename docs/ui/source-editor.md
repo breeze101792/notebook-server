@@ -110,23 +110,25 @@ removes both listeners, so preview mode never syncs (`viewer.js:616-618`).
 
 ### 1.5 Bar height, measured
 
-`#edit-bar` wraps (`style.css:909-912`), so its height depends on the column width. Nothing
-else in the column is fixed to it. The row is the toolbar line: 44 px controls
-(`--control-h-touch`) with 6 px padding either side, 4 px between rows, plus the 1 px seam.
+`#edit-bar` wraps (`style.css:918-932`), so its height depends on the column width. Nothing
+else in the column is fixed to it. The row is the toolbar line: 36 px controls
+(`--control-h-lg`) with 4 px padding either side, 4 px between rows, plus the 1 px seam. A
+coarse pointer draws 44 px controls at every width (`edit-bar-density.md` §5).
 
 | Editor column | Rows | Bar height | Source |
 |---|---|---|---|
-| 1344 (1920, default panes) | 2 | **105 px** | measured |
-| 864 (1440, default panes) | 2 | **105 px** | measured |
-| 704 (1280, default panes) | 3 | **153 px** | measured |
-| 524 (1100, default panes) | 3 | **153 px** | measured |
-| 393 (861, default panes) | 4 | **201 px** | measured |
-| phone | 1 (strip) | 52 px | `style.css:8781-8793` |
+| 1344 (1920, default panes) | 1 | **45 px** | measured |
+| 864 (1440, default panes) | 2 | **85 px** | measured |
+| 704 (1280, default panes) | 2 | **85 px** | measured |
+| 524 (1100, default panes) | 3 | **125 px** | measured |
+| 393 (861, default panes) | 4 | **165 px** | measured |
+| phone | 1 (strip) | 52 px | `style.css:8807-8811` |
 
-`guidelines.md` §5 carries the same row heights. The 57 px figure is also the edit-window
-bar's height (`--edit-bar-h`, `style.css:11093`); the modal bar draws 32 px tools in it. The
-393 px column costs the most: four rows take over a quarter of a 720 px window. Proposal
-P14 is the open design question there; this change does not settle it.
+`guidelines.md` §5 carries the same row heights. The edit-window bar's 57 px
+(`--edit-bar-h`, `style.css:11121`) is a different surface: the modal bar draws 32 px tools in
+it. The 393 px column costs the most: four rows take just under a quarter of a 720 px window.
+Proposal P14 is still the open design question there; E11 reduced the cost without settling
+it.
 
 ---
 
@@ -174,22 +176,22 @@ label stays `Preview` in both states. Do not rename it to "Hide preview".
 
 | Property | Value | Token | Source |
 |---|---|---|---|
-| Row | `display: flex; align-items: center; flex-wrap: wrap` | — | `style.css:908-917` |
+| Row | `display: flex; align-items: center; flex-wrap: wrap` | — | `style.css:918-932` |
 | Gap | 4 px, row gap 4 px | `--space-1` | same |
-| Padding | `6px 8px` | `6px`, `--space-2` | same |
+| Padding | `4px 8px` | `--edit-bar-pad-y` (4), `--space-2` | same |
 | Face | `--bg-panel` | `--surface-panel` | same |
 | Seam | `1px solid --border` bottom | `--stroke-1` | same |
-| Button box | `min-width: 44px; height: 44px; padding: 0 8px` | `--control-h-touch`, `--space-2` | `style.css:918-933` |
-| Button radius | 6 px | `--radius-sm` | `style.css:928` |
-| Button type | `.93rem`, line-height 1 | `--text-ui-lg`, `--lh-flat` | `style.css:932-933` |
-| Button face | transparent, `--fg-muted` text, 1 px transparent border | `--text-muted` | `style.css:925-929` |
-| Separator | `1 × 24px`, `margin: 0 4px`, `--border` | `--border`, `--space-6` | `style.css:943-949` |
+| Button box | `min-width: 36px; height: 36px; padding: 0 8px`; 44 × 44 under `(pointer: coarse) and (min-width: 1024px)` | `--control-h-lg`, `--space-2`; `--control-h-touch` | `style.css:934-949`, `:966-975` |
+| Button radius | 6 px | `--radius-sm` | `style.css:944` |
+| Button type | `.93rem` (13 px at the 14 px root), line-height 1 | `--text-ui-lg`, `--lh-flat` | `style.css:946-948` |
+| Button face | transparent, `--fg-muted` text, 1 px transparent border | `--text-muted` | `style.css:940-943` |
+| Separator | `1 × 20px`, `margin: 0 4px`, `--border`; 24 px on the phone strip | `--border`, `--space-5` | `style.css:959-965`, `:8833` |
 | Actions group | `gap: 4px; margin-left: auto` | `--space-1` | `style.css:1508-1513` |
 | `Save` | `--accent` text, weight 600 | `--accent`, `--fw-semibold` | `style.css:1515-1518` |
 
-Measured: a glyph button is 44 × 44; `H1`–`H6` sit on the 44 px floor; `Preview` and `Close`
-grow with their labels. The bar's own box is 57 px tall at one row, 105 at 864, 153 at 704
-and 201 at 393.
+Measured: a glyph button is 36 × 36; `H1`–`H6` sit on the 36 px floor; `Preview` and `Close`
+grow with their labels. The bar's own box is 45 px tall at one row, 85 at 864 and 704, 125 at
+524 and 165 at 393.
 
 Text buttons grow with their label. There is no icon
 sprite in this bar yet — the glyphs are characters (foundations §9.3 lists them for
@@ -607,13 +609,16 @@ it on exit (`:610`). `Close` returns focus to the page body, not to `#edit-toggl
 
 | Width | Shell | Bar | Editor / preview | Note |
 |---|---|---|---|---|
-| 1280 | desktop, column 704 | 3 rows, 153 px | 352.5 / 351.5 | the default |
-| 1280 + XL | same | 2 rows at 1.0; the row count grows with the type because `--text-ui-lg` is rem | same | no px type in the bar |
-| 861 | desktop, column 393 | **4 rows, 201 px** | 197 / 196 | over a quarter of a 720 px window is toolbar (P14) |
+| 1280 | desktop, column 704 | 2 rows, 85 px | 386.5 / 385.5 | the default |
+| 1280 + XL | same | the row count grows with the type because `--text-ui-lg` is rem | same | no px type in the bar |
+| 861 | desktop, column 393 | **4 rows, 165 px** | 215 / 214 | just under a quarter of a 720 px window is toolbar (P14) |
 | 860 | phone shell | strip only, no editor | no editor | `style.css:6975` |
 | 720 | phone shell | strip, scrolls, 52 px | no editor | measured `--ui-mode: phone` |
 | 520 | phone shell | strip | no editor | — |
 | 390 | phone shell | strip, scrollWidth 1293 | no editor | sticky actions 240 px |
+
+The bar's height and the pane heights are one budget: a split shares one column, so each pane
+grows by half of what the bar gives back (§1.5 records the bar alone).
 
 The only mode switch is 860 / 1023 (`foundations.md` §8.2). There is no source-editor
 refinement between 1280 and 861: the bar wraps and the two panes halve. Below 860 the
@@ -685,10 +690,11 @@ foundation-mandated label swap.
 | **E5** | Bar semantics: `#edit-bar` gets `role="toolbar" aria-label="Formatting"`; the eight groups are wrapped in `<span role="group" aria-label="…">` with **`display: contents`**, so no flex item moves; every glyph-only button gets `aria-label` equal to its `title` without the chord; the four menu triggers get `aria-expanded` (toggled in `editbar.js`) and keep `aria-haspopup`; `#preview-btn` gets `aria-pressed`. Plus: `Esc` closes the open menu and returns focus to its trigger. | The bar has no name, no group names, no expanded state and no `Esc` today; foundations §10.5 rule 2 requires `Esc` to close the topmost layer. The glyphs stay as characters inside `aria-hidden` spans, which is foundations §9.4's staging state. | Markup + ~15 lines of `editbar.js`, plus one `display: contents` rule. `role="toolbar"` promises a composite: E5 also adds one roving `tabindex="0"` across the bar and Left/Right/Home/End movement, so the role is true. `aria-haspopup` + `aria-expanded` on a panel that is not `role="menu"` is still inaccurate — P5 finishes the menu model. |
 | **E6** | `#draft-bar .draft-bar-btn:hover { background: var(--accent-soft); }` (replaces the dead `var(--bg-hover)`). | `--bg-hover` is declared nowhere (`foundations.md` §11.3 names this exact line), so the hover paints nothing. `controls.md` §2.1 already assigns `.draft-bar-btn` the `--accent-soft` hover. | One token swap; hover appears for the first time. |
 | **E7** | `#edit-bar .eb[aria-expanded="true"] { color: var(--accent); border-color: var(--accent); }` and `#edit-bar .eb[aria-pressed="true"] { border-color: var(--accent); }` | Expanded state must not be exposed to assistive tech only. A menu trigger that is open takes the same accent border `Close` uses when dirty; `Preview` keeps its accent fill (E1 supplies the label colour) and gains only the border, so no rule paints accent text on an accent face. | Two selectors, existing colours, no new paint. |
-| **E8** | The bar's controls take the touch target: `#edit-bar` declares `--edit-bar-pad-y: 6px` and reads `--space-1` for the gap; `#edit-bar .eb` reads `min-width`/`height: var(--control-h-touch)` (44), `padding: 0 var(--space-2)`, `border-radius: var(--radius-sm)`; the separator is `--space-6` 24 px with `--space-1` margins. | The 26 px button was the only control in the app outside the ladder and it broke `controls.md` AC5. The user reported it as a regression on 2026-12-18; the 32 px body tier still read too small, so the bar now draws the same 44 px target as the phone strip. | +18 px per control, padding +2 px a side, radius 4 → 6. The bar goes 35 → 57 px at one row and 64 / 65 / 92 → 105 / 153 / 201 at the 864 / 704 / 393 px columns; the 393 column is the cost (P14). Phone unchanged: 52 px strip. **Approved by the user 2026-12-18, raised to 44 px on 2026-12-19.** |
+| **E8** | **Superseded by E11.** The bar's controls took the touch target: `#edit-bar` declares `--edit-bar-pad-y: 6px` and reads `--space-1` for the gap; `#edit-bar .eb` reads `min-width`/`height: var(--control-h-touch)` (44), `padding: 0 var(--space-2)`, `border-radius: var(--radius-sm)`; the separator is `--space-6` 24 px with `--space-1` margins. | The 26 px button was the only control in the app outside the ladder and it broke `controls.md` AC5. The user reported it as a regression on 2026-12-18; the 32 px body tier still read too small, so the bar now draws the same 44 px target as the phone strip. | +18 px per control, padding +2 px a side, radius 4 → 6. The bar goes 35 → 57 px at one row and 64 / 65 / 92 → 105 / 153 / 201 at the 864 / 704 / 393 px columns; the 393 column is the cost (P14). Phone unchanged: 52 px strip. **Approved by the user 2026-12-18, raised to 44 px on 2026-12-19.** |
 | **E9** | Every open popover is clamped inside the bar's inline box: `fitPopoverToBar(panel)` measures the panel and its trigger wrapper, writes a wrapper-relative `left` that stays 4 px inside the bar, and sets `right: auto`. Called by the list, table and example menus, the Mermaid flyout and the emoji panel when
 they open, and by the window's `resize` listener for whichever panel is showing. | E8's taller controls wrap earlier, so at 1280 the list trigger moves to the pane's left edge and its `right: 0` menu covered the tree — the item was unreachable (`elementFromPoint` hit `div.tree`). The emoji panel overhung the pane by 7 px at 1100. | A panel shifts only when it would overhang; no size, colour or item-order change. The list menu's anchor stays `right: 0` when it fits. |
 | **E10** | `#edit-bar { flex: 0 0 auto }` — the bar keeps its row height; a short column takes the loss from the page. | The phone strip sets `overflow-x: auto`, which zeroes a flex item's automatic minimum size. In a landscape phone with the keyboard open (844×390, `--m-kb` 250) the bar collapsed from 52 px to 23–28 px and clipped every 44 px control. `#topbar` already carried the same declaration; the bar did not. Reported by the user 2026-12-19. | One declaration. No size, colour or spacing change; the page loses the space instead, down to 0 in the extreme. |
+| **E11** | The bar's controls take the `lg` target on a fine pointer: `#edit-bar` reads `--edit-bar-pad-y: 4px`; `#edit-bar .eb` reads `min-width`/`height: var(--control-h-lg)` (36); the separator is `--space-5` 20 px. A coarse pointer at 1024 px and wider keeps `--control-h-touch` 44, and the phone strip keeps 44 with its separator restated at 24 px. | The user reported on 2026-12-20 that the bar's buttons read "way too big" in hybrid mode: one row stood taller than the tab strip, and the 13 px glyph filled less than a third of a 44 px box. 36 is the rung between the 32 px tier that read too small on 2026-12-18 and the 44 it replaced; it is already the ladder's `lg` size (`.activity-btn`, `style.css:498-500`). The phone is not in scope: a fingertip needs 44 (`edit-bar-density.md` §6). | −8 px per control, −2 px padding a side, −4 px separator. The bar goes 57 → 45 px at one row and gains 40 px per extra row instead of 48. The phone is byte-identical: 52 px strip, 44 px controls, 24 px separators. Design and ACs: `edit-bar-density.md`. |
 
 E1 must land with the foundation token block or with the shipped names (`--accent-fg`); E2,
 E3, E6 read `--selection-bg`, `--selection-text`, `--fg`, `--accent-soft`, so they use the
@@ -707,10 +713,13 @@ foundation names from Appendix A. Until that block lands, substitute `--selectio
    `#edit-bar` block.
 7. E9 — `fitPopoverToBar()` in `editbar.js`, called on each popover open.
 8. E10 — one declaration in the `#edit-bar` block. Nothing else in this surface is edited.
+9. E11 — two values in `#edit-bar .eb`, one in the separator, one restated in the phone
+   strip, and one `@media (pointer: coarse) and (min-width: 1024px)` block.
 
-All ten are additive or single-value replacements. E8 changes the bar's height and the
-button's face size on purpose; E9 changes a panel's position only when it would overhang;
-E10 only stops the bar from shrinking. No rule is reordered and no class is renamed.
+All eleven are additive or single-value replacements. E8 raised the bar's height and the
+button's face size, and E11 lowers them to the `lg` tier; E9 changes a panel's position only
+when it would overhang; E10 only stops the bar from shrinking. No rule is reordered and no
+class is renamed.
 
 ---
 
@@ -721,9 +730,9 @@ exceptions; the rest describe shipped behaviour.
 
 | # | Criterion | File | Observable |
 |---|---|---|---|
-| **AC1** | Entering edit mode shows the bar and the split; the split is two equal panes | `static/js/viewer.js` | After `#edit-toggle`, `#cm-host` is not `hidden`, `#edit-split` has `.split`, and the two panes measure 352.5 / 351.5 in a 704 px column |
+| **AC1** | Entering edit mode shows the bar and the split; the split is two equal panes | `static/js/viewer.js` | After `#edit-toggle`, `#cm-host` is not `hidden`, `#edit-split` has `.split`, and the two panes measure 386.5 / 385.5 in a 704 px column |
 | **AC2** | `Preview` toggles the right pane and keeps the label `Preview` in both states | `index.html`, `viewer.js` | The viewer hides, `.split` is removed, and `#preview-btn.textContent` stays `Preview`; accent fill appears only when the pane is on |
-| **AC3** | The bar wraps and never scrolls on desktop | `static/css/style.css` | At 1280 the bar is 153 px / 3 rows; at 861 it is 201 px / 4 rows; `scrollWidth === clientWidth` at both |
+| **AC3** | The bar wraps and never scrolls on desktop | `static/css/style.css` | At 1280 the bar is 85 px / 2 rows; at 861 it is 165 px / 4 rows; `scrollWidth === clientWidth` at both |
 | **AC4** | Every control in §2.1 exists once, in that order | `templates/index.html` | 28 buttons in DOM order match the table (27 visible while clean); six separators divide seven groups and the action group is separated by `margin-left: auto`, not a rule |
 | **AC5** | The four menus open downward from their trigger with the shipped geometry | `style.css` | Table / example menus are 170 px wide with 28 px items; the list menu is 180; the emoji panel is 268 × 284 with 8 × 30 px cells and a 208 px grid |
 | **AC6** | The editor is 14 / 22.4 px mono, wrapping, with a 40.6 px gutter | `style.css` | Computed `font` on `.cm-editor` is `14px/22.4px SFMono-Regular…`; no horizontal scrollbar on a long line; the gutter measures 40.6 |
@@ -739,7 +748,7 @@ exceptions; the rest describe shipped behaviour.
 | **AC16** | The phone has no source editor and shows the strip only for the WYSIWYG layer | `style.css` | At 390 `#cm-host` computes `display: none`; `#edit-bar` is `display: none` until `body.edit-open`; then it is 52 px with 44 px buttons and a sticky action group |
 | **AC17** | Vim hides the bar in source mode | `editbar.js` | With vim on and edit mode open, `#edit-bar.hidden` is true; turning vim off restores it without re-entering edit mode |
 | **AC18** | The mockup is self-contained and shows every board in both themes | `docs/ui/source-editor-mockup.html` | Opening the file offline shows the CM surface, source-only, split, the state strip, error, draft bar, menus, 861, 720 and 390 with zero network requests |
-| **AC19** | Every bar control is the 44 px toolbar target | `style.css`, `tests/browser/test_hybrid_browser.js` | On desktop every `#edit-bar .eb` computes `height: 44px` and `border-radius: 6px`; the bar is 57 / 105 / 153 / 201 px at 1 / 2 / 3 / 4 rows; no control's box leaves the bar's box, and `#viewer-content`'s top is the bar's bottom |
+| **AC19** | Every bar control is the `lg` target on a fine pointer and the touch target on a coarse one | `style.css`, `tests/browser/test_hybrid_browser.js`, `test_mobile_browser.js` | On a fine pointer every `#edit-bar .eb` computes `height: 36px` and `border-radius: 6px`, in hybrid and in source mode; the bar is 45 / 85 / 125 / 165 px at 1 / 2 / 3 / 4 rows; a coarse pointer at 1024 px and wider computes 44, and the phone strip computes 44 with 24 px separators; no control's box leaves the bar's box, and `#viewer-content`'s top is the bar's bottom |
 | **AC20** | An open popover never leaves the bar's inline box | `tests/browser/test_controls_browser.js` | At 1280 with the 704 px column, open `☰`: the menu's left edge is the trigger's left, and `elementFromPoint` at each item's centre returns that item. At 1100 the emoji panel's right edge is inside the pane |
 | **AC21** | The bar never shrinks below its row | `static/css/style.css`, `tests/browser/test_mobile_browser.js` | At 844×390 with `--m-kb: 250px` the bar is 52 px, every visible control is 44 px with its box inside the bar, and `#viewer-content` starts at the bar's bottom |
 
@@ -769,7 +778,7 @@ Nothing here is applied. Each names its reason and its cost.
 | **P9** | Return focus to `#edit-toggle` (or the bar's first control) when the editor closes. | `Close` and `Mod+Shift+E` drop focus to the body; the next `Tab` restarts at the top of the shell. | One `focus()` call in `endEdit`, guarded for the phone and for a tab switch. |
 | **P10** | A vim mode indicator: a 20 px line at the bottom of the split showing `-- INSERT --` / `-- NORMAL --`. | `cm.vim()` is called without `{ status: true }`, so the mode is shown only by the block cursor, and the bar is hidden in vim mode. A first-time vim user has no text cue. | A status strip is a new element inside the editor column; it changes the shipped look and the split height. |
 | **P11** | Sprite the bar glyphs: `↶ ↷ ☑ ☰ 🔗 🖼 😀 ▦ ── {} Tx` and the `📝` topbar toggle become `<use>` symbols at `--icon-md`. | Foundations §9.3 lists them. E5 puts the character in an `aria-hidden` span, which is the stated staging state, not the target. | New symbols, one per glyph, plus the topbar. Every one is a visible repaint; emoji are the widest. |
-| **P12** | ~~Two bar heights, one rule~~ **Resolved by E8:** the buttons snap to `--control-h-touch` 44 — the same target the phone strip already gives every control. | 26 px was the only control height outside the ladder, and `guidelines.md` §2 made it an exception instead of a target. | The 393 column now takes four rows (92 → 201). That cost is P14's question, not a reason to keep 26. |
+| **P12** | ~~Two bar heights, one rule~~ **Resolved by E8, amended by E11:** the buttons are one target per pointer — `--control-h-lg` 36 on a fine pointer, `--control-h-touch` 44 on a coarse one. | 26 px was the only control height outside the ladder, and `guidelines.md` §2 made it an exception instead of a target. E8 then overshot to 44 on every surface (`edit-bar-density.md`). | The 393 column takes four rows (92 → 165). That cost is P14's question, not a reason to keep 26. |
 | **P13** | Snap the draft bar's buttons to `--control-h-md` and `--radius-sm`. | Shipped `4px 10px` padding on `.85rem` measures 27.9 px, and radius is 5 px — the rounding slip `foundations.md` §5.2 names. | Two declarations; the bar grows 2 px. |
 | **P14** | At 861, replace wrapping with a priority overflow: the first N controls, then a `⋯` menu. | Four rows take 201 px of a 393 px column, over a quarter of a 720 px window. | A new overflow model, which `controls.md` §2.3 forbids adding; it is a redesign of the bar, not a fix. |
 | **P15** | A disabled paint for `.eb:disabled`: `opacity: var(--opacity-disabled)` and `cursor: not-allowed`, per `controls.md` §1.3. | The two list-move items are disabled off a list line, but the `.eb` rule overrides the UA's greying, so they look identical to enabled items and only fail silently on click. | Two declarations; the list menu gains a visible state it never had. |

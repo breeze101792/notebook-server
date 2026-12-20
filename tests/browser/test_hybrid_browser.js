@@ -82,6 +82,55 @@ async function caretInBlock(page, selector, index) {
   }, { selector, index });
 }
 
+/* The desktop edit bar's geometry (docs/ui/edit-bar-density.md AC1, AC2).
+ * The bar is one component in hybrid and source mode, so both call this.
+ * `tool` is read from the token rather than pinned, so a failure names the
+ * tier it expected. `paneWidth` and `controls` are reported, not asserted:
+ * the rows a column takes are a measurement. */
+async function editBarGeometry(page) {
+  return page.evaluate(() => {
+    const bar = document.getElementById("edit-bar");
+    const root = getComputedStyle(document.documentElement);
+    const tool = parseFloat(root.getPropertyValue("--control-h-lg"));
+    const radiusToken = root.getPropertyValue("--radius-sm").trim();
+    const cs = getComputedStyle(bar);
+    const buttons = [...bar.querySelectorAll(
+      ":scope > .eb, :scope > .eb-overflow > .eb, :scope > .eb-emoji-wrap > .eb," +
+      " :scope > .eb-actions > .eb")].filter((b) => !b.hidden && b.offsetParent);
+    const rect = bar.getBoundingClientRect();
+    const padY = parseFloat(cs.paddingTop);
+    const rowGap = parseFloat(cs.rowGap);
+    const seam = parseFloat(cs.borderBottomWidth);
+    const rowTops = [];
+    for (const b of buttons) {
+      const top = b.getBoundingClientRect().top;
+      if (!rowTops.some((t) => Math.abs(t - top) < 2)) rowTops.push(top);
+    }
+    const rows = rowTops.length;
+    const heights = [...new Set(buttons.map((b) =>
+      Math.round(b.getBoundingClientRect().height)))];
+    const widths = buttons.map((b) => b.getBoundingClientRect().width);
+    const clipped = buttons.filter((b) => {
+      const r = b.getBoundingClientRect();
+      return r.top < rect.top - 0.5 || r.bottom > rect.bottom + 0.5;
+    }).length;
+    const pageRect = document.getElementById("viewer-content").getBoundingClientRect();
+    return {
+      tool, rows, heights,
+      minWidth: Math.min(...widths),
+      btnRadius: getComputedStyle(buttons[0]).borderRadius,
+      radiusToken,
+      barHeight: rect.height,
+      paneWidth: document.getElementById("editor-pane").clientWidth,
+      controls: buttons.length,
+      expected: 2 * padY + seam + rows * tool + (rows - 1) * rowGap,
+      clipped,
+      pageTop: pageRect.top,
+      barBottom: rect.bottom,
+    };
+  });
+}
+
 // Save the hybrid DOM, then exit hybrid mode. The edit bar no longer
 // has a combined Save & Exit button, so tests drive the two actions.
 async function saveAndExit(page) {
@@ -576,57 +625,21 @@ async function main() {
       readNote(NOTE) === SOURCE && fs.statSync(p).mtimeMs === mtimeBefore,
       JSON.stringify(readNote(NOTE)));
 
-    // --- chrome: the edit bar is a toolbar at the body tier -------------
-    // Regression: the bar shipped 26 px controls, the only control in the
-    // app off the 24 / 30 / 32 / 36 ladder, so it read as a cramped strip.
-    // The contract: 44 px controls in a 56 px line; the bar's height is its
-    // rows, padding, row gaps and seam (source-editor.md E8, AC19;
-    // controls.md AC26).
+    // --- chrome: the edit bar is a toolbar at the lg tier ----------------
+    // Regression: the bar shipped 26 px controls, off the 24 / 30 / 32 / 36
+    // ladder, so it read as a cramped strip. It then shipped 44 px in a
+    // 56 px line, taller than the 34 px tab strip above it, which read too
+    // big. The contract now: 36 px controls (--control-h-lg) in a 45 px
+    // line; the bar's height is its rows, padding, row gaps and seam. A
+    // coarse pointer above 1023 px keeps 44 (docs/ui/edit-bar-density.md
+    // AC1, AC2, §5; supersedes source-editor.md E8, AC19; controls.md AC26).
     await page.click("#hybrid-toggle");
     await page.waitForFunction(
       () => document.getElementById("viewer-content")
         .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
-    const barGeo = await page.evaluate(() => {
-      const bar = document.getElementById("edit-bar");
-      const root = getComputedStyle(document.documentElement);
-      const tool = parseFloat(root.getPropertyValue("--control-h-touch"));
-      const radiusToken = root.getPropertyValue("--radius-sm").trim();
-      const cs = getComputedStyle(bar);
-      const buttons = [...bar.querySelectorAll(
-        ":scope > .eb, :scope > .eb-overflow > .eb, :scope > .eb-emoji-wrap > .eb," +
-        " :scope > .eb-actions > .eb")].filter((b) => !b.hidden && b.offsetParent);
-      const rect = bar.getBoundingClientRect();
-      const padY = parseFloat(cs.paddingTop);
-      const rowGap = parseFloat(cs.rowGap);
-      const seam = parseFloat(cs.borderBottomWidth);
-      const rowTops = [];
-      for (const b of buttons) {
-        const top = b.getBoundingClientRect().top;
-        if (!rowTops.some((t) => Math.abs(t - top) < 2)) rowTops.push(top);
-      }
-      const rows = rowTops.length;
-      const heights = [...new Set(buttons.map((b) =>
-        Math.round(b.getBoundingClientRect().height)))];
-      const widths = buttons.map((b) => b.getBoundingClientRect().width);
-      const clipped = buttons.filter((b) => {
-        const r = b.getBoundingClientRect();
-        return r.top < rect.top - 0.5 || r.bottom > rect.bottom + 0.5;
-      }).length;
-      const page = document.getElementById("viewer-content").getBoundingClientRect();
-      return {
-        tool, rows, heights,
-        minWidth: Math.min(...widths),
-        btnRadius: getComputedStyle(buttons[0]).borderRadius,
-        radiusToken,
-        barHeight: rect.height,
-        expected: 2 * padY + seam + rows * tool + (rows - 1) * rowGap,
-        clipped,
-        pageTop: page.top,
-        barBottom: rect.bottom,
-      };
-    });
+    const barGeo = await editBarGeometry(page);
     check("real browser: every edit-bar control is the " + barGeo.tool +
-      " px toolbar tier",
+      " px lg tier",
       barGeo.heights.length === 1 && barGeo.heights[0] === barGeo.tool &&
       barGeo.minWidth >= barGeo.tool && barGeo.btnRadius === barGeo.radiusToken,
       JSON.stringify(barGeo));
@@ -636,6 +649,79 @@ async function main() {
     check("real browser: no edit-bar control is clipped, and the page starts at the bar",
       barGeo.clipped === 0 && Math.abs(barGeo.pageTop - barGeo.barBottom) <= 0.5,
       JSON.stringify(barGeo));
+    await page.click("#close-edit-btn");
+    await page.waitForFunction(
+      () => !window.NB.hybrid.isActive(), null, { timeout: 8000 });
+
+    // --- AC1 in source mode: one bar, one size -------------------------
+    // The change resizes the CM6 editor's toolbar identically (viewer.js
+    // calls the same show()). Measured at the same 1280x800 window.
+    await page.click("#edit-toggle");
+    await page.waitForFunction(
+      () => document.getElementById("edit-toggle").classList.contains("editing") &&
+        !document.getElementById("edit-bar").hidden, null, { timeout: 8000 });
+    const srcGeo = await editBarGeometry(page);
+    check("real browser: the source edit bar's controls are the same " +
+      srcGeo.tool + " px lg tier",
+      srcGeo.heights.length === 1 && srcGeo.heights[0] === srcGeo.tool &&
+      srcGeo.minWidth >= srcGeo.tool && srcGeo.btnRadius === srcGeo.radiusToken,
+      JSON.stringify(srcGeo));
+    check("real browser: the source edit bar's height is its rows, padding and seam",
+      Math.abs(srcGeo.barHeight - srcGeo.expected) <= 0.5 && srcGeo.rows >= 1,
+      JSON.stringify(srcGeo));
+    check("real browser: no source edit-bar control is clipped, and the page starts at the bar",
+      srcGeo.clipped === 0 && Math.abs(srcGeo.pageTop - srcGeo.barBottom) <= 0.5,
+      JSON.stringify(srcGeo));
+    await page.click("#edit-toggle");
+    await page.waitForFunction(
+      () => !document.getElementById("edit-toggle").classList.contains("editing"),
+      null, { timeout: 8000 });
+
+    // --- the wrap: rows and bar height per editor column ----------------
+    /* How many rows the bar takes is a measurement, not a contract: it
+     * moves with the editor column and the font stack. What the contract
+     * fixes is AC2 -- the bar is exactly its rows, padding, row gaps and
+     * seam, nothing is clipped, and the page starts at the bar -- so that
+     * is asserted at every width and the rows are printed for the design
+     * doc's table (edit-bar-density.md §2, §9). 861 is the narrowest
+     * desktop shell: the phone query starts at 860, and the debug toggle
+     * is hidden below a 1140 window, so that column carries one control
+     * fewer. */
+    await page.click("#hybrid-toggle");
+    await page.waitForFunction(
+      () => document.getElementById("viewer-content")
+        .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
+    const WRAP_COLUMNS = [
+      { window: 1920, pane: 1344 },
+      { window: 1440, pane: 864 },
+      { window: 1280, pane: 704 },
+      { window: 1100, pane: 524 },
+      { window: 861, pane: 393 },
+    ];
+    const wrapRows = [];
+    for (const col of WRAP_COLUMNS) {
+      await page.setViewportSize({ width: col.window, height: 800 });
+      await page.waitForTimeout(150);
+      const geo = await editBarGeometry(page);
+      wrapRows.push({
+        window: col.window, paneRef: col.pane, pane: geo.paneWidth,
+        rows: geo.rows, barHeight: Math.round(geo.barHeight),
+        controls: geo.controls,
+      });
+      check("real browser wrap: at a " + col.window + " px window the bar is its " +
+        geo.rows + " row(s)",
+        Math.abs(geo.barHeight - geo.expected) <= 0.5 && geo.clipped === 0 &&
+        Math.abs(geo.pageTop - geo.barBottom) <= 0.5, JSON.stringify(geo));
+    }
+    console.log("--- wrap measurement (§2, §9) " + "-".repeat(34));
+    for (const w of wrapRows) {
+      console.log("  " + String(w.window).padStart(4) + " px window -> " +
+        String(w.pane).padStart(4) + " px pane (table " + w.paneRef + "): " +
+        w.rows + " row(s), " + w.barHeight + " px bar, " +
+        w.controls + " controls");
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.waitForTimeout(150);
     await page.click("#close-edit-btn");
     await page.waitForFunction(
       () => !window.NB.hybrid.isActive(), null, { timeout: 8000 });

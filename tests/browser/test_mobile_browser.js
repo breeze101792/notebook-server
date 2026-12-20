@@ -9,6 +9,8 @@
  *     the drawer lifecycle works, and controls meet the 44 px target;
  *   - 844x390 landscape with the keyboard open: the hybrid edit bar keeps
  *     its 52 px row and its 44 px controls (it must never flex smaller);
+ *   - a 1200x800 touch tablet: a coarse pointer keeps the edit bar's 44 px
+ *     controls at 1024 px and wider (edit-bar-density.md AC4);
  *   - a phone note open, header menu, capture append, and browser back.
  *
  * Run:  node tests/browser/test_mobile_browser.js
@@ -1328,11 +1330,20 @@ async function main() {
         const btns = Array.from(bar.querySelectorAll(".eb"))
           .filter((b) => b.offsetParent !== null)
           .map((b) => b.getBoundingClientRect());
+        const barRect = bar.getBoundingClientRect();
+        const seps = Array.from(bar.querySelectorAll(".eb-sep"))
+          .filter((s) => s.offsetParent !== null)
+          .map((s) => s.getBoundingClientRect());
         return {
-          barVisible: !bar.hidden && bar.getBoundingClientRect().height > 0,
+          barVisible: !bar.hidden && barRect.height > 0,
+          barHeight: barRect.height,
           saveVisible: !document.getElementById("save-btn").hidden,
           btnMinW: btns.length ? Math.min(...btns.map((r) => r.width)) : 0,
           btnMinH: btns.length ? Math.min(...btns.map((r) => r.height)) : 0,
+          clipped: btns.filter((r) => r.top < barRect.top - 0.5 ||
+            r.bottom > barRect.bottom + 0.5).length,
+          sepCount: seps.length,
+          sepH: [...new Set(seps.map((r) => Math.round(r.height)))],
           editOpen: document.body.classList.contains("edit-open"),
           overflow: document.documentElement.scrollWidth - window.innerWidth,
         };
@@ -1342,6 +1353,17 @@ async function main() {
       check(size.name + ": toolbar buttons meet the 44 px touch target",
         editUi.btnMinW >= 44 && editUi.btnMinH >= 44,
         editUi.btnMinW + "x" + editUi.btnMinH);
+      // The desktop bar's compact tier must not reach the strip: one 52 px
+      // row, nothing clipped (docs/ui/edit-bar-density.md AC3, which keeps
+      // source-editor.md E10 / AC21 whole).
+      check(size.name + ": the phone bar stays one 52 px row, nothing clipped",
+        Math.round(editUi.barHeight) === 52 && editUi.clipped === 0,
+        editUi.barHeight + " px, clipped " + editUi.clipped);
+      // The base rule shrank the separator's height to --space-5; the phone
+      // rule restates --space-6, so the strip keeps its 24 px separators.
+      check(size.name + ": the phone separators keep their 24 px height",
+        editUi.sepCount > 0 && editUi.sepH.length === 1 && editUi.sepH[0] === 24,
+        JSON.stringify(editUi.sepH));
       check(size.name + ": Save is visible in the phone toolbar",
         editUi.saveVisible);
       check(size.name + ": editing adds no horizontal page overflow",
@@ -1364,9 +1386,6 @@ async function main() {
       const boldBefore = await page.evaluate(() =>
         !!document.querySelector("#viewer-content b, #viewer-content strong"));
       await page.tap('#edit-bar .eb[data-act="bold"]');
-      await page.waitForFunction(
-        (was) => (!!document.querySelector("#viewer-content b, #viewer-content strong")) !== was,
-        boldBefore, { timeout: 5000 });
       check(size.name + ": a toolbar tap formats the selection",
         await page.evaluate((was) =>
           (!!document.querySelector("#viewer-content b, #viewer-content strong")) !== was,
@@ -2887,6 +2906,59 @@ async function main() {
         bar.scrolls === true, JSON.stringify(bar));
       check("phone landscape + keyboard: the page starts at the bar's bottom",
         Math.abs(bar.pageTop - bar.barBottom) <= 1, JSON.stringify(bar));
+      await ctx.close();
+    }
+
+    // --- AC4: a coarse pointer keeps the touch target at 1024 and wider ---
+    /*
+     * The phone query stops at 1023 px with a coarse pointer, so a wider
+     * tablet takes the desktop shell and, with only the base rule, the
+     * compact 36 px controls. The coarse block in style.css raises them
+     * back to 44 (docs/ui/edit-bar-density.md §5, AC4). Required, never
+     * skipped: it is the one surface where a touch target could regress
+     * without any phone size noticing.
+     */
+    {
+      const ctx = await browser.newContext({
+        viewport: { width: 1200, height: 800 },
+        isMobile: true,
+        hasTouch: true,
+        deviceScaleFactor: 2,
+        serviceWorkers: "block",
+      });
+      const page = await ctx.newPage();
+      await page.goto(BASE + "/?file=Welcome.md");
+      await bootApp(page);
+      await page.waitForFunction(
+        () => /Phone reader smoke test/.test(
+          document.getElementById("viewer-content").textContent),
+        null, { timeout: 10000 });
+      await page.evaluate(() => window.NB.hybrid.enter());
+      await page.waitForFunction(
+        () => document.getElementById("viewer-content")
+          .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
+      const coarse = await page.evaluate(() => {
+        const bar = document.getElementById("edit-bar");
+        const root = getComputedStyle(document.documentElement);
+        const btns = [...bar.querySelectorAll("button.eb")].filter((n) =>
+          n.offsetParent && !n.closest(".eb-menu, .eb-emoji-panel"));
+        return {
+          coarse: window.matchMedia("(pointer: coarse)").matches,
+          width: window.innerWidth,
+          mode: root.getPropertyValue("--ui-mode").trim(),
+          tool: parseFloat(root.getPropertyValue("--control-h-touch")),
+          heights: [...new Set(btns.map((b) =>
+            Math.round(b.getBoundingClientRect().height)))],
+          radius: getComputedStyle(btns[0]).borderRadius,
+          radiusToken: root.getPropertyValue("--radius-sm").trim(),
+        };
+      });
+      check("AC4: a 1200 px touch context reports a coarse pointer in the desktop shell",
+        coarse.coarse === true && coarse.mode === "desktop" && coarse.width === 1200,
+        JSON.stringify(coarse));
+      check("AC4: every edit-bar control keeps the 44 px touch target at 1200",
+        coarse.heights.length === 1 && coarse.heights[0] === coarse.tool &&
+        coarse.radius === coarse.radiusToken, JSON.stringify(coarse));
       await ctx.close();
     }
   } finally {

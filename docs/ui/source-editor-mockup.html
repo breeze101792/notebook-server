@@ -239,7 +239,7 @@ body {
 }
 
 /* ==================================================================
-   3. EDIT BAR — style.css:574-649, :1149-1174, :2653-2663.
+   3. EDIT BAR — style.css:918-975 (edit-bar-density.md).
       Shipped geometry, codified. Wrap is the desktop overflow model.
    ================================================================== */
 .edit-bar {
@@ -256,9 +256,9 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 44px;
-  height: 44px;
-  padding: 0 8px;
+  min-width: 36px;
+  height: 36px;
+  padding: 0 var(--space-2);
   background: transparent;
   color: var(--text-muted);
   border: 1px solid transparent;
@@ -279,7 +279,7 @@ body {
 .eb-sep {
   display: inline-block;
   width: 1px;
-  height: 18px;
+  height: var(--space-5);
   margin: 0 var(--space-1);
   background: var(--border);
 }
@@ -570,7 +570,7 @@ body {
   padding: 0 var(--space-2);
   font-size: 15px;
 }
-.strip .eb-sep { flex: 0 0 1px; margin: 0 var(--space-hair); }
+.strip .eb-sep { flex: 0 0 1px; height: var(--space-6); margin: 0 var(--space-hair); }
 .strip .eb-actions {
   order: -1;
   position: sticky;

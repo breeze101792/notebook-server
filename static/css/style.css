@@ -907,14 +907,16 @@ body.resizing-v { cursor: row-resize; user-select: none; }
 .tab-pinned .tab { flex: 0 0 auto; max-width: none; }
 
 /* Edit bar: the formatting toolbar between the tab bar and the editing
- * surface. Its controls are the 44 px toolbar target (--control-h-touch),
- * the same target the phone strip gives every control, in a 56 px line.
- * The row wraps, so the bar grows 57 / 105 / 153 / 201 px as it gains rows.
- * Hidden by default; viewer.js shows it on startEdit(). The [hidden]
- * attribute is the source of truth -- a class selector for display would
- * outrank the UA's hidden rule. */
+ * surface. Its controls are the 36 px lg target (--control-h-lg) in a
+ * 45 px line on a fine pointer; the row wraps, so the bar grows
+ * 45 / 85 / 125 / 165 px as it gains rows. A coarse pointer takes the
+ * 44 px touch target instead (the media block below), and the phone
+ * strip sets its own 44 in a 52 px row. Hidden by default; viewer.js
+ * shows it on startEdit(). The [hidden] attribute is the source of
+ * truth -- a class selector for display would outrank the UA's hidden
+ * rule. Design: docs/ui/edit-bar-density.md. */
 #edit-bar {
-  --edit-bar-pad-y: 6px;
+  --edit-bar-pad-y: 4px;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -933,8 +935,8 @@ body.resizing-v { cursor: row-resize; user-select: none; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: var(--control-h-touch);
-  height: var(--control-h-touch);
+  min-width: var(--control-h-lg);
+  height: var(--control-h-lg);
   padding: 0 var(--space-2);
   background: transparent;
   color: var(--fg-muted);
@@ -957,9 +959,19 @@ body.resizing-v { cursor: row-resize; user-select: none; }
 #edit-bar .eb-sep {
   display: inline-block;
   width: 1px;
-  height: var(--space-6);
+  height: var(--space-5);
   margin: 0 var(--space-1);
   background: var(--border);
+}
+/* A coarse pointer keeps the 44 px touch target at 1024 px and wider: the
+ * size above is the fine-pointer target, and a tablet that wide does not
+ * take the phone query. Qualified like the other tablet blocks so it can
+ * never reach inside the phone query, which sets its own 44. */
+@media (pointer: coarse) and (min-width: 1024px) {
+  #edit-bar .eb {
+    min-width: var(--control-h-touch);
+    height: var(--control-h-touch);
+  }
 }
 /* Overflow menu */
 #edit-bar .eb-overflow { position: relative; }
@@ -8816,7 +8828,9 @@ body[data-theme="light"] #dw-designer-overlay {
     padding: 0 8px;
     font-size: 15px;
   }
-  #edit-bar .eb-sep { flex: 0 0 1px; margin: 0 2px; }
+  /* The base rule is the only place the separator's height is declared, so
+   * the strip restates it: the phone keeps 24 px. */
+  #edit-bar .eb-sep { flex: 0 0 1px; height: var(--space-6); margin: 0 2px; }
   #edit-bar .eb-actions {
     order: -1;
     position: sticky;

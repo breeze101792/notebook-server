@@ -77,7 +77,7 @@ one component with one rule. **replace** = the markup changes as well as the CSS
 | `.icon-btn` | `:1345` | ≈26 | 6 | none outside Settings (`:1445`) | alias | Icon button, md |
 | `#topbar button` | `:192` | ≈30 | 6 | none | alias | Button, md, secondary + primary |
 | `#topbar button.primary` | `:203` | — | — | — | keep, fix D1 | Button, md, primary |
-| `#edit-bar .eb` | `:918` | 44 × 44 | 6 | shared, +1 px (`:11319`, `:11333`) | alias | Toolbar button, 44 |
+| `#edit-bar .eb` | `:934` | 36 × 36 | 6 | shared, +1 px (`:11347`, `:11361`) | alias | Toolbar button, lg |
 | `.edit-bar-btn` | `:8654` | 44 | 6 | yes `:8672` | keep | Toolbar icon button, 44 |
 | `.settings-action` | `:2145`, scoped `:1538` | ≈32 | 6 | yes `:1548` | keep | Button, md |
 | `.settings-action--primary` | `:1556` | — | — | — | keep, fix D1 | Button, md, primary |
@@ -239,11 +239,12 @@ and in `aria-keyshortcuts`, never in the accessible name alone.
 ### 2.3 Toolbar and toolbar group
 
 **Anatomy.** One row: `[group] [separator] [group] …`. A group is 1–6 related controls with
-a `--space-hair` gap. A separator is `1 × 24 px` with `4 px` each side in the markdown bar.
+a `--space-hair` gap. A separator is `1 × 20 px` with `4 px` each side in the markdown bar;
+the phone strip keeps 24 px.
 
 | Property | Value |
 |---|---|
-| Height | The tallest control in the row. Desktop markdown bar: 56 px line, 44 px controls (`--control-h-touch`), 57 / 105 / 153 / 201 px at 1–4 rows. Edit-window bar: 44 px line, 32 px controls (`edit-window.md` §2). Phone: 44 |
+| Height | The tallest control in the row. Desktop markdown bar: 45 px line, 36 px controls (`--control-h-lg`), 45 / 85 / 125 / 165 px at 1–4 rows; a coarse pointer takes 44 px controls (`--control-h-touch`) in a 53 px line at every width. Edit-window bar: 44 px line, 32 px controls (`edit-window.md` §2). Phone: 44 |
 | Group gap | `--space-hair` (2) |
 | Group-to-group | separator + `var(--space-1)` (4) each side in the markdown bar; `--space-2` (8) elsewhere |
 | Surface | transparent on `--surface-panel`; `.te-toolbar` sits on `--surface-panel` inside a `--surface-page` body |
@@ -934,7 +935,7 @@ component has no delta of its own and takes its container's.
 | Button, danger | transparent, `danger` text | face unchanged + inset 1 px `danger` ring | `translateY(1px)` | — | ring | `--opacity-disabled` | — | — |
 | Button, link | transparent, `--accent` | underline, `--accent` | — | — | ring | `--opacity-disabled` | — | — |
 | Icon button | transparent, `--text-muted` | `wash` face, `--text-primary` | `wash` face | `wash` face + `--accent` glyph + `aria-pressed` | ring (ring-in inside a scroller) | `--opacity-disabled`, no hover | glyph → spinner, `aria-busy` | — |
-| Toolbar | transparent on `--surface-panel` | inherit item | inherit item | inherit item | ring at +1 px in the 44 px markdown bar and the 57 px modal bar (shipped; `edit-window.md` §7.6) | item-level | item-level | — |
+| Toolbar | transparent on `--surface-panel` | inherit item | inherit item | inherit item | ring at +1 px in the 36 px markdown bar and the 57 px modal bar (shipped; `edit-window.md` §7.6) | item-level | item-level | — |
 | Text input | `well` face, `--border-strong` | `--accent` border | — | — | `--accent` border + 3 px `wash` halo, no outline | `--opacity-disabled` | — | `danger` border + `--danger-soft` halo + `aria-invalid` |
 | Search input | as text input, `padding-inline-end: --control-h-body` | `--accent` border | — | — | border + halo | `--opacity-disabled` | — | — |
 | Textarea (card) | borderless inside a framed row | inherit the row | — | — | the row gets `--accent` border + `wash` halo on `:focus-within` | `--opacity-disabled` | — | danger border on the row |
@@ -1134,7 +1135,7 @@ Each names a file and an observable result. `style.css` is `static/css/style.css
 | **AC23** | The mockup is self-contained | `controls-mockup.html` | Opening it offline shows both themes, every state, and the phone board with zero network requests |
 | **AC24** | No control depends on hover | `static/js/sidebar.js`, `style.css` | Under `(hover: none) and (pointer: coarse)` every row action is visible; the tree's `…` is 44 px and always shown |
 | **AC25** | Primary hover is a halo, not a filter | `style.css` | The five `filter: brightness()` rules and the one `opacity: .88` rule are gone; hovering a primary button paints `0 0 0 3px var(--accent-soft)` and leaves its face unchanged |
-| **AC26** | The markdown edit bar's controls are the 44 px toolbar target | `style.css`, `tests/browser/test_hybrid_browser.js` | On desktop every `#edit-bar .eb` computes `height: 44px` and `border-radius: 6px`; the bar is 57 / 105 / 153 / 201 px at 1 / 2 / 3 / 4 rows; no control's box leaves the bar's box |
+| **AC26** | The markdown edit bar's controls are the `lg` target on a fine pointer and the touch target on a coarse one | `style.css`, `tests/browser/test_hybrid_browser.js`, `test_mobile_browser.js` | On a fine pointer every `#edit-bar .eb` computes `height: 36px` and `border-radius: 6px`, in hybrid and in source mode; a coarse pointer at 1024 px and wider computes 44, and the phone strip computes 44 with 24 px separators; the bar's height is its rows (45 / 85 / 125 / 165 px at 1–4 rows on a fine pointer); no control's box leaves the bar's box (`edit-bar-density.md` AC1–AC4) |
 
 ---
 

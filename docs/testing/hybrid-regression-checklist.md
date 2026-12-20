@@ -141,6 +141,7 @@ whitespace are the two that have escaped before; A15 is the guard.
 | B8 | Clean save after an external change writes nothing | External bytes preserved | `AUTO-js` `hybrid no-op: clean save after an external change writes nothing`, `hybrid no-op: the external bytes are preserved` |
 | B9 | `ai:applied` refreshes in place, edit bar stays | Still in WYSIWYG editing | `AUTO-js` `ai:applied during hybrid keeps the edit bar visible`, `ai:applied during hybrid stays in WYSIWYG editing` |
 | B10 | A clean re-enter has a clean baseline | `isDirty()` false | `AUTO-js` `no-op: clean after re-enter` |
+| B11 | The desktop bar is the `lg` rung, and the phone is untouched | 36 px controls with `--radius-sm` in hybrid and in source mode; the bar's height is its rows at every width from 1920 to 861; a coarse pointer at 1200 keeps 44; the phone stays a 52 px row with 44 px controls and 24 px separators | `AUTO-br` `real browser: every edit-bar control is the 36 px lg tier`; `real browser: the source edit bar's controls are the same…`; `real browser wrap: at a … px window the bar is its …` (`test_hybrid_browser.js`); `AC4: … 44 px touch target at 1200`, `… the phone separators keep their 24 px height` (`test_mobile_browser.js`); `edit-bar-density.md` AC1–AC4 |
 
 ### C. Block edges: Enter, Shift+Enter, Backspace, Delete
 
