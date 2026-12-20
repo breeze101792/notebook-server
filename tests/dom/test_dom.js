@@ -444,6 +444,10 @@ const html = `<!DOCTYPE html><html><head>
             <div class="eb-menu eb-more-menu" role="menu" hidden></div>
           </span>
           <span class="eb-actions">
+            <button id="layout-editor-btn" class="eb" type="button" data-act="layout"
+                    aria-label="Edit layout" title="Edit layout" hidden>
+              <svg class="icon" aria-hidden="true" focusable="false"><use href="#nb-icon-layout"/></svg>
+            </button>
             <button id="preview-btn" class="eb" title="Render and return to preview"
                     aria-label="Preview" aria-pressed="false"><svg class="icon" aria-hidden="true"
                     focusable="false"><use href="#nb-icon-eye"/></svg></button>
@@ -1461,6 +1465,93 @@ const html = `<!DOCTYPE html><html><head>
         <button id="list-editor-cancel" class="settings-action" type="button"
                 aria-keyshortcuts="Escape">Cancel</button>
         <button id="list-editor-apply"
+                class="settings-action settings-action--primary" type="button">Apply</button>
+      </div>
+    </div>
+  </div>
+  <!-- Layout editor modal (hybrid mode only). Mirrors templates/index.html's
+       overlay, macros expanded: header (no badge) -> bar (history pair +
+       seam + the #ly-toolbar caller slot) -> .ly-body (notice + list) ->
+       footer (status / hint / Cancel / Apply). -->
+  <div id="layout-editor-overlay" class="settings-overlay" hidden>
+    <div class="settings-modal layout-editor-modal" role="dialog" aria-modal="true"
+         aria-labelledby="layout-editor-title" tabindex="-1">
+      <div class="settings-header edit-header">
+        <div class="designer-heading edit-heading">
+          <h2 id="layout-editor-title">Edit layout</h2>
+        </div>
+        <button id="layout-editor-close" class="icon-btn" type="button"
+                title="Close" aria-label="Close">×</button>
+      </div>
+      <div class="edit-bar">
+        <div class="edit-bar-history" role="group" aria-label="History">
+          <button id="layout-editor-undo" class="edit-bar-btn" type="button"
+                  title="Undo (Ctrl+Z)" aria-label="Undo (Ctrl+Z)" disabled>
+            <svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true"
+                 fill="none" stroke="currentColor" stroke-width="1.5"
+                 stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 6h5a4 4 0 0 1 4 4v2"/>
+              <path d="M6.4 3.6 4 6l2.4 2.4"/>
+            </svg>
+          </button>
+          <button id="layout-editor-redo" class="edit-bar-btn" type="button"
+                  title="Redo (Ctrl+Shift+Z or Ctrl+Y)"
+                  aria-label="Redo (Ctrl+Shift+Z or Ctrl+Y)" disabled>
+            <svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true"
+                 fill="none" stroke="currentColor" stroke-width="1.5"
+                 stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 6H7a4 4 0 0 0-4 4v2"/>
+              <path d="M9.6 3.6 12 6l-2.4 2.4"/>
+            </svg>
+          </button>
+          <span class="edit-bar-seam" aria-hidden="true"></span>
+        </div>
+        <div class="edit-bar-actions">
+          <div id="ly-toolbar" class="edit-bar-toolbar" role="toolbar" aria-label="Layout tools">
+            <div class="edit-bar-group" role="group" aria-label="Move">
+              <button id="ly-move-up" class="ly-tool" type="button"
+                      aria-label="Move up" title="Move up (Alt+↑)"
+                      aria-keyshortcuts="Alt+ArrowUp">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2h10"/></svg>
+              </button>
+              <button id="ly-move-down" class="ly-tool" type="button"
+                      aria-label="Move down" title="Move down (Alt+↓)"
+                      aria-keyshortcuts="Alt+ArrowDown">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 14h10"/></svg>
+              </button>
+              <button id="ly-move-top" class="ly-tool" type="button"
+                      aria-label="To top" title="To top (Alt+Shift+↑)"
+                      aria-keyshortcuts="Alt+Shift+ArrowUp">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2h10"/></svg>
+              </button>
+              <button id="ly-move-bottom" class="ly-tool" type="button"
+                      aria-label="To bottom" title="To bottom (Alt+Shift+↓)"
+                      aria-keyshortcuts="Alt+Shift+ArrowDown">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 14h10"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="ly-body">
+        <div id="layout-editor-notice" class="ly-notice-strip" hidden>
+          <span class="ly-notice-glyph" aria-hidden="true"><svg class="icon"><use href="#nb-icon-warning"/></svg></span>
+          <div>
+            <p>This note changed outside the window.</p>
+            <p>Nothing was applied. Cancel closes the window.</p>
+          </div>
+        </div>
+        <div class="ly-scroll">
+          <div id="ly-list" class="ly-list" role="listbox" aria-label="Top-level blocks"></div>
+        </div>
+      </div>
+      <div class="settings-footer edit-footer ly-footer">
+        <span id="layout-editor-status" class="ly-status" role="status"
+              aria-live="polite" aria-atomic="true"></span>
+        <span class="te-hint" aria-hidden="true">Esc cancels</span>
+        <button id="layout-editor-cancel" class="settings-action" type="button"
+                aria-keyshortcuts="Escape">Cancel</button>
+        <button id="layout-editor-apply"
                 class="settings-action settings-action--primary" type="button">Apply</button>
       </div>
     </div>
@@ -3023,6 +3114,7 @@ evalIn(read("static/vendor/purify.min.js"));
   evalIn(read("static/js/edit-window.js"));
   evalIn(read("static/js/table-editor.js"));
   evalIn(read("static/js/list-editor.js"));
+  evalIn(read("static/js/layout-editor.js"));
   evalIn(read("static/js/watcher.js"));
   evalIn(read("static/js/outline.js"));
   evalIn(read("static/js/sidebar.js"));
@@ -23337,6 +23429,1948 @@ function typeKey(target, text, key) {
     }
   }
 
+  console.log("== layout editor ==");
+  // The hybrid "Edit layout" modal (docs/architecture/layout-editor.md §8;
+  // docs/ui/layout-editor.md AC1-AC18; docs/testing/behaviour-spec.md C19).
+  // jsdom drives the exported model and the same handlers the shell uses;
+  // real geometry, pointer drag and on-disk reloads belong to the Chromium
+  // suite. Apply is the only path that mutates the note.
+  {
+    const LY_PATH = "notes/layoutedit.md";
+    const vcEl = () => $("viewer-content");
+    const ly = () => window.NB.layoutEditor;
+    const postFile = () =>
+      fetchLog.filter((x) => x.startsWith("POST /api/file")).length;
+    const closeLayout = () => {
+      if (ly().isOpen()) ly().close({ clean: true });
+    };
+    const lyLeave = async () => {
+      closeLayout();
+      if (window.NB.hybrid.isActive()) await window.NB.hybrid.exit(false);
+      await tick(20);
+    };
+    const lyEnter = async (source, extraTick) => {
+      closeLayout();
+      if (window.NB.hybrid.isActive()) await window.NB.hybrid.exit(false);
+      FILES[LY_PATH] = source;
+      MTIMES[LY_PATH] = 1;
+      if (window.NB.tabs.isOpen(LY_PATH)) window.NB.viewer.close(LY_PATH);
+      await window.NB.tabs.open(LY_PATH);
+      await tick(20);
+      await window.NB.hybrid.enter();
+      await tick(20);
+      if (extraTick) await tick(extraTick);
+      return vcEl();
+    };
+    const status = () => $("layout-editor-status").textContent;
+    const listEl = () => $("ly-list");
+    const rows = () => Array.from(listEl().querySelectorAll(".ly-row"));
+    const rowEl = (id) =>
+      listEl().querySelector('.ly-row[data-row-id="' + id + '"]');
+    const typeOf = (id) => rowEl(id).querySelector(".ly-type").textContent;
+    const summaryEl = (id) => rowEl(id).querySelector(".ly-summary");
+    const summaryOf = (id) => summaryEl(id).textContent;
+    const summaryEmpty = (id) => summaryEl(id).classList.contains("is-empty");
+    const labels = () =>
+      rows().map((r) => r.querySelector(".ly-type").textContent);
+    const summaries = () =>
+      rows().map((r) => r.querySelector(".ly-summary").textContent);
+    const orderIds = () => ly().getState().rows.map((r) => r.id);
+    const selectedIds = () =>
+      rows().filter((r) => r.getAttribute("aria-selected") === "true")
+        .map((r) => Number(r.getAttribute("data-row-id")));
+    const pressKey = (target, k, opts) => {
+      const ev = new window.KeyboardEvent("keydown", Object.assign({
+        key: k, bubbles: true, cancelable: true,
+      }, opts || {}));
+      target.dispatchEvent(ev);
+      return ev;
+    };
+    const menuLabels = () =>
+      Array.from($("nb-menu").querySelectorAll("button"))
+        .map((b) => b.textContent.trim());
+    const menuBtn = (label) =>
+      Array.from($("nb-menu").querySelectorAll("button"))
+        .find((b) => b.textContent.trim() === label);
+    const openMenuOn = (node) =>
+      node.dispatchEvent(new window.MouseEvent("contextmenu",
+        { bubbles: true, cancelable: true, clientX: 10, clientY: 10, button: 2 }));
+    const sameSeq = (a, b) =>
+      a.length === b.length && a.every((x, i) => x === b[i]);
+    const tagsOf = (md) => {
+      const holder = window.document.createElement("div");
+      holder.innerHTML = window.marked.parse(md, { gfm: true, breaks: false });
+      return Array.from(holder.children).map((c) => c.tagName);
+    };
+    const saveNote = async () => {
+      await window.NB.hybrid.save();
+      await tick(60);
+    };
+    const overlay = $("layout-editor-overlay");
+    const btn = $("layout-editor-btn");
+    const notice = $("layout-editor-notice");
+
+    // --- module load, wiring and static shell -------------------------
+    check("layout editor: module loaded with its public surface",
+      !!window.NB.layoutEditor &&
+      ["open", "close", "isOpen", "isStale", "apply", "cancel",
+       "_apply", "_cancel", "moveRows", "moveRowsToEdge", "_moveBlock",
+       "getState", "rebuildPlan", "_signature", "_select", "overlayEl",
+       "_undo", "_redo", "_history", "entryReason", "syncEntry"]
+        .every((k) => typeof ly()[k] === "function"));
+    {
+      const idxHtml = read("templates/index.html");
+      const swJs = read("static/sw.js");
+      const hySrc = read("static/js/hybrid.js");
+      const css = read("static/css/style.css");
+      check("layout editor: index loads layout-editor.js after list-editor.js and before outline.js",
+        /list-editor\.js[\s\S]*layout-editor\.js[\s\S]*outline\.js/.test(idxHtml));
+      check("layout editor: sw.js precaches layout-editor.js",
+        swJs.includes('"/static/js/layout-editor.js"'));
+      check("layout editor: index.html authors the overlay after list-editor-overlay",
+        idxHtml.indexOf('id="layout-editor-overlay"') >
+        idxHtml.indexOf('id="list-editor-overlay"'));
+      check("layout editor AC1: index.html puts #layout-editor-btn before #preview-btn",
+        idxHtml.indexOf('id="layout-editor-btn"') !== -1 &&
+        idxHtml.indexOf('id="layout-editor-btn"') <
+        idxHtml.indexOf('id="preview-btn"'));
+      check("layout editor AC1: hybrid claims the layout act and opens from the bar",
+        hySrc.includes('"layout",') &&
+        hySrc.indexOf('case "layout":') !== -1 &&
+        hySrc.includes('NB.layoutEditor.open({ from: "bar" })'));
+      check("layout editor AC1: editbar.js has no CM6 layout action",
+        !(window.NB.editbar && window.NB.editbar.actions &&
+          window.NB.editbar.actions.layout));
+      check("layout editor AC2: CSS shell token selector includes the overlay",
+        /#list-editor-overlay,\s*#layout-editor-overlay\s*\{/.test(css));
+      check("layout editor AC2: contracted ids exist",
+        ["layout-editor-overlay", "layout-editor-title", "layout-editor-close",
+         "layout-editor-undo", "layout-editor-redo", "layout-editor-notice",
+         "ly-list", "layout-editor-status", "layout-editor-cancel",
+         "layout-editor-apply", "ly-toolbar", "ly-move-up", "ly-move-down",
+         "ly-move-top", "ly-move-bottom"].every((id) => !!$(id)));
+      check("layout editor AC2: the overlay is a direct body child with the dialog role",
+        overlay.parentElement === window.document.body &&
+        overlay.classList.contains("settings-overlay") && overlay.hidden &&
+        overlay.querySelector(".settings-modal.layout-editor-modal")
+          .getAttribute("role") === "dialog" &&
+        overlay.querySelector(".settings-modal.layout-editor-modal")
+          .getAttribute("aria-modal") === "true" &&
+        overlay.querySelector(".settings-modal").getAttribute("aria-labelledby") ===
+          "layout-editor-title" &&
+        $("layout-editor-title").textContent === "Edit layout");
+      check("layout editor AC2: the header carries no badge",
+        !overlay.querySelector(".edit-badge") &&
+        overlay.querySelector(".edit-heading").children.length === 1);
+      const modal = overlay.querySelector(".settings-modal");
+      const modalKids = Array.from(modal.children)
+        .filter((c) => !c.classList.contains("resize-grip"));
+      check("layout editor AC2: DOM order is header -> bar -> body -> footer",
+        modalKids.length === 4 &&
+        modalKids[0].classList.contains("edit-header") &&
+        modalKids[1].classList.contains("edit-bar") &&
+        modalKids[2].classList.contains("ly-body") &&
+        modalKids[3].classList.contains("ly-footer"),
+        modalKids.map((c) => c.className).join("|"));
+      check("layout editor AC2: windows.js wired the shared maximize control",
+        modal.dataset.windowsWired === "1" &&
+        modal.querySelectorAll(".win-max").length === 1);
+      check("layout editor AC7: the toolbar has four tools in one Move group",
+        $("ly-toolbar").querySelectorAll(".ly-tool").length === 4 &&
+        $("ly-toolbar").querySelectorAll(".edit-bar-group").length === 1 &&
+        $("ly-toolbar").querySelectorAll(".edit-bar-sep").length === 0 &&
+        ["Alt+ArrowUp", "Alt+ArrowDown", "Alt+Shift+ArrowUp",
+         "Alt+Shift+ArrowDown"].every((ks, i) =>
+          $(["ly-move-up", "ly-move-down", "ly-move-top", "ly-move-bottom"][i])
+            .getAttribute("aria-keyshortcuts") === ks));
+      check("layout editor AC15: one listbox and one live region; the notice is static",
+        listEl().getAttribute("role") === "listbox" &&
+        listEl().getAttribute("aria-label") === "Top-level blocks" &&
+        overlay.querySelectorAll('[role="status"]').length === 1 &&
+        !notice.hasAttribute("role") &&
+        /This note changed outside the window\./.test(notice.textContent) &&
+        /Nothing was applied\. Cancel closes the window\./.test(notice.textContent));
+      check("layout editor AC1: the edit-bar button starts hidden in source mode",
+        !!btn && btn.hidden && btn.getAttribute("data-act") === "layout" &&
+        btn.getAttribute("type") === "button" &&
+        btn.getAttribute("aria-label") === "Edit layout" &&
+        btn.title === "Edit layout");
+    }
+
+    // --- open seams, entry refusals, edit-bar entry -------------------
+    {
+      await lyLeave();
+      FILES[LY_PATH] = "# A\n\nPara\n";
+      MTIMES[LY_PATH] = 1;
+      if (window.NB.tabs.isOpen(LY_PATH)) window.NB.viewer.close(LY_PATH);
+      await window.NB.tabs.open(LY_PATH);
+      await tick(20);
+      check("layout editor AC14: open returns false outside hybrid",
+        ly().open() === false && !ly().isOpen() && overlay.hidden);
+      check("layout editor AC14: entryReason outside hybrid is not-ready",
+        ly().entryReason() === "The note is not ready to edit.");
+      ly().syncEntry();
+      check("layout editor AC14: syncEntry writes the not-ready state onto the button",
+        btn.getAttribute("aria-disabled") === "true" &&
+        btn.getAttribute("aria-label") ===
+          "Edit layout. The note is not ready to edit." &&
+        btn.title === "Edit layout — The note is not ready to edit.");
+
+      await window.NB.hybrid.enter();
+      await tick(20);
+      check("layout editor AC1: hybrid enter shows the edit-bar button",
+        btn.hidden === false);
+
+      const realCanWrite = window.NB.auth.canWrite;
+      window.NB.auth.canWrite = () => false;
+      check("layout editor AC1: a viewer cannot open the window",
+        ly().open() === false && !ly().isOpen() && ly().entryReason() === "");
+      window.NB.hybrid.updateButtonVisibility();
+      check("layout editor AC1: canWrite false hides the edit-bar button",
+        btn.hidden === true);
+      window.NB.auth.canWrite = realCanWrite;
+      window.NB.hybrid.updateButtonVisibility();
+      check("layout editor AC1: canWrite restored shows the button again",
+        btn.hidden === false && ly().entryReason() === "");
+
+      // Dialog containment spy.
+      const realDialogOpen = window.NB.dialog.open;
+      const realDialogClose = window.NB.dialog.close;
+      const dialogCalls = [];
+      window.NB.dialog.open = (ov, opts) => {
+        dialogCalls.push({ k: "open", ov: ov, opts: opts });
+        return realDialogOpen.call(window.NB.dialog, ov, opts);
+      };
+      window.NB.dialog.close = (ov) => {
+        dialogCalls.push({ k: "close", ov: ov });
+        return realDialogClose.call(window.NB.dialog, ov);
+      };
+      const opened = ly().open();
+      const stOpen = ly().getState();
+      const firstRow = rows()[0];
+      const openCall = dialogCalls.find((c) => c.k === "open");
+      check("layout editor: open() returns true, shows the shell and is not stale",
+        opened === true && ly().isOpen() && !overlay.hidden &&
+        ly().isStale() === false && stOpen !== null &&
+        ly().overlayEl() === overlay);
+      check("layout editor AC15: NB.dialog.open gets first-row initialFocus and viewer fallback",
+        !!openCall && openCall.ov === overlay &&
+        openCall.opts.initialFocus === firstRow &&
+        openCall.opts.fallbackFocus === vcEl());
+      check("layout editor AC15: opening focuses the first row",
+        window.document.activeElement === firstRow);
+      check("layout editor: the opening status is exact",
+        status() === "2 blocks · Block 1 of 2", JSON.stringify(status()));
+      check("layout editor AC6: one selected row, one tab stop, position attrs",
+        selectedIds().join(",") === "0" &&
+        rows().filter((r) => r.tabIndex === 0).length === 1 &&
+        firstRow.getAttribute("aria-posinset") === "1" &&
+        firstRow.getAttribute("aria-setsize") === "2" &&
+        rows()[1].getAttribute("aria-posinset") === "2");
+      check("layout editor AC7: row 1 disables move-up and to-top with exact names",
+        $("ly-move-up").getAttribute("aria-disabled") === "true" &&
+        $("ly-move-up").getAttribute("aria-label") ===
+          "Move up. This block is already first." &&
+        $("ly-move-up").title ===
+          "Move up (Alt+↑) — This block is already first." &&
+        $("ly-move-top").getAttribute("aria-label") ===
+          "To top. This block is already at the top." &&
+        $("ly-move-top").title ===
+          "To top (Alt+Shift+↑) — This block is already at the top." &&
+        !$("ly-move-down").hasAttribute("aria-disabled") &&
+        !$("ly-move-bottom").hasAttribute("aria-disabled"));
+      ly()._select(1);
+      const histBefore = ly()._history();
+      const stateBefore = ly().getState();
+      check("layout editor: open() while open focuses the current row and resets nothing",
+        ly().open() === true && ly().getState() === stateBefore &&
+        JSON.stringify(ly()._history()) === JSON.stringify(histBefore) &&
+        window.document.activeElement === rowEl(1));
+      ly().close({ clean: true });
+      check("layout editor: close hides the overlay and calls NB.dialog.close",
+        !ly().isOpen() && overlay.hidden &&
+        dialogCalls.some((c) => c.k === "close" && c.ov === overlay));
+      window.NB.dialog.open = realDialogOpen;
+      window.NB.dialog.close = realDialogClose;
+    }
+
+    // --- AC14: empty-note refusal and syncEntry on content change ------
+    {
+      await lyEnter("");
+      check("layout editor AC14: an empty note refuses with the no-blocks copy",
+        ly().open() === false && !ly().isOpen() &&
+        ly().entryReason() === "The note has no blocks to reorder.");
+      check("layout editor AC14: syncEntry after rebase writes the no-blocks reason",
+        btn.getAttribute("aria-disabled") === "true" &&
+        btn.getAttribute("aria-label") ===
+          "Edit layout. The note has no blocks to reorder." &&
+        btn.title === "Edit layout — The note has no blocks to reorder.");
+      openMenuOn(vcEl());
+      await tick(5);
+      const item = menuBtn("Edit layout…");
+      check("layout editor AC14: the empty-note menu item is disabled with the reason title",
+        !!item && item.disabled &&
+        item.getAttribute("aria-disabled") === "true" &&
+        item.title === "The note has no blocks to reorder.");
+      const postsEmpty = postFile();
+      if (item) item.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+      await tick(10);
+      check("layout editor AC14: activating the disabled item opens nothing and writes nothing",
+        !ly().isOpen() && overlay.hidden && postFile() === postsEmpty &&
+        FILES[LY_PATH] === "");
+      window.NB.menu.close();
+
+      // onContentChange refreshes the entry state both ways.
+      const added = window.document.createElement("p");
+      added.textContent = "Now has a block";
+      vcEl().appendChild(added);
+      window.NB.hybrid.onContentChange({ alreadyDirty: true });
+      check("layout editor: onContentChange clears the disabled entry state",
+        !btn.hasAttribute("aria-disabled") &&
+        btn.getAttribute("aria-label") === "Edit layout" &&
+        btn.title === "Edit layout");
+      added.remove();
+      window.NB.hybrid.onContentChange({ alreadyDirty: true });
+      check("layout editor: onContentChange restores the no-blocks reason",
+        btn.getAttribute("aria-disabled") === "true" &&
+        btn.getAttribute("aria-label") ===
+          "Edit layout. The note has no blocks to reorder.");
+      await lyLeave();
+    }
+
+    // --- AC14: source-shape refusals -----------------------------------
+    {
+      const shapeCases = [
+        ["link-reference definition", "[ref]: http://example.com\n\nPara [ref].\n"],
+        ["standalone HTML comment", "<!-- hidden comment -->\n\nPara\n"],
+        ["multi-element raw HTML", "<div>a</div><div>b</div>\n"],
+      ];
+      for (const [name, source] of shapeCases) {
+        const vc = await lyEnter(source);
+        const posts = postFile();
+        check("layout editor AC14: " + name + " refuses source-shape with no window",
+          ly().open() === false && !ly().isOpen() &&
+          ly().entryReason() === "This note can't be reordered safely." &&
+          btn.getAttribute("aria-label") ===
+            "Edit layout. This note can't be reordered safely." &&
+          btn.title === "Edit layout — This note can't be reordered safely.");
+        openMenuOn(vc.querySelector("p") || vc);
+        await tick(5);
+        const item = menuBtn("Edit layout…");
+        check("layout editor AC14: " + name + " menu item is disabled with the reason",
+          !!item && item.disabled &&
+          item.title === "This note can't be reordered safely.");
+        window.NB.menu.close();
+        check("layout editor AC14: " + name + " writes nothing and keeps every byte",
+          postFile() === posts && FILES[LY_PATH] === source);
+        await lyLeave();
+      }
+    }
+
+    // --- AC1/AC11: context-menu and edit-bar entries, focus return ----
+    {
+      const vc = await lyEnter("# A\n\nPara\n");
+      openMenuOn(vc.querySelector("p"));
+      await tick(5);
+      const item = menuBtn("Edit layout…");
+      check("layout editor AC1: a paragraph right-click offers Edit layout…",
+        !!item && !item.disabled && menuLabels().indexOf("Edit layout…") !== -1);
+      // The item is top-level and sits before any following separator.
+      const kids = Array.from($("nb-menu").children);
+      const liIdx = kids.findIndex((n) => n.tagName === "BUTTON" &&
+        n.textContent.trim() === "Edit layout…");
+      check("layout editor AC1: Edit layout… is a top-level item",
+        liIdx !== -1, "idx=" + liIdx);
+      if (item) item.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+      await tick(10);
+      check("layout editor AC1: the menu item opens the window with from=menu",
+        ly().isOpen() && ly().getState().from === "menu");
+      ly().cancel();
+      check("layout editor AC11: Cancel from the menu focuses #viewer-content",
+        !ly().isOpen() && window.document.activeElement === vc);
+
+      // A list right-click keeps Edit list… and adds Edit layout… after it.
+      await lyLeave();
+      const vc2 = await lyEnter("- a\n- b\n");
+      openMenuOn(vc2.querySelector("li"));
+      await tick(5);
+      const menuKids = Array.from($("nb-menu").children)
+        .map((n) => n.tagName === "BUTTON" ? n.textContent.trim() : n.tagName);
+      check("layout editor AC1: a list right-click offers Edit list… then Edit layout…",
+        menuKids.indexOf("Edit list…") !== -1 &&
+        menuKids.indexOf("Edit layout…") > menuKids.indexOf("Edit list…"),
+        JSON.stringify(menuKids));
+      window.NB.menu.close();
+
+      // The edit-bar button opens with from=bar and claims the act.
+      btn.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+      await tick(10);
+      check("layout editor AC1: the edit-bar button opens the window with from=bar",
+        ly().isOpen() && ly().getState().from === "bar");
+      ly().cancel();
+      check("layout editor AC11: Cancel from the bar focuses #layout-editor-btn",
+        window.document.activeElement === btn);
+
+      // Esc, the close button and the backdrop are one Cancel.
+      ly().open({ from: "bar" });
+      pressKey(overlay, "Escape");
+      await tick(10);
+      check("layout editor AC11: Esc closes the window and writes nothing",
+        !ly().isOpen() && overlay.hidden);
+      ly().open({ from: "bar" });
+      $("layout-editor-close").dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+      await tick(10);
+      check("layout editor AC11: the header × closes the window",
+        !ly().isOpen() && overlay.hidden);
+      ly().open({ from: "bar" });
+      overlay.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+      await tick(10);
+      check("layout editor AC11: a backdrop click closes the window",
+        !ly().isOpen() && overlay.hidden);
+      await lyLeave();
+      check("layout editor AC1: leaving hybrid hides the edit-bar button",
+        btn.hidden === true);
+    }
+
+    // --- AC3/AC4: row model, labels and summaries ----------------------
+    {
+      const source = [
+        "# Heading One",
+        "",
+        "Paragraph with *em* and [link](https://x).",
+        "",
+        "* bullet one",
+        "* bullet two",
+        "",
+        "1. numbered one",
+        "2. numbered two",
+        "",
+        "- [ ] task one",
+        "- [x] task two",
+        "",
+        "> quoted line",
+        "",
+        "| A | B |",
+        "| --- | --- |",
+        "| 1 | 2 |",
+        "",
+        "```c",
+        "static int ds18b20_read(void);",
+        "```",
+        "",
+        "---",
+        "",
+        "![alt text](pic.png)",
+        "",
+        "<figure><figcaption>Figure caption</figcaption><strong>body</strong></figure>",
+        "",
+        "<section data-raw=\"1\">raw <em>text</em></section>",
+      ].join("\n");
+      await lyEnter(source);
+      check("layout editor AC3: open succeeds on the multi-kind note",
+        ly().open() === true, "entry=" + ly().entryReason());
+      check("layout editor AC3: one row per top-level block in document order",
+        rows().length === 12, "rows=" + rows().length);
+      const expectedTypes = [
+        "Heading 1", "Paragraph", "Bulleted list", "Numbered list",
+        "Task list", "Quote", "Table", "Code block · c", "Rule", "Image",
+        "Figure", "Raw HTML",
+      ];
+      check("layout editor AC3: every type label matches §2.3",
+        JSON.stringify(labels()) === JSON.stringify(expectedTypes),
+        JSON.stringify(labels()));
+      const expectedSummaries = [
+        "Heading One",
+        "Paragraph with em and link.",
+        "bullet one",
+        "numbered one",
+        "task one",
+        "quoted line",
+        "A · B",
+        "static int ds18b20_read(void);",
+        "No text",
+        "alt text",
+        "Figure caption",
+      ];
+      check("layout editor AC3: every summary matches §2.4",
+        JSON.stringify(summaries().slice(0, 11)) === JSON.stringify(expectedSummaries),
+        JSON.stringify(summaries()));
+      check("layout editor AC3: raw HTML summary is its source text, not its rendered text",
+        /^<section/.test(summaryOf(11)) &&
+        summaryOf(11).indexOf("<em>text</em>") !== -1 &&
+        summaryOf(11) !== "raw text",
+        JSON.stringify(summaryOf(11)));
+      check("layout editor: rule, image placeholder and empty rows mark summaryEmpty",
+        summaryEmpty(8) === true && summaryOf(8) === "No text");
+      // Rows are option elements; nested content never becomes a row.
+      check("layout editor AC3: rows are options and nested headings are not rows",
+        rows().every((r) => r.getAttribute("role") === "option") &&
+        rows().length === vcEl().children.length);
+      // Source pairing: every row of this unchanged note carries a token.
+      const st = ly().getState();
+      check("layout editor: baseline rows pair to tokens with savedKey and sourceRaw",
+        st.rows.every((r) => r.tokenIndex !== null && r.savedKey !== null &&
+          typeof r.sourceRaw === "string" && r.sourceRaw.length > 0));
+      check("layout editor: the heading row carries the exact saved raw",
+        st.rows[0].sourceRaw === "# Heading One\n\n",
+        JSON.stringify(st.rows[0].sourceRaw));
+      // Row content is text only: a raw-HTML element and fence source cannot
+      // create elements inside the list.
+      check("layout editor AC4: no element from raw HTML or fence text lands in the list",
+        listEl().querySelectorAll("img,script,figure,section").length === 0 &&
+        summaryEl(11).children.length === 0 &&
+        summaryEl(11).textContent.indexOf("<em>") !== -1);
+      ly().cancel();
+      await lyLeave();
+    }
+    {
+      // Empty blocks and placeholders, an unmarked div and a plugin fence.
+      const vc = await lyEnter("# Base\n");
+      // Replace the element children only: the root's text nodes are the
+      // baseline aux count the source-shape gate checks.
+      Array.from(vc.children).forEach((n) => n.remove());
+      const holder = window.document.createElement("div");
+      holder.innerHTML =
+        "<h2></h2>" +
+        "<p></p>" +
+        "<div>unmarked div</div>" +
+        "<blockquote></blockquote>" +
+        "<ul><li></li></ul>" +
+        "<table><tbody></tbody></table>" +
+        "<pre><code></code></pre>" +
+        "<p><img src=\"x.png\"></p>" +
+        "<figure></figure>" +
+        "<pre><code class=\"language-mermaid\">flowchart TD\n  A-->B\n</code></pre>";
+      while (holder.firstChild) vc.appendChild(holder.firstChild);
+      check("layout editor AC3: the placeholder note still opens",
+        ly().open() === true, "entry=" + ly().entryReason());
+      const idx = {};
+      labels().forEach((l, i) => { if (!(l in idx)) idx[l] = i; });
+      check("layout editor AC3: an unmarked div labels Paragraph",
+        typeOf(idx["Paragraph"]) === "Paragraph" &&
+        summaryOf(idx["Paragraph"]) === "unmarked div");
+      check("layout editor AC3: empty prose blocks show the muted placeholders",
+        summaryOf(idx["Heading 2"]) === "Empty heading" &&
+        summaryEmpty(idx["Heading 2"]) &&
+        summaryOf(idx["Quote"]) === "Empty quote" &&
+        summaryEmpty(idx["Quote"]) &&
+        summaryOf(idx["Bulleted list"]) === "Empty list" &&
+        summaryOf(idx["Table"]) === "Empty table" &&
+        summaryOf(idx["Code block"]) === "Empty code block" &&
+        summaryOf(idx["Figure"]) === "No caption" &&
+        summaryOf(idx["Image"]) === "No alt text" &&
+        summaryEmpty(idx["Image"]));
+      check("layout editor AC3: a plugin pre > code.language-* labels from the descriptor",
+        typeOf(idx["Mermaid"]) === "Mermaid" &&
+        summaryOf(idx["Mermaid"]) === "flowchart TD",
+        JSON.stringify([labels(), summaries()]));
+      check("layout editor AC3: the plugin row never reads code text as a rendered label",
+        summaryOf(idx["Mermaid"]).indexOf("A-->B") === -1);
+      ly().cancel();
+      await lyLeave();
+    }
+
+    {
+      // AC5/§2.4: the full collapsed summary is in the row and its title;
+      // there is no 80-character cap.
+      const words = Array.from({ length: 24 }, (_, i) => "word" + (i + 1));
+      const longText = words.join("  ");
+      const collapsed = words.join(" ");
+      await lyEnter("# Long summary\n\n" + longText + "\n");
+      ly().open();
+      check("layout editor: a long summary keeps the full collapsed text",
+        summaryOf(1).length > 80 && summaryOf(1) === collapsed &&
+        summaryEl(1).title === collapsed,
+        "len=" + summaryOf(1).length + " titleLen=" +
+        summaryEl(1).title.length);
+      ly().cancel();
+      await lyLeave();
+    }
+    // --- AC3/AC4: rendered plugin cards and error boxes ---------------
+    {
+      __mermaid.failNext = false;
+      __mermaid.nextSvg =
+        '<svg viewBox="0 0 100 50" id="notes"><text>RENDERED_ONLY</text></svg>';
+      const source =
+        "Intro\n\n```mermaid\nflowchart TD\n  A-->B\n```\n\nOutro\n";
+      await lyEnter(source, 120);
+      check("layout editor AC3: the mermaid fence rendered to a card before open",
+        !!vcEl().querySelector(".mermaid-container"));
+      ly().open();
+      const rowsSt = ly().getState().rows;
+      check("layout editor AC3: the Mermaid card labels from its fence source",
+        rowsSt.length === 3 &&
+        rowsSt[1].typeLabel === "Mermaid" &&
+        rowsSt[1].summary === "flowchart TD" &&
+        rowsSt[1].summary.indexOf("RENDERED_ONLY") === -1,
+        JSON.stringify(rowsSt.map((r) => [r.typeLabel, r.summary])));
+      check("layout editor AC4: the rendered SVG text never enters the list",
+        listEl().querySelector("svg text") === null &&
+        listEl().textContent.indexOf("RENDERED_ONLY") === -1);
+      ly().cancel();
+      await lyLeave();
+
+      // Error box labels the same way, from its source child.
+      __mermaid.failNext = true;
+      await lyEnter("Intro\n\n```mermaid\nflowchart TD\n  A-->B\n```\n", 120);
+      check("layout editor AC3: the failed mermaid fence rendered an error box",
+        !!vcEl().querySelector(".mermaid-error"));
+      ly().open();
+      const errSt = ly().getState().rows;
+      check("layout editor AC3: the mermaid error box labels Mermaid from its source",
+        errSt.length === 2 && errSt[1].typeLabel === "Mermaid" &&
+        errSt[1].summary === "flowchart TD" &&
+        errSt[1].summary.indexOf("Mermaid error") === -1,
+        JSON.stringify(errSt.map((r) => [r.typeLabel, r.summary])));
+      ly().cancel();
+      await lyLeave();
+    }
+
+    // --- transient chrome: caret and zero-byte artifacts --------------
+    {
+      const vc = await lyEnter("# A\n\nPara\n");
+      const caret = window.document.createElement("p");
+      caret.setAttribute("data-hybrid-caret", "1");
+      const zero = window.document.createElement("p");
+      const zeroDiv = window.document.createElement("div");
+      vc.appendChild(caret);
+      vc.appendChild(zero);
+      vc.appendChild(zeroDiv);
+      check("layout editor: caret and zero-byte artifacts do not refuse open",
+        ly().open() === true && rows().length === 2 &&
+        ly().getState().rows.every((r) => r.node !== caret &&
+          r.node !== zero && r.node !== zeroDiv),
+        "rows=" + rows().length + " entry=" + ly().entryReason());
+      check("layout editor: layoutBaseline still reports ok with artifacts present",
+        window.NB.hybrid.layoutBaseline().ok === true);
+      // Cancel leaves them untouched.
+      ly()._select(1);
+      ly().moveRows("up");
+      ly().cancel();
+      check("layout editor: Cancel leaves the artifacts in the note",
+        vc.contains(caret) && vc.contains(zero) && vc.contains(zeroDiv));
+      // A changed Apply removes them; a no-op Apply does not.
+      check("layout editor: reopen builds fresh rows in live order",
+        ly().open() === true &&
+        JSON.stringify(orderIds()) === "[0,1]");
+      ly()._select(1);
+      ly().moveRows("up");
+      ly().apply();
+      check("layout editor: a changed Apply drops the caret and zero-byte nodes",
+        !vc.contains(caret) && !vc.contains(zero) && !vc.contains(zeroDiv));
+      check("layout editor: the changed Apply moved the two real blocks",
+        vc.children.length === 2);
+      await saveNote();
+      const source = "# A\n\nPara\n";
+      check("layout editor: dropping artifacts writes only the reordered bytes",
+        FILES[LY_PATH] === "Para\n\n# A\n",
+        JSON.stringify(FILES[LY_PATH]));
+      await lyLeave();
+
+      // A note holding only zero-byte artifacts is no-blocks.
+      const vcOnly = await lyEnter("");
+      const only = window.document.createElement("p");
+      only.setAttribute("data-hybrid-caret", "1");
+      vcOnly.appendChild(only);
+      check("layout editor AC14: only zero-byte artifacts refuses no-blocks",
+        ly().open() === false &&
+        ly().entryReason() === "The note has no blocks to reorder.");
+      await lyLeave();
+    }
+
+    // --- tolerated drift: edited, new, deleted and blockHashes null ---
+    {
+      const vc = await lyEnter("# Keep\n\nPara old\n\n* stable\n");
+      const para = vc.querySelector("p");
+      para.textContent = "Para new";
+      vc.dispatchEvent(new window.Event("input", { bubbles: true }));
+      const added = window.document.createElement("p");
+      added.textContent = "Brand new";
+      vc.appendChild(added);
+      check("layout editor: an unsaved edit and a new block still open",
+        ly().open() === true, "entry=" + ly().entryReason());
+      const st = ly().getState();
+      const byKind = {};
+      st.rows.forEach((r, i) => { byKind[r.summary] = { row: r, i: i }; });
+      check("layout editor: an edited/new row carries no source token",
+        byKind["Para new"].row.tokenIndex === null &&
+        byKind["Para new"].row.savedKey === null &&
+        byKind["Para new"].row.sourceRaw === null &&
+        byKind["Brand new"].row.tokenIndex === null);
+      check("layout editor: the unchanged row keeps its token",
+        byKind["stable"].row.tokenIndex !== null &&
+        String(byKind["stable"].row.sourceRaw).replace(/\n+$/, "") ===
+          "* stable",
+        JSON.stringify(byKind["stable"].row.sourceRaw));
+      // Reorder new -> [Keep, Brand new, Para new, stable]? Just move heading
+      // to the end: [Para new, stable, Brand new, Keep].
+      ly()._select(0);
+      ly().moveRowsToEdge("bottom");
+      ly().apply();
+      await saveNote();
+      check("layout editor: Apply writes the edit and new block and keeps bytes",
+        FILES[LY_PATH] === "Para new\n\n* stable\n\nBrand new\n\n# Keep\n",
+        JSON.stringify(FILES[LY_PATH]));
+      await lyLeave();
+    }
+    {
+      const vc = await lyEnter("# Keep\n\nPara\n\n* gone\n");
+      vc.querySelector("ul").remove();
+      check("layout editor: a just-deleted block still opens",
+        ly().open() === true && rows().length === 2);
+      ly()._select(0);
+      ly().moveRows("down");
+      ly().apply();
+      await saveNote();
+      check("layout editor: Apply drops the deleted block and keeps the rest",
+        FILES[LY_PATH] === "Para\n\n# Keep\n",
+        JSON.stringify(FILES[LY_PATH]));
+      await lyLeave();
+    }
+    {
+      // blockHashes null (a baseline save taken with a caret placeholder
+      // present) still opens and reorders.
+      await lyLeave();
+      FILES[LY_PATH] = "Para one\n\n- item\n";
+      MTIMES[LY_PATH] = 1;
+      if (window.NB.tabs.isOpen(LY_PATH)) window.NB.viewer.close(LY_PATH);
+      await window.NB.tabs.open(LY_PATH);
+      await tick(20);
+      const vc = vcEl();
+      const caret = window.document.createElement("p");
+      caret.setAttribute("data-hybrid-caret", "1");
+      vc.appendChild(caret);
+      await window.NB.hybrid.enter();
+      await tick(20);
+      // Enter-time normalization keeps the placeholder as an element that
+      // has no source token, so buildAlignment returns null.
+      check("layout editor: blockHashes is null with a pre-enter caret placeholder",
+        ly().open() === true &&
+        ly().getState().rows.length === 2,
+        "entry=" + ly().entryReason());
+      ly()._select(1);
+      ly().moveRows("up");
+      const pre = postFile();
+      ly().apply();
+      await saveNote();
+      check("layout editor: a null blockHashes reorder still writes through the permutation path",
+        FILES[LY_PATH] === "- item\n\nPara one\n" &&
+        postFile() - pre === 1,
+        JSON.stringify(FILES[LY_PATH]) + " posts=" + (postFile() - pre));
+      await lyLeave();
+    }
+
+    {
+      // An autosave/rebase that completes while the window is open gives
+      // the edited row a token; the window must stay live (no token compare)
+      // and Apply must still write exact bytes.
+      await lyEnter("Para old\n\n* stable\n");
+      const vc = vcEl();
+      vc.querySelector("p").textContent = "Para new";
+      window.NB.hybrid.onContentChange({ alreadyDirty: true });
+      ly().open();
+      const openedRow = ly().getState().rows[0];
+      check("layout editor: the edited row has no token at open",
+        !!openedRow && openedRow.summary === "Para new" &&
+        openedRow.tokenIndex === null);
+      const postsBefore = postFile();
+      await window.NB.hybrid.save();
+      await tick(60);
+      check("layout editor: a save while open writes the edit and keeps the window live",
+        postFile() - postsBefore === 1 &&
+        FILES[LY_PATH] === "Para new\n\n* stable\n" &&
+        ly().isOpen() && !ly().isStale(),
+        "posts=" + (postFile() - postsBefore) +
+        " file=" + JSON.stringify(FILES[LY_PATH]));
+      const freshRows = window.NB.hybrid.layoutBaseline().rows;
+      check("layout editor: after the rebase the edited row gains a token",
+        !!freshRows && freshRows[0].tokenIndex !== null &&
+        freshRows[0].savedKey !== null);
+      ly()._select(1);
+      ly().moveRowsToEdge("top");
+      ly()._apply();
+      await tick(20);
+      const md = window.NB.hybrid.domToMarkdown();
+      check("layout editor: Apply after an open-window rebase writes exact bytes",
+        md === "* stable\n\nPara new\n", JSON.stringify(md));
+      await saveNote();
+      check("layout editor: the rebased Apply file matches the exact bytes",
+        FILES[LY_PATH] === "* stable\n\nPara new\n",
+        JSON.stringify(FILES[LY_PATH]));
+      await lyLeave();
+    }
+    // --- AC6/AC7/AC9: verbs, toolbar, keyboard and history ------------
+    {
+      const vc = await lyEnter("# A\n\nB\n\n* c\n\n> d\n");
+      ly().open();
+      check("layout editor: the four-block note opens with four rows",
+        rows().length === 4 && JSON.stringify(orderIds()) === "[0,1,2,3]" &&
+        status() === "4 blocks · Block 1 of 4");
+      check("layout editor AC7: move up at the top is refused with the exact sentence",
+        ly().moveRows("up") === false &&
+        status() === "4 blocks · Block 1 of 4 — This block is already first." &&
+        ly()._history().depth === 1);
+      $("ly-move-up").dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+      check("layout editor AC7: clicking a disabled tool writes the same sentence",
+        status() === "4 blocks · Block 1 of 4 — This block is already first.");
+      check("layout editor AC9: move down moves one slot and keeps the row current",
+        ly().moveRows("down") === true &&
+        JSON.stringify(orderIds()) === "[1,0,2,3]" &&
+        ly().getState().focusId === 0 &&
+        selectedIds().join(",") === "0" &&
+        status() === "4 blocks · Block 2 of 4 — Block moved to position 2" &&
+        rowEl(0).getAttribute("aria-posinset") === "2" &&
+        ly()._history().depth === 2 &&
+        ly()._history().mode === "stack");
+      check("layout editor: the rows list was repainted in model order",
+        Array.from(listEl().children).map((n) => Number(n.getAttribute("data-row-id")))
+          .join(",") === "1,0,2,3");
+      ly()._select(2);
+      check("layout editor AC9: to top moves the current row to index 0",
+        ly().moveRowsToEdge("top") === true &&
+        JSON.stringify(orderIds()) === "[2,1,0,3]" &&
+        ly().getState().focusId === 2 &&
+        status() === "4 blocks · Block 1 of 4 — Block moved to position 1" &&
+        $("ly-move-up").getAttribute("aria-disabled") === "true" &&
+        $("ly-move-up").getAttribute("aria-label") ===
+          "Move up. This block is already first.");
+      check("layout editor AC9: to bottom moves the current row to the end",
+        ly().moveRowsToEdge("bottom") === true &&
+        JSON.stringify(orderIds()) === "[1,0,3,2]" &&
+        status() === "4 blocks · Block 4 of 4 — Block moved to position 4" &&
+        $("ly-move-down").getAttribute("aria-label") ===
+          "Move down. This block is already last." &&
+        $("ly-move-bottom").getAttribute("aria-label") ===
+          "To bottom. This block is already at the bottom.");
+      // Undo / redo restore order and focus; each verb was one step.
+      const depthAfter = ly()._history().depth;
+      await ly()._undo();
+      check("layout editor AC12: undo restores the previous order and focus",
+        JSON.stringify(orderIds()) === "[2,1,0,3]" &&
+        ly().getState().focusId === 2 &&
+        ly()._history().canRedo === true);
+      await ly()._undo();
+      check("layout editor AC12: a second undo walks one step further",
+        JSON.stringify(orderIds()) === "[1,0,2,3]" &&
+        ly()._history().depth === depthAfter);
+      await ly()._redo();
+      check("layout editor AC12: redo re-applies the step",
+        JSON.stringify(orderIds()) === "[2,1,0,3]");
+      check("layout editor: the note DOM was never touched by window verbs",
+        Array.from(vc.children).map((n) => n.tagName).join(",") ===
+        "H1,P,UL,BLOCKQUOTE");
+      ly().cancel();
+      await lyLeave();
+    }
+    {
+      // Toolbar clicks and the keyboard chords.
+      const vc = await lyEnter("A\n\nB\n\nC\n\nD\n");
+      ly().open();
+      $("ly-move-down").dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+      check("layout editor AC7: the Move down tool moves the current row",
+        JSON.stringify(orderIds()) === "[1,0,2,3]" &&
+        status() === "4 blocks · Block 2 of 4 — Block moved to position 2");
+      $("ly-move-top").dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+      check("layout editor AC7: the To top tool moves it to index 0",
+        JSON.stringify(orderIds()) === "[0,1,2,3]" &&
+        status() === "4 blocks · Block 1 of 4 — Block moved to position 1");
+      // Selection keys.
+      pressKey(rowEl(1), "ArrowDown");
+      check("layout editor AC6: ArrowDown moves the current row",
+        ly().getState().focusId === 1 && selectedIds().join(",") === "1");
+      pressKey(rowEl(1), "End");
+      check("layout editor AC6: End selects the last row",
+        ly().getState().focusId === 3 && selectedIds().join(",") === "3");
+      pressKey(rowEl(3), "Home");
+      check("layout editor AC6: Home selects the first row",
+        ly().getState().focusId === 0);
+      const beforeSpace = JSON.stringify(ly().getState().rows.map((r) => r.id));
+      pressKey(rowEl(0), " ");
+      pressKey(rowEl(0), "Enter");
+      check("layout editor AC6: Space and Enter change nothing",
+        JSON.stringify(orderIds()) === beforeSpace &&
+        ly().getState().focusId === 0);
+      // Move chords from the focused row.
+      ly()._select(1);
+      pressKey(rowEl(1), "ArrowUp", { altKey: true });
+      check("layout editor AC9: Alt+Up moves the current row up",
+        JSON.stringify(orderIds()) === "[1,0,2,3]");
+      pressKey(rowEl(1), "ArrowDown", { altKey: true, shiftKey: true });
+      check("layout editor AC9: Alt+Shift+Down moves it to the bottom",
+        JSON.stringify(orderIds()) === "[0,2,3,1]");
+      // Disabled verb via its chord writes the reason, changes nothing.
+      ly()._select(0);
+      const depthD = ly()._history().depth;
+      pressKey(rowEl(0), "ArrowUp", { altKey: true });
+      check("layout editor AC9: a disabled chord writes the reason and adds no step",
+        JSON.stringify(orderIds()) === "[0,2,3,1]" &&
+        status() === "4 blocks · Block 1 of 4 — This block is already first." &&
+        ly()._history().depth === depthD);
+      ly().cancel();
+      await lyLeave();
+    }
+    {
+      // _moveBlock: before a row, to the end, no-ops and bad ids.
+      await lyEnter("A\n\nB\n\nC\n\nD\n");
+      ly().open();
+      check("layout editor: _moveBlock moves before a row",
+        ly()._moveBlock(0, 2) === true &&
+        JSON.stringify(orderIds()) === "[1,0,2,3]" &&
+        ly().getState().focusId === 0);
+      const depth = ly()._history().depth;
+      check("layout editor: _moveBlock to before itself is a no-op",
+        ly()._moveBlock(0, 0) === false && ly()._history().depth === depth);
+      check("layout editor: _moveBlock with an unknown id is a no-op",
+        ly()._moveBlock(99, 1) === false && ly()._moveBlock(0, 99) === false &&
+        ly()._history().depth === depth);
+      check("layout editor: _moveBlock to null drops at the end",
+        ly()._moveBlock(0, null) === true &&
+        JSON.stringify(orderIds()) === "[1,2,3,0]",
+        JSON.stringify(orderIds()));
+      // Row 0 is already last => moving it to the end is a no-op.
+      check("layout editor: _moveBlock to the end when already last is a no-op",
+        ly()._moveBlock(0, null) === false);
+      const fresh = JSON.stringify(orderIds());
+      check("layout editor: _moveBlock into the same slot is a no-op",
+        ly()._moveBlock(1, 2) === false &&
+        JSON.stringify(orderIds()) === fresh,
+        JSON.stringify(orderIds()));
+      ly().cancel();
+      await lyLeave();
+    }
+    {
+      // A heading row is just its heading: moving it leaves its section in place.
+      const vc = await lyEnter("# H\n\nSection body\n\n* item\n\nTail\n");
+      ly().open();
+      ly()._select(0);
+      ly().moveRows("down");
+      check("layout editor: a heading move moves only the heading row",
+        JSON.stringify(orderIds()) === "[1,0,2,3]" &&
+        rows()[0].querySelector(".ly-type").textContent === "Paragraph" &&
+        rows()[1].querySelector(".ly-type").textContent === "Heading 1");
+      ly().cancel();
+      await lyLeave();
+    }
+    {
+      // No-op Apply: move down then up, apply, nothing written.
+      await lyEnter("# A\n\nB\n");
+      ly().open();
+      ly().moveRows("down");
+      ly().moveRows("up");
+      check("layout editor AC10: a move and its reverse restore the open signature",
+        ly()._signature().current === ly()._signature().open &&
+        ly().rebuildPlan().changed === false);
+      const posts = postFile();
+      const dirtyBefore = window.NB.hybrid.isDirty();
+      ly()._apply();
+      await tick(30);
+      check("layout editor AC10: no-op Apply closes without writing or dirtying",
+        !ly().isOpen() && overlay.hidden &&
+        window.NB.hybrid.isDirty() === dirtyBefore && dirtyBefore === false &&
+        postFile() === posts);
+      // No note-level undo entry: Ctrl+Z leaves the DOM as it was.
+      const htmlBefore = vcEl().innerHTML;
+      vcEl().dispatchEvent(new window.KeyboardEvent("keydown",
+        { key: "z", ctrlKey: true, bubbles: true, cancelable: true }));
+      await tick(30);
+      check("layout editor AC10: no-op Apply adds no note undo step",
+        vcEl().innerHTML === htmlBefore);
+      await saveNote();
+      check("layout editor AC10: no-op Apply issues no POST even on Save",
+        postFile() === posts);
+      await lyLeave();
+    }
+    {
+      // Planner purity and in-window history chords guarded by isOpen.
+      await lyEnter("A\n\nB\n\nC\n");
+      ly().open();
+      const beforeNodes = Array.from(vcEl().children);
+      const plan1 = ly().rebuildPlan();
+      const plan2 = ly().rebuildPlan();
+      check("layout editor: rebuildPlan is pure and repeatable",
+        JSON.stringify(plan1.order) === JSON.stringify(plan2.order) &&
+        plan1.signature === plan2.signature &&
+        plan1.changed === false &&
+        sameSeq(plan1.nodes, beforeNodes) &&
+        sameSeq(Array.from(vcEl().children), beforeNodes));
+      ly()._select(1);
+      ly().moveRows("down");
+      const plan3 = ly().rebuildPlan();
+      check("layout editor: rebuildPlan reports the target order without moving the note",
+        JSON.stringify(plan3.order) === "[0,2,1]" &&
+        plan3.changed === true &&
+        sameSeq(Array.from(vcEl().children), beforeNodes));
+      // Document-level Ctrl+Z is claimed while the window is open.
+      const evOpen = pressKey(window.document.body, "z", { ctrlKey: true });
+      await tick(20);
+      check("layout editor: Ctrl+Z while open is owned by the window and undoes in-window",
+        evOpen.defaultPrevented && JSON.stringify(orderIds()) === "[0,1,2]" &&
+        window.NB.hybrid.isDirty() === false);
+      // After close the document chord is not claimed.
+      ly().cancel();
+      const evClosed = pressKey(window.document.body, "z", { ctrlKey: true });
+      check("layout editor AC12: after close the module does not claim document Ctrl+Z",
+        evClosed.defaultPrevented === false);
+      await lyLeave();
+    }
+    {
+      // Cancel writes nothing; reopen starts from the live order.
+      const vc = await lyEnter("# A\n\nB\n\n* c\n");
+      ly().open();
+      ly()._select(2);
+      ly().moveRowsToEdge("top");
+      const posts = postFile();
+      ly()._cancel();
+      await tick(20);
+      check("layout editor AC11: Cancel closes and writes nothing",
+        !ly().isOpen() && overlay.hidden && postFile() === posts &&
+        !window.NB.hybrid.isDirty() &&
+        Array.from(vc.children).map((n) => n.tagName).join(",") === "H1,P,UL");
+      check("layout editor: reopen builds fresh rows in the live order",
+        ly().open() === true &&
+        JSON.stringify(orderIds()) === "[0,1,2]" &&
+        JSON.stringify(ly()._signature()) === '{"open":"0,1,2","current":"0,1,2"}' &&
+        ly()._history().depth === 1 && ly()._history().index === 0 &&
+        ly()._history().canUndo === false);
+      ly().cancel();
+      await lyLeave();
+    }
+
+    // --- AC10: Apply identity, focus, outline and heading ids ---------
+    {
+      const vc = await lyEnter("# A\n\nB\n\n* c\n\n> d\n");
+      const nodes = Array.from(vc.children);
+      const htmls = nodes.map((n) => n.innerHTML);
+      ly().open();
+      ly()._select(2);
+      ly().moveRowsToEdge("top");
+      const realFocusBlock = window.NB.hybrid.focusBlockStart;
+      const focused = [];
+      window.NB.hybrid.focusBlockStart = (el) => {
+        focused.push(el);
+        return realFocusBlock.call(window.NB.hybrid, el);
+      };
+      const posts = postFile();
+      ly()._apply();
+      await tick(20);
+      check("layout editor AC10: Apply moves the same nodes in place",
+        sameSeq(Array.from(vc.children), [nodes[2], nodes[0], nodes[1], nodes[3]]) &&
+        vc.children[0].innerHTML === htmls[2] &&
+        vc.children[1].innerHTML === htmls[0]);
+      check("layout editor AC10: Apply leaves no ly-* chrome in the note",
+        !vc.querySelector(".ly-row,.ly-proxy,.ly-drop-line,.ly-notice-strip") &&
+        !/\bly-/.test(vc.innerHTML));
+      check("layout editor AC10: Apply closes, marks dirty and focuses the moved block",
+        !ly().isOpen() && overlay.hidden && window.NB.hybrid.isDirty() === true &&
+        focused.length === 1 && focused[0] === nodes[2] &&
+        window.document.activeElement === vc,
+        "focused=" + focused.length);
+      check("layout editor AC10: Apply itself issues no POST yet",
+        postFile() === posts);
+      // One note-level undo restores the pre-Apply order as one step.
+      vc.dispatchEvent(new window.KeyboardEvent("keydown",
+        { key: "z", ctrlKey: true, bubbles: true, cancelable: true }));
+      await tick(30);
+      check("layout editor AC10: one note undo restores the pre-Apply order",
+        vc.children.length === 4 &&
+        vc.children[0].textContent === "A" &&
+        vc.children[2].tagName === "UL" &&
+        vc.children[3].tagName === "BLOCKQUOTE",
+        Array.from(vc.children).map((n) => n.tagName + ":" + n.textContent).join("|"));
+      // Redo restores the reordered DOM with fresh nodes; Save still writes
+      // exact unchanged block bytes through the key matcher.
+      vc.dispatchEvent(new window.KeyboardEvent("keydown",
+        { key: "z", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
+      await tick(30);
+      check("layout editor AC10: redo re-applies the moved order",
+        vc.children[0].tagName === "UL" && vc.children[1].textContent === "A");
+      await saveNote();
+      check("layout editor AC10: Save writes one POST with exact reordered bytes",
+        postFile() - posts === 1 &&
+        FILES[LY_PATH] === "* c\n\n# A\n\nB\n\n> d\n",
+        JSON.stringify(FILES[LY_PATH]) + " posts=" + (postFile() - posts));
+      window.NB.hybrid.focusBlockStart = realFocusBlock;
+      await lyLeave();
+    }
+    {
+      // A current rule row cannot hold a caret: focus falls to #viewer-content.
+      await lyEnter("Para\n\n---\n\nEnd\n");
+      const vc = vcEl();
+      const realFocusBlock = window.NB.hybrid.focusBlockStart;
+      let calls = 0;
+      window.NB.hybrid.focusBlockStart = (el) => {
+        calls += 1;
+        return realFocusBlock.call(window.NB.hybrid, el);
+      };
+      ly().open();
+      check("layout editor AC3: the rule row is labelled Rule / No text",
+        typeOf(1) === "Rule" && summaryOf(1) === "No text");
+      const ruleNode = ly().getState().rows[1].node;
+      ly()._select(1);
+      ly().moveRowsToEdge("top");
+      ly()._apply();
+      await tick(20);
+      check("layout editor AC10: a rule Apply moves the .nb-rule node intact",
+        vc.children[0] === ruleNode &&
+        ruleNode.classList.contains("nb-rule") &&
+        vc.querySelector("hr") === ruleNode.querySelector("hr"));
+      check("layout editor AC10: a rule row falls back to focusing viewer-content",
+        calls === 0 && window.document.activeElement === vc,
+        "calls=" + calls + " active=" +
+        (window.document.activeElement && window.document.activeElement.id));
+      await saveNote();
+      check("layout editor AC3: the rule's saved bytes stay exactly ---",
+        FILES[LY_PATH] === "---\n\nPara\n\nEnd\n",
+        JSON.stringify(FILES[LY_PATH]));
+      check("layout editor AC3: the reload render has the rule first",
+        JSON.stringify(tagsOf(FILES[LY_PATH])) === '["HR","P","P"]');
+      window.NB.hybrid.focusBlockStart = realFocusBlock;
+      await lyLeave();
+    }
+
+    // --- heading reassignment, outline and plugin ids -----------------
+    {
+      __mermaid.failNext = false;
+      __mermaid.nextSvg =
+        '<svg viewBox="0 0 100 50" id="notes"><text>RENDERED</text></svg>';
+      const source =
+        "## Notes\n\nPara one.\n\n" +
+        "## Notes\n\nPara two.\n\n" +
+        "## App\n\nApp para.\n\n" +
+        "## Layout editor title\n\nTitle para.\n\n" +
+        "```mermaid\nflowchart TD\n  A-->B\n```\n";
+      await lyEnter(source, 120);
+      const vc = vcEl();
+      const realOutlineWatching = window.NB.outline.startWatching;
+      const watchCalls = [];
+      window.NB.outline.startWatching = (el) => {
+        watchCalls.push(el);
+        return realOutlineWatching.call(window.NB.outline, el);
+      };
+      ly().open();
+      // Move the second Notes heading (row 2) to the top.
+      ly()._select(2);
+      ly().moveRowsToEdge("top");
+      ly()._apply();
+      await tick(20);
+      const heads = Array.from(vc.querySelectorAll("h1,h2,h3,h4,h5,h6"));
+      check("layout editor: heading ids are reassigned in the new document order",
+        heads.length === 4 &&
+        heads[0].textContent === "Notes" &&
+        heads[1].textContent === "Notes" &&
+        heads[0].id === "notes" && heads[1].id === "notes-2" &&
+        heads[0].dataset.nbSlug === "notes" &&
+        heads[1].dataset.nbSlug === "notes",
+        heads.map((h) => h.textContent + "=" + h.id + "/" + h.dataset.nbSlug).join("|"));
+      check("layout editor: ## App keeps the shell-reserved deduped id",
+        heads[2].id === "app-2", heads[2].id);
+      check("layout editor: overlay ids are reserved on reassign like a fresh render",
+        heads[3].id === "layout-editor-title-2" &&
+        heads[3].dataset.nbSlug === "layout-editor-title" &&
+        $("layout-editor-title").textContent === "Edit layout",
+        heads[3].id + " / " + heads[3].dataset.nbSlug);
+      const card = vc.querySelector(".mermaid-container");
+      const svg = card && card.querySelector("svg");
+      check("layout editor: a plugin card's internal id and subtree are untouched",
+        !!svg && svg.id === "notes" &&
+        card.querySelector("[data-nb-id],[data-nb-slug]") === null &&
+        card.querySelector("text").textContent === "RENDERED");
+      // Outline is rebuilt in the new order with matching hrefs/data-ids.
+      const outlineItems = Array.from($("outline").querySelectorAll(".outline-item"));
+      check("layout editor: the outline lists headings in the new order",
+        outlineItems.length === 4 &&
+        outlineItems.map((li) => li.dataset.id).join(",") ===
+          heads.map((h) => h.id).join(",") &&
+        outlineItems.every((li, i) =>
+          li.querySelector("a").getAttribute("href") === "#" + heads[i].id));
+      check("layout editor: Apply re-arms outline scroll watching on #viewer-scroll",
+        watchCalls.length >= 1 && watchCalls[watchCalls.length - 1] === $("viewer-scroll"));
+      // headingForSlug resolves the first heading in the new order.
+      let scrolled = null;
+      heads[0].scrollIntoView = function () { scrolled = this; };
+      heads[1].scrollIntoView = function () { scrolled = this; };
+      check("layout editor: headingForSlug resolves the first heading in new order",
+        window.NB.viewer.scrollToHeading("notes") === true &&
+        scrolled === heads[0],
+        scrolled ? scrolled.id : "null");
+      const assigned = heads.map((h) => ({
+        text: h.textContent,
+        id: h.id,
+        slug: h.dataset.nbSlug || null,
+        raw: h.getAttribute("data-nb-id"),
+      }));
+      const assignedPluginId = svg ? svg.id : null;
+      window.NB.outline.startWatching = realOutlineWatching;
+      // Save the reordered note and let the normal preview render reproduce
+      // the same DOM: the reassigned heading ids must equal that fresh render.
+      await saveNote();
+      await lyLeave();
+      await tick(120);
+      const freshVc = vcEl();
+      const freshHeads = Array.from(
+        freshVc.querySelectorAll("h1,h2,h3,h4,h5,h6"));
+      const freshAssigned = freshHeads.map((h) => ({
+        text: h.textContent,
+        id: h.id,
+        slug: h.dataset.nbSlug || null,
+        raw: h.getAttribute("data-nb-id"),
+      }));
+      const freshCard = freshVc.querySelector(".mermaid-container");
+      const freshSvg = freshCard && freshCard.querySelector("svg");
+      check("layout editor: reassigned heading ids equal a fresh render",
+        JSON.stringify(freshAssigned) === JSON.stringify(assigned),
+        JSON.stringify(assigned) + " vs " + JSON.stringify(freshAssigned));
+      check("layout editor: a fresh render skips the plugin output the same way",
+        !!freshSvg && freshSvg.id === assignedPluginId &&
+        freshCard.querySelector("[data-nb-id],[data-nb-slug]") === null,
+        "assigned=" + assignedPluginId + " fresh=" +
+        (freshSvg ? freshSvg.id : "no-svg"));
+    }
+    {
+      // Reassigning ids alone must not create a false edit on the next save.
+      await lyEnter("# Notes\n\nPara\n\n## Notes\n\nMore\n");
+      const vc = vcEl();
+      const posts = postFile();
+      window.NB.reassignHeadingIds(vc);
+      check("layout editor: reassignHeadingIds alone does not dirty or write",
+        window.NB.hybrid.isDirty() === false &&
+        window.NB.hybrid.domToMarkdown() ===
+          "# Notes\n\nPara\n\n## Notes\n\nMore\n",
+        JSON.stringify(window.NB.hybrid.domToMarkdown()));
+      await saveNote();
+      check("layout editor: Save after reassignHeadingIds writes nothing",
+        postFile() === posts &&
+        FILES[LY_PATH] === "# Notes\n\nPara\n\n## Notes\n\nMore\n");
+      await lyLeave();
+    }
+    {
+      // An authored heading id is preserved across a reorder.
+      await lyEnter("# A\n\n<h2 id=\"mine\">Mine</h2>\n\nPara\n");
+      const vc = vcEl();
+      ly().open();
+      ly()._select(2);
+      ly().moveRowsToEdge("top");
+      ly()._apply();
+      await tick(20);
+      const mine = vc.querySelector("h2");
+      check("layout editor: an authored heading id stays on data-nb-id",
+        !!mine && mine.id.length > 0 &&
+        mine.getAttribute("data-nb-id") === "mine" &&
+        mine.getAttribute("data-nb-slug") === "mine",
+        mine ? mine.outerHTML : "missing");
+      await lyLeave();
+    }
+
+    {
+      // Esc cancels a live drag without arming the click guard, so the
+      // next Cancel click/Enter is not swallowed.
+      await lyEnter("A\n\nB\n\nC\n");
+      const vc = vcEl();
+      ly().open();
+      const pointerEv = (type, props) => {
+        const ev = new window.Event(type, { bubbles: true, cancelable: true });
+        Object.keys(props).forEach((k) =>
+          Object.defineProperty(ev, k, { value: props[k] }));
+        return ev;
+      };
+      const grip = rowEl(0).querySelector(".ly-grip");
+      grip.dispatchEvent(pointerEv("pointerdown", {
+        pointerId: 7, pointerType: "mouse", button: 0,
+        clientX: 100, clientY: 100,
+      }));
+      const scrollEl = overlay.querySelector(".ly-scroll");
+      scrollEl.dispatchEvent(pointerEv("pointermove", {
+        pointerId: 7, pointerType: "mouse", buttons: 1,
+        clientX: 100, clientY: 130,
+      }));
+      check("layout editor: the simulated drag starts with its marks",
+        rowEl(0).classList.contains("is-dragging") &&
+        window.document.body.classList.contains("nb-ly-drag") &&
+        !!overlay.querySelector(".ly-proxy"),
+        rowEl(0).className);
+      const orderBefore = JSON.stringify(orderIds());
+      pressKey(overlay, "Escape");
+      check("layout editor: Esc cancels the drag and leaves the window open",
+        ly().isOpen() && !rowEl(0).classList.contains("is-dragging") &&
+        !window.document.body.classList.contains("nb-ly-drag") &&
+        !overlay.querySelector(".ly-proxy") &&
+        JSON.stringify(orderIds()) === orderBefore);
+      $("layout-editor-cancel").dispatchEvent(
+        new window.MouseEvent("click", { bubbles: true }));
+      await tick(10);
+      check("layout editor: Cancel after an Esc-cancelled drag is not swallowed",
+        !ly().isOpen() && overlay.hidden);
+      await lyLeave();
+    }
+    // --- stale channels and Apply failure -----------------------------
+    {
+      // MutationObserver: a top-level node replaced (async renderer swap).
+      const vc = await lyEnter("Para\n\n* item\n");
+      ly().open();
+      const replacement = window.document.createElement("div");
+      replacement.className = "mermaid-container";
+      replacement.dataset.mermaid = "ok";
+      replacement.dataset.mermaidSource = "flowchart TD";
+      const original = ly().getState().rows[1].node;
+      original.replaceWith(replacement);
+      await tick(20);
+      check("layout editor AC13: a replaced top-level node turns the window stale",
+        ly().isStale() === true && rows().length === 2);
+      check("layout editor AC13: stale shows the notice, disables Apply and verbs",
+        !notice.hidden &&
+        /This note changed outside the window\./.test(notice.textContent) &&
+        !$("layout-editor-apply").hidden && $("layout-editor-apply").disabled &&
+        !$("layout-editor-cancel").disabled &&
+        $("ly-list").getAttribute("aria-readonly") === "true" &&
+        ["ly-move-up", "ly-move-down", "ly-move-top", "ly-move-bottom"]
+          .every((id) =>
+            $(id).getAttribute("aria-disabled") === "true" &&
+            /\. This note changed outside the window\.$/
+              .test($(id).getAttribute("aria-label")) &&
+            / — This note changed outside the window\.$/.test($(id).title)));
+      check("layout editor AC13: stale status and focus are exact",
+        status() === "This note changed outside the window. Nothing was applied." &&
+        window.document.activeElement === $("layout-editor-cancel"));
+      check("layout editor AC13: verbs refuse in stale and Apply writes nothing",
+        ly().moveRows("down") === false &&
+        ly()._moveBlock(0, 1) === false);
+      $("ly-move-up").dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+      check("layout editor AC13: a stale disabled tool writes the stale cause sentence",
+        status() === "This note changed outside the window.",
+        JSON.stringify(status()));
+      pressKey(overlay, "ArrowDown", { altKey: true });
+      check("layout editor AC13: a stale move chord writes the stale cause sentence",
+        status() === "This note changed outside the window.",
+        JSON.stringify(status()));
+      const posts = postFile();
+      const htmlBefore = vc.innerHTML;
+      ly()._apply();
+      await tick(20);
+      check("layout editor AC13: Apply in stale keeps the window open and writes nothing",
+        ly().isOpen() && ly().isStale() && vc.innerHTML === htmlBefore &&
+        postFile() === posts);
+      // Cancel from stale focuses the first block of the new content.
+      const first = vc.firstElementChild;
+      let focusArgs = null;
+      const realFocusBlock = window.NB.hybrid.focusBlockStart;
+      window.NB.hybrid.focusBlockStart = (el) => {
+        focusArgs = el;
+        return realFocusBlock.call(window.NB.hybrid, el);
+      };
+      ly().cancel();
+      check("layout editor AC13: stale Cancel focuses the first block of the new content",
+        !ly().isOpen() && focusArgs === first);
+      window.NB.hybrid.focusBlockStart = realFocusBlock;
+      await lyLeave();
+    }
+    {
+      // hybrid:rerendered replaces innerHTML.
+      const vc = await lyEnter("A\n\nB\n");
+      ly().open();
+      vc.innerHTML = "<p>A changed</p><p>B changed</p>";
+      window.NB.evt.emit("hybrid:rerendered");
+      await tick(10);
+      check("layout editor AC13: hybrid:rerendered after a re-render marks stale",
+        ly().isStale() === true);
+      ly().cancel();
+      await lyLeave();
+    }
+    {
+      // Content-key drift without a node replacement.
+      const vc = await lyEnter("A\n\nB\n");
+      ly().open();
+      vc.querySelector("p").textContent = "A drifted";
+      check("layout editor AC13: a content-key drift refuses the next verb and goes stale",
+        ly().moveRows("down") === false && ly().isStale() === true);
+      ly().cancel();
+      await lyLeave();
+    }
+    {
+      // hybrid:exited closes cleanly (never stale).
+      const vc = await lyEnter("A\n\nB\n");
+      ly().open();
+      ly()._select(1);
+      ly().moveRows("up");
+      const posts = postFile();
+      window.NB.evt.emit("hybrid:exited");
+      await tick(10);
+      check("layout editor AC13: hybrid:exited closes cleanly without writing",
+        !ly().isOpen() && overlay.hidden && !ly().isStale() &&
+        postFile() === posts && window.document.activeElement === vc);
+      await lyLeave();
+    }
+    {
+      // Path change is stale.
+      const vc = await lyEnter("A\n\nB\n");
+      ly().open();
+      const realGetPath = window.NB.viewer.getPath;
+      window.NB.viewer.getPath = () => "notes/other.md";
+      check("layout editor AC13: a viewer path change refuses the verb and goes stale",
+        ly().moveRows("down") === false && ly().isStale() === true);
+      window.NB.viewer.getPath = realGetPath;
+      ly().cancel();
+      await lyLeave();
+    }
+    {
+      // A renderer mutating inside its own plugin card is not a content
+      // change (key is the fence source) while node identity is kept.
+      __mermaid.failNext = false;
+      __mermaid.nextSvg = '<svg viewBox="0 0 100 50"><text>one</text></svg>';
+      const vc = await lyEnter("Para\n\n```mermaid\nflowchart TD\n  A-->B\n```\n", 120);
+      ly().open();
+      const card = vc.querySelector(".mermaid-container");
+      card.innerHTML = '<svg viewBox="0 0 100 50"><text>repainted</text></svg>';
+      check("layout editor AC13: an in-place plugin repaint is not stale",
+        ly().getState() !== null && ly().moveRows("down") === true &&
+        !ly().isStale());
+      ly().cancel();
+      await lyLeave();
+    }
+    {
+      // A move that throws rolls the HTML back and goes stale.
+      const vc = await lyEnter("# A\n\nB\n\n* c\n");
+      ly().open();
+      const htmlBefore = vc.innerHTML;
+      const realOnChange = window.NB.hybrid.onContentChange;
+      window.NB.hybrid.onContentChange = () => { throw new Error("boom"); };
+      ly()._select(0);
+      ly().moveRowsToEdge("bottom");
+      const posts = postFile();
+      ly()._apply();
+      await tick(20);
+      check("layout editor AC13: a thrown move restores the HTML and goes stale",
+        ly().isOpen() && ly().isStale() === true &&
+        vc.innerHTML === htmlBefore &&
+        $("layout-editor-apply").disabled &&
+        window.document.activeElement === $("layout-editor-cancel") &&
+        status() === "This note changed outside the window. Nothing was applied." &&
+        postFile() === posts);
+      window.NB.hybrid.onContentChange = realOnChange;
+      ly().cancel();
+      await lyLeave();
+    }
+    {
+      // Apply calls onContentChange() last inside the try; a throw from
+      // reassignHeadingIds rolls the HTML back, goes stale and stays clean.
+      await lyEnter("# A\n\nB\n\n* c\n");
+      const vc = vcEl();
+      ly().open();
+      const htmlBefore = vc.innerHTML;
+      const realReassign = window.NB.reassignHeadingIds;
+      let reassignThrows = 1;
+      window.NB.reassignHeadingIds = function (root) {
+        if (reassignThrows-- > 0) throw new Error("reassign boom");
+        return realReassign.call(window.NB, root);
+      };
+      const realOcc = window.NB.hybrid.onContentChange;
+      let occCalls = 0;
+      window.NB.hybrid.onContentChange = function () {
+        occCalls += 1;
+        return realOcc.apply(this, arguments);
+      };
+      ly()._select(0);
+      ly().moveRowsToEdge("bottom");
+      const posts = postFile();
+      ly()._apply();
+      await tick(20);
+      check("layout editor AC13: a reassign throw rolls back and leaves the note clean",
+        ly().isOpen() && ly().isStale() === true &&
+        vc.innerHTML === htmlBefore && occCalls === 0 &&
+        !window.NB.hybrid.isDirty() && postFile() === posts &&
+        $("layout-editor-apply").disabled &&
+        window.document.activeElement === $("layout-editor-cancel") &&
+        status() === "This note changed outside the window. Nothing was applied.",
+        "stale=" + ly().isStale() + " occ=" + occCalls +
+        " dirty=" + window.NB.hybrid.isDirty() +
+        " posts=" + (postFile() - posts));
+      window.NB.reassignHeadingIds = realReassign;
+      window.NB.hybrid.onContentChange = realOcc;
+      ly().cancel();
+      await lyLeave();
+    }
+    {
+      // A throw from outline.build also rolls back cleanly and never calls
+      // onContentChange (it is last in the try).
+      await lyEnter("# A\n\nB\n\n* c\n");
+      const vc = vcEl();
+      ly().open();
+      const htmlBefore = vc.innerHTML;
+      const realBuild = window.NB.outline.build;
+      let buildThrows = 1;
+      let buildCalls = 0;
+      window.NB.outline.build = function (root) {
+        buildCalls += 1;
+        if (buildThrows-- > 0) throw new Error("outline boom");
+        return realBuild.call(window.NB.outline, root);
+      };
+      const realOcc = window.NB.hybrid.onContentChange;
+      let occCalls = 0;
+      window.NB.hybrid.onContentChange = function () {
+        occCalls += 1;
+        return realOcc.apply(this, arguments);
+      };
+      ly()._select(0);
+      ly().moveRowsToEdge("bottom");
+      const posts = postFile();
+      ly()._apply();
+      await tick(20);
+      check("layout editor AC13: an outline throw rolls back and stays clean",
+        ly().isOpen() && ly().isStale() === true &&
+        vc.innerHTML === htmlBefore && occCalls === 0 &&
+        buildCalls >= 2 && !window.NB.hybrid.isDirty() &&
+        postFile() === posts &&
+        $("layout-editor-apply").disabled &&
+        window.document.activeElement === $("layout-editor-cancel"),
+        "stale=" + ly().isStale() + " occ=" + occCalls +
+        " builds=" + buildCalls + " dirty=" + window.NB.hybrid.isDirty() +
+        " posts=" + (postFile() - posts));
+      window.NB.outline.build = realBuild;
+      window.NB.hybrid.onContentChange = realOcc;
+      ly().cancel();
+      await lyLeave();
+    }
+    {
+      // Preflight refusal keeps the window live and changes nothing.
+      const vc = await lyEnter("# A\n\nB\n");
+      ly().open();
+      const realPreflight = window.NB.hybrid.layoutPreflight;
+      window.NB.hybrid.layoutPreflight = () => ({ ok: false, reason: "test" });
+      const htmlBefore = vc.innerHTML;
+      const posts = postFile();
+      ly().moveRows("down");
+      ly()._apply();
+      await tick(20);
+      check("layout editor AC13: a preflight refusal stays open with the exact status",
+        ly().isOpen() && !ly().isStale() && vc.innerHTML === htmlBefore &&
+        status() === "Could not apply — the note was not changed" &&
+        postFile() === posts && !window.NB.hybrid.isDirty());
+      window.NB.hybrid.layoutPreflight = realPreflight;
+      ly().cancel();
+      await lyLeave();
+    }
+
+    // --- write path: byte-preserving permutation cases ---------------
+    {
+      // paragraph/list adjacency: no merge, blank-line separator.
+      await lyEnter("Para one\n\n* a\n* b\n");
+      ly().open();
+      ly()._select(1);
+      ly().moveRowsToEdge("top");
+      ly()._apply();
+      await tick(20);
+      const md = window.NB.hybrid.domToMarkdown();
+      check("layout editor write: paragraph/list reorder keeps exact bytes and a blank line",
+        md === "* a\n* b\n\nPara one\n", JSON.stringify(md));
+      check("layout editor write: the saved render is the intended two-block order",
+        JSON.stringify(tagsOf(md)) === '["UL","P"]', JSON.stringify(tagsOf(md)));
+      await saveNote();
+      check("layout editor write: the file carries the blank-line-separated order",
+        FILES[LY_PATH] === "* a\n* b\n\nPara one\n",
+        JSON.stringify(FILES[LY_PATH]));
+      await lyLeave();
+    }
+    {
+      // setext heading stays setext; paragraph/setext adjacency does not merge.
+      await lyEnter("Body text\n\nTitle\n=====\n");
+      ly().open();
+      check("layout editor write: the setext heading row is a heading",
+        rows().length === 2 && typeOf(1) === "Heading 1");
+      ly()._select(1);
+      ly().moveRowsToEdge("top");
+      ly()._apply();
+      await tick(20);
+      const md = window.NB.hybrid.domToMarkdown();
+      check("layout editor write: a setext heading stays setext when moved",
+        md === "Title\n=====\n\nBody text\n", JSON.stringify(md));
+      check("layout editor write: the setext reorder reloads as H1 then P",
+        JSON.stringify(tagsOf(md)) === '["H1","P"]', JSON.stringify(tagsOf(md)));
+      await lyLeave();
+    }
+    {
+      // `*` bullets, indented code and a fence keep their exact bytes.
+      const source =
+        "* alpha\n* beta\n\nPara middle\n\n    indented code line\n\n```js\nconst x = 1;\n```\n";
+      await lyEnter(source);
+      ly().open();
+      check("layout editor write: the mixed source opens with four rows",
+        rows().length === 4, "rows=" + rows().length);
+      ly()._select(3);
+      ly().moveRowsToEdge("top");
+      ly()._apply();
+      await tick(20);
+      const expected =
+        "```js\nconst x = 1;\n```\n\n* alpha\n* beta\n\nPara middle\n\n    indented code line\n";
+      const md = window.NB.hybrid.domToMarkdown();
+      check("layout editor write: * bullets and indented code keep exact bytes",
+        md === expected, JSON.stringify(md));
+      await saveNote();
+      check("layout editor write: the file matches the expected bytes",
+        FILES[LY_PATH] === expected, JSON.stringify(FILES[LY_PATH]));
+      await lyLeave();
+    }
+    {
+      // Leading gap and EOF shape preserved: no trailing newline.
+      await lyEnter("\n\n# A\n\nB");
+      ly().open();
+      ly()._select(1);
+      ly().moveRowsToEdge("top");
+      ly()._apply();
+      await tick(20);
+      const md = window.NB.hybrid.domToMarkdown();
+      check("layout editor write: leading gap and missing final newline are preserved",
+        md === "\n\nB\n\n# A", JSON.stringify(md));
+      await saveNote();
+      check("layout editor write: the saved EOF shape matches the baseline",
+        FILES[LY_PATH] === "\n\nB\n\n# A", JSON.stringify(FILES[LY_PATH]));
+      await lyLeave();
+    }
+    {
+      // Trailing blank-line run preserved (two newlines).
+      await lyEnter("# A\n\nB\n\n");
+      ly().open();
+      ly()._select(1);
+      ly().moveRowsToEdge("top");
+      ly()._apply();
+      await tick(20);
+      const md = window.NB.hybrid.domToMarkdown();
+      check("layout editor write: a trailing blank-line run is preserved",
+        md === "B\n\n# A\n\n", JSON.stringify(md));
+      await lyLeave();
+    }
+    {
+      // Plugin cards move as nodes with the exact fence source; rendered
+      // SVG text is never written.
+      __mermaid.failNext = false;
+      __mermaid.nextSvg =
+        '<svg viewBox="0 0 100 50"><text>RENDERED</text></svg>';
+      const source =
+        "Intro\n\n```mermaid\nflowchart TD\n  A-->B\n```\n\n" +
+        "```math\nE = mc^2\n```\n\nOutro\n";
+      await lyEnter(source, 120);
+      const vc = vcEl();
+      ly().open();
+      check("layout editor write: plugin cards label Mermaid and Math",
+        labels().join(",") === "Paragraph,Mermaid,Math,Paragraph",
+        labels().join(","));
+      const mCard = ly().getState().rows[1].node;
+      ly()._select(1);
+      ly().moveRowsToEdge("bottom");
+      ly()._apply();
+      await tick(20);
+      check("layout editor write: the plugin card node moved intact",
+        vc.children[3] === mCard &&
+        mCard.classList.contains("mermaid-container"));
+      const expected =
+        "Intro\n\n```math\nE = mc^2\n```\n\nOutro\n\n" +
+        "```mermaid\nflowchart TD\n  A-->B\n```\n";
+      const md = window.NB.hybrid.domToMarkdown();
+      check("layout editor write: plugin cards save their exact fence source",
+        md === expected, JSON.stringify(md));
+      await saveNote();
+      check("layout editor write: the file keeps the fence source exactly",
+        FILES[LY_PATH] === expected, JSON.stringify(FILES[LY_PATH]));
+      await lyLeave();
+    }
+    {
+      // Duplicate identical blocks pair by node identity, keeping each
+      // twin's own source bytes.
+      await lyEnter("* a\n\n- a\n\nTail\n");
+      ly().open();
+      const st = ly().getState();
+      check("layout editor write: duplicate blocks open with distinct source tokens",
+        st.rows.length === 3 &&
+        st.rows[0].sourceRaw === "* a" && st.rows[1].sourceRaw === "- a" &&
+        st.rows[0].savedKey === st.rows[1].savedKey &&
+        st.rows[0].tokenIndex !== st.rows[1].tokenIndex,
+        JSON.stringify(st.rows.map((r) => [r.sourceRaw, r.tokenIndex, r.savedKey])));
+      check("layout editor write: identity tie-break moves the second twin before the first",
+        ly()._moveBlock(1, 0) === true &&
+        JSON.stringify(orderIds()) === "[1,0,2]");
+      ly()._apply();
+      await tick(20);
+      const md = window.NB.hybrid.domToMarkdown();
+      check("layout editor write: each twin keeps its exact source bytes",
+        md === "- a\n\n* a\n\nTail\n", JSON.stringify(md));
+      check("layout editor write: the reload order is the reordered twins",
+        JSON.stringify(tagsOf(md)) === '["UL","UL","P"]',
+        JSON.stringify(tagsOf(md)));
+      await saveNote();
+      check("layout editor write: the file carries the identity-matched twins",
+        FILES[LY_PATH] === "- a\n\n* a\n\nTail\n",
+        JSON.stringify(FILES[LY_PATH]));
+      await lyLeave();
+    }
+    {
+      // Undo restore loses identity; unique keys still save the exact
+      // reordered bytes.
+      const source = "# A\n\n* b\n* c\n\nEnd\n";
+      await lyEnter(source);
+      const vc = vcEl();
+      ly().open();
+      ly()._select(2);
+      ly().moveRowsToEdge("top");
+      ly()._apply();
+      await tick(20);
+      const expected = "End\n\n# A\n\n* b\n* c\n";
+      vc.dispatchEvent(new window.KeyboardEvent("keydown",
+        { key: "z", ctrlKey: true, bubbles: true, cancelable: true }));
+      await tick(20);
+      vc.dispatchEvent(new window.KeyboardEvent("keydown",
+        { key: "z", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
+      await tick(20);
+      const md = window.NB.hybrid.domToMarkdown();
+      check("layout editor write: an innerHTML undo/redo restore still saves exact bytes",
+        md === expected, JSON.stringify(md));
+      await saveNote();
+      check("layout editor write: the restored-nodes file matches the reordered bytes",
+        FILES[LY_PATH] === expected, JSON.stringify(FILES[LY_PATH]));
+      await lyLeave();
+    }
+    {
+      // Duplicate twins after an innerHTML restore with a positionally
+      // identical key sequence fall through to the existing paths: no throw.
+      await lyEnter("* a\n\n- a\n\nTail\n");
+      const vc = vcEl();
+      ly().open();
+      ly()._moveBlock(1, 0);
+      ly()._apply();
+      await tick(20);
+      vc.dispatchEvent(new window.KeyboardEvent("keydown",
+        { key: "z", ctrlKey: true, bubbles: true, cancelable: true }));
+      await tick(20);
+      vc.dispatchEvent(new window.KeyboardEvent("keydown",
+        { key: "z", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
+      await tick(20);
+      let md = null;
+      let thrown = null;
+      try { md = window.NB.hybrid.domToMarkdown(); }
+      catch (err) { thrown = err; }
+      check("layout editor write: a positionally identical duplicate save does not throw",
+        !thrown && md === "* a\n\n- a\n\nTail\n",
+        thrown ? thrown.name + ":" + thrown.reason : JSON.stringify(md));
+      const posts = postFile();
+      await window.NB.hybrid.save();
+      await tick(40);
+      check("layout editor write: the unchanged twin bytes stay and no POST is issued",
+        postFile() === posts && FILES[LY_PATH] === "* a\n\n- a\n\nTail\n",
+        "posts=" + (postFile() - posts) + " file=" +
+        JSON.stringify(FILES[LY_PATH]));
+      await lyLeave();
+    }
+    {
+      // A non-reorder duplicate edit after an innerHTML restore succeeds and
+      // writes through the existing same-count splice path.
+      await lyEnter("Same\n\nSame\n\nTail\n");
+      const vc = vcEl();
+      ly().open();
+      ly()._select(0);
+      ly().moveRows("down");
+      ly()._apply();
+      await tick(20);
+      vc.dispatchEvent(new window.KeyboardEvent("keydown",
+        { key: "z", ctrlKey: true, bubbles: true, cancelable: true }));
+      await tick(20);
+      vc.dispatchEvent(new window.KeyboardEvent("keydown",
+        { key: "z", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
+      await tick(20);
+      Array.from(vc.querySelectorAll("p")).slice(0, 2).forEach((p) => {
+        p.textContent = "Edited";
+      });
+      window.NB.hybrid.onContentChange({ alreadyDirty: true });
+      let md = null;
+      let thrown = null;
+      try { md = window.NB.hybrid.domToMarkdown(); }
+      catch (err) { thrown = err; }
+      check("layout editor write: a duplicate non-reorder edit saves without throwing",
+        !thrown && typeof md === "string" &&
+        md.indexOf("Edited") !== -1 && md.indexOf("<p") === -1,
+        thrown ? thrown.name + ":" + thrown.reason : JSON.stringify(md));
+      const posts = postFile();
+      await saveNote();
+      check("layout editor write: the duplicate edit writes sensible Markdown bytes",
+        postFile() - posts === 1 && FILES[LY_PATH] === md &&
+        FILES[LY_PATH] === "Edited\n\nEdited\n\nTail\n" &&
+        JSON.stringify(tagsOf(FILES[LY_PATH])) === '["P","P","P"]',
+        "posts=" + (postFile() - posts) + " file=" +
+        JSON.stringify(FILES[LY_PATH]));
+      await lyLeave();
+    }
+    {
+      // A genuine reorder of duplicate twins that cannot be paired by
+      // identity after an innerHTML restore must refuse and write nothing.
+      await lyEnter("* a\n\n- a\n\nTail\n");
+      const vc = vcEl();
+      ly().open();
+      ly()._select(2);
+      ly().moveRowsToEdge("top");
+      ly()._apply();
+      await tick(20);
+      vc.dispatchEvent(new window.KeyboardEvent("keydown",
+        { key: "z", ctrlKey: true, bubbles: true, cancelable: true }));
+      await tick(20);
+      vc.dispatchEvent(new window.KeyboardEvent("keydown",
+        { key: "z", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
+      await tick(20);
+      let thrown = null;
+      try { window.NB.hybrid.domToMarkdown(); }
+      catch (err) { thrown = err; }
+      check("layout editor write: an ambiguous duplicate reorder throws TopLevelReorderError",
+        !!thrown && thrown.name === "TopLevelReorderError" &&
+        thrown.reason === "duplicate-ambiguous",
+        thrown ? thrown.name + ":" + thrown.reason : "no throw");
+      const posts = postFile();
+      const before = FILES[LY_PATH];
+      await window.NB.hybrid.save();
+      await tick(40);
+      check("layout editor write: a refused duplicate reorder writes nothing",
+        postFile() === posts && FILES[LY_PATH] === before,
+        "posts=" + (postFile() - posts) + " file=" +
+        JSON.stringify(FILES[LY_PATH]));
+      await lyLeave();
+    }
+    {
+      // Duplicate-key blocks with no identity tie-break refuse at entry.
+      await lyLeave();
+      const dupSource = "* a\n\n- a\n\nTail\n";
+      FILES[LY_PATH] = dupSource;
+      MTIMES[LY_PATH] = 1;
+      if (window.NB.tabs.isOpen(LY_PATH)) window.NB.viewer.close(LY_PATH);
+      await window.NB.tabs.open(LY_PATH);
+      await tick(20);
+      const vc = vcEl();
+      const caret = window.document.createElement("p");
+      caret.setAttribute("data-hybrid-caret", "1");
+      vc.appendChild(caret);
+      await window.NB.hybrid.enter();
+      await tick(20);
+      check("layout editor AC14: duplicates with blockHashes null refuse source-shape",
+        ly().open() === false && !ly().isOpen() && overlay.hidden &&
+        ly().entryReason() === "This note can't be reordered safely." &&
+        btn.getAttribute("aria-disabled") === "true" &&
+        btn.getAttribute("aria-label") ===
+          "Edit layout. This note can't be reordered safely." &&
+        btn.title === "Edit layout — This note can't be reordered safely.");
+      openMenuOn(vc.querySelector("p"));
+      await tick(5);
+      const dupItem = menuBtn("Edit layout…");
+      check("layout editor AC14: the duplicate-refusal menu item is disabled with the reason",
+        !!dupItem && dupItem.disabled &&
+        dupItem.title === "This note can't be reordered safely.");
+      window.NB.menu.close();
+      const dupPosts = postFile();
+      await saveNote();
+      check("layout editor AC14: the duplicate-refusal note keeps its bytes",
+        postFile() === dupPosts && FILES[LY_PATH] === dupSource);
+      await lyLeave();
+    }
+    {
+      // Stale blockHashes (innerHTML restore with duplicate keys) also
+      // refuses at entry rather than opening onto an unappliable window.
+      await lyEnter("* a\n\n- a\n\nTail\n");
+      const vc = vcEl();
+      ly().open();
+      ly()._select(0);
+      ly().moveRows("down");
+      ly()._apply();
+      await tick(20);
+      vc.dispatchEvent(new window.KeyboardEvent("keydown",
+        { key: "z", ctrlKey: true, bubbles: true, cancelable: true }));
+      await tick(20);
+      vc.dispatchEvent(new window.KeyboardEvent("keydown",
+        { key: "z", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
+      await tick(20);
+      check("layout editor AC14: duplicates with stale identity refuse at open",
+        ly().open() === false && !ly().isOpen() &&
+        ly().entryReason() === "This note can't be reordered safely.",
+        "entry=" + ly().entryReason());
+      await lyLeave();
+    }
+    {
+      // An edited-then-moved block with blockHashes null still writes
+      // through the permutation branch, keeping untouched block bytes.
+      await lyLeave();
+      FILES[LY_PATH] = "# Keep\n\n* stable\n\nEdit me\n";
+      MTIMES[LY_PATH] = 1;
+      if (window.NB.tabs.isOpen(LY_PATH)) window.NB.viewer.close(LY_PATH);
+      await window.NB.tabs.open(LY_PATH);
+      await tick(20);
+      const vc = vcEl();
+      const caret = window.document.createElement("p");
+      caret.setAttribute("data-hybrid-caret", "1");
+      vc.appendChild(caret);
+      await window.NB.hybrid.enter();
+      await tick(20);
+      const editP = Array.from(vc.querySelectorAll("p"))
+        .find((p) => p.textContent === "Edit me");
+      editP.textContent = "Edited";
+      window.NB.hybrid.onContentChange({ alreadyDirty: true });
+      check("layout editor: edited note with blockHashes null still opens",
+        ly().open() === true && rows().length === 3,
+        "entry=" + ly().entryReason());
+      const editedRow = ly().getState().rows.find((r) => r.summary === "Edited");
+      check("layout editor: the edited row carries no token at open",
+        !!editedRow && editedRow.tokenIndex === null);
+      ly()._select(editedRow.id);
+      ly().moveRowsToEdge("top");
+      ly()._apply();
+      await tick(20);
+      const md = window.NB.hybrid.domToMarkdown();
+      const expectedNull = "Edited\n\n# Keep\n\n* stable\n";
+      check("layout editor write: null blockHashes uses the permutation path",
+        md === expectedNull, JSON.stringify(md));
+      await saveNote();
+      check("layout editor write: the null-blockHashes file keeps untouched bytes",
+        FILES[LY_PATH] === expectedNull, JSON.stringify(FILES[LY_PATH]));
+      await lyLeave();
+    }
+    {
+      // Order change plus an unsaved edit: untouched blocks keep bytes,
+      // the edited block writes its live text.
+      await lyEnter("# A\n\n* keep\n* bytes\n\nEdit me\n");
+      const vc = vcEl();
+      const editP = vc.querySelector("p:last-of-type");
+      editP.textContent = "Edited text";
+      vc.dispatchEvent(new window.Event("input", { bubbles: true }));
+      ly().open();
+      ly()._select(0);
+      ly().moveRowsToEdge("bottom");
+      ly()._apply();
+      await tick(20);
+      const md = window.NB.hybrid.domToMarkdown();
+      check("layout editor write: order + edit writes the live text and keeps bytes",
+        md === "* keep\n* bytes\n\nEdited text\n\n# A\n",
+        JSON.stringify(md));
+      await saveNote();
+      check("layout editor write: the file carries the edited reordered note",
+        FILES[LY_PATH] === "* keep\n* bytes\n\nEdited text\n\n# A\n",
+        JSON.stringify(FILES[LY_PATH]));
+      await lyLeave();
+    }
+    {
+      // A link-reference definition inside a block's own raw travels with it.
+      await lyEnter("```md\n[ref]: http://example.com\n```\n\nPara\n");
+      ly().open();
+      check("layout editor write: a fence containing a definition is one reorderable row",
+        ly().getState() !== null && rows().length === 2 &&
+        typeOf(0) === "Code block · md");
+      ly()._select(1);
+      ly().moveRowsToEdge("top");
+      ly()._apply();
+      await tick(20);
+      const md = window.NB.hybrid.domToMarkdown();
+      check("layout editor write: a definition inside a block travels untouched",
+        md === "Para\n\n```md\n[ref]: http://example.com\n```\n",
+        JSON.stringify(md));
+      await lyLeave();
+    }
+
+    // Clean up the fixture tab.
+    await lyLeave();
+    if (window.NB.tabs.isOpen(LY_PATH)) window.NB.tabs.close(LY_PATH, { force: true });
+    delete FILES[LY_PATH];
+    delete MTIMES[LY_PATH];
+  }
+
   console.log("== hybrid: edit bar table + list actions, clipboard ==");
   // The table/list reorder paths above call hybrid's exported helpers.
   // The edit bar is a second caller: its [data-act] entries route through
@@ -43373,11 +45407,11 @@ function typeKey(target, text, key) {
         const bars = count(/\{%\s*call\s+edit_bar\(/g);
         const footers = count(/\{\{\s*edit_footer\(/g);
         check("designer: index.html calls each edit-window macro once per window",
-          headers === 4 && bars === 4 && footers === 4,
+          headers === 5 && bars === 5 && footers === 5,
           "header=" + headers + " bar=" + bars + " footer=" + footers);
         check("designer: each edit_bar is a {% call %} so the caller content is used",
           !/\{\{\s*edit_bar\s*\(/.test(idxHtml) &&
-          ["table-editor", "designer", "dw", "list-editor"].every(
+          ["table-editor", "designer", "dw", "list-editor", "layout-editor"].every(
             (p) => idxHtml.indexOf('{% call edit_bar("' + p + '") %}') !== -1),
           "bare=" + (idxHtml.match(/\{\{\s*edit_bar\s*\(/g) || []).length);
       }
@@ -43429,7 +45463,8 @@ function typeKey(target, text, key) {
       // mirror that order or they test a bar the browser never renders.
       {
         const bars = ["#table-editor-overlay", "#designer-overlay",
-          "#dw-designer-overlay", "#list-editor-overlay"].map((sel) => {
+          "#dw-designer-overlay", "#list-editor-overlay",
+          "#layout-editor-overlay"].map((sel) => {
           const bar = window.document.querySelector(sel + " .edit-bar");
           if (!bar) return null;
           const history = bar.querySelector(".edit-bar-history");

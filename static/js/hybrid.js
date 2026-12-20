@@ -46,6 +46,7 @@
   const saveBtn        = document.getElementById("save-btn");
   const closeEditBtn   = document.getElementById("close-edit-btn");
   const debugBtn       = document.getElementById("hybrid-debug-btn");
+  const layoutBtn      = document.getElementById("layout-editor-btn");
   const debugPane      = document.getElementById("hybrid-debug-pane");
   const debugSource    = document.getElementById("hybrid-debug-source");
   const topbar         = document.getElementById("topbar");
@@ -323,6 +324,33 @@
   // serializable (Q21) and the wrapper must not be written as HTML.
   const ENGINE_SPAN_STYLE_RE = /(?:^|;)\s*(?:font-size|font-weight)\s*:/i;
   const ENGINE_SPAN_ATTR = "data-hybrid-engine-span";
+  /* --- layout editor write path ------------------------------------ */
+  // The layout editor reorders top-level blocks; its refusal is a typed
+  // error so every domToMarkdown() caller aborts instead of falling back
+  // to the whole-DOM serializer.
+  class TopLevelReorderError extends Error {
+    constructor(reason) {
+      super("Top-level reorder refused: " + (reason || "unknown"));
+      this.name = "TopLevelReorderError";
+      this.reason = reason || "";
+    }
+  }
+
+  const LAYOUT_ZERO_WIDTH = /\u200B/g;
+  const LAYOUT_SPACE_RUN = /\s+/g;
+  const LAYOUT_STRIP_SELECTOR =
+    "ul,ol,input,[contenteditable=\"false\"],.code-copy-btn,.hybrid-lang-pill";
+  const LAYOUT_PLUGIN_LABELS = {
+    mermaid: "Mermaid",
+    math: "Math",
+    katex: "Math",
+    dot: "Graphviz",
+    graphviz: "Graphviz",
+    wavedrom: "WaveDrom",
+    svg: "SVG",
+    "html-live": "Live HTML",
+  };
+
   // Renderer identity, derived from the blocks registry so a new renderer
   // is covered by construction. The registry keys it on the renderer's
   // marker attribute, not its class, so authored HTML with the same class
@@ -395,6 +423,8 @@
   // splice cannot emit a newly added one; a changed count fails the
   // splice closed to the whole-DOM serializer.
   let rootAuxBaseline = 0;
+  // Cached saved-key split of sourceBlocks for the layout write path.
+  let layoutBaselineCache = null;
   // The rule press awaiting its mouseup decision: {hr, y, shiftKey}
   // or null. A press on a rule must not preventDefault (that
   // would cancel the browser's drag-selection); it is repaired with
@@ -1959,9 +1989,21 @@
     // Only a live hybrid session has a meaningful baseline. Outside one
     // (preview mode, after exit), domToMarkdown is the whole-DOM
     // serializer it has always been.
-    if (!active || !sourceBlocks || !blockHashes) return null;
+    if (!active || !sourceBlocks) return null;
     if (rootAuxCount() !== rootAuxBaseline) return null;
     const els = topLevelElements();
+    // A top-level permutation has its own byte-preserving branch. It is
+    // gated only on the source shape, never on blockHashes or the live
+    // order matching the baseline; a non-move keeps every existing path.
+    if (isReorderableSource()) {
+      const perm = permutationCandidate(els);
+      if (perm.status === "reorder") {
+        if (!perm.ok) throw new TopLevelReorderError(perm.reason);
+        return perm.markdown;
+      }
+      if (perm.unchanged) return sessionSource;
+    }
+    if (!blockHashes) return null;
     const baseKeys = blockHashes.map((p) => p.key);
     const curKeys = els.map(changeKeyForElement);
     // A structural change (element count differs) is handled by the
@@ -2202,6 +2244,591 @@
     return md;
   }
 
+  /* --- layout editor: permutation branch and baseline --------------- */
+
+  /* True when the saved source has the shape the permutation branch can
+   * rewrite safely: only element tokens that render exactly one element
+   * and blank-line `space` tokens. A link-reference definition, an HTML
+   * comment or a multi-element raw-HTML token refuses; aux drift refuses. */
+  function isReorderableSource() {
+    if (!active || !sourceBlocks) return false;
+    if (rootAuxCount() !== rootAuxBaseline) return false;
+    for (const tok of sourceBlocks) {
+      if (!tok) return false;
+      if (tok.type === "space") continue;
+      if (tok.type === "def") return false;
+      if (tokenElementCount(tok) !== 1) return false;
+    }
+    return true;
+  }
+
+  /* The saved key of one element token's raw bytes: parsed with marked in
+   * a detached root, normalized like a saved render, and keyed with the
+   * same savedElementKey the render check uses. Null when the raw does
+   * not parse to exactly one element. */
+  function savedTokenKey(raw) {
+    if (!window.marked || !raw) return null;
+    const holder = document.createElement("div");
+    try {
+      holder.innerHTML = window.marked.parse(raw, { gfm: true, breaks: false });
+    } catch (_) { return null; }
+    normalizeForComparison(holder);
+    normalizePluginForCompare(holder);
+    let only = null;
+    let count = 0;
+    for (const child of holder.children) {
+      only = child;
+      count += 1;
+    }
+    if (count !== 1) return null;
+    return savedElementKey(only);
+  }
+
+  /* Split the baseline source into element-token entries. Cached per
+   * sourceBlocks array because the token raws and their keys do not
+   * change until the baseline is re-seated. */
+  function collectLayoutBaseline() {
+    if (!sourceBlocks) return { ok: false, reason: "source-shape" };
+    let data = layoutBaselineCache;
+    if (!data || data.blocks !== sourceBlocks) {
+      const tokens = sourceBlocks;
+      const entries = [];
+      let leadingGap = "";
+      let firstTok = -1;
+      let lastTok = -1;
+      for (let ti = 0; ti < tokens.length; ti++) {
+        const tok = tokens[ti];
+        if (!tok) return { ok: false, reason: "source-shape" };
+        if (tok.type === "space") continue;
+        if (tok.type === "def") return { ok: false, reason: "source-shape" };
+        if (tokenElementCount(tok) !== 1) {
+          return { ok: false, reason: "source-shape" };
+        }
+        if (firstTok < 0) {
+          firstTok = ti;
+          leadingGap = tokens.slice(0, ti).map((t) => t.raw || "").join("");
+        }
+        const raw = tok.raw || "";
+        if (!raw) return { ok: false, reason: "source-shape" };
+        const core = raw.replace(/\n+$/, "");
+        const tail = raw.slice(core.length);
+        const savedKey = savedTokenKey(raw);
+        if (savedKey == null) return { ok: false, reason: "source-shape" };
+        entries.push({
+          tokenIndex: ti, raw: raw, core: core, tail: tail, savedKey: savedKey,
+        });
+        lastTok = ti;
+      }
+      if (firstTok < 0) {
+        leadingGap = tokens.map((t) => t.raw || "").join("");
+      }
+      let eofSuffix = "";
+      if (lastTok >= 0) {
+        const lastEntry = entries[entries.length - 1];
+        eofSuffix = lastEntry.tail +
+          tokens.slice(lastTok + 1).map((t) => t.raw || "").join("");
+      }
+      const seenKeys = new Set();
+      let hasDuplicateKeys = false;
+      for (const entry of entries) {
+        if (seenKeys.has(entry.savedKey)) { hasDuplicateKeys = true; break; }
+        seenKeys.add(entry.savedKey);
+      }
+      data = {
+        blocks: tokens,
+        entries: entries,
+        leadingGap: leadingGap,
+        eofSuffix: eofSuffix,
+        hasDuplicateKeys: hasDuplicateKeys,
+      };
+      layoutBaselineCache = data;
+    }
+    const elByToken = new Map();
+    if (blockHashes) {
+      for (const pair of blockHashes) {
+        if (pair && pair.tokenIndex != null) {
+          elByToken.set(pair.tokenIndex, pair.el || null);
+        }
+      }
+    }
+    return {
+      ok: true,
+      entries: data.entries.map((entry) => ({
+        tokenIndex: entry.tokenIndex,
+        raw: entry.raw,
+        core: entry.core,
+        tail: entry.tail,
+        savedKey: entry.savedKey,
+        el: elByToken.get(entry.tokenIndex) || null,
+      })),
+      leadingGap: data.leadingGap,
+      eofSuffix: data.eofSuffix,
+      hasDuplicateKeys: data.hasDuplicateKeys,
+    };
+  }
+
+  /* A top-level element that writes no bytes: an empty caret placeholder
+   * or an empty zero-byte <p>/<div>. Not a row; filtered from the
+   * candidate and the intended render signature. */
+  function isLayoutArtifactNode(el) {
+    if (!el || el.nodeType !== Node.ELEMENT_NODE) return false;
+    if (el.hasAttribute(CARET_P_ATTR) && isEmptyCaretParagraph(el)) return true;
+    return isZeroByteTopBlock(el);
+  }
+
+  function filterLayoutBlocks(nodes) {
+    const out = [];
+    for (const el of nodes || []) {
+      if (!el || el.nodeType !== Node.ELEMENT_NODE) continue;
+      if (isLayoutArtifactNode(el)) continue;
+      out.push(el);
+    }
+    return out;
+  }
+
+  /* Match live elements to baseline element-token entries by content key.
+   * Unique keys pair by key; duplicate keys pair by node identity through
+   * blockHashes. Unmatched live elements sharing a node with an unmatched
+   * baseline entry are edited blocks. A duplicate group the identity
+   * cannot resolve is ambiguous (strict) or left unpaired (permissive,
+   * the baseline row model). */
+  function matchBlocks(baseEntries, curEls, curKeys, opts) {
+    const strict = !opts || opts.strict !== false;
+    const editedByNode = !opts || opts.editedByNode !== false;
+    const baseByKey = new Map();
+    const curByKey = new Map();
+    for (let i = 0; i < baseEntries.length; i++) {
+      const k = baseEntries[i].savedKey;
+      if (!baseByKey.has(k)) baseByKey.set(k, []);
+      baseByKey.get(k).push(i);
+    }
+    for (let j = 0; j < curKeys.length; j++) {
+      const k = curKeys[j];
+      if (!curByKey.has(k)) curByKey.set(k, []);
+      curByKey.get(k).push(j);
+    }
+    const pairOfCur = new Array(curEls.length).fill(-1);
+    const usedBase = new Array(baseEntries.length).fill(false);
+
+    // 1. Keys present once on each side pair by key.
+    for (const [key, curList] of curByKey) {
+      const baseList = baseByKey.get(key) || [];
+      if (curList.length === 1 && baseList.length === 1) {
+        pairOfCur[curList[0]] = baseList[0];
+        usedBase[baseList[0]] = true;
+      }
+    }
+
+    // 2. Duplicate-key groups pair by node identity.
+    const keys = new Set();
+    for (const k of baseByKey.keys()) keys.add(k);
+    for (const k of curByKey.keys()) keys.add(k);
+    for (const key of keys) {
+      const baseList = (baseByKey.get(key) || []).filter((i) => !usedBase[i]);
+      const curList = (curByKey.get(key) || []).filter((j) => pairOfCur[j] < 0);
+      if (!baseList.length && !curList.length) continue;
+      if (!baseList.length || !curList.length) continue;
+      if (baseList.length === 1 && curList.length === 1) {
+        pairOfCur[curList[0]] = baseList[0];
+        usedBase[baseList[0]] = true;
+        continue;
+      }
+      if (!blockHashes) {
+        if (strict) return { ok: false, reason: "duplicate-ambiguous" };
+        continue;
+      }
+      let pairs = 0;
+      for (const j of curList) {
+        const curEl = curEls[j];
+        for (const i of baseList) {
+          if (usedBase[i]) continue;
+          const baseEl = baseEntries[i].el;
+          if (baseEl && baseEl === curEl) {
+            pairOfCur[j] = i;
+            usedBase[i] = true;
+            pairs += 1;
+            break;
+          }
+        }
+      }
+      const need = Math.min(baseList.length, curList.length);
+      if (pairs < need && strict) {
+        return { ok: false, reason: "duplicate-ambiguous" };
+      }
+    }
+
+    // 3. An unmatched live element sharing a node with an unmatched
+    // baseline entry is that block after an edit. The row model leaves
+    // it unpaired (it carries no token); the write path pairs it so its
+    // token index still counts for moved.
+    if (editedByNode) {
+      const baseByEl = new Map();
+      for (let i = 0; i < baseEntries.length; i++) {
+        if (usedBase[i]) continue;
+        const baseEl = baseEntries[i].el;
+        if (baseEl && !baseByEl.has(baseEl)) baseByEl.set(baseEl, i);
+      }
+      for (let j = 0; j < curEls.length; j++) {
+        if (pairOfCur[j] >= 0) continue;
+        const i = baseByEl.get(curEls[j]);
+        if (i !== undefined && !usedBase[i]) {
+          pairOfCur[j] = i;
+          usedBase[i] = true;
+        }
+      }
+    }
+
+    const pairedBase = [];
+    for (let j = 0; j < pairOfCur.length; j++) {
+      if (pairOfCur[j] >= 0) pairedBase.push(pairOfCur[j]);
+    }
+    let moved = false;
+    for (let k = 1; k < pairedBase.length; k++) {
+      if (pairedBase[k] <= pairedBase[k - 1]) { moved = true; break; }
+    }
+    return { ok: true, pairs: pairOfCur, moved: moved };
+  }
+
+  /* Build and verify the reordered Markdown for an ordered set of live
+   * blocks. The candidate keeps every unchanged block's exact bytes, uses
+   * one blank-line separator for every adjacency, and preserves the
+   * baseline's leading gap and EOF shape. */
+  function assembleLayoutCandidate(base, filtered, match, curKeys) {
+    const pieces = [];
+    for (let j = 0; j < filtered.length; j++) {
+      const bi = match.pairs[j];
+      if (bi >= 0) {
+        const entry = base.entries[bi];
+        if (curKeys[j] === entry.savedKey) {
+          pieces.push(entry.core);
+        } else {
+          pieces.push(
+            serializeEditedElement(filtered[j]).replace(BLANK_LINE_TRIM_RE, ""));
+        }
+      } else {
+        pieces.push(
+          serializeEditedElement(filtered[j]).replace(BLANK_LINE_TRIM_RE, ""));
+      }
+    }
+    const md = base.leadingGap + pieces.join(SEGMENT_SEPARATOR) + base.eofSuffix;
+    const check = verifySavedRender(md, curKeys);
+    if (!check.match) return { ok: false, reason: "render-mismatch" };
+    return { ok: true, markdown: md };
+  }
+
+  /* True when the preserved node identity maps a live top-level block to
+   * a different baseline index than its current position: duplicate twin
+   * blocks can swap without changing the positional key sequence. */
+  function hasIdentityReorder(base, filtered) {
+    if (!blockHashes) return false;
+    const baseIndexByEl = new Map();
+    for (let i = 0; i < base.entries.length; i++) {
+      const el = base.entries[i].el;
+      if (el) baseIndexByEl.set(el, i);
+    }
+    if (!baseIndexByEl.size) return false;
+    for (let j = 0; j < filtered.length; j++) {
+      const bi = baseIndexByEl.get(filtered[j]);
+      if (bi !== undefined && bi !== j) return true;
+    }
+    return false;
+  }
+
+  /* The permutation branch: `none` lets every existing splice path run
+   * unchanged; `reorder` carries the candidate or a refusal reason. */
+  function permutationCandidate(orderedEls) {
+    if (!isReorderableSource()) return { status: "none" };
+    const base = collectLayoutBaseline();
+    if (!base.ok) return { status: "none" };
+    const filtered = filterLayoutBlocks(orderedEls);
+    const curKeys = filtered.map(liveElementKey);
+    const baseKeys = base.entries.map((entry) => entry.savedKey);
+    const keysEqualPositionally = curKeys.length === baseKeys.length &&
+      curKeys.every((key, i) => key === baseKeys[i]);
+    // A positional key match is a non-reorder save: let the existing paths
+    // run unchanged, even when duplicate keys have no usable identity.
+    // Preserved identity can still show duplicate twins swapped.
+    if (keysEqualPositionally && !hasIdentityReorder(base, filtered)) {
+      return { status: "none", unchanged: true };
+    }
+    const match = matchBlocks(base.entries, filtered, curKeys, { strict: true });
+    if (!match.ok) {
+      return { status: "reorder", ok: false, reason: match.reason };
+    }
+    const moved = match.moved ||
+      (!blockHashes && !keysEqualPositionally);
+    if (!moved) return { status: "none" };
+    const built = assembleLayoutCandidate(base, filtered, match, curKeys);
+    if (!built.ok) {
+      return { status: "reorder", ok: false, reason: built.reason };
+    }
+    return { status: "reorder", ok: true, markdown: built.markdown };
+  }
+
+  /* Pure Apply-time preflight: build and verify the candidate for the
+   * target node order without mutating the DOM. */
+  function layoutPreflight(orderedNodes) {
+    if (!isReorderableSource()) return { ok: false, reason: "source-shape" };
+    const base = collectLayoutBaseline();
+    if (!base.ok) {
+      return { ok: false, reason: base.reason || "source-shape" };
+    }
+    const nodes = Array.isArray(orderedNodes) ? orderedNodes : [];
+    const filtered = filterLayoutBlocks(nodes);
+    const curKeys = filtered.map(liveElementKey);
+    const match = matchBlocks(base.entries, filtered, curKeys, { strict: true });
+    if (!match.ok) return { ok: false, reason: match.reason };
+    const built = assembleLayoutCandidate(base, filtered, match, curKeys);
+    if (!built.ok) return { ok: false, reason: built.reason };
+    return { ok: true };
+  }
+
+  function layoutCollapse(text) {
+    return String(text || "")
+      .replace(LAYOUT_ZERO_WIDTH, "")
+      .replace(LAYOUT_SPACE_RUN, " ")
+      .trim();
+  }
+
+  function layoutOwnText(node) {
+    if (!node) return "";
+    const clone = node.cloneNode(true);
+    clone.querySelectorAll(LAYOUT_STRIP_SELECTOR).forEach((n) => n.remove());
+    clone.querySelectorAll("br").forEach((br) => {
+      br.replaceWith(document.createTextNode(" "));
+    });
+    return layoutCollapse(clone.textContent || "");
+  }
+
+  function layoutFirstSourceLine(text) {
+    const lines = String(text || "")
+      .replace(LAYOUT_ZERO_WIDTH, "").split(/\r?\n/);
+    for (const line of lines) {
+      const collapsed = line.replace(LAYOUT_SPACE_RUN, " ").trim();
+      if (collapsed) return collapsed;
+    }
+    return "";
+  }
+
+  function layoutIsImageBlock(el) {
+    if (el.tagName === "IMG") return true;
+    if (el.tagName !== "P") return false;
+    if ((el.textContent || "").trim()) return false;
+    const kids = el.children;
+    return kids.length === 1 && kids[0].tagName === "IMG";
+  }
+
+  function layoutHasTaskItem(el) {
+    if (el.tagName !== "UL") return false;
+    for (const child of el.children) {
+      if (child.tagName !== "LI") continue;
+      if (taskCheckboxOf(child)) return true;
+    }
+    return false;
+  }
+
+  function layoutTypeInfo(el, plugin) {
+    if (plugin) {
+      const fence = String(plugin.fence || "").toLowerCase();
+      const label = LAYOUT_PLUGIN_LABELS[fence] ||
+        plugin.fence || "Block";
+      return { kind: "plugin", level: 0, typeLabel: label };
+    }
+    const tag = el.tagName;
+    if (HEADING_TAG_RE.test(tag)) {
+      const level = Number(tag.slice(1));
+      return { kind: "heading", level: level, typeLabel: "Heading " + level };
+    }
+    if (layoutIsImageBlock(el)) {
+      return {
+        kind: tag === "P" ? "paragraph" : "other",
+        level: 0,
+        typeLabel: "Image",
+      };
+    }
+    if (tag === "P" ||
+        (tag === "DIV" && !el.hasAttribute(RAW_HTML_ATTR) &&
+         !(el.matches && el.matches(RULE_WRAPPER_SELECTOR)))) {
+      return { kind: "paragraph", level: 0, typeLabel: "Paragraph" };
+    }
+    if (tag === "UL") {
+      return {
+        kind: "list",
+        level: 0,
+        typeLabel: layoutHasTaskItem(el) ? "Task list" : "Bulleted list",
+      };
+    }
+    if (tag === "OL") {
+      return { kind: "list", level: 0, typeLabel: "Numbered list" };
+    }
+    if (tag === "PRE") {
+      const lang = el.getAttribute(LANG_ATTR) || "";
+      return {
+        kind: "code",
+        level: 0,
+        typeLabel: "Code block" + (lang ? " · " + lang : ""),
+      };
+    }
+    if (tag === "TABLE") {
+      return { kind: "table", level: 0, typeLabel: "Table" };
+    }
+    if (tag === "BLOCKQUOTE") {
+      return { kind: "quote", level: 0, typeLabel: "Quote" };
+    }
+    if (tag === "HR" || (el.matches && el.matches(RULE_WRAPPER_SELECTOR))) {
+      return { kind: "rule", level: 0, typeLabel: "Rule" };
+    }
+    if (tag === "FIGURE") {
+      return { kind: "figure", level: 0, typeLabel: "Figure" };
+    }
+    if (el.hasAttribute(RAW_HTML_ATTR)) {
+      return { kind: "raw-html", level: 0, typeLabel: "Raw HTML" };
+    }
+    return { kind: "other", level: 0, typeLabel: "Block" };
+  }
+
+  function layoutSummaryInfo(el, kind, typeLabel, plugin) {
+    const set = (text, placeholder) => {
+      if (text) return { summary: text, summaryEmpty: false };
+      return { summary: placeholder, summaryEmpty: true };
+    };
+    if (kind === "plugin") {
+      return set(layoutFirstSourceLine(plugin ? plugin.source : ""), "No source");
+    }
+    if (kind === "heading") {
+      return set(layoutOwnText(el), "Empty heading");
+    }
+    if (kind === "paragraph") {
+      if (typeLabel === "Image") {
+        const img = el.tagName === "IMG" ? el : el.querySelector("img");
+        const alt = img ? (img.getAttribute("alt") || "") : "";
+        return set(layoutCollapse(alt), "No alt text");
+      }
+      return set(layoutOwnText(el), "Empty paragraph");
+    }
+    if (kind === "list") {
+      let text = "";
+      for (const child of el.children) {
+        if (child.tagName !== "LI") continue;
+        const own = layoutOwnText(child);
+        if (own) { text = own; break; }
+      }
+      return set(text, "Empty list");
+    }
+    if (kind === "quote") {
+      return set(layoutOwnText(el), "Empty quote");
+    }
+    if (kind === "table") {
+      const row = el.rows ? el.rows[0] : el.querySelector("tr");
+      let text = "";
+      if (row) {
+        const cells = row.cells ? Array.from(row.cells)
+          : Array.from(row.children);
+        text = layoutCollapse(
+          cells.map((c) => layoutCollapse(c.textContent || ""))
+            .filter(Boolean).join(" · "));
+      }
+      return set(text, "Empty table");
+    }
+    if (kind === "code") {
+      const code = el.querySelector("code") || el;
+      return set(layoutFirstSourceLine(code.textContent || ""),
+        "Empty code block");
+    }
+    if (kind === "rule") {
+      return { summary: "No text", summaryEmpty: true };
+    }
+    if (kind === "figure") {
+      const cap = el.querySelector("figcaption");
+      return set(layoutCollapse(cap ? cap.textContent : ""), "No caption");
+    }
+    if (kind === "raw-html") {
+      return set(layoutFirstSourceLine(el.outerHTML || ""), "No source");
+    }
+    if (typeLabel === "Image") {
+      const img = el.tagName === "IMG" ? el : null;
+      const alt = img ? (img.getAttribute("alt") || "") : "";
+      return set(layoutCollapse(alt), "No alt text");
+    }
+    return set(layoutOwnText(el), "Empty");
+  }
+
+  /* The layout editor row model: one row per filtered live top-level
+   * block, paired to the saved baseline when a token matches. This is the
+   * one gate for the window's open and entry state. */
+  function layoutBaseline(opts) {
+    const options = opts || {};
+    const cheap = options.rows === false;
+    if (!active || !viewerContentEl) {
+      return { ok: false, reason: "not-active" };
+    }
+    if (viewerContentEl.getAttribute("contenteditable") !== "true") {
+      return { ok: false, reason: "not-active" };
+    }
+    const path = (NB.viewer && NB.viewer.getPath) ? NB.viewer.getPath() : "";
+    if (!path || path !== activePath) {
+      return { ok: false, reason: "not-active" };
+    }
+    if (!sourceBlocks || !isReorderableSource()) {
+      return { ok: false, reason: "source-shape" };
+    }
+    const base = collectLayoutBaseline();
+    if (!base.ok) {
+      return { ok: false, reason: base.reason || "source-shape" };
+    }
+    const liveEls = filterLayoutBlocks(topLevelElements());
+    if (!liveEls.length) return { ok: false, reason: "no-blocks" };
+
+    // The cheap entry/liveness path avoids the key match when the baseline
+    // has no duplicate keys, blockHashes is present and the count matches.
+    const needStrictMatch = !cheap || base.hasDuplicateKeys ||
+      !blockHashes || liveEls.length !== base.entries.length;
+    let match = null;
+    if (needStrictMatch) {
+      const curKeys = liveEls.map(liveElementKey);
+      match = matchBlocks(base.entries, liveEls, curKeys,
+        { strict: true, editedByNode: false });
+      if (!match.ok) return { ok: false, reason: "source-shape" };
+    }
+    if (cheap) {
+      const out = { ok: true, count: liveEls.length };
+      if (options.liveness) {
+        out.nodes = liveEls;
+        out.openKeys = liveEls.map(changeKeyForElement);
+      }
+      return out;
+    }
+    const rows = [];
+    for (let i = 0; i < liveEls.length; i++) {
+      const node = liveEls[i];
+      const bi = match.pairs[i];
+      const entry = (bi >= 0 && base.entries[bi]) ? base.entries[bi] : null;
+      const plugin = pluginBlockInfo(node);
+      const info = layoutTypeInfo(node, plugin);
+      const sum = layoutSummaryInfo(node, info.kind, info.typeLabel, plugin);
+      rows.push({
+        node: node,
+        id: i,
+        tokenIndex: entry ? entry.tokenIndex : null,
+        savedKey: entry ? entry.savedKey : null,
+        openKey: changeKeyForElement(node),
+        sourceRaw: entry ? entry.raw : null,
+        plugin: plugin ? { fence: plugin.fence, source: plugin.source } : null,
+        kind: info.kind,
+        level: info.level,
+        typeLabel: info.typeLabel,
+        summary: sum.summary,
+        summaryEmpty: sum.summaryEmpty,
+      });
+    }
+    return { ok: true, rows: rows };
+  }
+
+  function layoutBaselineState(opts) {
+    const merged = Object.assign({}, opts || {}, { rows: false });
+    return layoutBaseline(merged);
+  }
+
   /* Re-render Markdown into #viewer-content (same pipeline as
    * viewer.js's render, minus the outline/scroll-sync setup which the
    * viewer already owns). We call NB.viewer's internal render by
@@ -2414,6 +3041,9 @@
     markAtomicBlocks();
     // A live session re-wraps the rules of the fresh render.
     if (active) wrapRules();
+    // Reparsing collapsed marked's separating root text nodes; re-seat the
+    // aux count so the splice baseline matches the rewritten DOM.
+    rebaseRootAux();
     // The render replaced #viewer-content's children, so any window that
     // owns a node from the previous render is now stale.
     NB.evt.emit("hybrid:rerendered");
@@ -7447,7 +8077,7 @@
     "table-row-above", "table-row-below", "table-row-delete",
     "table-col-left", "table-col-right", "table-col-delete",
     "table-header", "table-delete",
-    "undo", "redo", "clear",
+    "undo", "redo", "clear", "layout",
   ];
 
   /* A touch tap on the toolbar can move focus out of the contenteditable
@@ -7524,6 +8154,9 @@
     if (EDIT_BAR_HYBRID_ACTS.indexOf(act) === -1) return;
     e.stopPropagation();
     switch (act) {
+      case "layout":
+        if (NB.layoutEditor) NB.layoutEditor.open({ from: "bar" });
+        break;
       case "bold":   execCommand("bold"); break;
       case "italic": execCommand("italic"); break;
       case "strike": execCommand("strikeThrough"); break;
@@ -8237,6 +8870,10 @@
     // line before anything snapshots or serializes the DOM. Idempotent and
     // cheap (direct children only).
     if (active) wrapRules();
+    // Keep the layout entry's disabled reason current after an edit.
+    if (NB.layoutEditor && NB.layoutEditor.syncEntry) {
+      NB.layoutEditor.syncEntry();
+    }
     // The debounced UI pass that follows a keystroke is already dirty; a
     // second generation bump would make a Ctrl+S inside the 50 ms window
     // look like "typed during the POST" and defer the I10 check.
@@ -8382,6 +9019,11 @@
         sel.addRange(r);
       }
     }
+    // innerHTML reparses the snapshot and collapses adjacent root text
+    // nodes, so the root aux count drops without a user edit; re-seat the
+    // aux baseline (blockHashes stays stale so duplicate-key identity is
+    // deliberately unavailable and ambiguous duplicates still refuse).
+    rebaseRootAux();
     // Mark dirty but do NOT schedule a new snapshot: the state we just
     // restored is already in the history, and pushing it again would
     // make the next undo jump forward instead of back.
@@ -9041,6 +9683,10 @@
     const previewBtn = document.getElementById("preview-btn");
     if (previewBtn) previewBtn.hidden = true;
     if (debugBtn) debugBtn.hidden = false;
+    if (layoutBtn) {
+      const canWrite = !(NB.auth && NB.auth.canWrite) || NB.auth.canWrite();
+      layoutBtn.hidden = !canWrite;
+    }
     if (NB.editbar && NB.editbar.reflow) NB.editbar.reflow();
     if (closeEditBtn) {
       closeEditBtn.hidden = false;
@@ -9136,6 +9782,7 @@
     // last keystroke would otherwise serialize that preview into the pane.
     setDebugPane(false);
     if (debugBtn) debugBtn.hidden = true;
+    if (layoutBtn) layoutBtn.hidden = true;
     cancelAutosave();
     clearTimeout(historyTimer);
     historyTimer = null;
@@ -9155,7 +9802,12 @@
       wrapDictatedRootText();
       // A deferred check is resolved BEFORE this save serializes (AC25).
       settlePendingCheck(true);
-      md = domToMarkdown();
+      try {
+        md = domToMarkdown();
+      } catch (err) {
+        alert("Save failed: " + (err && err.message ? err.message : err));
+        return;
+      }
       // Same no-op rule as every other save caller: an unchanged DOM
       // writes nothing -- but the bytes still have to match the view
       // (AC22), and a mismatch is announced after the exit render below.
@@ -9550,6 +10202,10 @@
     sessionSerialized = domToMarkdown();
     // The pane shows the same bytes; passing them costs no second pass.
     refreshDebugPane(sessionSerialized);
+    // The baseline and live blocks are now settled; refresh the entry state.
+    if (NB.layoutEditor && NB.layoutEditor.syncEntry) {
+      NB.layoutEditor.syncEntry();
+    }
   }
 
   async function doSave(md, opts) {
@@ -9677,6 +10333,7 @@
       }
     } catch (err) {
       alert("Save failed: " + (err && err.message ? err.message : err));
+      if (err && err.name === "TopLevelReorderError") return;
       throw err;
     }
   }
@@ -9742,7 +10399,12 @@
         return;                  // stay in the editor with the edits intact
       }
       attempts += 1;
-      md = pendingMarkdown();
+      try {
+        md = pendingMarkdown();
+      } catch (err) {
+        alert("Save failed: " + (err && err.message ? err.message : err));
+        return;
+      }
     }
     if (checkOnly) verifySessionRender(true);
     await exit(false);
@@ -11406,6 +12068,20 @@
         handler: () => NB.tableEditor && NB.tableEditor.open(table) });
     }
 
+    // Edit layout -- whole note, top-level blocks only. Disabled with the
+    // entry reason when the note cannot be reordered safely.
+    if (viewerContentEl.contains(e && e.target) &&
+        (!NB.auth || !NB.auth.canWrite || NB.auth.canWrite())) {
+      const reason = (NB.layoutEditor && NB.layoutEditor.entryReason)
+        ? NB.layoutEditor.entryReason() : "";
+      items.push({
+        label: "Edit layout…",
+        disabled: !!reason,
+        title: reason || undefined,
+        handler: () => NB.layoutEditor && NB.layoutEditor.open({ from: "menu" }),
+      });
+    }
+
     // Code & plugin blocks (mermaid / wavedrom / katex / graphviz / any
     // fenced code): edit the raw source. The fence language is edited
     // via a pill rendered on the block while editing, not from the menu.
@@ -11699,6 +12375,7 @@
     // but not write, so the edit entry must not appear at all.
     const canWrite = !(NB.auth && NB.auth.canWrite) || NB.auth.canWrite();
     hybridBtn.hidden = !path || !canWrite;
+    if (layoutBtn) layoutBtn.hidden = !active || !canWrite;
   }
 
   NB.evt.on("file:open", updateButtonVisibility);
@@ -11866,6 +12543,11 @@
     stripMeasureLineBox,
     taskCheckboxOf,
     focusListItem,
+    focusBlockStart,
+    layoutBaseline,
+    layoutBaselineState,
+    layoutPreflight,
+    rebaseRootAux,
     clearSelection,
     onContentChange,
     flushPendingSnapshot,

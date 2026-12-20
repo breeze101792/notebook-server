@@ -217,6 +217,10 @@ no per-block menu, no edit pencil, no gutter marker column. A block is edited by
 the caret in it. The shipped chrome is four controls, each on one block type, plus one
 label that is not a control:
 
+A modal window ([`layout-editor.md`](layout-editor.md)) reorders the note's top-level blocks
+from outside the page; it adds no handle, menu, outline or overlay to `#viewer-content` and
+no hover state to any block.
+
 | Block | Hover | Focus / caret | Drag | Source |
 |---|---|---|---|---|
 | Paragraph | none | none | none | — |
@@ -875,6 +879,11 @@ exception.
 | **P11** | Give the fence chip a real focus ring | It relies on a 1 px border colour change inside a 22 px band | The ring clips or overhangs the band |
 | **P12** | Show the block marker in the gutter on hover (`#`, `-`, `>`) | Teaches the Markdown mapping while editing | New gutter chrome, alignment work per block type, and the marker is already rendered |
 
+**P2 remains unapplied.** Block reordering ships instead as the **Edit layout** modal window
+([`layout-editor.md`](layout-editor.md)): one row per top-level block, opened from the hybrid
+right-click menu's `Edit layout…` item and the hybrid-only edit-bar button. No in-page block
+handle is added.
+
 **P1 applied.** The desktop topbar `✎` and `Mod+E` no longer discard unsaved work: they exit
 through `onClose`, which writes when autosave is on and asks when it is off.
 
@@ -885,7 +894,8 @@ through `onClose`, which writes when autosave is on and asks when it is off.
 - **No generic block chrome.** No hover outline, pencil, drag handle or `⋮` on paragraphs,
   headings, quotes, images, rules or diagram cards.
 - **No second editing surface.** No floating toolbar at the caret, no inline bubble menu,
-  no per-block source toggle. The edit bar and the context menu are the two entries.
+  no per-block source toggle. The edit bar and the context menu are the two entries. The
+  edit windows (Edit table, Edit list, Edit layout) are modal windows, not page surfaces.
 - **No table grips or row/column drag in hybrid.** The architecture rejects them; the
   table editor modal owns structure (`hybrid-editing.md` G3).
 - **No drag-only action.** Every grip and chip action keeps its menu or chord twin

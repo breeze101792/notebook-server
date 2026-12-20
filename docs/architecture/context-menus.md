@@ -477,6 +477,23 @@ single-open policy and §2.3's rendering rules are unchanged. The handler is
 `NB.listEditor.open(li)`. Body design: [`../ui/list-editor.md`](../ui/list-editor.md);
 mechanism: [`list-editor.md`](list-editor.md).
 
+**Amendment 2026-12-20 — the layout editor's entry.** `buildItems` gains one
+top-level descriptor `{ label: "Edit layout…", handler }`, placed immediately
+after the conditional `Edit table…` item and before the code-block separator.
+It takes no target: the modal edits the whole note's top-level blocks. It is
+pushed only when the right-click is inside `viewerContentEl` and
+`NB.auth.canWrite()` holds, the same gate as `Edit list…`. When
+`NB.layoutEditor.entryReason()` is non-empty (an empty note, or a baseline
+that is not exactly reorderable) the descriptor carries `disabled: true` and
+`title: reason`, the `{ disabled, title }` shape the designer's render-only
+entry already uses, so the item is skipped and explained; activating it opens
+nothing. The handler is `NB.layoutEditor.open()`. It never opens another menu
+and adds no submenu, so §3.2's single-open policy and §2.3's rendering rules
+are unchanged. The second entry — the hybrid-only `#layout-editor-btn` in the
+shared `#edit-bar`, `data-act="layout"` — is not a menu. Body design:
+[`../ui/layout-editor.md`](../ui/layout-editor.md); mechanism:
+[`layout-editor.md`](layout-editor.md).
+
 ### 4.4 Shared files
 
 - `templates/index.html`: add `<script src="/static/js/menu.js" defer></script>`

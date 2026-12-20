@@ -1,0 +1,1206 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Layout editor — reference mockup</title>
+<style>
+:root {
+  --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --text-2xs: 9px;
+  --text-xs: .72rem;
+  --text-sm: .8rem;
+  --text-ui: .86rem;
+  --text-ui-lg: .93rem;
+  --text-body: 1rem;
+  --text-lg: 1.15rem;
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --fw-heading: 650;
+  --lh-tight: 1.2;
+  --lh-snug: 1.35;
+  --lh-normal: 1.5;
+  --tracking-label: .08em;
+
+  --space-hair: 2px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 48px;
+
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-pill: 999px;
+  --radius-circle: 50%;
+
+  --stroke-1: 1px;
+  --stroke-2: 2px;
+  --stroke-3: 3px;
+
+  --control-h-sm: 24px;
+  --control-h-md: 30px;
+  --control-h-body: 32px;
+  --control-h-lg: 36px;
+  --control-h-touch: 44px;
+  --icon-sm: 14px;
+  --icon-md: 16px;
+  --icon-lg: 17px;
+
+  --opacity-disabled: .45;
+  --opacity-drag: .4;
+  --focus-offset: 2px;
+  --focus-offset-inset: -2px;
+  --z-inline: 2;
+
+  /* Dark palette */
+  --bg-elev: #2a2b34;
+  --surface-page: #1a1b1f;
+  --surface-panel: #22232a;
+  --surface-raised: var(--bg-elev);
+  --surface-well: #14151a;
+  --text-primary: #e6e6ea;
+  --text-muted: #9799a4;
+  --text-on-accent: #14151a;
+  --accent: #7c9cff;
+  --accent-soft: rgba(124, 156, 255, .18);
+  --border: #383a45;
+  --border-strong: #7b8194;
+  --danger: #ff6b6b;
+  --danger-soft: rgba(255, 107, 107, .15);
+  --warn: #f3b454;
+  --focus-ring: 2px solid #7c9cff;
+  --overlay-scrim: rgba(0, 0, 0, .5);
+  --shadow-pop: 0 6px 24px rgba(0, 0, 0, .35);
+  --shadow-modal: 0 20px 60px rgba(0, 0, 0, .5);
+
+  /* Shared edit-window chrome (style.css:11134-11154). Out of this
+     document's scope; drawn so the body sits in its real frame. */
+  --edit-head-h: 65px;
+  --edit-head-pad-x: 18px;
+  --edit-head-gap: 10px;
+  --edit-icon: 44px;
+  --edit-icon-gap: 2px;
+  --edit-seam-h: 24px;
+  --edit-bar-h: 57px;
+  --edit-bar-pad-x: 12px;
+  --edit-bar-pad-y: 6px;
+  --edit-bar-gap: 8px;
+  --edit-bar-tool: 32px;
+  --edit-bar-sep-h: 20px;
+  --edit-foot-h: 69px;
+  --edit-foot-pad-x: 18px;
+  --edit-foot-gap: 8px;
+  --edit-badge-max: 120px;
+  --designer-modal-w: 1320px;
+  --designer-modal-h: 85vh;
+
+  /* Layout-editor component tokens (docs/ui/layout-editor.md §10.1). */
+  --ly-row-pad-block: 3px;
+  --ly-row-pad-inline: 6px;
+  --ly-hit: 18px;
+
+  /* Mockup page chrome, not app tokens. */
+  --doc-canvas: #0f1014;
+  --doc-pad: 32px;
+}
+
+html[data-theme="light"],
+.theme-light {
+  --bg-elev: #eceef2;
+  --surface-page: #ffffff;
+  --surface-panel: #f6f7f9;
+  --surface-raised: var(--bg-elev);
+  --surface-well: #f0f2f5;
+  --text-primary: #1f2330;
+  --text-muted: #5d6470;
+  --text-on-accent: #ffffff;
+  --accent: #2f5fd0;
+  --accent-soft: rgba(47, 95, 208, .12);
+  --border: #d8dde4;
+  --border-strong: #78828f;
+  --danger: #c0392b;
+  --danger-soft: rgba(192, 57, 43, .12);
+  --warn: #8a5a0b;
+  --focus-ring: 2px solid #2f5fd0;
+  --shadow-pop: 0 6px 24px rgba(0, 0, 0, .16);
+  --shadow-modal: 0 20px 60px rgba(0, 0, 0, .22);
+  --doc-canvas: #eef1f5;
+}
+
+/* ==================================================================
+   Mockup page
+   ================================================================== */
+* { box-sizing: border-box; }
+html { font-size: 14px; }
+body {
+  margin: 0;
+  background: var(--doc-canvas);
+  color: var(--text-primary);
+  font: var(--text-body)/var(--lh-normal) var(--font-ui);
+}
+.page { max-width: 1400px; margin: 0 auto; padding: var(--doc-pad); }
+.page-head { padding: var(--space-5) 0 var(--space-7); }
+.eyebrow {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-xs);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.page-head h1 { margin: 0 0 var(--space-3); font-size: 28px; line-height: var(--lh-tight); font-weight: var(--fw-heading); }
+.page-head .lede { margin: 0; max-width: 86ch; color: var(--text-muted); font-size: var(--text-ui-lg); line-height: 1.65; }
+.page-head code, .lede code, .callout code {
+  font-family: var(--font-mono); font-size: .9em;
+  background: var(--surface-raised); border: 1px solid var(--border);
+  border-radius: var(--radius-xs); padding: 1px 4px;
+}
+.doc-tools { display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-4); flex-wrap: wrap; }
+.doc-btn {
+  height: var(--control-h-md); padding: 0 var(--space-3);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+  background: var(--surface-raised); color: var(--text-primary);
+  font: var(--fw-medium) var(--text-ui)/1 var(--font-ui); cursor: pointer;
+}
+.doc-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.doc-meta { font-size: var(--text-sm); color: var(--text-muted); }
+.sec { margin: 0 0 var(--space-8); }
+.sec > h2 { margin: 0 0 var(--space-2); font-size: 20px; line-height: var(--lh-tight); font-weight: var(--fw-semibold); }
+.sec > .lede { margin: 0 0 var(--space-4); max-width: 96ch; color: var(--text-muted); font-size: var(--text-ui); line-height: 1.65; }
+.board {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-page);
+  overflow: hidden;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .22);
+}
+html[data-theme="light"] .board { box-shadow: 0 8px 24px rgba(0, 0, 0, .06); }
+.board + .board { margin-top: var(--space-4); }
+.board-scroll { overflow-x: auto; }
+.board-head {
+  display: flex; align-items: center; gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-panel);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-sm); color: var(--text-muted);
+}
+.board-head .dot { width: 6px; height: 6px; border-radius: var(--radius-circle); background: var(--accent); }
+.board-head .grow { flex: 1 1 auto; }
+.board-body { padding: var(--space-6); }
+.board--flush .board-body { padding: 0; }
+.callout { margin: var(--space-2) 0 0; max-width: 96ch; font-size: var(--text-sm); line-height: var(--lh-snug); color: var(--text-muted); }
+.callout b { color: var(--text-primary); font-weight: var(--fw-semibold); }
+.theme-light { background: var(--surface-page); }
+
+/* ==================================================================
+   The edit window: shared chrome, drawn for context only.
+   Widths follow layout-editor.md §9.1; the app's height is
+   min(85vh, 92vh), drawn here at a fixed px so a board fits the page.
+   ================================================================== */
+.win {
+  display: flex; flex-direction: column;
+  height: 560px;
+  background: var(--surface-panel); color: var(--text-primary);
+  border: 1px solid var(--border); border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-modal); overflow: hidden;
+}
+.win--b1 { width: 1229px; }
+.win--b2 { width: 1229px; }
+.win--b3 { width: 1229px; }
+.win--b5 { width: 960px; height: 560px; }
+.win--b7 { width: 827px; height: 360px; }
+.win--b8 { width: 1229px; }
+.win--b9 { width: 691px; height: 520px; }
+.win--phone { width: 390px; height: 844px; border-radius: 0; }
+.win--b9 .win-foot { flex-wrap: wrap; row-gap: 6px; }
+.win--b9 .win-foot > [role="status"] { flex: 1 1 100%; margin: 0; white-space: normal; }
+.win--phone .win-foot { flex-wrap: wrap; row-gap: 6px; }
+.win--phone .win-foot > [role="status"] { flex: 1 1 100%; margin: 0; white-space: normal; }
+.win--phone .te-hint { display: none; }
+.win--phone .win-bar .ly-tool { width: var(--control-h-touch); height: var(--control-h-touch); }
+
+.win-head {
+  display: flex; align-items: center; gap: var(--edit-head-gap);
+  padding: 10px var(--edit-head-pad-x); min-height: var(--edit-head-h);
+  border-bottom: 1px solid var(--border); flex: 0 0 auto;
+}
+.win-heading { display: flex; align-items: baseline; gap: 10px; flex: 1 1 auto; min-width: 0; overflow: hidden; }
+.win-title { margin: 0; font-size: var(--text-lg); font-weight: var(--fw-semibold); letter-spacing: .3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.win-hacts { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+.win-icon {
+  width: var(--edit-icon); height: var(--edit-icon);
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 0; border: 0; border-radius: var(--radius-sm);
+  background: none; color: var(--text-muted);
+  font: inherit; font-size: 1.35rem; line-height: 1; cursor: pointer;
+}
+.win-icon:hover { background: var(--accent-soft); color: var(--text-primary); }
+.win-icon:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.win-icon:disabled { opacity: .4; cursor: not-allowed; }
+.win-icon svg { width: var(--icon-md); height: var(--icon-md); display: block; }
+
+.win-bar {
+  display: flex; align-items: center; gap: var(--edit-bar-gap);
+  min-height: var(--edit-bar-h); padding: var(--edit-bar-pad-y) var(--edit-bar-pad-x);
+  background: var(--bg-elev); border-bottom: 1px solid var(--border);
+  flex: 0 0 auto; min-width: 0;
+}
+.win-history { display: flex; align-items: center; gap: var(--edit-bar-gap); flex: 0 0 auto; }
+.win-history .win-icon { width: 44px; height: 44px; }
+.win-history .win-icon svg { width: var(--icon-lg); height: var(--icon-lg); }
+.seam { width: 1px; height: var(--edit-seam-h); background: var(--border); flex: 0 0 auto; }
+.win-actions {
+  flex: 1 1 auto; min-width: 0; display: flex; gap: var(--edit-bar-gap);
+  overflow-x: auto; overflow-y: hidden;
+  padding: 6px 3px; margin: -6px -3px; white-space: nowrap; scrollbar-width: none;
+}
+.win-actions::-webkit-scrollbar { display: none; }
+.win-actions > * { flex: 0 0 auto; }
+
+.win-foot {
+  display: flex; justify-content: flex-end; align-items: center;
+  gap: var(--edit-foot-gap); min-height: var(--edit-foot-h);
+  padding: 12px var(--edit-foot-pad-x);
+  background: var(--surface-panel); border-top: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.win-foot > [role="status"] {
+  margin-right: auto; flex: 0 1 auto; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: .82rem; line-height: 1.3; color: var(--text-muted);
+}
+.btn {
+  min-height: 44px; padding: 0 16px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+  background: var(--surface-raised); color: var(--text-primary);
+  font: var(--fw-medium) var(--text-ui)/1 var(--font-ui); cursor: pointer; flex: 0 0 auto;
+}
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.btn--primary { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); font-weight: var(--fw-semibold); }
+.btn:disabled, .btn[aria-disabled="true"] { opacity: var(--opacity-disabled); cursor: not-allowed; }
+.win-foot .te-hint { margin-left: var(--space-2); flex: 0 0 auto; font-size: var(--text-sm); color: var(--text-muted); white-space: nowrap; }
+
+/* ==================================================================
+   The body — docs/ui/layout-editor.md §10.2
+   ================================================================== */
+.ly-body { position: relative; display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; min-width: 0; padding: 0; }
+
+.ly-notice-strip {
+  display: flex; align-items: flex-start; gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-raised);
+  border-bottom: var(--stroke-1) solid var(--border);
+  flex: 0 0 auto;
+}
+.ly-notice-strip[hidden] { display: none; }
+.ly-notice-glyph { flex: 0 0 auto; color: var(--warn); }
+.ly-notice-glyph .icon { width: var(--icon-md); height: var(--icon-md); display: block; }
+.ly-notice-strip p { margin: 0; font-size: var(--text-ui); color: var(--text-primary); }
+.ly-notice-strip p + p { margin-top: var(--space-hair); font-size: var(--text-sm); color: var(--text-muted); }
+
+.ly-scroll {
+  position: relative;
+  flex: 1 1 auto; min-height: 0; overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--surface-panel);
+  padding: var(--space-2) var(--space-4) var(--space-3);
+}
+.ly-list { display: flex; flex-direction: column; }
+.ly-row {
+  display: flex; align-items: center; gap: var(--space-1);
+  padding: var(--ly-row-pad-block) var(--ly-row-pad-inline);
+  border-radius: var(--radius-xs);
+  font-size: var(--text-body); line-height: var(--lh-normal);
+  font-weight: var(--fw-regular); color: var(--text-primary);
+  cursor: pointer;
+}
+.ly-row:hover { background: var(--accent-soft); }
+.ly-row.is-current {
+  background: var(--accent-soft);
+  box-shadow: inset var(--stroke-2) 0 0 var(--accent);
+}
+.ly-row:focus { outline: none; }
+.ly-row:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset-inset); }
+/* Mockup-only: draws the focus ring on a static board. */
+.ly-row.is-focus { outline: var(--focus-ring); outline-offset: var(--focus-offset-inset); }
+
+.ly-grip {
+  flex: 0 0 auto;
+  width: var(--ly-hit); height: var(--ly-hit);
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--text-muted);
+  cursor: grab;
+  touch-action: none;
+}
+.ly-grip svg { width: var(--icon-md); height: var(--icon-md); display: block; }
+.ly-row:hover .ly-grip,
+.ly-row.is-current .ly-grip { color: var(--text-primary); }
+
+.ly-type {
+  flex: 0 0 auto;
+  font-size: var(--text-sm); line-height: var(--lh-normal);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.ly-summary {
+  flex: 1 1 auto; min-width: 0;
+  margin-left: var(--space-1);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.ly-summary.is-empty { color: var(--text-muted); }
+
+.ly-list[aria-readonly="true"] .ly-row { cursor: default; }
+.ly-list[aria-readonly="true"] .ly-grip { cursor: default; }
+.ly-list[aria-readonly="true"] .ly-row:hover { background: transparent; }
+.ly-list[aria-readonly="true"] .ly-row.is-current { background: var(--accent-soft); }
+
+.ly-row.is-dragging { opacity: var(--opacity-drag); }
+.ly-body.is-dragging { user-select: none; }
+body.nb-ly-drag { cursor: grabbing; user-select: none; }
+
+.ly-drop-line {
+  position: absolute; left: var(--space-4); right: var(--space-4);
+  height: var(--stroke-2);
+  background: var(--accent);
+  box-shadow: 0 0 0 var(--stroke-1) var(--accent-soft);
+  border-radius: 1px;
+  pointer-events: none;
+}
+.ly-proxy {
+  position: absolute;
+  max-width: 220px; overflow: hidden;
+  padding: 3px 8px;
+  text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--text-sm);
+  background: var(--surface-raised); color: var(--text-primary);
+  border: var(--stroke-1) solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-pop);
+  pointer-events: none;
+  z-index: var(--z-inline);
+}
+
+/* Phone rows (E2). */
+.win--phone .ly-row { min-height: var(--control-h-touch); padding-block: 0; }
+.win--phone .ly-grip { display: none; }
+
+/* ==================================================================
+   Bar tools — docs/ui/layout-editor.md §3, §10.2 step 7
+   ================================================================== */
+.edit-bar-toolbar { display: flex; align-items: center; gap: var(--edit-bar-gap); min-width: 0; }
+.edit-bar-group { display: inline-flex; align-items: center; gap: 2px; flex: 0 0 auto; }
+.ly-tool {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: var(--control-h-body); height: var(--control-h-body);
+  padding: 0; border: var(--stroke-1) solid transparent;
+  border-radius: var(--radius-sm); background: transparent;
+  color: var(--text-muted); font-family: inherit; cursor: pointer;
+  flex: 0 0 auto;
+}
+.ly-tool:hover { background: var(--accent-soft); color: var(--text-primary); }
+.ly-tool:focus-visible { outline: var(--focus-ring); outline-offset: var(--stroke-1); }
+.ly-tool[aria-disabled="true"] { opacity: var(--opacity-disabled); cursor: default; }
+.ly-tool[aria-disabled="true"]:hover { background: transparent; color: var(--text-muted); }
+.ly-tool svg { width: var(--icon-md); height: var(--icon-md); display: block; }
+
+/* ==================================================================
+   Anatomy (board 4), refusal samples (board 6)
+   ================================================================== */
+.anat { background: var(--surface-panel); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-5); }
+.anat-row { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); }
+.anat-bracket {
+  width: 26px; align-self: stretch; border-left: 1px solid var(--border-strong);
+  border-top: 1px solid var(--border-strong); border-bottom: 1px solid var(--border-strong);
+  border-radius: var(--radius-xs) 0 0 var(--radius-xs);
+  display: flex; align-items: center; justify-content: center;
+  font-size: var(--text-xs); color: var(--text-muted);
+}
+.anat-strip { display: flex; align-items: stretch; gap: var(--space-1); }
+.anat-part {
+  display: flex; align-items: center; justify-content: center;
+  min-height: 27px;
+  border: 1px dashed var(--border-strong); border-radius: var(--radius-xs);
+  font-size: var(--text-xs); color: var(--text-muted); text-align: center; padding: 2px;
+}
+.anat-part--text { flex: 1 1 auto; }
+.anat-legend { width: 100%; border-collapse: collapse; margin-top: var(--space-4); font-size: var(--text-sm); }
+.anat-legend th, .anat-legend td { text-align: left; padding: 6px var(--space-2); border-bottom: 1px solid var(--border); vertical-align: top; }
+.anat-legend th { font-size: var(--text-xs); text-transform: uppercase; letter-spacing: var(--tracking-label); color: var(--text-muted); font-weight: var(--fw-regular); }
+.anat-legend td:first-child { color: var(--text-primary); white-space: nowrap; }
+.anat-legend td { color: var(--text-muted); }
+.anat-legend code { font-family: var(--font-mono); font-size: .92em; color: var(--text-primary); }
+
+.sample {
+  background: var(--surface-panel); border: 1px solid var(--border);
+  border-radius: var(--radius-md); padding: var(--space-3);
+}
+.sample + .sample { margin-top: var(--space-3); }
+.sample-label { margin: 0 0 var(--space-2); font-size: var(--text-xs); text-transform: uppercase; letter-spacing: var(--tracking-label); color: var(--text-muted); }
+
+/* Refusal-board fakes: an edit-bar actions cluster and a shared menu box. */
+.fake-bar {
+  display: flex; align-items: center; justify-content: flex-end; gap: var(--edit-bar-gap);
+  min-height: 57px; padding: 6px 12px;
+  background: var(--surface-raised); border: 1px solid var(--border); border-radius: var(--radius-sm);
+}
+.fake-actions { display: flex; align-items: center; gap: var(--space-hair); }
+.eb {
+  height: var(--control-h-md); min-width: var(--control-h-md); padding: 0 6px;
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1);
+  border: 0; border-radius: var(--radius-sm); background: none;
+  color: var(--text-muted); font: var(--fw-medium) var(--text-ui)/1 var(--font-ui); cursor: pointer;
+}
+.eb:hover { background: var(--accent-soft); color: var(--text-primary); }
+.eb:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.eb[aria-disabled="true"], .eb:disabled { opacity: var(--opacity-disabled); cursor: not-allowed; }
+.eb[aria-disabled="true"]:hover { background: transparent; color: var(--text-muted); }
+.eb svg { width: var(--icon-md); height: var(--icon-md); display: block; }
+.eb-close { padding: 0 10px; }
+.eb-close svg { display: none; }
+.menu {
+  width: 240px; padding: var(--space-1);
+  background: var(--surface-raised); border: 1px solid var(--border);
+  border-radius: var(--radius-md); box-shadow: var(--shadow-pop);
+}
+.menu-item {
+  display: flex; align-items: center; min-height: var(--control-h-body);
+  padding: 0 var(--space-2); border-radius: var(--radius-xs);
+  font-size: var(--text-ui); color: var(--text-primary);
+}
+.menu-item + .menu-item { margin-top: 1px; }
+.menu-item .kbd { margin-left: auto; font-size: var(--text-xs); color: var(--text-muted); font-family: var(--font-mono); }
+.menu-item[aria-disabled="true"] { color: var(--text-muted); opacity: var(--opacity-disabled); }
+.menu-sep { height: 1px; margin: var(--space-1) var(--space-2); background: var(--border); }
+</style>
+</head>
+<body>
+<main class="page">
+
+  <header class="page-head">
+    <p class="eyebrow">docs/ui/layout-editor.md — reference mockup</p>
+    <h1>Layout editor — the <code>Edit layout</code> window</h1>
+    <p class="lede">
+      The note's top-level blocks as one flat single-select list in the shared edit-window chrome.
+      Every number is the spec's: header 65, bar 57, footer 69, row 27 (30 at 1.15, 44 at ≤520),
+      padding 3 / 6, grip cell 18, tools 32 / 44, box 1320 × 85vh. Board 2 is fixed light so the two
+      themes sit side by side; the toggle flips every other board. The chrome is drawn for context;
+      the body and the entry states are the part this document owns.
+    </p>
+    <div class="doc-tools">
+      <button id="theme-btn" class="doc-btn" type="button" aria-pressed="false">Light theme</button>
+      <span class="doc-meta">Ten boards. No network assets, no web font. Markup is complete with scripting off; the only script is the theme switch. Board 1 carries the contracted ids.</span>
+    </div>
+  </header>
+
+  <!-- ============================================================
+       1 · Open — dark, 10-block note, first row current
+       ============================================================ -->
+  <section class="sec">
+    <h2>1 · Open — 10 blocks, row 1 current, dark</h2>
+    <p class="lede">
+      The first row is current and focused; the status names its position. Move up and To top are
+      disabled with their reasons, Move down and To bottom are live, and both history buttons are
+      dead. This board is the contracted DOM: the overlay, every header, bar, body and footer id,
+      <code>#ly-toolbar</code>, the four <code>ly-*</code> tools and the hidden notice strip.
+    </p>
+    <div class="board">
+      <div class="board-head"><span class="dot"></span><span>Edit layout — default open</span><span class="grow"></span><span>1280 viewport · window 1229 wide</span></div>
+      <div class="board-body board-scroll">
+<div id="layout-editor-overlay" class="mock-overlay">
+<div class="settings-modal layout-editor-modal win win--b1" role="dialog" aria-modal="true" aria-labelledby="layout-editor-title" tabindex="-1">
+<div class="win-head">
+  <div class="win-heading"><h2 class="win-title" id="layout-editor-title">Edit layout</h2></div>
+  <div class="win-hacts">
+    <button class="win-icon" type="button" aria-label="Maximize" title="Maximize"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 2H2v4M10 2h4v4M6 14H2v-4M10 14h4v-4"/></svg></button>
+    <button class="win-icon" id="layout-editor-close" type="button" aria-label="Close" title="Close">×</button>
+  </div>
+</div>
+<div class="win-bar">
+<div class="win-history" role="group" aria-label="History">
+  <button class="win-icon" id="layout-editor-undo" type="button" aria-label="Undo (Ctrl+Z)" title="Undo (Ctrl+Z)" disabled><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h5a4 4 0 0 1 4 4v2"/><path d="M6.4 3.6 4 6l2.4 2.4"/></svg></button>
+  <button class="win-icon" id="layout-editor-redo" type="button" aria-label="Redo (Ctrl+Shift+Z or Ctrl+Y)" title="Redo (Ctrl+Shift+Z or Ctrl+Y)" disabled><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6H7a4 4 0 0 0-4 4v2"/><path d="M9.6 3.6 12 6l-2.4 2.4"/></svg></button>
+  <span class="seam" aria-hidden="true"></span>
+</div>
+<div class="win-actions">
+<div class="edit-bar-toolbar" id="ly-toolbar" role="toolbar" aria-label="Layout tools">
+  <div class="edit-bar-group" role="group" aria-label="Move">
+    <button class="ly-tool" id="ly-move-up" type="button" aria-disabled="true" aria-label="Move up. This block is already first." title="Move up (Alt+↑) — This block is already first." aria-keyshortcuts="Alt+ArrowUp"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2h10"/><path d="M8 14V5.5"/><path d="M5 8.5 8 5.5l3 3"/></svg></button>
+    <button class="ly-tool" id="ly-move-down" type="button" aria-label="Move down" title="Move down (Alt+↓)" aria-keyshortcuts="Alt+ArrowDown"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14h10"/><path d="M8 2v8.5"/><path d="M5 7.5 8 10.5l3-3"/></svg></button>
+    <button class="ly-tool" id="ly-move-top" type="button" aria-disabled="true" aria-label="To top. This block is already at the top." title="To top (Alt+Shift+↑) — This block is already at the top." aria-keyshortcuts="Alt+Shift+ArrowUp"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2h10"/><path d="M8 14V7"/><path d="M5.5 9.5 8 7l2.5 2.5"/><path d="M5.5 13 8 10.5l2.5 2.5"/></svg></button>
+    <button class="ly-tool" id="ly-move-bottom" type="button" aria-label="To bottom" title="To bottom (Alt+Shift+↓)" aria-keyshortcuts="Alt+Shift+ArrowDown"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14h10"/><path d="M8 2v7"/><path d="M5.5 6.5 8 9l2.5-2.5"/><path d="M5.5 3 8 5.5 10.5 3"/></svg></button>
+  </div>
+</div>
+</div>
+</div>
+<div class="ly-body">
+<div class="ly-notice-strip" id="layout-editor-notice" hidden><span class="ly-notice-glyph" aria-hidden="true"><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2 14.5 13.5H1.5z"/><path d="M8 6.5v3.2M8 11.6v.4"/></svg></span><div><p>This note changed outside the window.</p><p>Nothing was applied. Cancel closes the window.</p></div></div>
+<div class="ly-scroll">
+<div class="ly-list" id="ly-list" role="listbox" aria-label="Top-level blocks">
+<div class="ly-row is-current is-focus" role="option" aria-selected="true" aria-posinset="1" aria-setsize="10" tabindex="0"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Heading 2</span><span class="ly-summary" title="Zephyr sensor node — bring-up">Zephyr sensor node — bring-up</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="2" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Paragraph</span><span class="ly-summary" title="The board enumerates on USB, but the DS18B20 on P0.04 answers with a fixed 85 °C reading. Suspect the pull-up and the 750 ms conversion wait.">The board enumerates on USB, but the DS18B20 on P0.04 answers with a fixed 85 °C reading. Suspect the pull-up and the 750 ms conversion wait.</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="3" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Heading 3</span><span class="ly-summary" title="Pin map">Pin map</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="4" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Bulleted list</span><span class="ly-summary" title="P0.04 — 1-Wire data, 4.7 kΩ pull-up to 3V3">P0.04 — 1-Wire data, 4.7 kΩ pull-up to 3V3</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="5" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Code block · c</span><span class="ly-summary" title="static int ds18b20_read(const struct device *dev)">static int ds18b20_read(const struct device *dev)</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="6" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Table</span><span class="ly-summary" title="Signal · Pin · Note">Signal · Pin · Note</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="7" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Quote</span><span class="ly-summary" title="Warm reset works; the CRC still fails when the bus is longer than 30 cm.">Warm reset works; the CRC still fails when the bus is longer than 30 cm.</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="8" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Rule</span><span class="ly-summary is-empty" title="No text">No text</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="9" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Mermaid</span><span class="ly-summary" title="flowchart TD">flowchart TD</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="10" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Paragraph</span><span class="ly-summary" title="Next: scope the bus and recheck the conversion timer.">Next: scope the bus and recheck the conversion timer.</span></div>
+</div>
+
+</div>
+
+</div>
+<div class="win-foot">
+  <span id="layout-editor-status" role="status" aria-live="polite" aria-atomic="true">10 blocks · Block 1 of 10</span>
+  <span class="te-hint" aria-hidden="true">Esc cancels</span>
+  <button class="btn" id="layout-editor-cancel" type="button" aria-keyshortcuts="Escape">Cancel</button>
+  <button class="btn btn--primary" id="layout-editor-apply" type="button">Apply</button>
+</div>
+</div>
+</div>
+      </div>
+    </div>
+    <p class="callout"><b>One row per top-level block.</b> No badge in the header; the count is in
+      the footer status. The list is one tab stop — the current row. The rule row shows its muted
+      <code>No text</code> placeholder; plugin and diagram rows show their type and the first
+      source line, never rendered SVG or KaTeX text.</p>
+  </section>
+
+  <!-- ============================================================
+       2 · Same note, light
+       ============================================================ -->
+  <section class="sec">
+    <h2>2 · Same note, light</h2>
+    <p class="lede">
+      The same geometry and tokens in the light palette: header and footer on
+      <code>--surface-panel</code>, bar one step raised, the text on <code>--accent-soft</code> is
+      <code>--text-primary</code>, and the focus ring is the light accent.
+    </p>
+    <div class="board theme-light">
+      <div class="board-head"><span class="dot"></span><span>Edit layout — default open, light</span><span class="grow"></span><span>1280 viewport · window 1229 wide</span></div>
+      <div class="board-body board-scroll">
+<div class="settings-modal layout-editor-modal win win--b2" role="dialog" aria-modal="true" tabindex="-1">
+<div class="win-head">
+  <div class="win-heading"><h2 class="win-title">Edit layout</h2></div>
+  <div class="win-hacts">
+    <button class="win-icon" type="button" aria-label="Maximize" title="Maximize"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 2H2v4M10 2h4v4M6 14H2v-4M10 14h4v-4"/></svg></button>
+    <button class="win-icon" type="button" aria-label="Close" title="Close">×</button>
+  </div>
+</div>
+<div class="win-bar">
+<div class="win-history" role="group" aria-label="History">
+  <button class="win-icon" type="button" aria-label="Undo (Ctrl+Z)" title="Undo (Ctrl+Z)" disabled><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h5a4 4 0 0 1 4 4v2"/><path d="M6.4 3.6 4 6l2.4 2.4"/></svg></button>
+  <button class="win-icon" type="button" aria-label="Redo (Ctrl+Shift+Z or Ctrl+Y)" title="Redo (Ctrl+Shift+Z or Ctrl+Y)" disabled><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6H7a4 4 0 0 0-4 4v2"/><path d="M9.6 3.6 12 6l-2.4 2.4"/></svg></button>
+  <span class="seam" aria-hidden="true"></span>
+</div>
+<div class="win-actions">
+<div class="edit-bar-toolbar" role="toolbar" aria-label="Layout tools">
+  <div class="edit-bar-group" role="group" aria-label="Move">
+    <button class="ly-tool" type="button" aria-disabled="true" aria-label="Move up. This block is already first." title="Move up (Alt+↑) — This block is already first." aria-keyshortcuts="Alt+ArrowUp"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2h10"/><path d="M8 14V5.5"/><path d="M5 8.5 8 5.5l3 3"/></svg></button>
+    <button class="ly-tool" type="button" aria-label="Move down" title="Move down (Alt+↓)" aria-keyshortcuts="Alt+ArrowDown"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14h10"/><path d="M8 2v8.5"/><path d="M5 7.5 8 10.5l3-3"/></svg></button>
+    <button class="ly-tool" type="button" aria-disabled="true" aria-label="To top. This block is already at the top." title="To top (Alt+Shift+↑) — This block is already at the top." aria-keyshortcuts="Alt+Shift+ArrowUp"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2h10"/><path d="M8 14V7"/><path d="M5.5 9.5 8 7l2.5 2.5"/><path d="M5.5 13 8 10.5l2.5 2.5"/></svg></button>
+    <button class="ly-tool" type="button" aria-label="To bottom" title="To bottom (Alt+Shift+↓)" aria-keyshortcuts="Alt+Shift+ArrowDown"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14h10"/><path d="M8 2v7"/><path d="M5.5 6.5 8 9l2.5-2.5"/><path d="M5.5 3 8 5.5 10.5 3"/></svg></button>
+  </div>
+</div>
+</div>
+</div>
+<div class="ly-body">
+<div class="ly-notice-strip" hidden><span class="ly-notice-glyph" aria-hidden="true"><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2 14.5 13.5H1.5z"/><path d="M8 6.5v3.2M8 11.6v.4"/></svg></span><div><p>This note changed outside the window.</p><p>Nothing was applied. Cancel closes the window.</p></div></div>
+<div class="ly-scroll">
+<div class="ly-list" role="listbox" aria-label="Top-level blocks">
+<div class="ly-row is-current is-focus" role="option" aria-selected="true" aria-posinset="1" aria-setsize="10" tabindex="0"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Heading 2</span><span class="ly-summary" title="Zephyr sensor node — bring-up">Zephyr sensor node — bring-up</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="2" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Paragraph</span><span class="ly-summary" title="The board enumerates on USB, but the DS18B20 on P0.04 answers with a fixed 85 °C reading. Suspect the pull-up and the 750 ms conversion wait.">The board enumerates on USB, but the DS18B20 on P0.04 answers with a fixed 85 °C reading. Suspect the pull-up and the 750 ms conversion wait.</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="3" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Heading 3</span><span class="ly-summary" title="Pin map">Pin map</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="4" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Bulleted list</span><span class="ly-summary" title="P0.04 — 1-Wire data, 4.7 kΩ pull-up to 3V3">P0.04 — 1-Wire data, 4.7 kΩ pull-up to 3V3</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="5" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Code block · c</span><span class="ly-summary" title="static int ds18b20_read(const struct device *dev)">static int ds18b20_read(const struct device *dev)</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="6" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Table</span><span class="ly-summary" title="Signal · Pin · Note">Signal · Pin · Note</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="7" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Quote</span><span class="ly-summary" title="Warm reset works; the CRC still fails when the bus is longer than 30 cm.">Warm reset works; the CRC still fails when the bus is longer than 30 cm.</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="8" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Rule</span><span class="ly-summary is-empty" title="No text">No text</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="9" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Mermaid</span><span class="ly-summary" title="flowchart TD">flowchart TD</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="10" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Paragraph</span><span class="ly-summary" title="Next: scope the bus and recheck the conversion timer.">Next: scope the bus and recheck the conversion timer.</span></div>
+</div>
+
+</div>
+
+</div>
+<div class="win-foot">
+  <span role="status" aria-live="polite" aria-atomic="true">10 blocks · Block 1 of 10</span>
+  <span class="te-hint" aria-hidden="true">Esc cancels</span>
+  <button class="btn" type="button" aria-keyshortcuts="Escape">Cancel</button>
+  <button class="btn btn--primary" type="button">Apply</button>
+</div>
+</div>
+      </div>
+    </div>
+    <p class="callout">No theme-specific geometry. Only the colour tokens and shadow alpha change.</p>
+  </section>
+
+  <!-- ============================================================
+       3 · Dragging a heading row
+       ============================================================ -->
+  <section class="sec">
+    <h2>3 · Dragging a heading — one row, the heading line only</h2>
+    <p class="lede">
+      Row 3 (<code>Heading 3 — Pin map</code>) is being dragged by its grip. The press made it the
+      current row, so all four tools are live and the status names position 3. The row is dimmed
+      at <code>--opacity-drag</code>, the pointer chip reads the row's summary, and the 2 px accent
+      line sits between the Rule row and the Mermaid row — position 8. Release there and the
+      heading line moves alone: the blocks that followed it do not travel.
+    </p>
+    <div class="board">
+      <div class="board-head"><span class="dot"></span><span>Edit layout — dragging row 3</span><span class="grow"></span><span>1280 viewport · window 1229 wide</span></div>
+      <div class="board-body board-scroll">
+<div class="settings-modal layout-editor-modal win win--b3" role="dialog" aria-modal="true" tabindex="-1">
+<div class="win-head">
+  <div class="win-heading"><h2 class="win-title">Edit layout</h2></div>
+  <div class="win-hacts">
+    <button class="win-icon" type="button" aria-label="Maximize" title="Maximize"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 2H2v4M10 2h4v4M6 14H2v-4M10 14h4v-4"/></svg></button>
+    <button class="win-icon" type="button" aria-label="Close" title="Close">×</button>
+  </div>
+</div>
+<div class="win-bar">
+<div class="win-history" role="group" aria-label="History">
+  <button class="win-icon" type="button" aria-label="Undo (Ctrl+Z)" title="Undo (Ctrl+Z)" disabled><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h5a4 4 0 0 1 4 4v2"/><path d="M6.4 3.6 4 6l2.4 2.4"/></svg></button>
+  <button class="win-icon" type="button" aria-label="Redo (Ctrl+Shift+Z or Ctrl+Y)" title="Redo (Ctrl+Shift+Z or Ctrl+Y)" disabled><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6H7a4 4 0 0 0-4 4v2"/><path d="M9.6 3.6 12 6l-2.4 2.4"/></svg></button>
+  <span class="seam" aria-hidden="true"></span>
+</div>
+<div class="win-actions">
+<div class="edit-bar-toolbar" role="toolbar" aria-label="Layout tools">
+  <div class="edit-bar-group" role="group" aria-label="Move">
+    <button class="ly-tool" type="button" aria-label="Move up" title="Move up (Alt+↑)" aria-keyshortcuts="Alt+ArrowUp"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2h10"/><path d="M8 14V5.5"/><path d="M5 8.5 8 5.5l3 3"/></svg></button>
+    <button class="ly-tool" type="button" aria-label="Move down" title="Move down (Alt+↓)" aria-keyshortcuts="Alt+ArrowDown"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14h10"/><path d="M8 2v8.5"/><path d="M5 7.5 8 10.5l3-3"/></svg></button>
+    <button class="ly-tool" type="button" aria-label="To top" title="To top (Alt+Shift+↑)" aria-keyshortcuts="Alt+Shift+ArrowUp"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2h10"/><path d="M8 14V7"/><path d="M5.5 9.5 8 7l2.5 2.5"/><path d="M5.5 13 8 10.5l2.5 2.5"/></svg></button>
+    <button class="ly-tool" type="button" aria-label="To bottom" title="To bottom (Alt+Shift+↓)" aria-keyshortcuts="Alt+Shift+ArrowDown"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14h10"/><path d="M8 2v7"/><path d="M5.5 6.5 8 9l2.5-2.5"/><path d="M5.5 3 8 5.5 10.5 3"/></svg></button>
+  </div>
+</div>
+</div>
+</div>
+<div class="ly-body">
+<div class="ly-notice-strip" hidden><span class="ly-notice-glyph" aria-hidden="true"><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2 14.5 13.5H1.5z"/><path d="M8 6.5v3.2M8 11.6v.4"/></svg></span><div><p>This note changed outside the window.</p><p>Nothing was applied. Cancel closes the window.</p></div></div>
+<div class="ly-scroll">
+<div class="ly-list" role="listbox" aria-label="Top-level blocks">
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="1" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Heading 2</span><span class="ly-summary" title="Zephyr sensor node — bring-up">Zephyr sensor node — bring-up</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="2" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Paragraph</span><span class="ly-summary" title="The board enumerates on USB, but the DS18B20 on P0.04 answers with a fixed 85 °C reading. Suspect the pull-up and the 750 ms conversion wait.">The board enumerates on USB, but the DS18B20 on P0.04 answers with a fixed 85 °C reading. Suspect the pull-up and the 750 ms conversion wait.</span></div>
+<div class="ly-row is-current is-dragging" role="option" aria-selected="true" aria-posinset="3" aria-setsize="10" tabindex="0"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Heading 3</span><span class="ly-summary" title="Pin map">Pin map</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="4" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Bulleted list</span><span class="ly-summary" title="P0.04 — 1-Wire data, 4.7 kΩ pull-up to 3V3">P0.04 — 1-Wire data, 4.7 kΩ pull-up to 3V3</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="5" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Code block · c</span><span class="ly-summary" title="static int ds18b20_read(const struct device *dev)">static int ds18b20_read(const struct device *dev)</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="6" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Table</span><span class="ly-summary" title="Signal · Pin · Note">Signal · Pin · Note</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="7" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Quote</span><span class="ly-summary" title="Warm reset works; the CRC still fails when the bus is longer than 30 cm.">Warm reset works; the CRC still fails when the bus is longer than 30 cm.</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="8" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Rule</span><span class="ly-summary is-empty" title="No text">No text</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="9" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Mermaid</span><span class="ly-summary" title="flowchart TD">flowchart TD</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="10" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Paragraph</span><span class="ly-summary" title="Next: scope the bus and recheck the conversion timer.">Next: scope the bus and recheck the conversion timer.</span></div>
+</div>
+<div class="ly-drop-line" aria-hidden="true" style="top: 223px;"></div>
+</div>
+<div class="ly-proxy" aria-hidden="true" style="left: 420px; top: 286px;">Pin map</div>
+</div>
+<div class="win-foot">
+  <span role="status" aria-live="polite" aria-atomic="true">10 blocks · Block 3 of 10</span>
+  <span class="te-hint" aria-hidden="true">Esc cancels</span>
+  <button class="btn" type="button" aria-keyshortcuts="Escape">Cancel</button>
+  <button class="btn btn--primary" type="button">Apply</button>
+</div>
+</div>
+      </div>
+    </div>
+    <p class="callout"><b>The drop slot is decided from the remaining rows' midpoints.</b> The line is
+      a 2 px <code>--accent</code> bar with the 1 px <code>--accent-soft</code> ring, inside
+      <code>.ly-scroll</code> so it scrolls with the rows. The proxy is the shipped
+      <code>.nb-drag-proxy</code> recipe, offset 8 px right and down. A release here writes
+      <code>Block moved to position 8</code>: <code>10 blocks · Block 8 of 10 — Block moved to position 8</code>, one history step, nothing in the note until Apply.</p>
+  </section>
+
+  <!-- ============================================================
+       4 · Row anatomy
+       ============================================================ -->
+  <section class="sec">
+    <h2>4 · Row anatomy — labelled geometry</h2>
+    <p class="lede">
+      The strip is the row's left-to-right order at its real widths; samples follow, then the value
+      table. The bracket is the measured row: 27 px, line box plus 3 px padding.
+    </p>
+    <div class="anat">
+      <div class="anat-row">
+        <div class="anat-bracket">27</div>
+        <div class="anat-strip" style="flex: 1 1 auto;">
+          <span class="anat-part" style="width: var(--ly-hit);">18</span>
+          <span class="anat-part" style="width: 128px;">type — auto</span>
+          <span class="anat-part anat-part--text">summary — 1fr, ellipsis</span>
+        </div>
+      </div>
+      <p class="callout" style="margin-top: 0;">
+        <b>18</b> grip cell (16 glyph) · <b>type</b> is <code>--text-sm</code> muted, nowrap · summary
+        takes the rest · gap 4 icon-to-label, 8 label-to-summary.
+      </p>
+
+      <div class="sample" style="margin-top: var(--space-4);">
+        <p class="sample-label">Heading row — current and focused</p>
+        <div class="ly-row is-current is-focus" role="option" aria-selected="true" aria-posinset="1" aria-setsize="10" tabindex="0"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Heading 2</span><span class="ly-summary" title="Zephyr sensor node — bring-up">Zephyr sensor node — bring-up</span></div>
+      </div>
+
+      <div class="sample">
+        <p class="sample-label">Code block with a fence language — summary is the first source line</p>
+        <div class="ly-row" role="option" aria-selected="false" aria-posinset="5" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Code block · c</span><span class="ly-summary" title="static int ds18b20_read(const struct device *dev)">static int ds18b20_read(const struct device *dev)</span></div>
+      </div>
+
+      <div class="sample">
+        <p class="sample-label">Diagram card — the type and the first source line, never the rendered diagram</p>
+        <div class="ly-row" role="option" aria-selected="false" aria-posinset="9" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Mermaid</span><span class="ly-summary" title="flowchart TD">flowchart TD</span></div>
+      </div>
+
+      <div class="sample">
+        <p class="sample-label">Empty block placeholder and a long summary</p>
+        <div class="ly-row" role="option" aria-selected="false" aria-posinset="8" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Rule</span><span class="ly-summary is-empty" title="No text">No text</span></div>
+        <div class="ly-row" role="option" aria-selected="false" aria-posinset="2" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Paragraph</span><span class="ly-summary" title="The board enumerates on USB, but the DS18B20 on P0.04 answers with a fixed 85 °C reading. Suspect the pull-up and the 750 ms conversion wait.">The board enumerates on USB, but the DS18B20 on P0.04 answers with a fixed 85 °C reading. Suspect the pull-up and the 750 ms conversion wait.</span></div>
+      </div>
+
+      <table class="anat-legend">
+        <thead>
+          <tr><th>Part</th><th>Value</th><th>Rule</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Row</td><td><code>27</code> at M, <code>30</code> at L, <code>44</code> at ≤520</td><td>line box + 6 px padding; no in-row mark taller than the line box; never a fixed height (guidelines §2.1)</td></tr>
+          <tr><td>Padding</td><td><code>3px 6px</code></td><td><code>--ly-row-pad-block</code> / <code>--ly-row-pad-inline</code></td></tr>
+          <tr><td>Radius</td><td><code>4</code></td><td><code>--radius-xs</code>; a row, not a card</td></tr>
+          <tr><td>Grip</td><td><code>18 × 18</code> cell, <code>16</code> glyph</td><td><code>--ly-hit</code>, <code>--icon-md</code>, <code>#nb-icon-grip</code>; <code>aria-hidden</code>; pointer drag only, hidden at ≤520 (E2)</td></tr>
+          <tr><td>Type label</td><td><code>--text-sm</code> / <code>--text-muted</code></td><td>nowrap; 4 px from the grip; the §2.3 table</td></tr>
+          <tr><td>Summary</td><td><code>--text-body</code> / <code>--lh-normal</code>, 400</td><td>one line, ellipsis, <code>title</code> = the full summary; 8 px from the label (4 gap + 4 margin); muted placeholder when empty</td></tr>
+          <tr><td>Current</td><td><code>--accent-soft</code> + inset <code>2</code> px accent bar</td><td><code>is-current</code>; text stays <code>--text-primary</code>, weight 400</td></tr>
+          <tr><td>Focus</td><td>inset ring, offset <code>−2</code></td><td><code>--focus-ring</code> on the row; one tab stop per list</td></tr>
+          <tr><td>Drag</td><td><code>--opacity-drag</code> .4; line 2 px</td><td>proxy: max 220 px, padding 3 / 8, <code>--text-sm</code>, raised face, 1 px border, radius 6, <code>--shadow-pop</code>, z 2, offset 8 px</td></tr>
+          <tr><td>Target</td><td>the whole row; <code>44</code> high on phone</td><td>row height (E2); bar tools 44 (E1)</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ============================================================
+       5 · Stale
+       ============================================================ -->
+  <section class="sec">
+    <h2>5 · Stale — read-only, one live region</h2>
+    <p class="lede">
+      The note re-rendered while the window was open, so the captured block nodes are no longer the
+      live children of <code>#viewer-content</code>. The strip is static text; the footer status is
+      the only live region and speaks the sentence once. Every tool carries the stale cause, history
+      is dead, Apply is disabled but visible, Cancel keeps focus.
+    </p>
+    <div class="board">
+      <div class="board-head"><span class="dot"></span><span>Edit layout — stale</span><span class="grow"></span><span>1000 viewport · window 960 wide</span></div>
+      <div class="board-body board-scroll">
+<div class="settings-modal layout-editor-modal win win--b5" role="dialog" aria-modal="true" tabindex="-1">
+<div class="win-head">
+  <div class="win-heading"><h2 class="win-title">Edit layout</h2></div>
+  <div class="win-hacts">
+    <button class="win-icon" type="button" aria-label="Maximize" title="Maximize"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 2H2v4M10 2h4v4M6 14H2v-4M10 14h4v-4"/></svg></button>
+    <button class="win-icon" type="button" aria-label="Close" title="Close">×</button>
+  </div>
+</div>
+<div class="win-bar">
+<div class="win-history" role="group" aria-label="History">
+  <button class="win-icon" type="button" aria-label="Undo (Ctrl+Z)" title="Undo (Ctrl+Z)" disabled><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h5a4 4 0 0 1 4 4v2"/><path d="M6.4 3.6 4 6l2.4 2.4"/></svg></button>
+  <button class="win-icon" type="button" aria-label="Redo (Ctrl+Shift+Z or Ctrl+Y)" title="Redo (Ctrl+Shift+Z or Ctrl+Y)" disabled><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6H7a4 4 0 0 0-4 4v2"/><path d="M9.6 3.6 12 6l-2.4 2.4"/></svg></button>
+  <span class="seam" aria-hidden="true"></span>
+</div>
+<div class="win-actions">
+<div class="edit-bar-toolbar" role="toolbar" aria-label="Layout tools">
+  <div class="edit-bar-group" role="group" aria-label="Move">
+    <button class="ly-tool" type="button" aria-disabled="true" aria-label="Move up. This note changed outside the window." title="Move up (Alt+↑) — This note changed outside the window." aria-keyshortcuts="Alt+ArrowUp"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2h10"/><path d="M8 14V5.5"/><path d="M5 8.5 8 5.5l3 3"/></svg></button>
+    <button class="ly-tool" type="button" aria-disabled="true" aria-label="Move down. This note changed outside the window." title="Move down (Alt+↓) — This note changed outside the window." aria-keyshortcuts="Alt+ArrowDown"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14h10"/><path d="M8 2v8.5"/><path d="M5 7.5 8 10.5l3-3"/></svg></button>
+    <button class="ly-tool" type="button" aria-disabled="true" aria-label="To top. This note changed outside the window." title="To top (Alt+Shift+↑) — This note changed outside the window." aria-keyshortcuts="Alt+Shift+ArrowUp"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2h10"/><path d="M8 14V7"/><path d="M5.5 9.5 8 7l2.5 2.5"/><path d="M5.5 13 8 10.5l2.5 2.5"/></svg></button>
+    <button class="ly-tool" type="button" aria-disabled="true" aria-label="To bottom. This note changed outside the window." title="To bottom (Alt+Shift+↓) — This note changed outside the window." aria-keyshortcuts="Alt+Shift+ArrowDown"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14h10"/><path d="M8 2v7"/><path d="M5.5 6.5 8 9l2.5-2.5"/><path d="M5.5 3 8 5.5 10.5 3"/></svg></button>
+  </div>
+</div>
+</div>
+</div>
+<div class="ly-body">
+<div class="ly-notice-strip"><span class="ly-notice-glyph" aria-hidden="true"><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2 14.5 13.5H1.5z"/><path d="M8 6.5v3.2M8 11.6v.4"/></svg></span><div><p>This note changed outside the window.</p><p>Nothing was applied. Cancel closes the window.</p></div></div>
+<div class="ly-scroll">
+<div class="ly-list" role="listbox" aria-label="Top-level blocks" aria-readonly="true">
+<div class="ly-row is-current" role="option" aria-selected="true" aria-posinset="1" aria-setsize="10" tabindex="0"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Heading 2</span><span class="ly-summary" title="Zephyr sensor node — bring-up">Zephyr sensor node — bring-up</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="2" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Paragraph</span><span class="ly-summary" title="The board enumerates on USB, but the DS18B20 on P0.04 answers with a fixed 85 °C reading. Suspect the pull-up and the 750 ms conversion wait.">The board enumerates on USB, but the DS18B20 on P0.04 answers with a fixed 85 °C reading. Suspect the pull-up and the 750 ms conversion wait.</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="3" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Heading 3</span><span class="ly-summary" title="Pin map">Pin map</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="4" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Bulleted list</span><span class="ly-summary" title="P0.04 — 1-Wire data, 4.7 kΩ pull-up to 3V3">P0.04 — 1-Wire data, 4.7 kΩ pull-up to 3V3</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="5" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Code block · c</span><span class="ly-summary" title="static int ds18b20_read(const struct device *dev)">static int ds18b20_read(const struct device *dev)</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="6" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Table</span><span class="ly-summary" title="Signal · Pin · Note">Signal · Pin · Note</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="7" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Quote</span><span class="ly-summary" title="Warm reset works; the CRC still fails when the bus is longer than 30 cm.">Warm reset works; the CRC still fails when the bus is longer than 30 cm.</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="8" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Rule</span><span class="ly-summary is-empty" title="No text">No text</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="9" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Mermaid</span><span class="ly-summary" title="flowchart TD">flowchart TD</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="10" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Paragraph</span><span class="ly-summary" title="Next: scope the bus and recheck the conversion timer.">Next: scope the bus and recheck the conversion timer.</span></div>
+</div>
+
+</div>
+
+</div>
+<div class="win-foot">
+  <span role="status" aria-live="polite" aria-atomic="true">This note changed outside the window. Nothing was applied.</span>
+  <span class="te-hint" aria-hidden="true">Esc cancels</span>
+  <button class="btn" type="button" aria-keyshortcuts="Escape" style="outline: 2px solid var(--accent); outline-offset: 1px;">Cancel</button>
+  <button class="btn btn--primary" type="button" aria-disabled="true" disabled>Apply</button>
+</div>
+</div>
+      </div>
+    </div>
+    <p class="callout"><b>The strip is not a second live region.</b> Cancel from stale places the caret at
+      the start of the first block of the re-rendered content, else <code>#viewer-content</code>.</p>
+  </section>
+
+  <!-- ============================================================
+       6 · Empty note refusal
+       ============================================================ -->
+  <section class="sec">
+    <h2>6 · Empty note — refused, no window</h2>
+    <p class="lede">
+      A note with zero top-level blocks opens nothing: <code>open()</code> returns
+      <code>false</code> and both entries are present and disabled with the reason in the name and
+      title. The unsupported-layout refusal uses the same treatment with its own sentence.
+    </p>
+    <div class="board">
+      <div class="board-head"><span class="dot"></span><span>Edit layout — empty note refusal</span><span class="grow"></span><span>no window opens</span></div>
+      <div class="board-body">
+        <div class="sample">
+          <p class="sample-label">Edit-bar entry — empty note (actions cluster excerpt)</p>
+          <div class="fake-bar">
+            <div class="fake-actions">
+              <button class="eb" id="layout-editor-btn" type="button" data-act="layout" aria-disabled="true"
+                      aria-label="Edit layout. The note has no blocks to reorder."
+                      title="Edit layout — The note has no blocks to reorder."><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4h7M2.5 8h5M2.5 12h7"/><path d="M12.5 2.8v10.4M10.5 4.8l2-2 2 2M10.5 11.2l2 2 2-2"/></svg></button>
+              <button class="eb eb-close" type="button" aria-label="Close" title="Close">Close</button>
+            </div>
+          </div>
+        </div>
+        <div class="sample">
+          <p class="sample-label">Context menu — top-level item, disabled with the reason in its title</p>
+          <div class="menu" role="menu" aria-label="Note actions">
+            <div class="menu-item" role="menuitem">Copy</div>
+            <div class="menu-item" role="menuitem">Paste</div>
+            <div class="menu-item" role="menuitem">Paste without formatting</div>
+            <div class="menu-sep" role="separator"></div>
+            <div class="menu-item" role="menuitem" aria-haspopup="menu">Inline <span class="kbd" aria-hidden="true">▸</span></div>
+            <div class="menu-item" role="menuitem" aria-haspopup="menu">Heading <span class="kbd" aria-hidden="true">▸</span></div>
+            <div class="menu-item" role="menuitem" aria-haspopup="menu">List <span class="kbd" aria-hidden="true">▸</span></div>
+            <div class="menu-item" role="menuitem" aria-disabled="true"
+                 title="The note has no blocks to reorder.">Edit layout…</div>
+          </div>
+        </div>
+        <div class="sample">
+          <p class="sample-label">Unsupported layout — the same disabled treatment</p>
+          <div class="fake-bar">
+            <div class="fake-actions">
+              <button class="eb" type="button" data-act="layout" aria-disabled="true"
+                      aria-label="Edit layout. This note can't be reordered safely."
+                      title="Edit layout — This note can't be reordered safely."><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4h7M2.5 8h5M2.5 12h7"/><path d="M12.5 2.8v10.4M10.5 4.8l2-2 2 2M10.5 11.2l2 2 2-2"/></svg></button>
+              <button class="eb eb-close" type="button" aria-label="Close" title="Close">Close</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="callout">Copy, verbatim: <code>The note has no blocks to reorder.</code> and
+      <code>This note can't be reordered safely.</code> No empty body state exists because the window never
+      opens for an empty note, has no delete, and cannot reach zero rows while open.</p>
+  </section>
+
+  <!-- ============================================================
+       7 · Single block
+       ============================================================ -->
+  <section class="sec">
+    <h2>7 · Single block — every move verb is disabled</h2>
+    <p class="lede">
+      A one-block note is both edges at once: Move up and To top report the top pair, Move down and
+      To bottom the bottom pair. The row is current and focused; Apply stays enabled and closes
+      without writing.
+    </p>
+    <div class="board">
+      <div class="board-head"><span class="dot"></span><span>Edit layout — single block</span><span class="grow"></span><span>861 viewport · window 827 wide</span></div>
+      <div class="board-body board-scroll">
+<div class="settings-modal layout-editor-modal win win--b7" role="dialog" aria-modal="true" tabindex="-1">
+<div class="win-head">
+  <div class="win-heading"><h2 class="win-title">Edit layout</h2></div>
+  <div class="win-hacts">
+    <button class="win-icon" type="button" aria-label="Maximize" title="Maximize"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 2H2v4M10 2h4v4M6 14H2v-4M10 14h4v-4"/></svg></button>
+    <button class="win-icon" type="button" aria-label="Close" title="Close">×</button>
+  </div>
+</div>
+<div class="win-bar">
+<div class="win-history" role="group" aria-label="History">
+  <button class="win-icon" type="button" aria-label="Undo (Ctrl+Z)" title="Undo (Ctrl+Z)" disabled><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h5a4 4 0 0 1 4 4v2"/><path d="M6.4 3.6 4 6l2.4 2.4"/></svg></button>
+  <button class="win-icon" type="button" aria-label="Redo (Ctrl+Shift+Z or Ctrl+Y)" title="Redo (Ctrl+Shift+Z or Ctrl+Y)" disabled><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6H7a4 4 0 0 0-4 4v2"/><path d="M9.6 3.6 12 6l-2.4 2.4"/></svg></button>
+  <span class="seam" aria-hidden="true"></span>
+</div>
+<div class="win-actions">
+<div class="edit-bar-toolbar" role="toolbar" aria-label="Layout tools">
+  <div class="edit-bar-group" role="group" aria-label="Move">
+    <button class="ly-tool" type="button" aria-disabled="true" aria-label="Move up. This block is already first." title="Move up (Alt+↑) — This block is already first." aria-keyshortcuts="Alt+ArrowUp"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2h10"/><path d="M8 14V5.5"/><path d="M5 8.5 8 5.5l3 3"/></svg></button>
+    <button class="ly-tool" type="button" aria-disabled="true" aria-label="Move down. This block is already last." title="Move down (Alt+↓) — This block is already last." aria-keyshortcuts="Alt+ArrowDown"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14h10"/><path d="M8 2v8.5"/><path d="M5 7.5 8 10.5l3-3"/></svg></button>
+    <button class="ly-tool" type="button" aria-disabled="true" aria-label="To top. This block is already at the top." title="To top (Alt+Shift+↑) — This block is already at the top." aria-keyshortcuts="Alt+Shift+ArrowUp"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2h10"/><path d="M8 14V7"/><path d="M5.5 9.5 8 7l2.5 2.5"/><path d="M5.5 13 8 10.5l2.5 2.5"/></svg></button>
+    <button class="ly-tool" type="button" aria-disabled="true" aria-label="To bottom. This block is already at the bottom." title="To bottom (Alt+Shift+↓) — This block is already at the bottom." aria-keyshortcuts="Alt+Shift+ArrowDown"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14h10"/><path d="M8 2v7"/><path d="M5.5 6.5 8 9l2.5-2.5"/><path d="M5.5 3 8 5.5 10.5 3"/></svg></button>
+  </div>
+</div>
+</div>
+</div>
+<div class="ly-body">
+<div class="ly-notice-strip" hidden><span class="ly-notice-glyph" aria-hidden="true"><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2 14.5 13.5H1.5z"/><path d="M8 6.5v3.2M8 11.6v.4"/></svg></span><div><p>This note changed outside the window.</p><p>Nothing was applied. Cancel closes the window.</p></div></div>
+<div class="ly-scroll">
+<div class="ly-list" role="listbox" aria-label="Top-level blocks">
+<div class="ly-row is-current is-focus" role="option" aria-selected="true" aria-posinset="1" aria-setsize="1" tabindex="0"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Paragraph</span><span class="ly-summary" title="Draft only: no measurements yet.">Draft only: no measurements yet.</span></div>
+</div>
+
+</div>
+
+</div>
+<div class="win-foot">
+  <span role="status" aria-live="polite" aria-atomic="true">1 block · Block 1 of 1</span>
+  <span class="te-hint" aria-hidden="true">Esc cancels</span>
+  <button class="btn" type="button" aria-keyshortcuts="Escape">Cancel</button>
+  <button class="btn btn--primary" type="button">Apply</button>
+</div>
+</div>
+      </div>
+    </div>
+    <p class="callout"><b>No line can be drawn</b> for a drag on a one-row list: there is no other slot.</p>
+  </section>
+
+  <!-- ============================================================
+       8 · Long list
+       ============================================================ -->
+  <section class="sec">
+    <h2>8 · Long list — 120 blocks, scrolled to the middle</h2>
+    <p class="lede">
+      A 120-block model: every row renders and <code>.ly-scroll</code> scrolls; header, bar and
+      footer stay fixed. The board draws the visible excerpt — rows 1–54 are above it, 67–120 below.
+      Row 58 is current and focused; all four tools are live. Undo is live from an earlier move.
+    </p>
+    <div class="board">
+      <div class="board-head"><span class="dot"></span><span>Edit layout — 120 blocks, scrolled</span><span class="grow"></span><span>1280 viewport · window 1229 wide · 120 blocks</span></div>
+      <div class="board-body board-scroll">
+<div class="settings-modal layout-editor-modal win win--b8" role="dialog" aria-modal="true" tabindex="-1">
+<div class="win-head">
+  <div class="win-heading"><h2 class="win-title">Edit layout</h2></div>
+  <div class="win-hacts">
+    <button class="win-icon" type="button" aria-label="Maximize" title="Maximize"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 2H2v4M10 2h4v4M6 14H2v-4M10 14h4v-4"/></svg></button>
+    <button class="win-icon" type="button" aria-label="Close" title="Close">×</button>
+  </div>
+</div>
+<div class="win-bar">
+<div class="win-history" role="group" aria-label="History">
+  <button class="win-icon" type="button" aria-label="Undo (Ctrl+Z)" title="Undo (Ctrl+Z)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h5a4 4 0 0 1 4 4v2"/><path d="M6.4 3.6 4 6l2.4 2.4"/></svg></button>
+  <button class="win-icon" type="button" aria-label="Redo (Ctrl+Shift+Z or Ctrl+Y)" title="Redo (Ctrl+Shift+Z or Ctrl+Y)" disabled><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6H7a4 4 0 0 0-4 4v2"/><path d="M9.6 3.6 12 6l-2.4 2.4"/></svg></button>
+  <span class="seam" aria-hidden="true"></span>
+</div>
+<div class="win-actions">
+<div class="edit-bar-toolbar" role="toolbar" aria-label="Layout tools">
+  <div class="edit-bar-group" role="group" aria-label="Move">
+    <button class="ly-tool" type="button" aria-label="Move up" title="Move up (Alt+↑)" aria-keyshortcuts="Alt+ArrowUp"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2h10"/><path d="M8 14V5.5"/><path d="M5 8.5 8 5.5l3 3"/></svg></button>
+    <button class="ly-tool" type="button" aria-label="Move down" title="Move down (Alt+↓)" aria-keyshortcuts="Alt+ArrowDown"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14h10"/><path d="M8 2v8.5"/><path d="M5 7.5 8 10.5l3-3"/></svg></button>
+    <button class="ly-tool" type="button" aria-label="To top" title="To top (Alt+Shift+↑)" aria-keyshortcuts="Alt+Shift+ArrowUp"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2h10"/><path d="M8 14V7"/><path d="M5.5 9.5 8 7l2.5 2.5"/><path d="M5.5 13 8 10.5l2.5 2.5"/></svg></button>
+    <button class="ly-tool" type="button" aria-label="To bottom" title="To bottom (Alt+Shift+↓)" aria-keyshortcuts="Alt+Shift+ArrowDown"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14h10"/><path d="M8 2v7"/><path d="M5.5 6.5 8 9l2.5-2.5"/><path d="M5.5 3 8 5.5 10.5 3"/></svg></button>
+  </div>
+</div>
+</div>
+</div>
+<div class="ly-body">
+<div class="ly-notice-strip" hidden><span class="ly-notice-glyph" aria-hidden="true"><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2 14.5 13.5H1.5z"/><path d="M8 6.5v3.2M8 11.6v.4"/></svg></span><div><p>This note changed outside the window.</p><p>Nothing was applied. Cancel closes the window.</p></div></div>
+<div class="ly-scroll" style="overflow-y: scroll;">
+<div class="ly-list" role="listbox" aria-label="Top-level blocks">
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="55" aria-setsize="120" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Heading 2</span><span class="ly-summary" title="Bring-up log — day 3">Bring-up log — day 3</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="56" aria-setsize="120" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Paragraph</span><span class="ly-summary" title="The I2C bus recovers after a ninth clock pulse; the sensor still returns 0xFFFF.">The I2C bus recovers after a ninth clock pulse; the sensor still returns 0xFFFF.</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="57" aria-setsize="120" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Bulleted list</span><span class="ly-summary" title="P0.04 — 1-Wire data, 4.7 kΩ pull-up to 3V3">P0.04 — 1-Wire data, 4.7 kΩ pull-up to 3V3</span></div>
+<div class="ly-row is-current is-focus" role="option" aria-selected="true" aria-posinset="58" aria-setsize="120" tabindex="0"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Paragraph</span><span class="ly-summary" title="Checked the 750 ms conversion timer against the scope.">Checked the 750 ms conversion timer against the scope.</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="59" aria-setsize="120" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Code block · c</span><span class="ly-summary" title="static int ds18b20_reset(const struct device *dev)">static int ds18b20_reset(const struct device *dev)</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="60" aria-setsize="120" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Table</span><span class="ly-summary" title="Signal · Pin · Note">Signal · Pin · Note</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="61" aria-setsize="120" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Quote</span><span class="ly-summary" title="Warm reset works; the CRC still fails when the bus is longer than 30 cm.">Warm reset works; the CRC still fails when the bus is longer than 30 cm.</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="62" aria-setsize="120" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Rule</span><span class="ly-summary is-empty" title="No text">No text</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="63" aria-setsize="120" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Mermaid</span><span class="ly-summary" title="flowchart TD">flowchart TD</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="64" aria-setsize="120" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Math</span><span class="ly-summary" title="\frac{1}{T} = \frac{1}{R C}">\frac{1}{T} = \frac{1}{R C}</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="65" aria-setsize="120" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Graphviz</span><span class="ly-summary" title="digraph bus {">digraph bus {</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="66" aria-setsize="120" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Paragraph</span><span class="ly-summary" title="Next: capture the serial log for the 85 °C read.">Next: capture the serial log for the 85 °C read.</span></div>
+</div>
+
+</div>
+
+</div>
+<div class="win-foot">
+  <span role="status" aria-live="polite" aria-atomic="true">120 blocks · Block 58 of 120</span>
+  <span class="te-hint" aria-hidden="true">Esc cancels</span>
+  <button class="btn" type="button" aria-keyshortcuts="Escape">Cancel</button>
+  <button class="btn btn--primary" type="button">Apply</button>
+</div>
+</div>
+      </div>
+    </div>
+    <p class="callout"><b>120 rows, no virtualisation.</b> 100 is the comfortable budget and 1000 is not
+      supported; there is no hard cap. Every row carries <code>aria-posinset</code> and
+      <code>aria-setsize="120"</code>.</p>
+  </section>
+
+  <!-- ============================================================
+       9 · 720
+       ============================================================ -->
+  <section class="sec">
+    <h2>9 · 720 — the footer wraps, the bar still fits</h2>
+    <p class="lede">
+      At 720 the footer wraps: the status takes its own row, then the hint, Cancel and Apply. The
+      four tools still fit the bar, so no mask is drawn; a long summary ellipsizes earlier. Row 2
+      is current so all four verbs are live.
+    </p>
+    <div class="board">
+      <div class="board-head"><span class="dot"></span><span>Edit layout — 720</span><span class="grow"></span><span>720 viewport · window 691 wide</span></div>
+      <div class="board-body board-scroll">
+<div class="settings-modal layout-editor-modal win win--b9" role="dialog" aria-modal="true" tabindex="-1">
+<div class="win-head">
+  <div class="win-heading"><h2 class="win-title">Edit layout</h2></div>
+  <div class="win-hacts">
+    <button class="win-icon" type="button" aria-label="Maximize" title="Maximize"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 2H2v4M10 2h4v4M6 14H2v-4M10 14h4v-4"/></svg></button>
+    <button class="win-icon" type="button" aria-label="Close" title="Close">×</button>
+  </div>
+</div>
+<div class="win-bar">
+<div class="win-history" role="group" aria-label="History">
+  <button class="win-icon" type="button" aria-label="Undo (Ctrl+Z)" title="Undo (Ctrl+Z)" disabled><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h5a4 4 0 0 1 4 4v2"/><path d="M6.4 3.6 4 6l2.4 2.4"/></svg></button>
+  <button class="win-icon" type="button" aria-label="Redo (Ctrl+Shift+Z or Ctrl+Y)" title="Redo (Ctrl+Shift+Z or Ctrl+Y)" disabled><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6H7a4 4 0 0 0-4 4v2"/><path d="M9.6 3.6 12 6l-2.4 2.4"/></svg></button>
+  <span class="seam" aria-hidden="true"></span>
+</div>
+<div class="win-actions">
+<div class="edit-bar-toolbar" role="toolbar" aria-label="Layout tools">
+  <div class="edit-bar-group" role="group" aria-label="Move">
+    <button class="ly-tool" type="button" aria-label="Move up" title="Move up (Alt+↑)" aria-keyshortcuts="Alt+ArrowUp"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2h10"/><path d="M8 14V5.5"/><path d="M5 8.5 8 5.5l3 3"/></svg></button>
+    <button class="ly-tool" type="button" aria-label="Move down" title="Move down (Alt+↓)" aria-keyshortcuts="Alt+ArrowDown"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14h10"/><path d="M8 2v8.5"/><path d="M5 7.5 8 10.5l3-3"/></svg></button>
+    <button class="ly-tool" type="button" aria-label="To top" title="To top (Alt+Shift+↑)" aria-keyshortcuts="Alt+Shift+ArrowUp"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2h10"/><path d="M8 14V7"/><path d="M5.5 9.5 8 7l2.5 2.5"/><path d="M5.5 13 8 10.5l2.5 2.5"/></svg></button>
+    <button class="ly-tool" type="button" aria-label="To bottom" title="To bottom (Alt+Shift+↓)" aria-keyshortcuts="Alt+Shift+ArrowDown"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14h10"/><path d="M8 2v7"/><path d="M5.5 6.5 8 9l2.5-2.5"/><path d="M5.5 3 8 5.5 10.5 3"/></svg></button>
+  </div>
+</div>
+</div>
+</div>
+<div class="ly-body">
+<div class="ly-notice-strip" hidden><span class="ly-notice-glyph" aria-hidden="true"><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2 14.5 13.5H1.5z"/><path d="M8 6.5v3.2M8 11.6v.4"/></svg></span><div><p>This note changed outside the window.</p><p>Nothing was applied. Cancel closes the window.</p></div></div>
+<div class="ly-scroll">
+<div class="ly-list" role="listbox" aria-label="Top-level blocks">
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="1" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Heading 2</span><span class="ly-summary" title="Zephyr sensor node — bring-up">Zephyr sensor node — bring-up</span></div>
+<div class="ly-row is-current is-focus" role="option" aria-selected="true" aria-posinset="2" aria-setsize="10" tabindex="0"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Paragraph</span><span class="ly-summary" title="The board enumerates on USB, but the DS18B20 on P0.04 answers with a fixed 85 °C reading. Suspect the pull-up and the 750 ms conversion wait.">The board enumerates on USB, but the DS18B20 on P0.04 answers with a fixed 85 °C reading. Suspect the pull-up and the 750 ms conversion wait.</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="3" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Heading 3</span><span class="ly-summary" title="Pin map">Pin map</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="4" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Bulleted list</span><span class="ly-summary" title="P0.04 — 1-Wire data, 4.7 kΩ pull-up to 3V3">P0.04 — 1-Wire data, 4.7 kΩ pull-up to 3V3</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="5" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Code block · c</span><span class="ly-summary" title="static int ds18b20_read(const struct device *dev)">static int ds18b20_read(const struct device *dev)</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="6" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Table</span><span class="ly-summary" title="Signal · Pin · Note">Signal · Pin · Note</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="7" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Quote</span><span class="ly-summary" title="Warm reset works; the CRC still fails when the bus is longer than 30 cm.">Warm reset works; the CRC still fails when the bus is longer than 30 cm.</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="8" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Rule</span><span class="ly-summary is-empty" title="No text">No text</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="9" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Mermaid</span><span class="ly-summary" title="flowchart TD">flowchart TD</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="10" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Paragraph</span><span class="ly-summary" title="Next: scope the bus and recheck the conversion timer.">Next: scope the bus and recheck the conversion timer.</span></div>
+</div>
+
+</div>
+
+</div>
+<div class="win-foot">
+  <span role="status" aria-live="polite" aria-atomic="true">10 blocks · Block 2 of 10</span>
+  <span class="te-hint" aria-hidden="true">Esc cancels</span>
+  <button class="btn" type="button" aria-keyshortcuts="Escape">Cancel</button>
+  <button class="btn btn--primary" type="button">Apply</button>
+</div>
+</div>
+      </div>
+    </div>
+    <p class="callout">The body loses the height the wrapped footer takes; nothing in the chrome changes otherwise.</p>
+  </section>
+
+  <!-- ============================================================
+       10 · Phone
+       ============================================================ -->
+  <section class="sec">
+    <h2>10 · Phone — 390 × 844, full screen</h2>
+    <p class="lede">
+      The 520 rule wins over saved geometry: 390 × 844 full viewport, square corners, 44 px bar tools, 44 px
+      rows, the grip hidden (touch never drags; the toolbar is the reorder path), the footer
+      wrapped, the hint gone.
+    </p>
+    <div class="board board--flush" style="width: 392px;">
+      <div class="board-head"><span class="dot"></span><span>Edit layout — 390 × 844 phone</span><span class="grow"></span><span>390 × 844 viewport · full screen</span></div>
+      <div class="board-body">
+<div class="settings-modal layout-editor-modal win win--phone" role="dialog" aria-modal="true" tabindex="-1">
+<div class="win-head">
+  <div class="win-heading"><h2 class="win-title">Edit layout</h2></div>
+  <div class="win-hacts">
+    <button class="win-icon" type="button" aria-label="Maximize" title="Maximize"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 2H2v4M10 2h4v4M6 14H2v-4M10 14h4v-4"/></svg></button>
+    <button class="win-icon" type="button" aria-label="Close" title="Close">×</button>
+  </div>
+</div>
+<div class="win-bar">
+<div class="win-history" role="group" aria-label="History">
+  <button class="win-icon" type="button" aria-label="Undo (Ctrl+Z)" title="Undo (Ctrl+Z)" disabled><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h5a4 4 0 0 1 4 4v2"/><path d="M6.4 3.6 4 6l2.4 2.4"/></svg></button>
+  <button class="win-icon" type="button" aria-label="Redo (Ctrl+Shift+Z or Ctrl+Y)" title="Redo (Ctrl+Shift+Z or Ctrl+Y)" disabled><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6H7a4 4 0 0 0-4 4v2"/><path d="M9.6 3.6 12 6l-2.4 2.4"/></svg></button>
+  <span class="seam" aria-hidden="true"></span>
+</div>
+<div class="win-actions">
+<div class="edit-bar-toolbar" role="toolbar" aria-label="Layout tools">
+  <div class="edit-bar-group" role="group" aria-label="Move">
+    <button class="ly-tool" type="button" aria-disabled="true" aria-label="Move up. This block is already first." title="Move up (Alt+↑) — This block is already first." aria-keyshortcuts="Alt+ArrowUp"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2h10"/><path d="M8 14V5.5"/><path d="M5 8.5 8 5.5l3 3"/></svg></button>
+    <button class="ly-tool" type="button" aria-label="Move down" title="Move down (Alt+↓)" aria-keyshortcuts="Alt+ArrowDown"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14h10"/><path d="M8 2v8.5"/><path d="M5 7.5 8 10.5l3-3"/></svg></button>
+    <button class="ly-tool" type="button" aria-disabled="true" aria-label="To top. This block is already at the top." title="To top (Alt+Shift+↑) — This block is already at the top." aria-keyshortcuts="Alt+Shift+ArrowUp"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2h10"/><path d="M8 14V7"/><path d="M5.5 9.5 8 7l2.5 2.5"/><path d="M5.5 13 8 10.5l2.5 2.5"/></svg></button>
+    <button class="ly-tool" type="button" aria-label="To bottom" title="To bottom (Alt+Shift+↓)" aria-keyshortcuts="Alt+Shift+ArrowDown"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14h10"/><path d="M8 2v7"/><path d="M5.5 6.5 8 9l2.5-2.5"/><path d="M5.5 3 8 5.5 10.5 3"/></svg></button>
+  </div>
+</div>
+</div>
+</div>
+<div class="ly-body">
+<div class="ly-notice-strip" hidden><span class="ly-notice-glyph" aria-hidden="true"><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2 14.5 13.5H1.5z"/><path d="M8 6.5v3.2M8 11.6v.4"/></svg></span><div><p>This note changed outside the window.</p><p>Nothing was applied. Cancel closes the window.</p></div></div>
+<div class="ly-scroll">
+<div class="ly-list" role="listbox" aria-label="Top-level blocks">
+<div class="ly-row is-current is-focus" role="option" aria-selected="true" aria-posinset="1" aria-setsize="10" tabindex="0"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Heading 2</span><span class="ly-summary" title="Zephyr sensor node — bring-up">Zephyr sensor node — bring-up</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="2" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Paragraph</span><span class="ly-summary" title="The board enumerates on USB, but the DS18B20 on P0.04 answers with a fixed 85 °C reading. Suspect the pull-up and the 750 ms conversion wait.">The board enumerates on USB, but the DS18B20 on P0.04 answers with a fixed 85 °C reading. Suspect the pull-up and the 750 ms conversion wait.</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="3" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Heading 3</span><span class="ly-summary" title="Pin map">Pin map</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="4" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Bulleted list</span><span class="ly-summary" title="P0.04 — 1-Wire data, 4.7 kΩ pull-up to 3V3">P0.04 — 1-Wire data, 4.7 kΩ pull-up to 3V3</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="5" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Code block · c</span><span class="ly-summary" title="static int ds18b20_read(const struct device *dev)">static int ds18b20_read(const struct device *dev)</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="6" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Table</span><span class="ly-summary" title="Signal · Pin · Note">Signal · Pin · Note</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="7" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Quote</span><span class="ly-summary" title="Warm reset works; the CRC still fails when the bus is longer than 30 cm.">Warm reset works; the CRC still fails when the bus is longer than 30 cm.</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="8" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Rule</span><span class="ly-summary is-empty" title="No text">No text</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="9" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Mermaid</span><span class="ly-summary" title="flowchart TD">flowchart TD</span></div>
+<div class="ly-row" role="option" aria-selected="false" aria-posinset="10" aria-setsize="10" tabindex="-1"><span class="ly-grip" aria-hidden="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="ly-type">Paragraph</span><span class="ly-summary" title="Next: scope the bus and recheck the conversion timer.">Next: scope the bus and recheck the conversion timer.</span></div>
+</div>
+
+</div>
+
+</div>
+<div class="win-foot">
+  <span role="status" aria-live="polite" aria-atomic="true">10 blocks · Block 1 of 10</span>
+  <span class="te-hint" aria-hidden="true">Esc cancels</span>
+  <button class="btn" type="button" aria-keyshortcuts="Escape">Cancel</button>
+  <button class="btn btn--primary" type="button">Apply</button>
+</div>
+</div>
+      </div>
+    </div>
+    <p class="callout"><b>The grip is hidden at ≤520</b> (E2): the row is the touch target and the toolbar is
+      the reorder path. The edit-bar entry (#layout-editor-btn) lives in the sticky actions cluster
+      of the shared bar on the phone, 44 × 44, visible without scrolling.</p>
+  </section>
+
+  <p class="callout" style="margin-bottom: var(--space-8);">
+    The mockup is illustrative; <a href="layout-editor.md">layout-editor.md</a> is normative. Boards
+    draw only states the spec names: no applying board (Apply is synchronous), no empty-window board
+    (an empty note opens nothing), no touch-drag board (touch never drags).
+  </p>
+</main>
+<script>
+/* Theme switch: one attribute re-scopes every theme-following board. Board 2 is fixed light. */
+(function () {
+  var btn = document.getElementById("theme-btn");
+  btn.addEventListener("click", function () {
+    var light = document.documentElement.getAttribute("data-theme") === "light";
+    document.documentElement.setAttribute("data-theme", light ? "dark" : "light");
+    btn.setAttribute("aria-pressed", light ? "false" : "true");
+    btn.textContent = light ? "Light theme" : "Dark theme";
+  });
+})();
+</script>
+</body>
+</html>

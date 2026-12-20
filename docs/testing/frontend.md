@@ -1,11 +1,11 @@
 # Frontend test suites
 
 The frontend is tested in two places. `tests/dom/test_dom.js` is the primary
-suite: 42,685 lines with a hand-rolled harness, no framework, loading the real
-app into jsdom. The eighteen Playwright scripts under `tests/browser/` cover
+suite: 56,412 lines with a hand-rolled harness, no framework, loading the real
+app into jsdom. The twenty `test_*_browser.js` scripts under `tests/browser/` cover
 behavior only a real browser can produce: the hybrid editing engine, the
 hybrid block types (lists, tasks, tables, selection), the fence editor, the
-table-editor modal, the Visimer canvas, the Graphviz and WaveDrom windows, the
+table-editor and layout-editor modals, the Visimer canvas, the Graphviz and WaveDrom windows, the
 phone shell, the core UI (tree, tabs, search, graph, bookmarks, outline,
 settings), auth/export/PWA, AI/ACP plus the CodeMirror editor, the AI panel's
 rendered reply fences, rendered figure sizing, the settings modal's scroll
@@ -26,6 +26,7 @@ node tests/browser/test_dw_designer_browser.js # Playwright, Graphviz + WaveDrom
 node tests/browser/test_block_edit_browser.js  # hybrid fence editor
 node tests/browser/test_hybrid_blocks_browser.js # lists, tasks, tables
 node tests/browser/test_table_editor_browser.js  # the "Edit table" modal
+node tests/browser/test_layout_editor_browser.js  # the "Edit layout" modal
 node tests/browser/test_ai_blocks_browser.js   # AI panel special fences
 node tests/browser/test_figure_sizing_browser.js # rendered SVG sizing
 ```
@@ -33,7 +34,7 @@ node tests/browser/test_figure_sizing_browser.js # rendered SVG sizing
 `package.json` has one `test:browser:*` script per suite, so any single suite
 also runs as `npm run test:browser:<name>` (`core`, `auth`, `ai`, `ai-blocks`,
 `blocks`, `figure-sizing`, `hybrid-blocks`, `mobile`, `designer`,
-`table-editor`, `dw`; the hybrid suite itself is `npm run test:browser`).
+`table-editor`, `list-editor`, `layout-editor`, `dw`; the hybrid suite itself is `npm run test:browser`).
 
 ## The jsdom DOM harness
 
@@ -94,8 +95,8 @@ renderers they name; the registry guard covers every renderer module.
 
 ### The shared edit-window shell
 
-The three hybrid edit modals (table editor, Mermaid designer, Graphviz /
-WaveDrom designer) share `static/js/edit-window.js` and the Jinja macros in
+The hybrid edit modals (table editor, list editor, layout editor, Mermaid
+designer, Graphviz / WaveDrom designer) share `static/js/edit-window.js` and the Jinja macros in
 `templates/_edit_window.html`. The fixture reproduces the rendered DOM exactly:
 each modal's header, `.edit-bar` (caller actions plus the pinned
 `.edit-bar-history` pair), body, and `.settings-footer.edit-footer`. A test

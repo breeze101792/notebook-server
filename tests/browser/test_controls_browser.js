@@ -82,8 +82,8 @@ const SPEC_FILE = path.join(PROJ, "docs", "testing", "behaviour-spec.md");
  * SURFACES can never silently run nothing. */
 const ALL_SURFACES = [
   "shell", "tree", "tabs", "activity-bar", "side-panels", "dialogs", "settings",
-  "reader", "edit-bar", "table-editor", "list-editor", "designers", "ai-panel",
-  "export", "mobile", "lightbox", "pwa",
+  "reader", "edit-bar", "table-editor", "list-editor", "layout-editor",
+  "designers", "ai-panel", "export", "mobile", "lightbox", "pwa",
 ];
 /* Every surface with a recipe. A subset run names SURFACES. */
 const DEFAULT_SURFACES = ALL_SURFACES.slice();
@@ -220,6 +220,37 @@ const LIST_NESTED_SRC = "# Nested\n\n- alpha\n  - alpha one\n  - alpha two\n- be
 const LIST_MIXED_SRC = "# Mixed\n\n- [ ] open task\n- [x] done task\n- plain item\n";
 const LIST_LONG_SRC = "# Long\n\n" +
   Array.from({ length: 30 }, (_, i) => "- item " + (i + 1)).join("\n") + "\n";
+
+/* Layout-editor notes: every row kind, and a long block list. */
+const LAYOUT_MIXED_SRC = [
+  "# Heading",
+  "",
+  "Intro paragraph.",
+  "",
+  "Setext heading",
+  "==============",
+  "",
+  "* one",
+  "* two",
+  "",
+  "---",
+  "",
+  "```mermaid",
+  "flowchart TD",
+  "  A-->B",
+  "```",
+  "",
+  "Final paragraph.",
+].join("\n") + "\n";
+const LAYOUT_LONG_SRC = "# Long layout\n\n" +
+  Array.from({ length: 30 }, (_, i) => "Paragraph " + (i + 1) + ".").join("\n\n") +
+  "\n";
+const LAYOUT_NESTED_SRC = "# Nested\n\n" +
+  "- item one\n" +
+  "  - child one\n" +
+  "- item two\n\n" +
+  "> quoted block\n\n" +
+  "```c\nint x;\n```\n";
 
 
 function writeTree(root, files) {
@@ -833,6 +864,23 @@ const SURFACE_RECIPES = {
         setup: async (page) => { await enterHybrid(page); await openListEditor(page); } },
     ],
   },
+  "layout-editor": {
+    anchor: ".layout-editor-modal",
+    states: [
+      { id: "mixed", root: "#layout-editor-overlay",
+        notes: { "ly.md": LAYOUT_MIXED_SRC },
+        workspaceState: { openFiles: ["ly.md"], activeFile: "ly.md" },
+        setup: async (page) => { await enterHybrid(page); await openLayoutEditor(page); } },
+      { id: "nested", root: "#layout-editor-overlay",
+        notes: { "ly.md": LAYOUT_NESTED_SRC },
+        workspaceState: { openFiles: ["ly.md"], activeFile: "ly.md" },
+        setup: async (page) => { await enterHybrid(page); await openLayoutEditor(page); } },
+      { id: "long", root: "#layout-editor-overlay",
+        notes: { "ly.md": LAYOUT_LONG_SRC },
+        workspaceState: { openFiles: ["ly.md"], activeFile: "ly.md" },
+        setup: async (page) => { await enterHybrid(page); await openLayoutEditor(page); } },
+    ],
+  },
   designers: {
     anchor: "#designer-overlay, #dw-designer-overlay",
     states: [
@@ -1301,6 +1349,15 @@ async function openListEditor(page) {
   });
   if (!ok) throw new Error("list editor did not open");
   await page.waitForSelector("#list-editor-overlay:not([hidden])", { timeout: 8000 });
+  await page.waitForTimeout(250);
+}
+
+async function openLayoutEditor(page) {
+  const ok = await page.evaluate(() => {
+    return !!(NB.layoutEditor && NB.layoutEditor.open({ from: "menu" }));
+  });
+  if (!ok) throw new Error("layout editor did not open");
+  await page.waitForSelector("#layout-editor-overlay:not([hidden])", { timeout: 8000 });
   await page.waitForTimeout(250);
 }
 

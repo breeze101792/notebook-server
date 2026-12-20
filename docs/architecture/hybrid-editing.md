@@ -1411,6 +1411,20 @@ blocks, whose bytes are carried raw. The rule, stated once:
   today. That fallback canonicalizes but cannot lose or resurrect content; a
   per-element source span is the follow-up if multi-element tokens ever matter.
   `spliceSave` keeps its one-element-per-token slot model.
+- **Amendment 2026-12-20 — top-level reorder (the layout editor).** `spliceSave`
+  gains a permutation branch before the count check: when the current top-level
+  elements are a permutation of the baseline, each unchanged block emits its
+  baseline **core** bytes (its `raw` minus the trailing newline run) in the new
+  order, joined by one blank line (`SEGMENT_SEPARATOR`), with the baseline's
+  leading gap and EOF suffix preserved; the candidate is verified with
+  `verifySavedRender` against the intended live order before the move/write. A
+  non-reorderable baseline (a top-level `def` token, a zero-element `html`
+  token, `blockHashes` null, a caret placeholder, a zero-byte top block, aux
+  drift) is refused at the window's entry instead of falling back to whole-DOM
+  serialization; duplicate keys are matched by node identity and unresolved
+  ambiguity refuses (`TopLevelReorderError`). Non-reorder edits keep the
+  existing same-count and `structuralSplice` paths unchanged. Mechanism:
+  [layout-editor.md](layout-editor.md) §3.
 
 ### 5.6 No-op, exit, and undo
 

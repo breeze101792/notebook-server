@@ -61,11 +61,11 @@ node tests/browser/run_all.js --only=designer    # one suite by substring
 ```
 
 `npm run test:browser:all` and `node tests/browser/run_all.js` run the same
-`run_all.js` driver: it spawns each of the 18 suites sequentially, each against
+`run_all.js` driver: it spawns each of the 19 suites sequentially, each against
 its own Flask server on an explicit port. Every suite also has its own script
 (`npm run test:browser:core`, `:auth`, `:ai`, `:ai-blocks`, `:blocks`,
 `:figure-sizing`, `:hybrid-blocks`, `:mobile`, `:designer`, `:table-editor`,
-`:dw`, `:settings`, and the hybrid default `:browser`). `CHROMIUM_PATH` overrides the
+`:list-editor`, `:layout-editor`, `:dw`, `:settings`, and the hybrid default `:browser`). `CHROMIUM_PATH` overrides the
 auto-detected browser binary.
 
 There is no lint step. The test suites, their coverage, and the browser test

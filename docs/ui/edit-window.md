@@ -1,4 +1,4 @@
-# Edit window — the shared chrome for the table editor, list editor, Mermaid and DOT/WaveDrom
+# Edit window — the shared chrome for the table editor, list editor, layout editor, Mermaid and DOT/WaveDrom
 
 Status: Current spec — pre-implementation (codifies the shipped shell).
 
@@ -12,7 +12,8 @@ box, the header, the action bar, the body slot, the footer, window geometry, and
 keyboard contract. It reads [`foundations.md`](foundations.md) for tokens and
 [`controls.md`](controls.md) for control anatomy. It does not design a body: the table
 grid is [`table-editor.md`](table-editor.md), the list tree is
-[`list-editor.md`](list-editor.md); the designer sidebar, canvas and inspector
+[`list-editor.md`](list-editor.md), the block list is [`layout-editor.md`](layout-editor.md);
+the designer sidebar, canvas and inspector
 are [`diagram-designers.md`](diagram-designers.md). Those documents own every control
 inside the body and the per-window contents of the bar's actions slot. This document
 fixes the slot they fill.
@@ -36,7 +37,7 @@ Every claim about current code cites `file:line`.
 
 ## 1. Anatomy
 
-### 1.1 One shell, four bodies
+### 1.1 One shell, five bodies
 
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
@@ -66,13 +67,14 @@ inner body pane may have its own scroller. The header, bar and footer are
 | Modal box | `min(1320px, 96vw) × min(85vh, 92vh)` | `--surface-panel` | `style.css:1801-1840`, `:5812-5817`, `:6171-6176` | this document |
 | Header | 65 | `--surface-panel` | `style.css:8549-8586` | this document |
 | Action bar | 57 | `--surface-raised` | `style.css:8591-8674` | this document; contents per body doc |
-| Body slot | `1fr`, `min-height: 0` | per window | `style.css:1914-1927` | `table-editor.md`, `list-editor.md`, `diagram-designers.md` |
+| Body slot | `1fr`, `min-height: 0` | per window | `style.css:1914-1927` | `table-editor.md`, `list-editor.md`, `layout-editor.md`, `diagram-designers.md` |
 | Footer | 69 | `--surface-panel` | `style.css:8726-8748` | this document |
 
-The four modal variants are `.table-editor-modal` (`style.css:5812`), `.list-editor-modal`
+The five modal variants are `.table-editor-modal` (`style.css:5812`), `.list-editor-modal`
 (it reuses the table's box metrics; only its body is new, `list-editor.md` §10),
+`.layout-editor-modal` (same box again; only its body is new, `layout-editor.md` §10),
 `.designer-modal` for Mermaid (`:6171`), and the same `.designer-modal` for DOT/WaveDrom
-inside `#dw-designer-overlay` (`templates/index.html:1642`).
+inside `#dw-designer-overlay` (`templates/index.html:2096`).
 
 ### 1.2 DOM order and class map
 
@@ -105,7 +107,7 @@ The markup source is `templates/_edit_window.html:13-61`; the three calls are
 `templates/index.html:1324-1455` (table), `:1467-1631` (Mermaid), `:1644-1762`
 (DOT/WaveDrom).
 
-The prefixes are `table-editor`, `list-editor`, `designer` and `dw`
+The prefixes are `table-editor`, `list-editor`, `layout-editor`, `designer` and `dw`
 (`docs/archive/ui/edit-window-guide.md:75-81`). No new prefix may reuse one of them.
 
 ### 1.3 What the shell owns, and what it does not
@@ -278,6 +280,7 @@ The actions slot holds only window-scoped actions. A window supplies one
 |---|---|---|---|
 | Table | `.te-toolbar` reparented into the slot | six: Rows, Columns, Clipboard, Alignment, Sort, Table | `table-editor.md` |
 | List | `.le-toolbar` | five: Move, Level, Sort, Select, State | `list-editor.md` |
+| Layout | `.ly-toolbar` | one: Move (up, down, top, bottom) | `layout-editor.md` |
 | Mermaid | `.edit-bar-toolbar` | Canvas mode; Add and chart | `diagram-designers.md` |
 | DOT / WaveDrom | `.edit-bar-toolbar` | Build: Add, Chart, Source | `diagram-designers.md` |
 
@@ -408,6 +411,7 @@ second status region.
 |---|---|
 | Table | Close without writing; no confirm (`table-editor.js:1994-1998`) |
 | List | Close without writing; no confirm. `list-editor.md` §7.2 |
+| Layout | Close without writing; no confirm. `layout-editor.md` §6.2 |
 | Mermaid / DOT | If the body reports unsaved changes, `window.confirm` asks to discard; a cancel in the confirm keeps the window open (`designer-shell.js:493-498`) |
 
 Cancel is never disabled at rest. During applying the designers disable it
@@ -421,6 +425,7 @@ position and size; the body owns when it is enabled and what it commits.
 | Window | Enabled when | Click order |
 |---|---|---|
 | Table | Always, unless the table is blocked (then hidden **and** disabled) | rebuild → compare with the opening table → flush the editor's pending snapshot → replace the table on the note → rebind the overlay edit control → `onContentChange` → close → caret to the table (`table-editor.js:1967-1992`) |
+| Layout | Unless the window is stale (then visible **and** disabled) | plan (pure) → liveness check → compare the order signature → preflight candidate and verify the render → clear the hybrid selection → flush the pending snapshot → move the live top-level nodes in place → reassign heading ids → `onContentChange` → rebuild the outline → close → caret to the current block; an unchanged order writes nothing (`layout-editor.md` §6.1) |
 | List | Unless the window is stale (then visible **and** disabled, §4.5's designer rule) | plan (pure) → refuse a null plan with a status, never a close → compare the structural signature → validate the container is still connected → clear the text selection → flush the editor's pending snapshot → commit the plan in place → `onContentChange` → close → caret to the list; an identical signature writes nothing (`list-editor.md` §7.1) |
 | Mermaid / DOT | `stateName === "ready" && !applying && !blocked` | set applying → inert the sidebar and inspector → disable Apply and Cancel → sync history → status `Applying…` → serialize → render the candidate into a detached host → replace the fence → render the note card → `onContentChange` → close (`designer-shell.js:561-637`) |
 
@@ -465,13 +470,14 @@ At ≤520 the table hint is hidden; the designers never had one. The footer stil
 
 ### 5.1 Default box
 
-All four windows are free-floating fixed-position boxes centred with `left/top: 50%`
+All five windows are free-floating fixed-position boxes centred with `left/top: 50%`
 and `translate(-50%, -50%)` (`style.css:1819-1822`).
 
 | Window | Width | Height | Max | Source |
 |---|---|---|---|---|
 | Table | `min(--designer-modal-w, 96vw)` = 1320 at ≥1375 | `min(--designer-modal-h, 92vh)` = 85vh | `min(96vw, viewport−24) × min(92vh, viewport−24)` | `style.css:5812-5817`; tokens `:67-68`, `:124-125` |
 | List | same as the table | same | same | `list-editor.md` §10 |
+| Layout | same as the table | same | same | `layout-editor.md` §10 |
 | Mermaid / DOT | same | same | same | `style.css:6171-6176` |
 
 `--designer-modal-w: 1320px` and `--designer-modal-h: 85vh` are declared in both theme
@@ -480,8 +486,8 @@ tokens so the two families cannot drift; the archive's `--table-editor-*` names 
 shipped.
 
 The Settings width/height preference (`--settings-modal-width/height`, set on `:root` by
-`app.js:307-312`) does **not** resize these four windows: the later `.table-editor-modal`,
-`.list-editor-modal` and `.designer-modal` rules win at equal specificity. Only Settings,
+`app.js:307-312`) does **not** resize these five windows: the later `.table-editor-modal`,
+`.list-editor-modal`, `.layout-editor-modal` and `.designer-modal` rules win at equal specificity. Only Settings,
 Export, Auth and `:help` follow that preference.
 
 ### 5.2 Free drag
@@ -588,6 +594,7 @@ History lives only in the bar's pinned pair. A window attaches once through
 |---|---|---|---|
 | Table | stack | `snapshot()` / `restore()` (`table-editor.js:2119-2129`) | Restore rebuilds the grid and the cell model |
 | List | stack | `capture()` / `restore()` over a JSON-string snapshot (`list-editor.md` §6) | Restore maps ids back to the live rows and repaints |
+| Layout | stack | order + current row over ids (`layout-editor.md` §7) | Restore reorders the rows and restores the current row |
 | DOT / WaveDrom | stack | the language controller (`designer-shell.js:104-125`) | Restore repaints the preview |
 | Mermaid | delegate | Visimer `undo()` / `redo()` (`mermaid-designer.js:381-399`) | Visimer already owns a stack; a second would diverge |
 
@@ -744,7 +751,8 @@ before close and the header precedes the bar; the browser test's "first" edge is
 therefore not close (`tests/browser/test_table_editor_browser.js:295-298`).
 
 Initial focus is body-owned: the table's first cell (`table-editor.js:2048`), Cancel when
-blocked (`:2046`), the list editor's first row (`list-editor.md` §1.5), and the designers'
+blocked (`:2046`), the list editor's first row (`list-editor.md` §1.5), the layout editor's first row
+(`layout-editor.md` §1.2), and the designers'
 canvas (`designer-shell.js:463`, `:317-321`). The dialog container is the fallback target
 for the trap (`dialog.js:62-72`).
 
@@ -760,6 +768,7 @@ invoker if it is still usable, else to the `fallbackFocus`
 |---|---|
 | Table | The overlay entry button if it still exists; otherwise the first cell via a collapsed range. Apply always lands in the cell so `Ctrl+Z` reaches the hybrid dispatcher (`table-editor.js:2080-2092`, `:2063-2075`) |
 | List | A collapsed caret at the start of the list's first item, always — the context-menu row is hidden by the time the window closes. Apply lands the caret in the list so `Ctrl+Z` reaches the hybrid dispatcher (`list-editor.md` §7.1) |
+| Layout | The page at the start of the moved block (else `#viewer-content`); Cancel returns to `#layout-editor-btn` or the page (`layout-editor.md` §6.3) |
 | Mermaid / DOT | The rendered block, not a context-menu row that close destroys (`designer-shell.js:478-483`, `:323-334`) |
 
 The close paths never intentionally leave focus on `<body>`. A closing animation does not
@@ -773,6 +782,7 @@ exist, so focus returns immediately.
 |---|---|
 | Table | clear an in-progress fill → collapse a multi-selection → cancel the window (`table-editor.js:583-596`, `:506-514`) |
 | List | cancel the window on one press; there is no live range or fill to claim the first (`list-editor.md` §8.2) |
+| Layout | cancel a live drag first; otherwise cancel the window (`layout-editor.md` §4.1) |
 | Mermaid / DOT | close the compact sheet → close the window; the dirty guard may keep it open (`designer-shell.js:665-674`, `:493-498`) |
 
 The backdrop does the same: clicking the overlay closes the window. The table calls
@@ -886,8 +896,8 @@ A related detail: a header press that does not move still writes geometry on poi
 
 ### 10.1 Tokens
 
-The shell already declares its component tokens on the four overlays
-(`style.css:9805-9824`). They are numbers, not aliases; no foundation token is
+The shell already declares its component tokens on the five overlays
+(`style.css:11134-11154`). They are numbers, not aliases; no foundation token is
 redefined.
 
 | Need | Token | Value | Reuse |
@@ -927,11 +937,12 @@ The shipped rules are the target. Keep this order; do not reorder the existing
 declarations. The only spelling change is the base tier to the semantic tier, which
 resolves to the same value in both themes (foundations §2.3).
 
-**1. Component tokens, on the four overlays** (`style.css:9805-9824`):
+**1. Component tokens, on the five overlays** (`style.css:11134-11154` today):
 
 ```css
 #table-editor-overlay,
 #list-editor-overlay,
+#layout-editor-overlay,
 #designer-overlay,
 #dw-designer-overlay {
   --edit-head-h: 65px;
@@ -1214,9 +1225,9 @@ future window that wants 44 px at ≤520 adds its own scoped rule, not a higher 
 | **AC8** | The default box is 1320 × 85vh, capped at 96vw × 92vh | `style.css` | At 1400 the window is 1320 wide; at 1000 it is 960; the designers are the same. |
 | **AC9** | Drag and resize persist | `windows.js` | Drag the header +60/+50: inline left/top move by that; resize +60/+50: width/height grow; `nb:windowGeometry[<overlay-id>]` holds `{left,top,w,h}`; min 320 × 240. `tests/dom/test_dom.js:27265-27303`. Off-screen clamping is P15, not today |
 | **AC10** | Maximize is transient and ignores gestures | `windows.js`, `style.css` | Click adds `.settings-modal--max`, label `Restore`, `aria-pressed="true"`, grip hidden; drag/resize do not change geometry; closing resets. `tests/dom/test_dom.js:27310-27560` |
-| **AC11** | History is dead on open, live after a change, and coalesces text | `edit-window.js`, the four controllers | Both buttons disabled at open; one change enables Undo; 350 ms of text edits is one step; structural edits never coalesce; apply clears on close. `tests/browser/test_designer_browser.js:264-300`; new table and list tests for the coalescing boundary |
-| **AC12** | Apply commits once, or not at all | the four controllers | Designers: no-op reports `No changes to apply` and closes without writing; applying disables Apply and Cancel and writes `Applying…`; a failure keeps the window open with `.error`; success writes one note-level step. Table: unchanged table closes without writing. List: an equal structural signature closes without writing. `tests/browser/test_designer_browser.js:205-215`; `tests/browser/test_table_editor_browser.js:408-466` |
-| **AC13** | Keyboard containment, Esc and Enter | `dialog.js`, the four controllers | Tab and Shift+Tab wrap at both ends; background is inert; Esc closes (after any body layer that claims it — the table's two-stage Esc, the list's one-press Esc); Enter never applies; focus returns to the overlay entry button when it survives, else the table cell, else the list's caret, and to the block for the designers. `tests/browser/test_table_editor_browser.js:295-356`; `tests/browser/test_designer_browser.js:416` |
+| **AC11** | History is dead on open, live after a change, and coalesces text | `edit-window.js`, the five controllers | Both buttons disabled at open; one change enables Undo; 350 ms of text edits is one step; structural edits never coalesce; apply clears on close. `tests/browser/test_designer_browser.js:264-300`; new table and list tests for the coalescing boundary |
+| **AC12** | Apply commits once, or not at all | the five controllers | Designers: no-op reports `No changes to apply` and closes without writing; applying disables Apply and Cancel and writes `Applying…`; a failure keeps the window open with `.error`; success writes one note-level step. Table: unchanged table closes without writing. List: an equal structural signature closes without writing. Layout: an unchanged order signature closes without writing and refuses before any DOM move when the reorder preflight fails. `tests/browser/test_designer_browser.js:205-215`; `tests/browser/test_table_editor_browser.js:408-466` |
+| **AC13** | Keyboard containment, Esc and Enter | `dialog.js`, the five controllers | Tab and Shift+Tab wrap at both ends; background is inert; Esc closes (after any body layer that claims it — the table's two-stage Esc, the list's one-press Esc); Enter never applies; focus returns to the overlay entry button when it survives, else the table cell, else the list's caret, and to the block for the designers. `tests/browser/test_table_editor_browser.js:295-356`; `tests/browser/test_designer_browser.js:416` |
 | **AC14** | The two exceptions land | `style.css` | Header and footer controls show the 2 px accent ring on `:focus-visible`; at 390 the table's bar tools and sort measure 44 and the bar still measures 57; the designers' bar measures 32. New DOM/browser checks in `tests/dom/test_dom.js` and `tests/browser/test_table_editor_browser.js` |
 | **AC15** | Responsive truth | `style.css` | At 861 the table slot fades; at 720 the footer wraps; at 520 the table and the list are full screen (the media rule wins over saved inline geometry, `style.css:7038-7047`), and the designers are 96vw × 85vh; at 390 the same, with the hint hidden and the table's and list's 44 px tools (X2). New browser measurements |
 | **AC16** | The mockup is self-contained and covers the twelve boards, in dark and light | `docs/ui/edit-window-mockup.html` | Opening it offline makes zero network requests; the empty shell, the table, the designer, maximized, 720, the 390 pair, applying, error, blocked, the focus detail and the light board are present; the theme toggle re-scopes every board. |

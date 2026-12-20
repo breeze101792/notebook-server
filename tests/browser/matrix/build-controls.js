@@ -27,7 +27,8 @@ const crawl = JSON.parse(fs.readFileSync(CRAWL, "utf8"));
  * pair, so a surface with a recipe has rows by construction. */
 const SURFACES = ["shell", "tree", "tabs", "activity-bar", "side-panels",
   "dialogs", "settings",
-  "reader", "edit-bar", "table-editor", "list-editor", "designers", "ai-panel",
+  "reader", "edit-bar", "table-editor", "list-editor", "layout-editor",
+  "designers", "ai-panel",
   "export", "mobile", "lightbox", "pwa"];
 
 /* M4: the orphans the gate already knows about, pinned by key. A discovered
@@ -89,6 +90,7 @@ function behaviourFor(surface, key) {
   if (surface === "reader" || surface === "edit-bar") return "C3";
   if (surface === "table-editor") return "C4";
   if (surface === "list-editor") return "C5";
+  if (surface === "layout-editor") return "C19";
   if (surface === "designers") return "C15";
   if (surface === "ai-panel") return "C6";
   if (surface === "export") return "C11";
@@ -341,6 +343,9 @@ const ROW_OVERRIDES = {
   "edit-bar|act:#edit-bar:more-menu": { expect: { dom: ".eb-more-menu" } },
   "edit-bar|act:#edit-bar:table-menu": { expect: { dom: ".eb-table-menu" } },
   "edit-bar|act:#edit-bar:example-menu": { expect: { dom: ".eb-example-menu" } },
+  "edit-bar|act:#edit-bar:layout": {
+    expect: { dom: "#layout-editor-overlay:not([hidden])" },
+  },
 
   /* The HTML-live example's own demo calls navigator.serviceWorker, which the
    * preview sandbox blocks by design; the pageerror is the example's. */
@@ -369,6 +374,12 @@ const ROW_OVERRIDES = {
   "list-editor|id:list-editor-cancel": { closesModal: true, expect: { dom: "!#list-editor-overlay" } },
   "list-editor|id:list-editor-apply": { closesModal: true, expect: { dom: "!#list-editor-overlay" } },
   "list-editor|name:#list-editor-overlay:button:\"Maximize\"": { layoutChange: true },
+
+  /* --- layout editor: same shell contract (C19). ------------------------- */
+  "layout-editor|id:layout-editor-close": { closesModal: true, expect: { dom: "!#layout-editor-overlay" } },
+  "layout-editor|id:layout-editor-cancel": { closesModal: true, expect: { dom: "!#layout-editor-overlay" } },
+  "layout-editor|id:layout-editor-apply": { closesModal: true, expect: { dom: "!#layout-editor-overlay" } },
+  "layout-editor|name:#layout-editor-overlay:button:\"Maximize\"": { layoutChange: true },
 
   /* --- designers: Apply is the only write; with no gesture it is a no-op
    * that still closes the window (C15). --------------------------------- */

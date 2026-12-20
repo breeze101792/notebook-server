@@ -94,7 +94,8 @@
  * tabs.js) and the phone resume carries only the path (mobile.js), so all
  * three must reach already installed workers, as must the sign-out purge of
  * the new key (auth.js). */
-const CACHE = "notebook-v47";
+/* Bumped v47 -> v48: the layout editor window joins the precache, so installed workers must refresh layout-editor.js, hybrid.js, viewer.js, index.html and style.css. */
+const CACHE = "notebook-v48";
 // Only the assets needed to boot are precached. The heavy on-demand
 // renderer bundles (mermaid, graphviz, CodeMirror, KaTeX, WaveDrom) are
 // deliberately NOT listed: precaching 6.8MB at install would make the
@@ -140,6 +141,7 @@ const PRECACHE = [
   "/static/js/edit-window.js",
   "/static/js/table-editor.js",
   "/static/js/list-editor.js",
+  "/static/js/layout-editor.js",
   "/static/js/watcher.js",
   "/static/js/outline.js",
   "/static/js/sidebar.js",

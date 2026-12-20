@@ -35,7 +35,8 @@ const CHROMIUM = process.env.CHROMIUM_PATH || findChromium();
 /* The crawl's surface order, so a merged crawl reads like a single run's. */
 const SURFACE_ORDER = ["shell", "tree", "tabs", "activity-bar", "side-panels",
   "dialogs", "settings", "reader", "edit-bar", "table-editor", "list-editor",
-  "designers", "ai-panel", "export", "mobile", "lightbox", "pwa"];
+  "layout-editor", "designers", "ai-panel", "export", "mobile", "lightbox",
+  "pwa"];
 
 const started = Date.now();
 

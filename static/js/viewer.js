@@ -145,12 +145,13 @@
   let reservedIds = new Set();
   const RAW_ID_ATTR = "data-nb-id";
   const SLUG_ATTR = "data-nb-slug";
+  const HEADING_TAG_RE = /^H[1-6]$/;
   // Authored ids (for restoring them on save) and nodes this module has
   // already renamed (so a note-authored data-nb-id cannot opt out).
-  const authoredIds = new WeakMap();
-  const renamedRawIds = new WeakSet();
-  const processedIds = new WeakSet();
-  const assignedHeadings = new WeakSet();
+  let authoredIds = new WeakMap();
+  let renamedRawIds = new WeakSet();
+  let processedIds = new WeakSet();
+  let assignedHeadings = new WeakSet();
 
   function baseSlug(text) {
     return String(text)
@@ -185,18 +186,52 @@
     });
   }
 
+  /* The rendered plugin containers and error boxes, from the registry:
+   * renderer-owned subtrees whose ids and markers must never be touched
+   * by the note's id passes. */
+  function pluginOutputSelector() {
+    if (!NB.blocks || !NB.blocks.all || !NB.blocks.selectorFor) return "";
+    const parts = [];
+    for (const d of NB.blocks.all()) {
+      const sel = NB.blocks.selectorFor(d);
+      if (sel) parts.push(sel);
+    }
+    return parts.join(",");
+  }
+
+  function insidePluginOutput(el, selector) {
+    return !!(selector && el && el.closest && el.closest(selector));
+  }
+
+  function scopedElements(root, selector, pluginSel) {
+    if (!root || !root.querySelectorAll) return [];
+    const out = [];
+    root.querySelectorAll(selector).forEach((el) => {
+      if (insidePluginOutput(el, pluginSel)) return;
+      out.push(el);
+    });
+    return out;
+  }
+
   /* Rename raw ids that collide with the shell or an earlier note element,
-   * keeping the authored value on data-nb-id. Re-running is a no-op. */
-  function dedupeRawIds(root) {
+   * keeping the authored value on data-nb-id. Re-running is a no-op. With
+   * `opts.skipPlugins`, renderer-owned subtrees are left untouched (the
+   * reassign pass after a layout reorder). */
+  function dedupeRawIds(root, opts) {
     if (!root) return;
+    const skipPlugins = !!(opts && opts.skipPlugins);
+    const pluginSel = skipPlugins ? pluginOutputSelector() : "";
+    const scoped = (selector) => skipPlugins
+      ? scopedElements(root, selector, pluginSel)
+      : Array.from(root.querySelectorAll(selector));
     // Only this module's markers count: a note may author data-nb-id, and
     // honouring it would let the note opt out of the rename.
-    root.querySelectorAll("[" + RAW_ID_ATTR + "]").forEach((el) => {
+    scoped("[" + RAW_ID_ATTR + "]").forEach((el) => {
       if (!renamedRawIds.has(el) && !assignedHeadings.has(el)) {
         el.removeAttribute(RAW_ID_ATTR);
       }
     });
-    root.querySelectorAll("[id]").forEach((el) => {
+    scoped("[id]").forEach((el) => {
       const id = el.id;
       if (!id) return;
       if (processedIds.has(el) || assignedHeadings.has(el)) return;
@@ -209,6 +244,60 @@
       } else {
         seenIds[id] = true;
       }
+    });
+  }
+
+  /* Recompute raw-id dedupe and heading ids in the current document order
+   * after top-level nodes were moved (layout editor Apply). Authored ids
+   * are preserved on data-nb-id, the base slug on data-nb-slug, and the
+   * per-render tracking collections are replaced so the passes run fresh.
+   * Renderer-owned plugin subtrees are skipped; shell ids are reserved
+   * from outside `root` except the open settings overlays. */
+  function reassignHeadingIds(root) {
+    if (!root) return;
+    const pluginSel = pluginOutputSelector();
+    const scoped = (selector) => scopedElements(root, selector, pluginSel);
+
+    // 1. Snapshot authored ids before clearing the viewer's markers.
+    const snapshot = new Map();
+    scoped("*").forEach((el) => {
+      if (el.hasAttribute(RAW_ID_ATTR)) {
+        snapshot.set(el, el.getAttribute(RAW_ID_ATTR));
+      } else if (el.hasAttribute("id") && el.id !== "") {
+        const minted = HEADING_TAG_RE.test(el.tagName) &&
+          el.hasAttribute(SLUG_ATTR);
+        if (!minted) snapshot.set(el, el.id);
+      }
+    });
+    scoped("*").forEach((el) => {
+      const authored = snapshot.get(el);
+      if (authored !== undefined) {
+        el.id = authored;
+        el.removeAttribute(RAW_ID_ATTR);
+      }
+      if (HEADING_TAG_RE.test(el.tagName)) {
+        el.removeAttribute(SLUG_ATTR);
+        if (authored === undefined) el.removeAttribute("id");
+      }
+    });
+
+    // 2. Reset per-render tracking and reserve shell ids outside `root`,
+    // excluding any open settings overlay's own ids.
+    seenIds = {};
+    reservedIds = new Set();
+    document.querySelectorAll("[id]").forEach((el) => {
+      if (root.contains(el)) return;
+      reservedIds.add(el.id);
+    });
+    authoredIds = new WeakMap();
+    renamedRawIds = new WeakSet();
+    processedIds = new WeakSet();
+    assignedHeadings = new WeakSet();
+
+    // 3. Same two passes as a fresh render, in document order.
+    dedupeRawIds(root, { skipPlugins: true });
+    scoped("h1,h2,h3,h4,h5,h6").forEach((h) => {
+      assignHeadingId(h);
     });
   }
 
@@ -412,6 +501,7 @@
   NB.resetHeadingIds = resetHeadingIds;
   NB.dedupeRawIds = dedupeRawIds;
   NB.assignHeadingId = assignHeadingId;
+  NB.reassignHeadingIds = reassignHeadingIds;
   NB.rawIdAttr = RAW_ID_ATTR;
   NB.slugAttr = SLUG_ATTR;
 

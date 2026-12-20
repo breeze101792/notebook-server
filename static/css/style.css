@@ -7842,6 +7842,250 @@ body.nb-le-drag {
 }
 
 /* ------------------------------------------------------------------ */
+/* Layout editor modal (hybrid mode)                                   */
+/* ------------------------------------------------------------------ */
+/* The declarations below are docs/ui/layout-editor.md §10.2 in its
+ * landing order. Every value is an existing token except the three
+ * numbers declared on the overlay. */
+#layout-editor-overlay {
+  --ly-row-pad-block: 3px;
+  --ly-row-pad-inline: 6px;
+  --ly-hit: 18px;
+}
+
+/* The box reads the designer tokens so the edit windows cannot drift. */
+.layout-editor-modal {
+  width: min(var(--designer-modal-w), 96vw);
+  height: min(var(--designer-modal-h), 92vh);
+  max-width: 96vw;
+  max-height: 92vh;
+}
+
+.layout-editor-modal .ly-body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  padding: 0;
+}
+
+/* Stale notice: a banner under the bar, static text (the footer is this
+ * window's only live region). */
+.layout-editor-modal .ly-notice-strip {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-raised);
+  border-bottom: var(--stroke-1) solid var(--border);
+  flex: 0 0 auto;
+}
+.layout-editor-modal .ly-notice-strip[hidden] { display: none; }
+.layout-editor-modal .ly-notice-glyph { flex: 0 0 auto; color: var(--warn); }
+.layout-editor-modal .ly-notice-glyph .icon {
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+.layout-editor-modal .ly-notice-strip p {
+  margin: 0;
+  font-size: var(--text-ui);
+  color: var(--text-primary);
+}
+.layout-editor-modal .ly-notice-strip p + p {
+  margin-top: var(--space-hair);
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+/* One scroller; its position anchors the drop line, which scrolls with
+ * the rows. */
+.layout-editor-modal .ly-scroll {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--surface-panel);
+  padding: var(--space-2) var(--space-4) var(--space-3);
+}
+.layout-editor-modal .ly-list { display: flex; flex-direction: column; }
+
+.layout-editor-modal .ly-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--ly-row-pad-block) var(--ly-row-pad-inline);
+  border-radius: var(--radius-xs);
+  font-size: var(--text-body);
+  line-height: var(--lh-normal);
+  font-weight: var(--fw-regular);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.layout-editor-modal .ly-row:hover { background: var(--accent-soft); }
+.layout-editor-modal .ly-row.is-current {
+  background: var(--accent-soft);
+  box-shadow: inset var(--stroke-2) 0 0 var(--accent);
+}
+.layout-editor-modal .ly-row:focus { outline: none; }
+.layout-editor-modal .ly-row:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset-inset);
+}
+
+.layout-editor-modal .ly-grip {
+  flex: 0 0 auto;
+  width: var(--ly-hit);
+  height: var(--ly-hit);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  cursor: grab;
+  touch-action: none;
+}
+.layout-editor-modal .ly-grip .icon {
+  width: var(--icon-md);
+  height: var(--icon-md);
+  display: block;
+}
+.layout-editor-modal .ly-row:hover .ly-grip,
+.layout-editor-modal .ly-row.is-current .ly-grip { color: var(--text-primary); }
+
+.layout-editor-modal .ly-type {
+  flex: 0 0 auto;
+  font-size: var(--text-sm);
+  line-height: var(--lh-normal);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.layout-editor-modal .ly-summary {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-left: var(--space-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.layout-editor-modal .ly-summary.is-empty { color: var(--text-muted); }
+
+.layout-editor-modal .ly-list[aria-readonly="true"] .ly-row { cursor: default; }
+.layout-editor-modal .ly-list[aria-readonly="true"] .ly-grip { cursor: default; }
+.layout-editor-modal .ly-list[aria-readonly="true"] .ly-row:hover {
+  background: transparent;
+}
+.layout-editor-modal .ly-list[aria-readonly="true"] .ly-row.is-current {
+  background: var(--accent-soft);
+}
+
+/* Drag state: the one row dims, the page grabs, the note's own bar is the line. */
+.layout-editor-modal .ly-row.is-dragging { opacity: var(--opacity-drag); }
+.layout-editor-modal .ly-body.is-dragging { user-select: none; }
+body.nb-ly-drag { cursor: grabbing; user-select: none; }
+
+/* .nb-drop-line owns the bar (style.css:1158-1166); this is the modal-scoped twin. */
+.layout-editor-modal .ly-drop-line {
+  position: absolute;
+  left: var(--space-4);
+  right: var(--space-4);
+  height: var(--stroke-2);
+  background: var(--accent);
+  box-shadow: 0 0 0 var(--stroke-1) var(--accent-soft);
+  border-radius: 1px;
+  pointer-events: none;
+}
+
+/* The shipped .nb-drag-proxy recipe (style.css:1178-1193), placed in the body. */
+.layout-editor-modal .ly-proxy {
+  position: absolute;
+  max-width: 220px;
+  overflow: hidden;
+  padding: 3px 8px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-sm);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  border: var(--stroke-1) solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-pop);
+  pointer-events: none;
+  z-index: var(--z-inline);
+}
+
+.layout-editor-modal .ly-footer { align-items: center; }
+.layout-editor-modal .ly-footer > .te-hint {
+  margin-left: var(--space-2);
+  flex: 0 0 auto;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.layout-editor-modal .ly-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-h-body);
+  height: var(--control-h-body);
+  padding: 0;
+  border: var(--stroke-1) solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+.layout-editor-modal .ly-tool:hover {
+  background: var(--accent-soft);
+  color: var(--text-primary);
+}
+.layout-editor-modal .ly-tool:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--stroke-1);
+}
+.layout-editor-modal .ly-tool[aria-disabled="true"] {
+  opacity: var(--opacity-disabled);
+  cursor: default;
+}
+.layout-editor-modal .ly-tool[aria-disabled="true"]:hover {
+  background: transparent;
+  color: var(--text-muted);
+}
+.layout-editor-modal .ly-tool svg {
+  width: var(--icon-md);
+  height: var(--icon-md);
+  display: block;
+}
+
+@media (max-width: 520px) {
+  .layout-editor-modal {
+    width: 100vw !important;
+    height: 100vh !important;
+    height: 100dvh !important;
+    max-width: 100vw;
+    max-height: 100vh;
+    left: 0 !important;
+    top: 0 !important;
+    border-radius: 0;
+    transform: none !important;
+  }
+  .layout-editor-modal .edit-bar .ly-tool {
+    width: var(--control-h-touch);
+    height: var(--control-h-touch);
+  }
+  .layout-editor-modal .ly-row {
+    min-height: var(--control-h-touch);
+    padding-block: 0;
+  }
+  .layout-editor-modal .ly-grip { display: none; }
+  .layout-editor-modal .ly-footer > .te-hint { display: none; }
+}
+
+/* ------------------------------------------------------------------ */
 /* Mermaid visual designer                                            */
 /* ------------------------------------------------------------------ */
 /* Scoped designer tokens (design doc §4). Spacing stays px so the panel
@@ -11134,7 +11378,8 @@ body > #nb-menu button.danger:hover {
 #table-editor-overlay,
 #designer-overlay,
 #dw-designer-overlay,
-#list-editor-overlay {
+#list-editor-overlay,
+#layout-editor-overlay {
   --edit-head-h: 65px;
   --edit-head-pad-x: 18px;
   --edit-head-gap: 10px;

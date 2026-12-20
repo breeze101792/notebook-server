@@ -299,6 +299,10 @@
         <rect x="2.2" y="3" width="11.6" height="10" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.5"/>
         <path d="M8 3.6v8.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
       </symbol>
+      <symbol id="nb-icon-layout" viewBox="0 0 16 16">
+        <path d="M2.5 4h7M2.5 8h5M2.5 12h7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+        <path d="M12.5 2.8v10.4M10.5 4.8l2-2 2 2M10.5 11.2l2 2 2-2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </symbol>
     </defs>
   </svg>
   <div id="app">
@@ -524,6 +528,10 @@
             <div class="eb-menu eb-more-menu" role="menu" hidden></div>
           </span>
           <span class="eb-actions">
+            <button id="layout-editor-btn" class="eb" type="button" data-act="layout"
+                    aria-label="Edit layout" title="Edit layout" hidden>
+              <svg class="icon" aria-hidden="true" focusable="false"><use href="#nb-icon-layout"/></svg>
+            </button>
             <button id="preview-btn" class="eb" title="Render and return to preview"
                     aria-label="Preview" aria-pressed="false"><svg class="icon" aria-hidden="true"
                     focusable="false"><use href="#nb-icon-eye"/></svg></button>
@@ -1911,6 +1919,57 @@
     </div>
   </div>
 
+  <!-- Layout editor: one row per top-level block of the whole note, in
+       document order. Reorders the top-level blocks only; Apply moves the
+       live block nodes in place. Same shell as the list editor with the
+       "layout-editor" prefix; the list is built per open by
+       static/js/layout-editor.js. -->
+  <div id="layout-editor-overlay" class="settings-overlay" hidden>
+    <div class="settings-modal layout-editor-modal" role="dialog" aria-modal="true"
+         aria-labelledby="layout-editor-title" tabindex="-1">
+      {{ edit_header("layout-editor", "Edit layout") }}
+      {% call edit_bar("layout-editor") %}
+        <div id="ly-toolbar" class="edit-bar-toolbar" role="toolbar" aria-label="Layout tools">
+          <div class="edit-bar-group" role="group" aria-label="Move">
+            <button id="ly-move-up" class="ly-tool" type="button"
+                    aria-label="Move up" title="Move up (Alt+↑)"
+                    aria-keyshortcuts="Alt+ArrowUp">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2h10"/><path d="M8 14V5.5"/><path d="M5 8.5 8 5.5l3 3"/></svg>
+            </button>
+            <button id="ly-move-down" class="ly-tool" type="button"
+                    aria-label="Move down" title="Move down (Alt+↓)"
+                    aria-keyshortcuts="Alt+ArrowDown">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14h10"/><path d="M8 2v8.5"/><path d="M5 7.5 8 10.5l3-3"/></svg>
+            </button>
+            <button id="ly-move-top" class="ly-tool" type="button"
+                    aria-label="To top" title="To top (Alt+Shift+↑)"
+                    aria-keyshortcuts="Alt+Shift+ArrowUp">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2h10"/><path d="M8 14V7"/><path d="M5.5 9.5 8 7l2.5 2.5"/><path d="M5.5 13 8 10.5l2.5 2.5"/></svg>
+            </button>
+            <button id="ly-move-bottom" class="ly-tool" type="button"
+                    aria-label="To bottom" title="To bottom (Alt+Shift+↓)"
+                    aria-keyshortcuts="Alt+Shift+ArrowDown">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14h10"/><path d="M8 2v7"/><path d="M5.5 6.5 8 9l2.5-2.5"/><path d="M5.5 3 8 5.5 10.5 3"/></svg>
+            </button>
+          </div>
+        </div>
+      {% endcall %}
+      <div class="ly-body">
+        <div id="layout-editor-notice" class="ly-notice-strip" hidden>
+          <span class="ly-notice-glyph" aria-hidden="true"><svg class="icon"><use href="#nb-icon-warning"/></svg></span>
+          <div>
+            <p>This note changed outside the window.</p>
+            <p>Nothing was applied. Cancel closes the window.</p>
+          </div>
+        </div>
+        <div class="ly-scroll">
+          <div id="ly-list" class="ly-list" role="listbox" aria-label="Top-level blocks"></div>
+        </div>
+      </div>
+      {{ edit_footer("layout-editor", "ly-footer", "ly-status", hint="Esc cancels") }}
+    </div>
+  </div>
+
   <!-- Mermaid visual designer. Opened from the hybrid right-click menu's
        "Design diagram…" item. Carries class="settings-overlay" so the app's
        keyboard-modal guards (shortcuts.js / vimnav.js / table-select.js)
@@ -2302,6 +2361,7 @@
   <script src="/static/js/edit-window.js?v={{ asset_v }}" defer></script>
   <script src="/static/js/table-editor.js?v={{ asset_v }}" defer></script>
   <script src="/static/js/list-editor.js?v={{ asset_v }}" defer></script>
+  <script src="/static/js/layout-editor.js?v={{ asset_v }}" defer></script>
   <script src="/static/js/watcher.js?v={{ asset_v }}" defer></script>
   <script src="/static/js/outline.js?v={{ asset_v }}" defer></script>
   <script src="/static/js/sidebar.js?v={{ asset_v }}" defer></script>
