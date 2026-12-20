@@ -2961,6 +2961,174 @@ async function main() {
         coarse.radius === coarse.radiusToken, JSON.stringify(coarse));
       await ctx.close();
     }
+
+    // --- iOS dictation into the phone editor --------------------------
+    /*
+     * iOS Safari dictation inserts text with no keydown and no composition
+     * events: many insertText chunks, then a command-path event whose
+     * inputType is "" and whose data is null. WebKit locates each chunk by
+     * the caret and the text before it, so a rule, a selection write, a
+     * measuring element or a rebuild from the file between two chunks
+     * makes the next one land in the wrong place.
+     *
+     * A dispatched event is untrusted, so it inserts nothing: the test puts
+     * the chunk in the DOM at the caret the way the engine would and fires
+     * the event the engine fires. What hybrid keys off is the event stream,
+     * which is exactly what this drives.
+     */
+    {
+      const ctx = await browser.newContext({
+        viewport: { width: 390, height: 844 },
+        isMobile: true,
+        hasTouch: true,
+        deviceScaleFactor: 2,
+        serviceWorkers: "block",
+      });
+      const page = await ctx.newPage();
+      const pageErrors = [];
+      page.on("pageerror", (e) => pageErrors.push(String(e && e.message || e)));
+      await page.goto(BASE + "/?file=Second.md");
+      await bootApp(page);
+      await page.waitForFunction(
+        () => /Another root note/.test(
+          document.getElementById("viewer-content").textContent),
+        null, { timeout: 10000 });
+      await page.evaluate(() => window.NB.hybrid.enter());
+      await page.waitForFunction(
+        () => document.getElementById("viewer-content")
+          .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
+
+      // An empty note: the dictated chunk lands as bare root text, and a
+      // trigger-looking chunk must stay literal rather than become an <h3>.
+      const dictated = await page.evaluate(() => {
+        const vc = document.getElementById("viewer-content");
+        vc.innerHTML = "";
+        const tn = document.createTextNode("### ");
+        vc.appendChild(tn);
+        vc.focus();
+        const r = document.createRange();
+        r.setStart(tn, 4);
+        r.collapse(true);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(r);
+        vc.dispatchEvent(new InputEvent("input",
+          { bubbles: true, inputType: "insertText", data: "#" }));
+        return true;
+      });
+      await page.waitForTimeout(250);   // past the deferred input-rule task
+      const afterChunks = await page.evaluate(() => {
+        const vc = document.getElementById("viewer-content");
+        const sel = window.getSelection();
+        const r = sel.rangeCount ? sel.getRangeAt(0) : null;
+        return {
+          stream: window.NB.hybrid.isNonKeyboardInput(),
+          blocks: vc.children.length,
+          h3: vc.querySelectorAll("h3").length,
+          text: vc.textContent,
+          caretNode: r && r.startContainer.nodeType === 3 ?
+            r.startContainer.nodeValue : (r ? r.startContainer.nodeName : null),
+          caretOffset: r && r.startOffset,
+        };
+      });
+      check("phone dictation: the no-keydown chunk opens no block",
+        dictated && afterChunks.blocks === 0 && afterChunks.h3 === 0,
+        JSON.stringify(afterChunks));
+      check("phone dictation: a dictated '### ' stays literal",
+        afterChunks.text === "### ", JSON.stringify(afterChunks.text));
+      check("phone dictation: the caret stays at the chunk's end offset",
+        afterChunks.caretNode === "### " && afterChunks.caretOffset === 4,
+        JSON.stringify(afterChunks));
+      check("phone dictation: hybrid reports the non-keyboard stream",
+        afterChunks.stream === true, String(afterChunks.stream));
+
+      // The render check must defer under the stream: a rebuild from the
+      // file would replace the text node the next chunk inserts at. The
+      // comparison is forced through the exposed seam, since a dictated
+      // root shape is not what the saved bytes render as.
+      await page.evaluate(() => {
+        const cfg = window.NB.app.getCfg();
+        const was = { autosave: cfg.autosave, delay: cfg.autosaveDelay };
+        cfg.autosave = true;
+        cfg.autosaveDelay = 1;
+        const rc = window.NB.hybrid.renderCheck;
+        const realVerify = rc.verify;
+        rc.verify = () => ({ match: false, index: 1,
+          liveKey: "live-block", savedKey: "saved-block" });
+        // Keep the patch reachable so the test can restore it.
+        window.__rcRestore = () => { rc.verify = realVerify; };
+        window.__cfgRestore = () => {
+          cfg.autosave = was.autosave;
+          cfg.autosaveDelay = was.delay;
+        };
+        window.NB.hybrid.onContentChange();
+        return true;
+      });
+      await page.waitForTimeout(1800);  // the idle autosave flushes and checks
+      const afterAutosave = await page.evaluate(() => {
+        const vc = document.getElementById("viewer-content");
+        const toast = document.querySelector(".toast");
+        const sel = window.getSelection();
+        const r = sel.rangeCount ? sel.getRangeAt(0) : null;
+        return {
+          blocks: vc.children.length,
+          h3: vc.querySelectorAll("h3").length,
+          text: vc.textContent,
+          sameNode: !!r && r.startContainer.nodeType === 3 &&
+            r.startContainer.nodeValue === "### ",
+          caretOffset: r && r.startOffset,
+          toast: toast ? toast.textContent : "",
+          stream: window.NB.hybrid.isNonKeyboardInput(),
+        };
+      });
+      check("phone dictation: the autosave check does not rebuild the surface",
+        afterAutosave.blocks === 0 && afterAutosave.h3 === 0 &&
+        afterAutosave.text === "### " &&
+        !/rebuilt from the file/.test(afterAutosave.toast),
+        JSON.stringify(afterAutosave));
+      check("phone dictation: the caret survives the deferred check",
+        afterAutosave.sameNode && afterAutosave.caretOffset === 4 &&
+        afterAutosave.stream === true,
+        JSON.stringify(afterAutosave));
+
+      // Focus leaves: the stream ends and the bare root text gets the
+      // block the saved bytes render as, with the caret left where it was.
+      await page.evaluate(() => {
+        window.__rcRestore();
+        window.__cfgRestore();
+        document.getElementById("viewer-content")
+          .dispatchEvent(new FocusEvent("focusout",
+            { bubbles: true, relatedTarget: null }));
+      });
+      await page.waitForTimeout(250);
+      const afterWrap = await page.evaluate(() => {
+        const vc = document.getElementById("viewer-content");
+        const sel = window.getSelection();
+        const r = sel.rangeCount ? sel.getRangeAt(0) : null;
+        const p = vc.children[0];
+        return {
+          blocks: vc.children.length,
+          tag: p ? p.tagName : null,
+          text: vc.textContent,
+          caretNode: r && r.startContainer.nodeType === 3 ?
+            r.startContainer.nodeValue : (r ? r.startContainer.nodeName : null),
+          caretOffset: r && r.startOffset,
+          stream: window.NB.hybrid.isNonKeyboardInput(),
+        };
+      });
+      check("phone dictation: focusout wraps the root text in one <p>",
+        afterWrap.blocks === 1 && afterWrap.tag === "P" &&
+        afterWrap.text === "### ",
+        JSON.stringify(afterWrap));
+      check("phone dictation: the wrap does not move the caret",
+        afterWrap.caretNode === "### " && afterWrap.caretOffset === 4 &&
+        afterWrap.stream === false,
+        JSON.stringify(afterWrap));
+      check("phone dictation: no uncaught page errors", pageErrors.length === 0,
+        pageErrors.join(" | "));
+      await page.evaluate(() => window.NB.hybrid.exit(false));
+      await ctx.close();
+    }
   } finally {
     await browser.close();
     child.kill("SIGTERM");

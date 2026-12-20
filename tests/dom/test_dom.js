@@ -3058,6 +3058,21 @@ function check(label, cond, extra) {
   else { fail++; console.log("  FAIL " + label + (extra ? "  [" + extra + "]" : "")); }
 }
 
+// ---- hybrid keyboard input helper -------------------------------------
+// Hybrid runs its live markdown input rules only for text the keyboard
+// typed: a keydown arms the input event that follows it. An `input` event
+// with no keydown behind it is what iOS dictation looks like, and hybrid
+// deliberately ignores it, so a test that asserts a rule fired must drive
+// both events. One helper keeps every rule test on the keyboard path.
+// `target` is the node the key is pressed in; it must sit in the note so
+// the keydown bubbles to #viewer-content.
+function typeKey(target, text, key) {
+  target.dispatchEvent(new window.KeyboardEvent("keydown",
+    { key: key || "a", bubbles: true, cancelable: true }));
+  target.dispatchEvent(new window.InputEvent("input",
+    { bubbles: true, inputType: "insertText", data: text }));
+}
+
 (async () => {
   console.log("== boot ==");
   window.document.dispatchEvent(new window.Event("DOMContentLoaded", { bubbles: true }));
@@ -9230,9 +9245,10 @@ function check(label, cond, extra) {
 
     // --- live markdown input rules ----------------------------------
     // Simulate typing a trigger into a fresh <p>: put a collapsed caret
-    // after the trigger text inside a text node, then fire 'input'. The
-    // rule application is deferred (setTimeout 0) so the browser's own
-    // edit completes first, so we await a tick before returning.
+    // after the trigger text inside a text node, then fire the keydown and
+    // the input event a real keyboard produces (typeKey). The rule
+    // application is deferred (setTimeout 0) so the browser's own edit
+    // completes first, so we await a tick before returning.
     const typeIn = async (text, tag) => {
       const p = window.document.createElement(tag || "p");
       const tn = window.document.createTextNode(text);
@@ -9244,7 +9260,7 @@ function check(label, cond, extra) {
       const sel = window.getSelection();
       sel.removeAllRanges();
       sel.addRange(range);
-      p.dispatchEvent(new window.Event("input", { bubbles: true }));
+      typeKey(p, text);
       await tick(10);
       return p;
     };
@@ -9614,7 +9630,7 @@ function check(label, cond, extra) {
       const sel2 = window.getSelection();
       sel2.removeAllRanges();
       sel2.addRange(r2);
-      p2.dispatchEvent(new window.Event("input", { bubbles: true }));
+      typeKey(p2, "# ");
       await tick(10);
       // wrapBlock REPLACES the <p> with an <h1>, so p2 is detached;
       // look at the viewer's current last element instead.
@@ -9637,7 +9653,7 @@ function check(label, cond, extra) {
       const sel3 = window.getSelection();
       sel3.removeAllRanges();
       sel3.addRange(r3);
-      p3.dispatchEvent(new window.Event("input", { bubbles: true }));
+      typeKey(p3, "##\u00A0");
       await tick(10);
       check("hybrid: non-breaking space after '##' still converts to h2",
         vc.lastElementChild.tagName === "H2",
@@ -17309,7 +17325,7 @@ function check(label, cond, extra) {
       const s = window.getSelection();
       s.removeAllRanges();
       s.addRange(r);
-      root.dispatchEvent(new window.Event("input", { bubbles: true }));
+      typeKey(root, "# ");
       await tick(20);
       check("hybrid empty note: '# ' typed into the root becomes an <h1>",
         root.querySelector("h1") !== null,
@@ -17855,7 +17871,8 @@ function check(label, cond, extra) {
     // `_italic_`, `+ ` bullets, `1) ` ordered items, and [[wikilinks]]
     // previously saved as escaped literal text. Each rule must fire.
     // The rule application is deferred (setTimeout 0), so typeIn awaits a
-    // tick after firing 'input' (same idiom as the input-rule block above).
+    // tick after the keyboard input event (same idiom as the input-rule
+    // block above).
     const typeIn2 = async (text, tag) => {
       const p = window.document.createElement(tag || "p");
       const tn = window.document.createTextNode(text);
@@ -17867,7 +17884,7 @@ function check(label, cond, extra) {
       const sel = window.getSelection();
       sel.removeAllRanges();
       sel.addRange(range);
-      p.dispatchEvent(new window.Event("input", { bubbles: true }));
+      typeKey(p, text);
       await tick(20);
       return p;
     };
@@ -17925,7 +17942,7 @@ function check(label, cond, extra) {
       const sel = window.getSelection();
       sel.removeAllRanges();
       sel.addRange(r);
-      p.dispatchEvent(new window.Event("input", { bubbles: true }));
+      typeKey(p, "]]");
       await tick(20);
       const a = $("viewer-content").querySelector('a[data-wikilink="1"]');
       check("hybrid rule: a resolvable [[wikilink]] becomes an <a data-wikilink>",
@@ -19184,7 +19201,7 @@ function check(label, cond, extra) {
       const isel = window.getSelection();
       isel.removeAllRanges();
       isel.addRange(ir);
-      liI.dispatchEvent(new window.Event("input", { bubbles: true }));
+      typeKey(liI, " ");
       await tick(20);
       const madeTask = vcT.querySelector("li.task-list-item");
       const cbI = madeTask && madeTask.querySelector('input[type="checkbox"]');
@@ -19213,7 +19230,7 @@ function check(label, cond, extra) {
       const bs = window.getSelection();
       bs.removeAllRanges();
       bs.addRange(br);
-      liB.dispatchEvent(new window.Event("input", { bubbles: true }));
+      typeKey(liB, " ");
       await tick(20);
       check("hybrid input rule: bare '[ ] ' inside a bullet also makes a task item",
         vcT.querySelector("li.task-list-item input[type=checkbox]") !== null,
@@ -19722,6 +19739,8 @@ function check(label, cond, extra) {
       new window.KeyboardEvent("keydown",
         { key: "Enter", bubbles: true, cancelable: true }));
     const dirty = (vc) => vc.dispatchEvent(new window.Event("input", { bubbles: true }));
+    // A row that types a markdown trigger: the keydown and the InputEvent a
+    // real keyboard fires, never a bare input event (that is dictation).
     const typeIn = async (vc, text, tag) => {
       const p = window.document.createElement(tag || "p");
       const tn = window.document.createTextNode(text);
@@ -19733,7 +19752,7 @@ function check(label, cond, extra) {
       const s = window.getSelection();
       s.removeAllRanges();
       s.addRange(r);
-      p.dispatchEvent(new window.Event("input", { bubbles: true }));
+      typeKey(p, text);
       await tick(25);
       return p;
     };
@@ -20524,6 +20543,586 @@ function check(label, cond, extra) {
       await window.NB.tabs.activate("notes/a.md");
       await tick(20);
     }
+  }
+
+  console.log("== hybrid: iOS dictation guard ==");
+  // iOS Safari dictation inserts text with no keydown and no composition
+  // events: many small insertText chunks, then a command-path event whose
+  // inputType is "" and whose data is null. WebKit locates each chunk by
+  // the caret and by the text before it, so between two chunks hybrid must
+  // not run an input rule, move the caret, insert a placeholder line, or
+  // rebuild the surface from the file (docs/research/
+  // ios-safari-dictation-contenteditable.md).
+  //
+  // jsdom runs no editing engine, so a test that models dictation places
+  // each chunk the way WebKit does -- at the caret -- and then fires the
+  // event WebKit fires. A bare input event with no keydown in front of it
+  // is the whole shape of the defect.
+  {
+    const DICT_PATH = "notes/dictation.md";
+    const vcEl = () => $("viewer-content");
+    const postFile = () =>
+      fetchLog.filter((x) => x.startsWith("POST /api/file")).length;
+    const toastText = () => {
+      const el = window.document.querySelector(".toast");
+      return el ? el.textContent : "";
+    };
+    const setCaret = (node, offset) => {
+      const r = window.document.createRange();
+      r.setStart(node, offset);
+      r.collapse(true);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(r);
+    };
+    const caretAt = () => {
+      const sel = window.getSelection();
+      if (!sel || !sel.rangeCount) return null;
+      const r = sel.getRangeAt(0);
+      return { node: r.startContainer, offset: r.startOffset,
+        collapsed: sel.isCollapsed };
+    };
+    // The part of a chunk jsdom has no engine for: insert the text at the
+    // caret and leave the caret after it.
+    const engineInsert = (text) => {
+      const at = caretAt();
+      const node = at.node;
+      if (node.nodeType !== 3) return;
+      node.nodeValue = node.nodeValue.slice(0, at.offset) + text +
+        node.nodeValue.slice(at.offset);
+      setCaret(node, at.offset + text.length);
+    };
+    const targetAtCaret = () => {
+      const at = caretAt();
+      if (!at) return vcEl();
+      return at.node.nodeType === 3 ? at.node.parentElement : at.node;
+    };
+    // The input event one dictated chunk reports, with no keydown behind
+    // it. `inputType`/`data` are the values WebKit reports; the command
+    // path reports "" with null data. The caller has already placed the
+    // chunk's text in the DOM, the way the existing input-rule tests do.
+    const dictate = (inputType, data) => {
+      targetAtCaret().dispatchEvent(new window.InputEvent("input",
+        { bubbles: true, inputType: inputType, data: data }));
+    };
+    const typeChar = (text) => {
+      const at = caretAt();
+      const target = at.node.nodeType === 3 ? at.node.parentElement : at.node;
+      target.dispatchEvent(new window.KeyboardEvent("keydown",
+        { key: text, bubbles: true, cancelable: true }));
+      engineInsert(text);
+      target.dispatchEvent(new window.InputEvent("input",
+        { bubbles: true, inputType: "insertText", data: text }));
+    };
+    const enterNote = async (source) => {
+      FILES[DICT_PATH] = source;
+      MTIMES[DICT_PATH] = (MTIMES[DICT_PATH] || 1) + 1;
+      if (window.NB.tabs.isOpen(DICT_PATH)) window.NB.viewer.close(DICT_PATH);
+      await window.NB.tabs.open(DICT_PATH);
+      await tick(20);
+      await window.NB.hybrid.enter();
+      await tick(20);
+      return vcEl();
+    };
+    const leaveNote = async () => {
+      if (window.NB.hybrid.isActive()) await window.NB.hybrid.exit(false);
+      await tick(20);
+    };
+
+    // --- a dictated first chunk in an empty note ----------------------
+    // The note has no <p> yet, so the text lands directly on the root and
+    // no block rule may run on it: running one mid-stream moves the caret
+    // the next chunk is located by.
+    {
+      const vc = await enterNote("");
+      vc.innerHTML = "";
+      const tn = window.document.createTextNode("hello");
+      vc.appendChild(tn);
+      setCaret(tn, 5);
+      dictate("insertText", "hello");
+      await tick(30);            // past the deferred input-rule task
+      check("dictation: the stream flag is set by a no-keydown chunk",
+        window.NB.hybrid.isNonKeyboardInput() === true);
+      check("dictation: a dictated chunk runs no block rule",
+        vc.children.length === 0 && tn.nodeValue === "hello",
+        "children=" + vc.children.length + " text=" + JSON.stringify(tn.nodeValue));
+      let at = caretAt();
+      check("dictation: the caret stays at the chunk's end offset",
+        at.node === tn && at.offset === 5 && at.collapsed, "off=" + at.offset);
+
+      // A second chunk, then the command path's own events.
+      tn.nodeValue = "hello world";
+      setCaret(tn, 11);
+      dictate("insertText", " world");
+      await tick(30);
+      check("dictation: a repeated chunk appends and runs no rule",
+        vc.children.length === 0 && tn.nodeValue === "hello world",
+        JSON.stringify(tn.nodeValue));
+      vc.dispatchEvent(new window.InputEvent("input",
+        { bubbles: true, inputType: "", data: null }));
+      await tick(30);
+      vc.dispatchEvent(new window.InputEvent("input",
+        { bubbles: true, inputType: "insertText", data: null }));
+      await tick(30);
+      check("dictation: the '' and null-data events leave the text unchanged",
+        vc.children.length === 0 && tn.nodeValue === "hello world",
+        "children=" + vc.children.length +
+        " text=" + JSON.stringify(tn.nodeValue));
+      at = caretAt();
+      check("dictation: the caret is still at the end offset after them",
+        at.node === tn && at.offset === 11 && at.collapsed, "off=" + at.offset);
+
+      // Focus leaves: the stream ends and the bare root text gets the
+      // block the saved bytes render as, without moving the caret (a
+      // caret collapsed to the end of the new <p> is the defect this
+      // guard exists for).
+      vc.dispatchEvent(new window.FocusEvent("focusout",
+        { bubbles: true, relatedTarget: null }));
+      await tick(20);
+      check("dictation: focusout ends the stream",
+        window.NB.hybrid.isNonKeyboardInput() === false);
+      const wrapped = vc.children[0];
+      check("dictation: focusout wraps the root text in one <p>",
+        vc.children.length === 1 && wrapped.tagName === "P" &&
+        wrapped.textContent === "hello world",
+        "children=" + vc.children.length);
+      at = caretAt();
+      check("dictation: the wrap keeps the caret in its own text node",
+        at.node === tn && at.offset === 11 && at.collapsed,
+        "node=" + (at.node && at.node.nodeName) + " off=" + at.offset);
+
+      // The first keyboard input after dictation lands at the caret, so
+      // the caret has to be inside the paragraph's text, not on the block.
+      typeChar("!");
+      await tick(30);
+      at = caretAt();
+      check("keyboard: the character after a wrap lands at the caret",
+        tn.nodeValue === "hello world!" && at.node === tn && at.offset === 12,
+        JSON.stringify(tn.nodeValue) + " off=" + at.offset);
+      check("keyboard: the paragraph survives the first typed character",
+        vc.children.length === 1 && vc.children[0].tagName === "P");
+      await leaveNote();
+    }
+
+    // --- a dictated chunk that looks like a markdown trigger -----------
+    // The trigger text is literal content when the keyboard did not type
+    // it: no <h3>, no <strong>, no task item.
+    {
+      const vc = await enterNote("seed\n");
+      const p = window.document.createElement("p");
+      p.textContent = "### ";
+      vc.appendChild(p);
+      setCaret(p.firstChild, 4);
+      dictate("insertText", " ");
+      await tick(30);
+      check("dictation: a dictated '### ' does not become an <h3>",
+        p.isConnected && p.tagName === "P" && p.textContent === "### " &&
+        vc.querySelector("h3") === null,
+        p.tagName + ":" + JSON.stringify(p.textContent));
+
+      p.textContent = "**bold**";
+      setCaret(p.firstChild, 8);
+      dictate("insertText", "*");
+      await tick(30);
+      check("dictation: a dictated '**bold**' does not become a <strong>",
+        p.textContent === "**bold**" && vc.querySelector("strong") === null,
+        JSON.stringify(p.textContent));
+
+      const ul = window.document.createElement("ul");
+      const li = window.document.createElement("li");
+      li.textContent = "- [ ] ";
+      ul.appendChild(li);
+      vc.appendChild(ul);
+      setCaret(li.firstChild, 6);
+      dictate("insertText", " ");
+      await tick(30);
+      check("dictation: a dictated '- [ ] ' does not become a task item",
+        li.isConnected && li.textContent === "- [ ] " &&
+        li.classList.contains("task-list-item") === false &&
+        vc.querySelector('input[type="checkbox"]') === null,
+        JSON.stringify(li.textContent));
+      await leaveNote();
+    }
+
+    // --- beforeinput at a rule edge ------------------------------------
+    // A click on a rule leaves the caret at the very start of the block
+    // below it, where a text insertion would otherwise merge into that
+    // block. A dictated insertText is WebKit's own insertion: no line may
+    // open and the caret may not move.
+    {
+      const vc = await enterNote("alpha\n\n---\n\nomega\n");
+      const rule = vc.querySelector(".nb-rule");
+      const omega = Array.from(vc.children).find((c) => c.textContent === "omega");
+      check("dictation: the rule edge fixture is a rule then a paragraph",
+        !!rule && !!omega && rule.nextElementSibling === omega);
+      setCaret(omega.firstChild, 0);
+      const blocks = vc.children.length;
+      vc.dispatchEvent(new window.InputEvent("beforeinput",
+        { bubbles: true, cancelable: true, inputType: "insertText", data: "x" }));
+      await tick(30);
+      check("dictation: a no-keydown beforeinput at a rule edge opens no line",
+        vc.children.length === blocks &&
+        vc.querySelectorAll("[data-hybrid-caret]").length === 0,
+        "blocks=" + vc.children.length);
+      const at = caretAt();
+      check("dictation: the rule-edge beforeinput moves no caret",
+        at.node === omega.firstChild && at.offset === 0,
+        "off=" + at.offset);
+      // The keyboard's own insertText still opens the line on its side:
+      // the keydown arms the token, then beforeinput may claim it.
+      omega.firstChild.parentElement.dispatchEvent(
+        new window.KeyboardEvent("keydown",
+          { key: "x", bubbles: true, cancelable: true }));
+      vc.dispatchEvent(new window.InputEvent("beforeinput",
+        { bubbles: true, cancelable: true, inputType: "insertText", data: "x" }));
+      await tick(30);
+      const opened = vc.querySelector("[data-hybrid-caret]");
+      const atLine = caretAt();
+      check("keyboard: an insertText at a rule edge opens the line",
+        !!opened && opened.previousElementSibling === rule &&
+        atLine.collapsed && atLine.node === opened,
+        "opened=" + (opened && opened.tagName) +
+        " node=" + (atLine.node && atLine.node.nodeName));
+      await leaveNote();
+    }
+
+    // --- the render check does not rebuild under the stream ------------
+    // A dictation stream leaves a shape the saved bytes do not render (bare
+    // root text, no rule run). Rebuilding from the file there replaces the
+    // text node the next chunk inserts at and throws the caret away, so the
+    // I10 check has to defer instead.
+    {
+      const vc = await enterNote("alpha\n\nbeta\n");
+      const firstP = vc.querySelector("p");
+      const chunk = window.document.createElement("p");
+      chunk.textContent = "dictated";
+      vc.appendChild(chunk);
+      setCaret(chunk.firstChild, 8);
+      dictate("insertText", "dictated");
+      await tick(30);
+      const cfg = window.NB.app.getCfg();
+      const autosaveWas = cfg.autosave;
+      const delayWas = cfg.autosaveDelay;
+      cfg.autosave = true;
+      cfg.autosaveDelay = 1;
+      // Force the comparison to report a divergence. The save path calls
+      // through NB.hybrid.renderCheck, never a module-local binding.
+      const rc = window.NB.hybrid.renderCheck;
+      const realVerify = rc.verify;
+      rc.verify = () => ({ match: false, index: 1,
+        liveKey: "live-block", savedKey: "saved-block" });
+      const posts = postFile();
+      await tick(1400);          // the idle autosave flushes and checks
+      check("dictation: the autosave still writes the dictated bytes",
+        postFile() - posts === 1, "posts=" + (postFile() - posts));
+      check("dictation: the mismatch does not rebuild under the stream",
+        chunk.isConnected && vc.querySelector("p") === firstP &&
+        !/rebuilt from the file/.test(toastText()),
+        "connected=" + chunk.isConnected + " toast=" + JSON.stringify(toastText()));
+      check("dictation: the stream still owns the caret after the check",
+        window.NB.hybrid.isNonKeyboardInput() === true);
+
+      // The same mismatch after the stream ends does rebuild, which is
+      // what makes the deferral above the guard's doing and not a check
+      // that never ran.
+      typeChar("!");
+      await tick(1400);
+      check("keyboard: after the stream the mismatch rebuilds the surface",
+        !chunk.isConnected && /rebuilt from the file/.test(toastText()),
+        "connected=" + chunk.isConnected + " toast=" + JSON.stringify(toastText()));
+      rc.verify = realVerify;
+      cfg.autosave = autosaveWas;
+      cfg.autosaveDelay = delayWas;
+      await leaveNote();
+    }
+
+    // --- keyboard regressions -----------------------------------------
+    // The guard must not weaken the keyboard: a typed trigger still
+    // converts, Enter in a list still gets its placeholder, and a delete
+    // still reaches the engine-span normalization.
+    {
+      const vc = await enterNote("seed\n");
+      const p = window.document.createElement("p");
+      p.textContent = "### ";
+      vc.appendChild(p);
+      setCaret(p.firstChild, 4);
+      typeKey(p, " ");
+      await tick(30);
+      check("keyboard: a typed '### ' still becomes an <h3>",
+        vc.querySelector("h3") !== null && vc.querySelector("h3").textContent === "",
+        "html=" + vc.innerHTML.slice(-60));
+
+      // Enter in a list leaves the engine to open the next item; the
+      // deferred pass re-applies the zero-width marker placeholder.
+      const ul = window.document.createElement("ul");
+      const li1 = window.document.createElement("li");
+      li1.textContent = "item";
+      ul.appendChild(li1);
+      vc.appendChild(ul);
+      setCaret(li1.firstChild, 4);
+      li1.dispatchEvent(new window.KeyboardEvent("keydown",
+        { key: "Enter", bubbles: true, cancelable: true }));
+      // The engine's own edit: a new empty <li> and the caret inside it.
+      const li2 = window.document.createElement("li");
+      li2.appendChild(window.document.createElement("br"));
+      ul.appendChild(li2);
+      setCaret(li2, 0);
+      li2.dispatchEvent(new window.InputEvent("input",
+        { bubbles: true, inputType: "insertParagraph", data: null }));
+      await tick(30);
+      check("keyboard: Enter in a list gives the empty item its placeholder",
+        li2.textContent === "\u200B", JSON.stringify(li2.textContent));
+
+      // Chromium carries text across a block merge in a span that copies
+      // the source block's font size. The no-keydown delete is not that
+      // edit, so only the keyboard's own delete normalizes it.
+      const h2 = window.document.createElement("h2");
+      const span = window.document.createElement("span");
+      span.setAttribute("style", "font-size: 1.5em");
+      span.textContent = "Sub";
+      h2.appendChild(span);
+      vc.appendChild(h2);
+      setCaret(span.firstChild, 3);
+      span.dispatchEvent(new window.InputEvent("input",
+        { bubbles: true, inputType: "deleteContentBackward", data: null }));
+      await tick(30);
+      check("dictation: a no-keydown delete leaves the engine span alone",
+        span.getAttribute("style") === "font-size: 1.5em",
+        JSON.stringify(span.getAttribute("style")));
+      h2.dispatchEvent(new window.KeyboardEvent("keydown",
+        { key: "Backspace", bubbles: true, cancelable: true }));
+      span.dispatchEvent(new window.InputEvent("input",
+        { bubbles: true, inputType: "deleteContentBackward", data: null }));
+      await tick(30);
+      check("keyboard: Backspace reaches the engine-span normalization",
+        !/font-size/.test(span.getAttribute("style") || ""),
+        JSON.stringify(span.getAttribute("style")));
+      await leaveNote();
+    }
+
+    // --- the keydown token outlives one task --------------------------
+    // The engine queues the input behind its keydown, and on a loaded
+    // phone that gap runs into the tens of milliseconds. The token has to
+    // span that gap: a window as short as one task would read ordinary
+    // typing as dictation, run no rule and stream the caret.
+    {
+      const vc = await enterNote("seed\n");
+      const p = window.document.createElement("p");
+      p.textContent = "###";
+      vc.appendChild(p);
+      setCaret(p.firstChild, 3);
+      const kd = new window.KeyboardEvent("keydown",
+        { key: " ", bubbles: true, cancelable: true });
+      p.dispatchEvent(kd);
+      await tick(20);            // well inside the 300 ms origin window
+      engineInsert(" ");
+      p.dispatchEvent(new window.InputEvent("input",
+        { bubbles: true, inputType: "insertText", data: " " }));
+      await tick(30);
+      const h3 = vc.querySelector("h3");
+      check("keyboard token: a keydown 20 ms before its input still runs rule",
+        !!h3 && h3.textContent === "",
+        "html=" + vc.innerHTML.slice(-60));
+      check("keyboard token: the delayed input is not read as dictation",
+        window.NB.hybrid.isNonKeyboardInput() === false);
+      await leaveNote();
+    }
+
+    // The token stands for ONE input. A chunk that arrives with no keydown
+    // behind it, after the keyboard's own input consumed the token, is the
+    // dictation shape and must still be read as dictation.
+    {
+      const vc = await enterNote("seed\n");
+      const typed = window.document.createElement("p");
+      typed.textContent = "x";
+      vc.appendChild(typed);
+      setCaret(typed.firstChild, 1);
+      typeChar("y");
+      await tick(30);
+      check("keyboard token: a typed character is spent, not streamed",
+        typed.textContent === "xy" &&
+        window.NB.hybrid.isNonKeyboardInput() === false,
+        JSON.stringify(typed.textContent));
+      const chunk = window.document.createElement("p");
+      chunk.textContent = "### ";
+      vc.appendChild(chunk);
+      setCaret(chunk.firstChild, 4);
+      dictate("insertText", " ");
+      await tick(30);
+      check("dictation: a no-keydown chunk after a spent token runs no rule",
+        chunk.isConnected && chunk.tagName === "P" &&
+        chunk.textContent === "### " && vc.querySelector("h3") === null,
+        chunk.tagName + ":" + JSON.stringify(chunk.textContent));
+      check("dictation: that chunk arms the stream",
+        window.NB.hybrid.isNonKeyboardInput() === true);
+      await leaveNote();
+    }
+
+    // --- a structural edit with no keydown is not dictation -----------
+    // execCommand's formatBold (a toolbar button, a chord-less menu item)
+    // edits the DOM with no keydown behind it. Its input is neither a
+    // keyboard edit nor a dictated chunk: it runs no rule and must leave
+    // the stream flag exactly as it was, so selection normalization stays
+    // on. jsdom runs no editing engine and no execCommand, so the event
+    // shape is dispatched directly -- production keys off that shape.
+    {
+      const vc = await enterNote("seed\n\n## Head\n");
+      const p = Array.from(vc.querySelectorAll("p"))
+        .find((el) => el.textContent === "seed");
+      const head = vc.querySelector("h2");
+      check("structural input: the fixture has a paragraph and a heading",
+        !!p && !!head);
+      // A real formatting command leaves a non-collapsed selection over
+      // the text it just wrapped.
+      const r = window.document.createRange();
+      r.setStart(p.firstChild, 0);
+      r.setEnd(p.firstChild, 4);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(r);
+      p.dispatchEvent(new window.InputEvent("input",
+        { bubbles: true, inputType: "formatBold", data: null }));
+      await tick(30);
+      check("structural input: a no-keydown formatBold does not arm the stream",
+        window.NB.hybrid.isNonKeyboardInput() === false);
+      check("structural input: the formatBold input runs no block rule",
+        vc.querySelector("h2") === head && p.isConnected &&
+        p.textContent === "seed",
+        "html=" + vc.innerHTML.slice(0, 60));
+      // Normalization still runs from the same surface afterwards.
+      setCaret(head.firstChild, 2);
+      window.document.dispatchEvent(new window.Event("selectionchange"));
+      check("structural input: selectionchange still paints the level badge",
+        head.getAttribute("data-hybrid-level") !== null,
+        "attr=" + JSON.stringify(head.getAttribute("data-hybrid-level")));
+      await leaveNote();
+    }
+
+    // --- the composition commit that follows compositionend -----------
+    // Safari and Firefox report the commit AFTER compositionend, with
+    // isComposing false and no keydown. It is the composition's own edit,
+    // not a dictated chunk, so the keyboard rules may run for it -- once.
+    {
+      const vc = await enterNote("seed\n");
+      const p = window.document.createElement("p");
+      p.textContent = "###";
+      vc.appendChild(p);
+      setCaret(p.firstChild, 3);
+      vc.dispatchEvent(new window.CompositionEvent("compositionend",
+        { bubbles: true, data: "" }));
+      engineInsert(" ");
+      p.dispatchEvent(new window.InputEvent("input",
+        { bubbles: true, inputType: "insertText", data: " ", isComposing: false }));
+      await tick(30);
+      check("composition: the commit after compositionend runs the keyboard rules",
+        vc.querySelector("h3") !== null,
+        "html=" + vc.innerHTML.slice(-60));
+      check("composition: the commit is not a dictation stream",
+        window.NB.hybrid.isNonKeyboardInput() === false);
+
+      // The expectation is one-shot: an ordinary chunk after it is the
+      // dictation shape again and must stream.
+      const chunk = window.document.createElement("p");
+      chunk.textContent = "**bold**";
+      vc.appendChild(chunk);
+      setCaret(chunk.firstChild, 8);
+      dictate("insertText", "*");
+      await tick(30);
+      check("composition: a later no-keydown insertText arms the stream",
+        window.NB.hybrid.isNonKeyboardInput() === true);
+      check("composition: the later chunk runs no inline rule",
+        chunk.textContent === "**bold**" && vc.querySelector("strong") === null,
+        JSON.stringify(chunk.textContent));
+      await leaveNote();
+    }
+
+    // --- insertReplacementText ----------------------------------------
+    // Autocorrect, a spellcheck "Replace" and a dictation revision all
+    // report insertReplacementText. With a keydown behind it the user
+    // asked for the replacement, so it is a keyboard edit; with nothing
+    // behind it the replacement was produced for the user and is a
+    // dictated chunk.
+    {
+      const vc = await enterNote("seed\n");
+      const p = window.document.createElement("p");
+      p.textContent = "###";
+      vc.appendChild(p);
+      setCaret(p.firstChild, 3);
+      p.dispatchEvent(new window.KeyboardEvent("keydown",
+        { key: " ", bubbles: true, cancelable: true }));
+      engineInsert(" ");
+      p.dispatchEvent(new window.InputEvent("input",
+        { bubbles: true, inputType: "insertReplacementText", data: " " }));
+      await tick(30);
+      check("replacement text: a tokened replacement takes the keyboard path",
+        vc.querySelector("h3") !== null &&
+        window.NB.hybrid.isNonKeyboardInput() === false,
+        "html=" + vc.innerHTML.slice(-60));
+
+      const chunk = window.document.createElement("p");
+      chunk.textContent = "### ";
+      vc.appendChild(chunk);
+      setCaret(chunk.firstChild, 4);
+      dictate("insertReplacementText", " ");
+      await tick(30);
+      check("replacement text: an untokened replacement arms the stream",
+        window.NB.hybrid.isNonKeyboardInput() === true);
+      check("replacement text: an untokened replacement runs no rule",
+        chunk.isConnected && chunk.tagName === "P" &&
+        chunk.textContent === "### ",
+        chunk.tagName + ":" + JSON.stringify(chunk.textContent));
+      await leaveNote();
+    }
+
+    // --- the root wrap between two blocks -----------------------------
+    // Dictation can leave its text at the note root BETWEEN existing
+    // blocks. The focusout wrap must give that run the <p> the saved bytes
+    // render as while leaving the neighbouring blocks exactly where they
+    // are, and keep the caret in the text node it was in.
+    {
+      const vc = await enterNote("seed\n");
+      vc.innerHTML = "";
+      const p1 = window.document.createElement("p");
+      p1.textContent = "one";
+      const tn = window.document.createTextNode("dictated");
+      const p2 = window.document.createElement("p");
+      p2.textContent = "two";
+      vc.appendChild(p1);
+      vc.appendChild(tn);
+      vc.appendChild(p2);
+      const p1Html = p1.outerHTML;
+      const p2Html = p2.outerHTML;
+      setCaret(tn, 5);
+      vc.dispatchEvent(new window.FocusEvent("focusout",
+        { bubbles: true, relatedTarget: null }));
+      await tick(20);
+      const kids = Array.from(vc.children);
+      const wrapped = kids[1];
+      check("root wrap: the dictated run between two blocks becomes its own <p>",
+        kids.length === 3 && !!wrapped && wrapped.tagName === "P" &&
+        wrapped.textContent === "dictated",
+        "children=" + kids.length +
+        " tags=" + kids.map((c) => c.tagName).join(","));
+      check("root wrap: the surrounding blocks keep their nodes and order",
+        kids[0] === p1 && kids[2] === p2 &&
+        p1.outerHTML === p1Html && p2.outerHTML === p2Html,
+        "html=" + vc.innerHTML);
+      const at = caretAt();
+      check("root wrap: the caret stays inside the dictated text node",
+        at.node === tn && at.offset === 5 && at.collapsed,
+        "node=" + (at.node && at.node.nodeName) + " off=" + at.offset);
+      check("root wrap: the wrap runs no rule and leaves no stream",
+        window.NB.hybrid.isNonKeyboardInput() === false &&
+        vc.querySelector("h3") === null);
+      await leaveNote();
+    }
+
+    // Restore the shared fixture state for the sections that follow.
+    if (window.NB.tabs.isOpen(DICT_PATH)) {
+      window.NB.tabs.close(DICT_PATH, { force: true });
+    }
+    delete FILES[DICT_PATH];
+    delete MTIMES[DICT_PATH];
   }
 
   console.log("== hybrid: saved render equals the view (I10/Q23) ==");

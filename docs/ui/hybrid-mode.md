@@ -173,12 +173,23 @@ and from undo snapshots by `hybrid.js` and `table-select.js`; they are not conte
 The placeholder is a single line at the page's top-left, in prose position, not a card or
 an illustration.
 
-### 2.5 IME
+### 2.5 IME and dictation
 
 Composition is left native: no input rule, no Enter transform and no block-marker
 Backspace claims a key while `e.isComposing` is true (`hybrid.js:5526-5530`,
 `:6809-6817`). The composition underline is the browser's. No chrome appears or moves
 during composition.
+
+iOS voice dictation is not composition: Safari fires no `composition*` events for it,
+only `beforeinput`/`input` pairs (`docs/research/ios-safari-dictation-contenteditable.md`).
+It arrives as many `insertText` events and as events with an empty `inputType` and
+`data: null`, with no keydown. Hybrid treats those as a non-keyboard stream and makes no
+DOM or selection change while it runs: no input rule, no rule-edge line, no block-marker
+or caret normalization, no list placeholder or measurement, and no rebuild of the note.
+A no-keydown structural edit (a scripted format change, a delete) runs no rule either but
+is not a stream. The stream ends on the next keyboard input, a focusout, an explicit save
+or the exit; bare root text that dictation left is wrapped into a paragraph there, each
+run on its own and the caret kept in place.
 
 ### 2.6 Block markers are rendered, not chrome
 

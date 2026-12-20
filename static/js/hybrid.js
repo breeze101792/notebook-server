@@ -422,6 +422,38 @@
   // The heading carrying LEVEL_ATTR as of the last selectionchange, so the
   // attribute is written only when the caret moves between headings.
   let levelHead = null;
+  // --- input origin ---------------------------------------------------
+  // iOS Safari voice dictation inserts text with no keydown and no
+  // composition events, as many small insertText events (and "" ones),
+  // and WebKit re-reads the selection and the text before the caret for
+  // every one of them (docs/research/ios-safari-dictation-contenteditable.md).
+  // Hybrid must therefore know whether an input event came from the
+  // keyboard before it may rewrite the DOM. A keydown arms a token, an
+  // input consumes it.
+  // How long a keydown can stand for the input event it produces. The
+  // engine queues that input behind the keydown, and on a loaded phone the
+  // gap runs into the tens of milliseconds, so the window is bounded in
+  // hundreds, not one task: too short classifies ordinary typing as
+  // dictation, too long lets a key that inserts nothing stand in for a
+  // dictated chunk. A paste/drop shares the same window.
+  const INPUT_ORIGIN_WINDOW_MS = 300;
+  // True between a keydown that edits the note and its input event.
+  let keyboardInputPending = false;
+  // True between a beforeinput that declared a paste/drop and its input: a
+  // context-menu Paste or a drop has no chord to arm the token.
+  let explicitEditPending = false;
+  let inputOriginTimer = null;
+  // True between compositionstart and compositionend on the note.
+  let composing = false;
+  // True between compositionend and the commit input that some engines
+  // report AFTER it (Safari, Firefox), with isComposing false and no
+  // keydown. The commit is the composition's own edit, not dictation.
+  let compositionCommitPending = false;
+  let compositionCommitTimer = null;
+  // True while a non-keyboard input stream (iOS dictation) is running.
+  let nonKeyboardInput = false;
+  // The deferred root-text wrap armed by a focusout (see scheduleRootTextWrap).
+  let rootTextWrapTimer = null;
   // HTML comment nodes encountered while preparing the current clone,
   // indexed by the COMMENT_SENTINEL placeholder that stands in for each.
   // Reset at the start of every clone preparation; read back by
@@ -1880,6 +1912,19 @@
     sourceBlocks = topLevelBlocks(source);
     blockHashes = buildAlignment(sourceBlocks);
     rootAuxBaseline = rootAuxCount();
+  }
+
+  /* Re-seat only the root's auxiliary (text/comment) count after hybrid
+   * moved its own root text into a <p> (see wrapDictatedRootText). The
+   * block hashes stay as they are: the wrap adds a paragraph, which
+   * buildAlignment cannot pair with a source block, so rebuilding them
+   * would set blockHashes to null and send the next save down the whole-DOM
+   * serializer -- canonicalizing untouched blocks. The structural splice
+   * absorbs the added paragraph instead. Repainting the debug pane keeps
+   * the visible bytes in step. */
+  function rebaseRootAux() {
+    rootAuxBaseline = rootAuxCount();
+    scheduleDebugRefresh();
   }
 
   /* The splice save. Returns the composed Markdown, or null when the
@@ -4317,6 +4362,184 @@
       } },
   ];
 
+  /* A root-level <br> is an editing placeholder, never note content: the
+   * editor represents content in <p> blocks. Left in a wrap it would
+   * serialize as a stray hard break, so the wrap drops it. */
+  function isPlaceholderBr(node) {
+    return node.nodeType === Node.ELEMENT_NODE && node.tagName === "BR";
+  }
+
+  /* True when a root child is real text: not the zero-width list/caret
+   * placeholder and not whitespace only. */
+  function isBareRootText(node) {
+    return node.nodeType === Node.TEXT_NODE &&
+      node.nodeValue.split(ZERO_WIDTH_SPACE).join("").trim().length > 0;
+  }
+
+  /* Read one range boundary as a landmark that survives a wrap: a boundary
+   * inside a node that moves keeps that node, one on the root container
+   * remembers the node that follows it, and one on a placeholder <br> the
+   * wrap removes remembers the <br>. Removing a node collapses every live
+   * range anchored inside it onto the parent, so the boundary has to be
+   * captured before any node moves. */
+  function readWrapBoundary(root, node, offset) {
+    if (node === root) return { after: root.childNodes[offset] || null };
+    if (isPlaceholderBr(node)) return { br: node };
+    return { node: node, offset: offset };
+  }
+
+  /* Put a landmark back after the wrap. A boundary that cannot be placed
+   * resolves to null and the caller leaves the selection alone rather than
+   * collapsing it somewhere else. */
+  function resolveWrapBoundary(root, mark, brHome) {
+    if (mark.node) {
+      if (!mark.node.isConnected) return null;
+      const limit = mark.node.nodeType === Node.TEXT_NODE
+        ? mark.node.nodeValue.length : mark.node.childNodes.length;
+      return { node: mark.node, offset: Math.min(mark.offset, limit) };
+    }
+    if (mark.br) {
+      const home = brHome.get(mark.br);
+      if (!home || !home.p.isConnected) return null;
+      return { node: home.p,
+        offset: Math.min(home.offset, home.p.childNodes.length) };
+    }
+    const after = mark.after;
+    if (!after) return { node: root, offset: root.childNodes.length };
+    if (!after.isConnected) {
+      // The following node was a placeholder <br> this wrap removed; the
+      // <br>'s own mapping is where the boundary belongs.
+      const home = brHome.get(after);
+      if (!home || !home.p.isConnected) return null;
+      return { node: home.p,
+        offset: Math.min(home.offset, home.p.childNodes.length) };
+    }
+    const parent = after.parentNode;
+    return { node: parent,
+      offset: Array.prototype.indexOf.call(parent.childNodes, after) };
+  }
+
+  /* Wrap each run of the root's own bare text in a <p> and keep the
+   * selection exactly where it was. `runs` is a list of node arrays, each a
+   * maximal run of consecutive root children holding bare text (text nodes,
+   * plus the placeholder <br>s between them); the surrounding blocks stay
+   * where they are. Returns the paragraphs created, in document order.
+   *
+   * The engine inserts text into a block, but a note's first characters --
+   * typed into an empty note, or dictated by iOS, which runs no block rule
+   * during its stream -- land directly in #viewer-content as bare text.
+   * Left there they serialize as a paragraph the render of those bytes does
+   * not have, so the next render check reads the note as divergent and
+   * rebuilds it, throwing away the caret the dictation put there. */
+  function wrapRootTextRuns(runs) {
+    const root = viewerContentEl;
+    const sel = window.getSelection();
+    const live = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
+    const startMark = live
+      ? readWrapBoundary(root, live.startContainer, live.startOffset) : null;
+    const endMark = live
+      ? readWrapBoundary(root, live.endContainer, live.endOffset) : null;
+    // A dropped <br> can be a range boundary: it resolves to the paragraph
+    // it belonged to, at the child offset its kept siblings left.
+    const brHome = new Map();
+    const created = [];
+    runs.forEach((nodes) => {
+      const p = document.createElement("p");
+      nodes.forEach((n, i) => {
+        if (isPlaceholderBr(n)) {
+          brHome.set(n, { p: p,
+            offset: nodes.slice(0, i).filter((x) => !isPlaceholderBr(x)).length });
+        }
+      });
+      root.insertBefore(p, nodes[0]);
+      nodes.forEach((n) => {
+        if (isPlaceholderBr(n)) n.remove();
+        else p.appendChild(n);
+      });
+      created.push(p);
+    });
+    if (live && startMark && endMark) {
+      const start = resolveWrapBoundary(root, startMark, brHome);
+      const end = resolveWrapBoundary(root, endMark, brHome);
+      if (start && end) {
+        const r = document.createRange();
+        r.setStart(start.node, start.offset);
+        r.setEnd(end.node, end.offset);
+        sel.removeAllRanges();
+        sel.addRange(r);
+      }
+    }
+    return created;
+  }
+
+  /* Wrap the editing root's own children in a <p>, for the block-rule path
+   * whose caret sits on the container itself (an empty note). Refuses when
+   * the root holds real block content: a caret on the root of a filled note
+   * (e.g. the offset Chromium reports beside a <hr>) holds no text of its
+   * own, and moving every existing block -- headings, lists, tables,
+   * mermaid containers -- into one <p> would flatten the whole note.
+   * Returns the new <p>, or null when it refused. */
+  function wrapRootChildrenInParagraph() {
+    const root = viewerContentEl;
+    if (Array.from(root.children).some((c) => c.tagName !== "BR")) return null;
+    const nodes = Array.from(root.childNodes);
+    if (!nodes.length) {
+      // An empty root has no node to carry the caret into the new block.
+      const empty = document.createElement("p");
+      root.appendChild(empty);
+      const sel = window.getSelection();
+      if (sel) {
+        const r = document.createRange();
+        r.setStart(empty, 0);
+        r.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(r);
+      }
+      return empty;
+    }
+    const created = wrapRootTextRuns([nodes]);
+    return created[0] || null;
+  }
+
+  /* Give bare text that iOS dictation left at the note root the block the
+   * render of those bytes has. Every contiguous run of root text is wrapped
+   * on its own, so a note that already has blocks (the root caret beside a
+   * rule) keeps them. Never runs under the stream: moving the DOM there is
+   * what makes the next dictated chunk land wrong. */
+  function wrapDictatedRootText() {
+    if (!active || isNonKeyboardInput()) return false;
+    const runs = [];
+    let run = null;
+    Array.from(viewerContentEl.childNodes).forEach((n) => {
+      if (isBareRootText(n) || isPlaceholderBr(n)) {
+        if (!run) { run = []; runs.push(run); }
+        run.push(n);
+      } else {
+        run = null;
+      }
+    });
+    const textRuns = runs.filter((nodes) => nodes.some(isBareRootText));
+    if (!textRuns.length) return false;
+    if (!wrapRootTextRuns(textRuns).length) return false;
+    // The wrap moves root text into a <p>, and the root's own text/comment
+    // count is part of the splice baseline: re-seat that count, or the next
+    // save fails the aux check and falls back to the whole-DOM serializer,
+    // canonicalizing blocks the user never touched.
+    //
+    // The block hashes are deliberately NOT rebuilt here. rebaseSegments()
+    // would re-pair the lexed source against the DOM, and the wrap ADDS a
+    // paragraph the source has no block for -- buildAlignment() cannot
+    // express that and returns null, which kills the splice for the whole
+    // note. Left as they are, the save's structural splice absorbs the new
+    // paragraph and every untouched block keeps its bytes, exactly as it
+    // does after Enter or a list transform.
+    //
+    // The bytes this writes are the same either way, so the session is not
+    // marked dirty: the dictation that put the text there already did.
+    rebaseRootAux();
+    return true;
+  }
+
   function applyBlockRules() {
     const ctx = caretContext();
     if (!ctx) return false;
@@ -4327,38 +4550,15 @@
     const inLi = blockEl.tagName === "LI";
     if (blockEl.tagName !== "P" && blockEl.tagName !== "DIV" && !inLi) return false;
     // When the caret sits directly in the root container (an empty note
-    // has no <p> yet -- the browser types straight into #viewer-content),
-    // wrap the content in a <p> first so the block transforms below have
-    // a real element to replace instead of the container itself. Refuse
-    // when the root holds real block content: a caret on the root of a
-    // filled note (e.g. the offset Chromium reports beside a <hr>) holds
-    // no text of its own, and moving every existing block -- headings,
-    // lists, tables, mermaid containers -- into one <p> would flatten
-    // the whole note. A brand-new note has no block content; the browser
-    // types its first characters straight into the root as a bare text
-    // node (plus, in some engines, a placeholder <br> line box). Wrapping
-    // those lets the block rules fire, or the first "# " of a new note
-    // would stay literal and save as an escaped "\# ".
+    // has no <p> yet -- the browser types straight into #viewer-content --
+    // or iOS dictation inserted its first chunk there without any block),
+    // wrap the content in a <p> first so the block transforms below have a
+    // real element to replace instead of the container itself, and so the
+    // live DOM matches the render of the saved bytes. The caret is kept
+    // exactly where it was by the wrap, never collapsed to the end: this is
+    // the first keyboard input after dictation, and it must not jump.
     if (blockEl === viewerContentEl) {
-      const hasBlockContent = Array.from(blockEl.children)
-        .some((c) => c.tagName !== "BR");
-      if (hasBlockContent) return false;
-      // A root-level <br> is an editing placeholder, never note content
-      // (the editor represents content in <p> blocks), so drop it before
-      // wrapping -- otherwise it would ride into the converted heading or
-      // paragraph and serialize as a stray hard break.
-      Array.from(blockEl.children).forEach((c) => {
-        if (c.tagName === "BR") c.remove();
-      });
-      const p = document.createElement("p");
-      while (blockEl.firstChild) p.appendChild(blockEl.firstChild);
-      blockEl.appendChild(p);
-      // Re-anchor the caret inside the new <p>.
-      const r = document.createRange();
-      r.selectNodeContents(p);
-      r.collapse(false);
-      sel.removeAllRanges();
-      sel.addRange(r);
+      if (!wrapRootChildrenInParagraph()) return false;
       return applyBlockRules();
     }
     // The trigger must be at the very start of the line; whatever text
@@ -5013,6 +5213,10 @@
    * the border-only box). It is editing chrome, never content: the hybrid
    * serializer strips it from the change hash and the turndown clone. */
   function onSelectionChange() {
+    // A dictation stream or a composition owns the caret: WebKit locates
+    // each revision by the selection and the text before the caret, so
+    // even these idempotent normalizations would move the next chunk.
+    if (isNonKeyboardInput()) return;
     // A collapsed hybrid caret must never sit before a task checkbox.
     normalizeTaskCaret();
     // Keep the caret's heading level badge on the heading being written.
@@ -6552,6 +6756,13 @@
    * a key (``` + Enter, list outdent) plus the inline-format shortcuts. */
   function onEnterKey(e) {
     if (!active) return;
+    // Every key in the note is the keyboard's own edit, so the input event
+    // it produces is not dictation. Nested editable islands (the language
+    // pill, the in-place fence editor) are handled in onInput: they clear
+    // the stream but do not run the note's block/inline rules. This token
+    // is the only way hybrid can tell a typed character from dictated
+    // text: iOS dictation fires input/beforeinput with no keydown at all.
+    if (!e.isComposing && !composing) markKeyboardInput();
     // The language pill and an in-place plugin/code editor are nested
     // contenteditable islands: their keydowns bubble up to the note. The
     // document-level shortcuts must not touch them -- Ctrl+Z would
@@ -8369,7 +8580,122 @@
   let inputDebounce = null;
   let inputRuleTimer = null;
 
-  function onInput() {
+  /* Arm the token that says the next input event is the keyboard's own.
+   * Called from the note's keydown handler for every key that is not part
+   * of a composition. The token is bounded by INPUT_ORIGIN_WINDOW_MS and
+   * consumed by the input event it stands for. */
+  function armInputOrigin(keyboard) {
+    keyboardInputPending = keyboard;
+    explicitEditPending = !keyboard;
+    clearTimeout(inputOriginTimer);
+    inputOriginTimer = setTimeout(clearInputOrigin, INPUT_ORIGIN_WINDOW_MS);
+  }
+
+  function markKeyboardInput() { armInputOrigin(true); }
+
+  /* A paste or a drop is the user's explicit edit even when no chord
+   * produced it, so its input event may still run the input rules. */
+  function markExplicitEdit() { armInputOrigin(false); }
+
+  function clearInputOrigin() {
+    clearTimeout(inputOriginTimer);
+    inputOriginTimer = null;
+    keyboardInputPending = false;
+    explicitEditPending = false;
+  }
+
+  /* Clear the one-shot expectation of a commit that follows compositionend. */
+  function clearCompositionCommit() {
+    clearTimeout(compositionCommitTimer);
+    compositionCommitTimer = null;
+    compositionCommitPending = false;
+  }
+
+  /* The input types iOS dictation reports, and only those. WebKit's command
+   * path sends an empty inputType with null data, a programmatic dispatch
+   * carries no type at all, and its streaming path sends plain insertText
+   * with no keydown behind it. A replacement WITH a keydown behind it is a
+   * keyboard edit (autocorrect, a spellcheck "Replace"), never dictation. */
+  function isDictationInputType(type, keyboardEdit) {
+    if (type === "" || type === null || type === undefined) return true;
+    if (type === "insertReplacementText") return !keyboardEdit;
+    if (type === "insertText" || type === "insertCompositionText") {
+      return !keyboardEdit;
+    }
+    return false;
+  }
+
+  /* True while the note is receiving text the keyboard did not type: an
+   * iOS dictation stream or an IME composition. WebKit locates each
+   * revision by the caret and the text before it, so nothing may rewrite
+   * the DOM or the selection while this holds. */
+  function isNonKeyboardInput() {
+    return active && (nonKeyboardInput || composing);
+  }
+
+  /* Leave the non-keyboard stream. A keyboard-originated input clears it in
+   * onInput; focusout, an explicit save and the exit clear it here. */
+  function endNonKeyboardInputStream() {
+    nonKeyboardInput = false;
+    clearInputOrigin();
+  }
+
+  /* iOS dictation fires no composition events, but an IME does: between
+   * compositionstart and compositionend the engine owns the text, so an
+   * input inside that window is not a keyboard edit either. */
+  function onCompositionStart() {
+    composing = true;
+    clearInputOrigin();
+  }
+
+  function onCompositionEnd() {
+    composing = false;
+    endNonKeyboardInputStream();
+    // Safari and Firefox report the commit AFTER compositionend, with
+    // isComposing false and no keydown: expect that one input so it is not
+    // mistaken for a dictated chunk. Chrome fires it first, while
+    // `composing` is still true, which the stream path already covers.
+    compositionCommitPending = true;
+    clearTimeout(compositionCommitTimer);
+    compositionCommitTimer = setTimeout(clearCompositionCommit,
+      INPUT_ORIGIN_WINDOW_MS);
+  }
+
+  /* The root-text wrap a focusout asks for runs one task later. iOS can
+   * report a focusout/blur as the dictation keyboard takes over, in the
+   * middle of a stream: wrapping then would move the DOM the next chunk
+   * inserts into. A beforeinput or an input arriving first cancels it, and
+   * the wrap itself still refuses while composing or streaming. */
+  function scheduleRootTextWrap() {
+    clearTimeout(rootTextWrapTimer);
+    rootTextWrapTimer = setTimeout(() => {
+      rootTextWrapTimer = null;
+      wrapDictatedRootText();
+    }, 0);
+  }
+
+  function cancelRootTextWrap() {
+    clearTimeout(rootTextWrapTimer);
+    rootTextWrapTimer = null;
+  }
+
+  /* Focus left the note: no dictated chunk can target its caret any more,
+   * so the stream ends and the bare root text it may have left gets the
+   * block the saved bytes render as. A focus move between two nodes inside
+   * the note (the language pill, a fence) is not leaving it. */
+  function onNoteFocusOut(e) {
+    if (!active) return;
+    if (e && e.relatedTarget && viewerContentEl.contains(e.relatedTarget)) return;
+    endNonKeyboardInputStream();
+    // A composition cannot outlive the focus: leaving without a
+    // compositionend (an engine that skips it on blur) would otherwise
+    // keep every selection normalization off for the rest of the session.
+    composing = false;
+    clearCompositionCommit();
+    scheduleRootTextWrap();
+  }
+
+  function onInput(e) {
     // contentEditable fires 'input' on every keystroke; we just mark dirty.
     // Live markdown input rules mutate the DOM (turn "1. " into a list,
     // "### " into a heading, ...). They must NOT run synchronously inside
@@ -8377,16 +8703,56 @@
     // and reverts any DOM change we make here, so the transform would be
     // undone (the "1." vanishes). Defer to the next task, by which point
     // the browser has finished its own edit and the caret/block are stable.
+    //
+    // They must also not run for text the keyboard did not type. Dictation
+    // arrives as a stream of insertText events with no keydown, and any
+    // rewrite between two of them makes the next chunk land in the wrong
+    // place -- so a non-keyboard stream gets no rule, and the stream flag
+    // keeps every other write (selection, placeholder, wrap) off the DOM
+    // until the next keyboard input, a focusout, a save or the exit.
+    //
+    // An input ends any deferred root-text wrap a focusout armed.
+    cancelRootTextWrap();
+    const fromKeyboard = keyboardInputPending;
+    const fromExplicitEdit = explicitEditPending;
+    clearInputOrigin();
+    const compositing = composing || !!(e && e.isComposing);
+    // The one-shot commit a compositionend promised, if this is it. Chrome
+    // delivers it before compositionend (covered by `compositing`).
+    const commitInput = compositionCommitPending && !compositing;
+    if (!compositing) clearCompositionCommit();
+    // An in-place plugin/code editor is a nested contenteditable island: it
+    // owns its own text, so a keyboard edit there clears the stream but
+    // does not run the note's rules.
+    const nestedIsland = !!(e && e.target && e.target.closest &&
+      (e.target.closest(".hybrid-lang-pill") ||
+       e.target.closest("pre.hybrid-plugin-editing")));
+    const inputType = e ? e.inputType : undefined;
+    const keyboardEdit = !compositing &&
+      (fromKeyboard || fromExplicitEdit || commitInput);
+    // Only the dictation shapes start a stream. An unattributed structural
+    // or formatting edit (execCommand's formatBold, insertImage, insertHTML,
+    // a delete with no key) is neither: it runs no rule here and leaves the
+    // stream state exactly as it was.
+    const dictation = compositing || isDictationInputType(inputType, keyboardEdit);
     clearTimeout(inputRuleTimer);
-    inputRuleTimer = setTimeout(() => {
-      inputRuleTimer = null;
-      if (!active) return;
-      applyInputRules();
-      // The browser's default Enter inside a list creates a new empty <li>
-      // (no marker). Re-apply the zero-width-space placeholder so the new
-      // item's marker renders too. Idempotent and cheap.
-      addListPlaceholders();
-    }, 0);
+    inputRuleTimer = null;
+    if (keyboardEdit && !dictation) {
+      nonKeyboardInput = false;
+      if (!nestedIsland) {
+        inputRuleTimer = setTimeout(() => {
+          inputRuleTimer = null;
+          if (!active) return;
+          applyInputRules();
+          // The browser's default Enter inside a list creates a new empty
+          // <li> (no marker). Re-apply the zero-width-space placeholder so
+          // the new item's marker renders too. Idempotent and cheap.
+          addListPlaceholders();
+        }, 0);
+      }
+    } else if (dictation) {
+      nonKeyboardInput = true;
+    }
     // Typing resumed: mark the session dirty NOW and restart the quiet
     // period. The UI pass (buttons, dirty event, snapshot) stays debounced
     // below, but the save/exit contract must never lag the DOM: a Close or
@@ -8411,10 +8777,17 @@
    * insertParagraph is left to the keydown handler, which preventDefaults
    * it; acting here too would open one line and then have the browser
    * insert another paragraph into it. Structural types (formatting,
-   * history) are never ours. */
+   * history) are never ours.
+   *
+   * Dictation is the other exception: it reports insertText with no keydown
+   * behind it, so an insertText with no armed token is dictated text, left
+   * entirely to WebKit -- no preventDefault, no DOM move. */
   function onBeforeInput(e) {
     if (!active) return;
-    if (e.isComposing) return;
+    // An insertion is starting: a wrap armed by a focusout must not land
+    // between this event and the text the engine is about to place.
+    cancelRootTextWrap();
+    if (e.isComposing || composing) return;
     // A table selection must be cleared cell-by-cell before the default
     // delete runs. Ctrl+X (and Shift+Delete on Linux/Windows) reports
     // deleteByCut here; the copy side has already happened, so preventing
@@ -8447,8 +8820,18 @@
       if (deleteListSelection()) { e.preventDefault(); return; }
       return;
     }
-    if (e.inputType !== "insertText" && e.inputType !== "insertFromPaste" &&
-        e.inputType !== "insertFromDrop") return;
+    if (e.inputType === "insertFromPaste" || e.inputType === "insertFromDrop") {
+      // A context-menu Paste or a drop produced no chord to arm the token;
+      // the insertion is still the user's explicit edit, so its input event
+      // may run the input rules.
+      markExplicitEdit();
+    } else if (e.inputType !== "insertText" || !keyboardInputPending) {
+      // Everything else is none of ours, and an insertText with no armed
+      // token is a dictation chunk: WebKit owns that insertion and its
+      // caret. Opening a line or moving the caret here would make the next
+      // chunk land in the wrong place.
+      return;
+    }
     if ((e.target && e.target.closest &&
          (e.target.closest(".hybrid-lang-pill") ||
           e.target.closest("pre.hybrid-plugin-editing"))) ||
@@ -8753,6 +9136,9 @@
     // Wire listeners.
     viewerContentEl.addEventListener("input", onInput);
     viewerContentEl.addEventListener("beforeinput", onBeforeInput);
+    viewerContentEl.addEventListener("compositionstart", onCompositionStart);
+    viewerContentEl.addEventListener("compositionend", onCompositionEnd);
+    viewerContentEl.addEventListener("focusout", onNoteFocusOut);
     viewerContentEl.addEventListener("paste", onPaste);
     viewerContentEl.addEventListener("change", onCheckboxChange);
     viewerContentEl.addEventListener("keydown", onEnterKey);
@@ -8791,6 +9177,11 @@
     await awaitPendingAutosave();
     let md = null;
     if (save) {
+      // The session ends here, so a dictation stream cannot continue past
+      // this point: end it, give bare root text the block the saved bytes
+      // render as, and only then serialize.
+      endNonKeyboardInputStream();
+      wrapDictatedRootText();
       // A deferred check is resolved BEFORE this save serializes (AC25).
       settlePendingCheck(true);
       md = domToMarkdown();
@@ -8807,6 +9198,9 @@
     // Unwire listeners.
     viewerContentEl.removeEventListener("input", onInput);
     viewerContentEl.removeEventListener("beforeinput", onBeforeInput);
+    viewerContentEl.removeEventListener("compositionstart", onCompositionStart);
+    viewerContentEl.removeEventListener("compositionend", onCompositionEnd);
+    viewerContentEl.removeEventListener("focusout", onNoteFocusOut);
     viewerContentEl.removeEventListener("paste", onPaste);
     viewerContentEl.removeEventListener("change", onCheckboxChange);
     viewerContentEl.removeEventListener("keydown", onEnterKey);
@@ -8865,6 +9259,12 @@
       saveBtn.hidden = true;
     }
 
+    // The session is over: no input stream, composition or deferred wrap
+    // survives it.
+    cancelRootTextWrap();
+    endNonKeyboardInputStream();
+    clearCompositionCommit();
+    composing = false;
     active = false;
     const path = activePath;
     activePath = null;
@@ -9102,12 +9502,17 @@
   function reconcileSavedRender(md, liveSig, generation, onExit) {
     const result = renderCheck.verify(md, liveSig);
     const deferred = generation !== editGeneration;
+    // A dictation stream leaves the DOM in a shape the saved bytes do not
+    // render (bare root text, no block rule has run): never rebuild under
+    // it -- the rebuild would replace the text the next chunk inserts at,
+    // and the caret it targets. The check is deferred like a keystroke's.
+    const streaming = isNonKeyboardInput();
     if (result.match) {
       if (!deferred) pendingVerify = false;
       return result;
     }
     console.warn("hybrid: the saved render differs at block " + result.index);
-    if (deferred) {
+    if (deferred || streaming) {
       pendingVerify = true;
       return result;
     }
@@ -9273,6 +9678,13 @@
       // Let an in-flight autosave finish first so this explicit save is
       // the last write to reach the file (see awaitPendingAutosave).
       await awaitPendingAutosave();
+      // An explicit save ends any non-keyboard input stream, and bare root
+      // text left by dictation is given its block before anything
+      // serializes, so the bytes and the live DOM describe the same note.
+      cancelRootTextWrap();
+      endNonKeyboardInputStream();
+      clearCompositionCommit();
+      wrapDictatedRootText();
       // A check deferred by an earlier write runs BEFORE this one
       // serializes (AC25).
       settlePendingCheck(false);
@@ -9321,6 +9733,13 @@
     // than the DOM serialized below, and the exit save must be the last
     // write to reach the file.
     await awaitPendingAutosave();
+    // No dictated chunk can target this session after the user asked to
+    // leave. End the stream and give bare root text its block BEFORE the
+    // deferred check and the serialization read the DOM.
+    cancelRootTextWrap();
+    endNonKeyboardInputStream();
+    clearCompositionCommit();
+    wrapDictatedRootText();
     // A deferred check is resolved BEFORE this save serializes (AC25).
     settlePendingCheck(true);
     let md;
@@ -11428,6 +11847,10 @@
     save,
     isActive,
     isDirty,
+    // True while the note is receiving text the keyboard did not type (an
+    // iOS dictation stream or an IME composition). Read-only: the list
+    // overlay uses it to stay off the DOM while a dictation stream runs.
+    isNonKeyboardInput,
     refreshFromContent,
     domToMarkdown,
     flattenTheads,

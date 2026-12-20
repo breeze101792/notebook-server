@@ -109,6 +109,16 @@
 
   /* --- list geometry ---------------------------------------------- */
 
+  /* True while the note is receiving text the keyboard did not type (an
+   * iOS dictation stream or an IME composition). The overlay must not
+   * write to the DOM then: each dictated chunk is located by the caret
+   * and the text before it, and a measuring <br> or a re-targeted grip is
+   * enough to make the next chunk land wrong. */
+  function inputStreamActive() {
+    return !!(NB.hybrid && NB.hybrid.isNonKeyboardInput &&
+      NB.hybrid.isNonKeyboardInput());
+  }
+
   /* The viewport rect of `li`'s OWN box (never the checkbox's). A
    * zero-height item (emptied during this session) is given the marked
    * line box just long enough to measure, then the exact box added is
@@ -116,6 +126,9 @@
   function liBox(li) {
     let r = li.getBoundingClientRect();
     if (!r.height) {
+      // The measurement injects a caret <br>; leave the item unmeasured
+      // while a non-keyboard input stream owns the DOM.
+      if (inputStreamActive()) return null;
       const br = NB.hybrid.addMeasureLineBox(li);
       if (br) {
         r = li.getBoundingClientRect();
@@ -316,9 +329,11 @@
   }
 
   /* Derive the active item from the caret (focus path: the keyboard
-   * user's context follows the selection). */
+   * user's context follows the selection). Skipped while a dictation or
+   * composition stream owns the caret: the grip is chrome and re-targeting
+   * it (which can measure an empty item) must not touch the DOM. */
   function trackCaret() {
-    if (!enabled || drag) return;
+    if (!enabled || drag || inputStreamActive()) return;
     const sel = window.getSelection();
     if (!sel || !sel.rangeCount) return;
     let node = sel.getRangeAt(0).startContainer;
