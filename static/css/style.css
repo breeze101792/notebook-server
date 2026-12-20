@@ -907,16 +907,16 @@ body.resizing-v { cursor: row-resize; user-select: none; }
 .tab-pinned .tab { flex: 0 0 auto; max-width: none; }
 
 /* Edit bar: the formatting toolbar between the tab bar and the editing
- * surface. Its controls are the 36 px lg target (--control-h-lg) in a
- * 45 px line on a fine pointer; the row wraps, so the bar grows
- * 45 / 85 / 125 / 165 px as it gains rows. A coarse pointer takes the
- * 44 px touch target instead (the media block below), and the phone
- * strip sets its own 44 in a 52 px row. Hidden by default; viewer.js
- * shows it on startEdit(). The [hidden] attribute is the source of
- * truth -- a class selector for display would outrank the UA's hidden
- * rule. Design: docs/ui/edit-bar-density.md. */
+ * surface. It shares the tab bar's row: 30 px md controls in a
+ * min-height: calc(34px * --font-scale) line, one row at 1280-1920 with
+ * default panes; wraps to 65 px at two rows below that. A coarse pointer
+ * takes the 44 px touch target instead (the media block below), and the
+ * phone strip sets its own 44 in a 52 px row. Hidden by default;
+ * viewer.js shows it on startEdit(). The [hidden] attribute is the
+ * source of truth -- a class selector for display would outrank the
+ * UA's hidden rule. Design: docs/ui/edit-bar-density.md. */
 #edit-bar {
-  --edit-bar-pad-y: 4px;
+  --edit-bar-pad-y: 1px;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -925,7 +925,8 @@ body.resizing-v { cursor: row-resize; user-select: none; }
    * automatic minimum size, so flex shrink collapsed it to 23 px in a
    * landscape phone with the keyboard open. The page takes that loss. */
   flex: 0 0 auto;
-  gap: var(--space-1);
+  min-height: calc(34px * var(--font-scale));
+  gap: var(--space-hair);
   padding: var(--edit-bar-pad-y) var(--space-2);
   background: var(--bg-panel);
   border-bottom: 1px solid var(--border);
@@ -935,9 +936,9 @@ body.resizing-v { cursor: row-resize; user-select: none; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: var(--control-h-lg);
-  height: var(--control-h-lg);
-  padding: 0 var(--space-2);
+  min-width: var(--control-h-md);
+  height: var(--control-h-md);
+  padding: 0 6px;
   background: transparent;
   color: var(--fg-muted);
   border: 1px solid transparent;
@@ -951,6 +952,13 @@ body.resizing-v { cursor: row-resize; user-select: none; }
   color: var(--fg);
   background: var(--accent-soft);
 }
+/* Overflowable controls keep one node: inline shows the glyph, inside the
+ * More menu the same node is a text row. */
+#edit-bar .eb-extra { display: contents; }
+#edit-bar .eb-ov-ico { display: inline-flex; align-items: center; }
+#edit-bar .eb-ov-lbl { display: none; }
+#edit-bar .eb-menu .eb-ov-ico { display: none; }
+#edit-bar .eb-menu .eb-ov-lbl { display: inline; }
 #edit-bar .eb:active { background: var(--accent); color: var(--text-on-accent); }
 #edit-bar .eb code,
 #edit-bar .eb b,
@@ -960,9 +968,11 @@ body.resizing-v { cursor: row-resize; user-select: none; }
   display: inline-block;
   width: 1px;
   height: var(--space-5);
-  margin: 0 var(--space-1);
+  margin: 0 var(--space-hair);
   background: var(--border);
 }
+#edit-bar .eb-sep[hidden] { display: none; }
+#edit-bar .eb-more[hidden] { display: none; }
 /* A coarse pointer keeps the 44 px touch target at 1024 px and wider: the
  * size above is the fine-pointer target, and a tablet that wide does not
  * take the phone query. Qualified like the other tablet blocks so it can
@@ -997,41 +1007,51 @@ body.resizing-v { cursor: row-resize; user-select: none; }
   justify-content: flex-start;
   height: 28px;
 }
-/* Table actions dropdown: a second overflow-style menu anchored to the
- * ▦ button. It reuses .eb-menu styling but is positioned relative to
- * its own .eb-table wrapper. */
-#edit-bar .eb-table { position: relative; }
-#edit-bar .eb-table .eb-table-menu {
+/* Panel anchors: inline menus open down from their trigger; More opens
+ * right. When an overflow control moves into the More menu its panel
+ * becomes a right-side flyout. */
+#edit-bar .eb-heading .eb-heading-menu {
+  right: auto;
+  left: 0;
+  min-width: 140px;
+}
+#edit-bar .eb-example .eb-example-menu,
+#edit-bar .eb-table .eb-table-menu,
+#edit-bar .eb-list .eb-list-menu {
   right: auto;
   left: 0;
   min-width: 170px;
 }
-/* Example-block dropdown: same anchor as the table menu, so the list
- * opens toward the editing area instead of under the right-hand actions. */
-#edit-bar .eb-example { position: relative; }
-#edit-bar .eb-example .eb-example-menu {
-  right: auto;
-  left: 0;
-  min-width: 170px;
+#edit-bar .eb-more .eb-more-menu {
+  right: 0;
+  left: auto;
+  min-width: 190px;
 }
-/* Nested flyout inside the example dropdown (Mermaid's six charts).
- * Left-click to open; the ▸ marker signals the extra level. It overlaps
- * its item by 4px like the context-menu flyout (controls.md §2.9.1). */
-#edit-bar .eb-submenu { position: relative; display: block; }
-#edit-bar .eb-submenu-btn { width: 100%; }
-#edit-bar .eb-submenu-btn::after {
-  content: "▸";
-  margin-left: 8px;
-  font-size: .8em;
-  color: var(--fg-muted);
+#edit-bar .eb-more-menu .eb-overflow { position: relative; }
+#edit-bar .eb-more-menu .eb-overflow > .eb {
+  width: 100%;
+  justify-content: flex-start;
+  height: 28px;
 }
-#edit-bar .eb-submenu .eb-submenu-menu {
+#edit-bar .eb-more-menu .eb-overflow > .eb-menu {
   top: 0;
   left: calc(100% - var(--space-1));
   right: auto;
   margin: 0;
   min-width: 150px;
 }
+/* Disabled menu rows (Move item up/down off a list): visible, no hover. */
+#edit-bar .eb-menu .eb:disabled {
+  opacity: var(--opacity-disabled);
+  cursor: not-allowed;
+}
+#edit-bar .eb-menu .eb:disabled:hover {
+  background: transparent;
+  color: var(--text-muted);
+}
+/* Overflow rows inside the More menu (Examples, Table) use a right-side
+ * flyout that overlaps the row by 4px like the context-menu flyout
+ * (controls.md §2.9.1); the geometry is above. */
 
 /* Emoji picker: a dropdown panel anchored to the 😀 button. The grid is
  * populated by editbar.js from a curated dataset; emoji are rendered as
@@ -1533,7 +1553,7 @@ body > #nb-menu kbd.context-menu-kbd {
  * right edge wherever the wrapped row lands. */
 #edit-bar .eb-actions {
   display: flex;
-  gap: 4px;
+  gap: var(--space-hair);
   align-items: center;
   margin-left: auto;
 }
@@ -8841,6 +8861,7 @@ body[data-theme="light"] #dw-designer-overlay {
     padding-right: 6px;
     background: var(--bg-panel);
     box-shadow: 6px 0 8px -6px rgba(0, 0, 0, .45);
+    gap: var(--space-1);
   }
   #edit-bar .eb-actions .eb { min-width: var(--m-hit); padding: 0 12px; }
   #edit-bar .eb-actions .eb-primary {
@@ -8851,10 +8872,12 @@ body[data-theme="light"] #dw-designer-overlay {
     background: var(--accent);
     color: var(--accent-fg);
   }
-  #edit-bar .eb-table,
-  #edit-bar .eb-example,
   #edit-bar .eb-emoji-wrap,
-  #edit-bar .eb-list { display: none; }
+  #edit-bar .eb-list,
+  #edit-bar .eb-more .eb-overflow { display: none; }
+  /* The strip's overflow clips absolute panels; phone menus are fixed
+   * overlays positioned from the trigger by editbar.js. */
+  #edit-bar .eb-menu { position: fixed; margin-top: 0; }
 
   /* While editing, the reader owns the screen: the rail and the
    * navigation actions are gone, and the shell shrinks above the
@@ -11501,7 +11524,7 @@ details.ai-tool-trace .ai-tool-out { display: block; margin-top: 4px; }
  * docs/architecture/hybrid-editing.md §5.8. The pane is a sibling of
  * #viewer, never a child of #viewer-content, so the serializer, the
  * render check and the undo snapshots cannot see it. */
-#edit-bar #hybrid-debug-btn[aria-pressed="true"] {
+#edit-bar #hybrid-debug-btn[aria-checked="true"] {
   background: var(--accent-soft);
   border-color: var(--accent);
   color: var(--accent);

@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Edit bar density — design mockup</title>
+<title>Edit bar — the tab bar's row — design mockup</title>
 <style>
   /* ------------------------------------------------------------------
      Mockup frame (not product chrome)
      ------------------------------------------------------------------ */
   * { box-sizing: border-box; }
-  html { color-scheme: dark; font-size: 14px; }   /* the app's root: 14 px (style.css:355-359) */
+  html { color-scheme: dark; font-size: 14px; }   /* the app's root: 14 px */
   body {
     margin: 0;
     padding: 32px 24px 56px;
@@ -29,8 +29,6 @@
   .boards { display: grid; grid-template-columns: repeat(auto-fit, minmax(724px, 1fr)); gap: 26px; align-items: start; justify-items: start; }
   .boards.narrow { grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); margin-top: 26px; }
   .board {
-    /* max-content: the board is as wide as the editor column inside it, so
-       the 393 px and 390 px boards do not stretch into a wide empty page. */
     width: max-content; max-width: 100%;
     border: 1px solid #2b2e38;
     border-radius: 10px;
@@ -111,20 +109,24 @@
   }
   .iconbtn.active { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
 
+  /* The tab bar is 34 px: the edit bar's chosen row equals it. */
   .tabstrip { display: flex; align-items: stretch; height: 34px; background: var(--surface-panel); border-bottom: 1px solid var(--border); }
   .tab { display: flex; align-items: center; gap: 6px; padding: 0 12px; font-size: 11.5px; color: var(--text-muted); border-right: 1px solid var(--border); white-space: nowrap; }
   .tab.current { background: var(--surface-page); color: var(--text-primary); box-shadow: inset 0 2px 0 var(--accent); }
 
-  /* Edit bar. The three sizes differ only through --tool, --pad-y, --sep. */
+  /* Edit bar — chosen D-34. */
   .editbar {
-    display: flex; align-items: center; flex-wrap: wrap; gap: 4px;
-    padding: var(--pad-y) 8px;
+    position: relative;
+    display: flex; align-items: center; flex-wrap: wrap; gap: var(--gap, 2px);
+    padding: 1px 8px;
+    min-height: calc(34px * var(--font-scale, 1));
     background: var(--surface-panel);
     border-bottom: 1px solid var(--border);
+    --tool: 30px; --gap: 2px; --sep-h: 20px; --sep-m: 2px; --eb-pad: 6px;
   }
   .eb {
     display: inline-flex; align-items: center; justify-content: center;
-    min-width: var(--tool); height: var(--tool); padding: 0 8px;
+    min-width: var(--tool); height: var(--tool); padding: 0 var(--eb-pad);
     border: 1px solid transparent; border-radius: 6px;
     color: var(--text-muted);
     font: inherit; font-size: .93rem; line-height: 1;
@@ -132,11 +134,43 @@
   }
   .eb b, .eb i, .eb s, .eb code { font-size: .93rem; }
   .eb svg { width: 16px; height: 16px; display: block; }
-  .sep { width: 1px; height: var(--sep); margin: 0 4px; background: var(--border); }
-  .actions { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+  .sep { width: 1px; height: var(--sep-h); margin: 0 var(--sep-m); background: var(--border); }
+  .actions { display: flex; align-items: center; gap: 2px; margin-left: auto; }
+  .eb.close { color: var(--text-muted); }
+  .eb.primary { color: var(--accent); font-weight: 600; }
+
+  /* Before (D-36) draws the same list at 36 / 45. */
+  .editbar.before {
+    --tool: 36px; --gap: 4px; --sep-h: 20px; --sep-m: 4px; --eb-pad: 8px;
+    padding: 4px 8px; min-height: 45px;
+  }
+
+  /* Open More menu board */
+  .menu-open .editbar { position: relative; }
+  .more-panel {
+    position: absolute; top: 100%; right: 56px; z-index: 5;
+    margin-top: 2px; min-width: 190px;
+    background: var(--surface-panel);
+    border: 1px solid var(--border); border-radius: 6px;
+    box-shadow: 0 6px 24px rgba(0,0,0,.35);
+    padding: 4px; display: flex; flex-direction: column; gap: 2px;
+  }
+  .more-panel .eb { width: 100%; justify-content: flex-start; height: 28px; }
+  .more-panel .eb.disabled { opacity: .45; }
+  .submenu-row { display: flex; justify-content: space-between; width: 100%; height: 28px; align-items: center;
+    padding: 0 6px; border: 1px solid transparent; border-radius: 6px; color: var(--text-muted); font-size: .93rem; }
+  .submenu-row::after { content: "▸"; font-size: .8em; color: var(--text-muted); }
+  .pressed { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  .flyout {
+    position: absolute; top: 0; left: calc(100% - 4px);
+    min-width: 150px; background: var(--surface-panel);
+    border: 1px solid var(--border); border-radius: 6px;
+    box-shadow: 0 6px 24px rgba(0,0,0,.35); padding: 4px;
+  }
+  .flyout .eb { width: 100%; justify-content: flex-start; height: 28px; }
 
   /* Reader below the bar, only to show what the bar takes from the page. */
-  .reader { padding: 20px 28px 26px; }
+  .reader { padding: 20px 28px 26px; min-height: 150px; }
   .reader h3 { margin: 0 0 10px; font-size: 22px; line-height: 1.25; font-weight: 650; }
   .reader p { margin: 0 0 10px; font-size: 14px; line-height: 1.62; color: var(--text-primary); }
   .reader p.mut { color: var(--text-muted); }
@@ -144,10 +178,11 @@
   /* Phone strip: 52 px bar, 44 px controls, sideways scroll, actions first. */
   .phone .editbar {
     flex-wrap: nowrap;
-    height: 52px;              /* calc(var(--m-hit) + 8px), style.css:8799 */
+    height: 52px;
+    min-height: 0;
     padding: 4px 6px;
     overflow: hidden;
-    --tool: 44px; --sep: 24px;
+    --tool: 44px; --sep-h: 24px; --gap: 2px; --eb-pad: 8px;
   }
   .phone .eb { flex: 0 0 auto; font-size: 15px; }
   .phone .actions {
@@ -175,9 +210,6 @@
       <rect x="2.6" y="2.6" width="10.8" height="10.8" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/>
       <path d="m5.2 8.2 1.8 1.8 3.8-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
     </symbol>
-    <symbol id="nb-icon-menu" viewBox="0 0 16 16">
-      <path d="M2.6 4.5h10.8M2.6 8h10.8M2.6 11.5h10.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-    </symbol>
     <symbol id="nb-icon-link" viewBox="0 0 16 16">
       <path d="M6.4 9.6a2.8 2.8 0 0 0 4 0l1.8-1.8a2.8 2.8 0 0 0-4-4L7.1 5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
       <path d="M9.6 6.4a2.8 2.8 0 0 0-4 0L3.8 8.2a2.8 2.8 0 0 0 4 4L8.9 11" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
@@ -192,42 +224,44 @@
       <circle cx="6" cy="6.6" r=".8" fill="currentColor"/><circle cx="10" cy="6.6" r=".8" fill="currentColor"/>
       <path d="M5.4 9.4a3 3 0 0 0 5.2 0" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
     </symbol>
-    <symbol id="nb-icon-split" viewBox="0 0 16 16">
-      <rect x="2.2" y="3" width="11.6" height="10" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.5"/>
-      <path d="M8 3.6v8.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+    <symbol id="nb-icon-close" viewBox="0 0 16 16">
+      <path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="nb-icon-eye" viewBox="0 0 16 16">
+      <path d="M1.8 8s2.4-4 6.2-4 6.2 4 6.2 4-2.4 4-6.2 4S1.8 8 1.8 8z" fill="none" stroke="currentColor" stroke-width="1.35"/>
+      <circle cx="8" cy="8" r="1.9" fill="none" stroke="currentColor" stroke-width="1.35"/>
     </symbol>
   </defs>
 </svg>
 
 <div class="wrap">
   <div class="intro">
-    <h1>Edit bar density — three sizes, one decision (made)</h1>
-    <p>The complaint: in hybrid mode the edit bar's buttons read too big. The bar shipped 44 px
-      controls in a 57 px row, taller than the tab strip above it, and every glyph inside is
-      13 px — so each button draws an empty box around a small mark. Three sizes follow, over the
-      same shell and the same note.</p>
-    <p><b>Chosen: B (36 px).</b> Board C is kept for the record. Every board other than the phone
-      strip differs only by <code>--tool</code>, <code>--pad-y</code> and <code>--sep</code>; the
-      markup, the type, the radius and every colour are the same as the shipped bar.</p>
-    <p>Source mode draws the same <code>#edit-bar</code> element, so it changes with hybrid and needs
-      no board of its own. The boards are drawn at the app's 14 px root, so the glyphs are the
-      product's real 13 px.</p>
+    <h1>Edit bar — the tab bar's row, one row wide (chosen)</h1>
+    <p>The second report: the edit bar should <b>match the size of the tab bar</b> and the height,
+      not only the icon, was the complaint. D-36 had put 36 px controls in a 45 px line, so the
+      bar was 11 px taller than the 34 px tab bar at one row and 85 px (two rows) at 1440 / 1280.</p>
+    <p><b>Chosen: D-34.</b> 30 px controls (<code>--control-h-md</code>) in the tab bar's 34 px
+      row; H1–H6 fold into a Heading menu and the low-frequency controls into a More menu so the
+      bar stays one row from 1280 px to 1920. Board A is D-36 for the record; board C is the
+      narrow fallback; board D is the phone, unchanged.</p>
+    <p>Drawn at the app's 14 px root. The tab strip is drawn at its real 34 px on every board so
+      the chosen row can be compared against it.</p>
   </div>
 
   <div class="legend">
-    <span><b>A</b> shipped, 44 px</span>
-    <span><b>B</b> chosen, 36 px</span>
-    <span><b>C</b> rejected, 32 px</span>
-    <span><b>D</b> 393 px column at 36 px</span>
-    <span><b>E</b> phone strip, unchanged</span>
-    <span><b>F</b> light theme at 36 px</span>
-    <span>704 px column = a 1440 window with both panels open</span>
+    <span><b>A</b> D-36 before, 36 / 45</span>
+    <span><b>B</b> chosen D-34, 30 / 34, one row at 704</span>
+    <span><b>C</b> 393 px column fallback, 2 rows 65</span>
+    <span><b>D</b> phone strip, unchanged</span>
+    <span><b>E</b> light theme at D-34</span>
+    <span><b>F</b> More menu open, 28 px rows</span>
+    <span>704 px column = a 1280 window with both panels open</span>
   </div>
 
   <div class="boards">
     <!-- A ------------------------------------------------------------------ -->
     <section class="board" data-theme="dark">
-      <header class="board-head"><span class="letter">A</span><h2>Shipped — 44 px controls</h2><span class="tag">today</span></header>
+      <header class="board-head"><span class="letter">A</span><h2>D-36 before — 36 px controls</h2><span class="tag">before</span></header>
       <div class="canvas crop">
         <div class="col">
           <div class="topbar editing">
@@ -237,23 +271,22 @@
           <div class="tabstrip">
             <span class="tab">Field notes</span><span class="tab current">Hybrid</span>
           </div>
-          <div class="editbar" data-bar style="--tool:44px; --pad-y:6px; --sep:24px"></div>
+          <div class="editbar before" data-bar="before"></div>
           <div class="reader">
             <h3>Field notes</h3>
             <p>The page starts here. Everything above this line is chrome: the top bar, the tab
               strip and the formatting bar.</p>
-            <p class="mut">A row of 44 px targets costs 57 px of the page; at this column width
-              the bar takes more than one row.</p>
+            <p class="mut">Two rows at this column: 85 px of chrome against a 34 px tab strip.</p>
           </div>
         </div>
       </div>
-      <p class="board-note"><b>57 px per row.</b> Control 44, padding 6, seam 1.
-        <code>--control-h-touch</code>. Glyph is 13 px inside a 44 px box: the box is what reads big.</p>
+      <p class="board-note"><b>85 px over a 34 px tab bar.</b> Control 36, padding 4, gap 4, seam 1;
+        the 27 controls total ≈ 1 190 px, so 704 px wraps to 2 rows. <code>--control-h-lg</code>.</p>
     </section>
 
     <!-- B ------------------------------------------------------------------ -->
     <section class="board" data-theme="dark">
-      <header class="board-head"><span class="letter">B</span><h2>Chosen — 36 px controls</h2><span class="tag pick">chosen</span></header>
+      <header class="board-head"><span class="letter">B</span><h2>Chosen — 30 px in the tab bar's 34 px row</h2><span class="tag pick">chosen</span></header>
       <div class="canvas crop">
         <div class="col">
           <div class="topbar editing">
@@ -263,52 +296,27 @@
           <div class="tabstrip">
             <span class="tab">Field notes</span><span class="tab current">Hybrid</span>
           </div>
-          <div class="editbar" data-bar style="--tool:36px; --pad-y:4px; --sep:20px"></div>
+          <div class="editbar" data-bar="chosen"></div>
           <div class="reader">
             <h3>Field notes</h3>
             <p>The page starts here. Everything above this line is chrome: the top bar, the tab
               strip and the formatting bar.</p>
-            <p class="mut">The same row of targets, 8 px smaller each and 12 px off the row: the
-              bar gives the page back a fifth of its height.</p>
+            <p class="mut">One 34 px row — the same height as the tab strip above it — and the
+              page starts 51 px higher than board A.</p>
           </div>
         </div>
       </div>
-      <p class="board-note"><b>45 px per row.</b> Control 36, padding 4, seam 1.
-        <code>--control-h-lg</code>, the activity rail's rung. Box-to-glyph 2.8.</p>
-    </section>
-
-    <!-- C ------------------------------------------------------------------ -->
-    <section class="board" data-theme="dark">
-      <header class="board-head"><span class="letter">C</span><h2>Denser — 32 px controls</h2><span class="tag">rejected</span></header>
-      <div class="canvas crop">
-        <div class="col">
-          <div class="topbar editing">
-            <span class="brand">Notebook</span><span class="grow"></span>
-            <span class="iconbtn active">✎</span><span class="iconbtn">☰</span>
-          </div>
-          <div class="tabstrip">
-            <span class="tab">Field notes</span><span class="tab current">Hybrid</span>
-          </div>
-          <div class="editbar" data-bar style="--tool:32px; --pad-y:4px; --sep:20px"></div>
-          <div class="reader">
-            <h3>Field notes</h3>
-            <p>The page starts here. Everything above this line is chrome: the top bar, the tab
-              strip and the formatting bar.</p>
-            <p class="mut">The same row again, at the body tier. The bar costs the page the least
-              of the three, and the buttons sit closest to their glyphs.</p>
-          </div>
-        </div>
-      </div>
-      <p class="board-note"><b>41 px per row.</b> Control 32, padding 4, seam 1.
-        <code>--control-h-body</code>. This is the size the 2026-12-18 report judged "too small"
-        and that never shipped — judge it on this board.</p>
+      <p class="board-note"><b>34 px, the tab bar's row.</b> Control 30, padding 1, gap 2, seam 1,
+        <code>min-height: calc(34px * --font-scale)</code>. Overflow controls stay inline when
+        they fit and move into <code>⋯</code> only until the row fits (More is hidden at 1920/1440
+        with default panes; at this 704 px column the tail overflows).</p>
     </section>
   </div>
 
   <div class="boards narrow">
-    <!-- D ------------------------------------------------------------------ -->
+    <!-- C ------------------------------------------------------------------ -->
     <section class="board" data-theme="dark">
-      <header class="board-head"><span class="letter">D</span><h2>393 px column, 36 px</h2><span class="tag">861 window</span></header>
+      <header class="board-head"><span class="letter">C</span><h2>393 px column — fallback, 2 rows</h2><span class="tag">861 window</span></header>
       <div class="canvas crop">
         <div class="col narrow">
           <div class="topbar editing">
@@ -318,23 +326,21 @@
           <div class="tabstrip">
             <span class="tab">Field notes</span><span class="tab current">Hybrid</span>
           </div>
-          <div class="editbar" data-bar="no-debug" style="--tool:36px; --pad-y:4px; --sep:20px"></div>
+          <div class="editbar" data-bar="chosen"></div>
           <div class="reader">
-            <h3>Field notes</h3>
-            <p>The narrow column is where the row count matters: the bar wraps, and every row it
-              takes comes off the page.</p>
+            <h3>Narrow</h3>
+            <p>Below 1280 the grouped row still wraps; two rows cost 65 px instead of 165.</p>
           </div>
         </div>
       </div>
-      <p class="board-note"><b>Where the gain is largest.</b> At 393 px the shipped bar takes four
-        rows (201 px); at 36 px it takes fewer, and each row is 12 px shorter. The exact rows are
-        measured during implementation. The debug toggle is absent: it hides below a 1140 px
-        viewport (<code>style.css:11580-11581</code>), which is this window.</p>
+      <p class="board-note"><b>2 rows, 65 px (was 4 rows, 165 px).</b> <code>flex-wrap: wrap</code>
+        stays the below-1280 fallback; no fourth overflow model. The debug row is absent here:
+        More hides it below a 1140 px viewport.</p>
     </section>
 
-    <!-- E ------------------------------------------------------------------ -->
+    <!-- D ------------------------------------------------------------------ -->
     <section class="board" data-theme="dark">
-      <header class="board-head"><span class="letter">E</span><h2>Phone strip — unchanged</h2><span class="tag">390 px</span></header>
+      <header class="board-head"><span class="letter">D</span><h2>Phone strip — unchanged</h2><span class="tag">390 px</span></header>
       <div class="canvas crop phone">
         <div class="col phone">
           <div class="topbar editing">
@@ -349,15 +355,17 @@
           </div>
         </div>
       </div>
-      <p class="board-note"><b>52 px bar, 44 px controls.</b> Not in scope. The coarse-pointer rule
-        keeps 44 px for a tablet wider than 1023 px as well.</p>
+      <p class="board-note"><b>52 px bar, 44 px controls, 24 px separators, 4 px actions gap.</b> The
+        phone keeps the Heading and More triggers; emoji and the More flyout rows are hidden; the
+        panels open as fixed overlays clamped to the viewport (the strip clips absolute children).
+        The coarse-pointer rule keeps 44 px for a tablet wider than 1023 px.</p>
     </section>
   </div>
 
   <div class="boards narrow">
-    <!-- F ------------------------------------------------------------------ -->
+    <!-- E ------------------------------------------------------------------ -->
     <section class="board" data-theme="light">
-      <header class="board-head"><span class="letter">F</span><h2>Light theme, 36 px</h2><span class="tag pick">chosen</span></header>
+      <header class="board-head"><span class="letter">E</span><h2>Light theme, D-34</h2><span class="tag pick">chosen</span></header>
       <div class="canvas crop">
         <div class="col">
           <div class="topbar editing">
@@ -367,70 +375,150 @@
           <div class="tabstrip">
             <span class="tab">Field notes</span><span class="tab current">Hybrid</span>
           </div>
-          <div class="editbar" data-bar style="--tool:36px; --pad-y:4px; --sep:20px"></div>
+          <div class="editbar" data-bar="chosen"></div>
           <div class="reader">
             <h3>Field notes</h3>
-            <p>No colour changes in any option: the same faces, borders, muted glyph colour and
-              accent on the same tokens, in both themes.</p>
+            <p>No colour change: the same faces, borders, muted glyph colour and accent tokens in
+              both themes. Geometry and grouping only.</p>
           </div>
         </div>
       </div>
-      <p class="board-note"><b>Geometry only.</b> The diff touches three values, restates the phone
-        separator's height, and adds one qualified <code>@media (pointer: coarse) and (min-width: 1024px)</code>
-        block. Nothing else in the stylesheet moves.</p>
+      <p class="board-note"><b>Geometry and grouping only.</b> The row, the button box, the gap,
+        the separator margins, the actions gap and two panel anchors move; type, radius, colours
+        and the +1 px focus offset stay.</p>
+    </section>
+
+    <!-- F ------------------------------------------------------------------ -->
+    <section class="board menu-open" data-theme="dark">
+      <header class="board-head"><span class="letter">F</span><h2>More menu open — Examples flyout</h2><span class="tag">28 px rows</span></header>
+      <div class="canvas crop">
+        <div class="col" style="position:relative;width:860px">
+          <div class="topbar editing">
+            <span class="brand">Notebook</span><span class="grow"></span>
+            <span class="iconbtn active">✎</span><span class="iconbtn">☰</span>
+          </div>
+          <div class="tabstrip">
+            <span class="tab">Field notes</span><span class="tab current">Hybrid</span>
+          </div>
+          <div class="editbar" data-bar="chosen" style="position:relative;z-index:2"></div>
+          <div class="more-panel">
+            <span class="eb">Code block</span>
+            <span class="submenu-row">Examples</span>
+            <span class="submenu-row">Table</span>
+            <span class="eb">Horizontal rule</span>
+            <span class="eb">Clear formatting</span>
+            <span class="eb disabled">Move item up</span>
+            <span class="eb disabled">Move item down</span>
+            <span class="eb">Markdown source</span>
+            <div class="flyout">
+              <span class="eb">Flowchart</span>
+              <span class="eb">Sequence</span>
+              <span class="eb">Pie</span>
+              <span class="eb">State</span>
+              <span class="eb">Class</span>
+              <span class="eb">ER</span>
+              <span class="eb">Gantt schedule</span>
+              <span class="eb">Timeline</span>
+              <span class="eb">WaveDrom timing</span>
+              <span class="eb">Math (KaTeX)</span>
+              <span class="eb">Graphviz graph</span>
+              <span class="eb">HTML preview</span>
+              <span class="eb">SVG drawing</span>
+            </div>
+          </div>
+          <div class="reader" style="min-height:380px">
+            <h3>Menus</h3>
+            <p>The More panel is 190 px wide, right-anchored, 28 px rows. Examples and Table open
+              flat 150 px flyouts to the right; Mermaid's eight charts sit in the same Examples list.</p>
+            <p class="mut">Move item rows are disabled when the caret is not on a list line.</p>
+          </div>
+        </div>
+      </div>
+      <p class="board-note"><b>More menu rows.</b> Code block · Examples ▸ · Table ▸ · Horizontal
+        rule · Clear formatting · Move item up / down · Markdown source (hybrid only, 1140 px+).
+        Every row keeps its existing <code>data-act</code>; the debug row keeps
+        <code>#hybrid-debug-btn</code>.</p>
     </section>
   </div>
 
   <table class="spec">
     <caption>The numbers behind the boards, and what each option costs the page.</caption>
     <thead>
-      <tr><th>Option</th><th>Control</th><th>Token</th><th>Row</th><th>1 / 2 / 3 / 4 rows</th><th>Box ÷ glyph</th><th>Focus offset</th></tr>
+      <tr><th>Option</th><th>Control</th><th>Token</th><th>Row</th><th>1920 / 1440 / 1280</th><th>1100 / 861</th><th>Focus offset</th></tr>
     </thead>
     <tbody>
-      <tr><td>A — shipped</td><td>44 px</td><td><code>--control-h-touch</code></td><td>57 px</td><td>57 / 105 / 153 / 201</td><td>3.4</td><td>+1 px</td></tr>
-      <tr><td class="pick">B — recommended</td><td class="pick">36 px</td><td><code>--control-h-lg</code></td><td class="pick">45 px</td><td>45 / 85 / 125 / 165</td><td>2.8</td><td>+1 px</td></tr>
-      <tr><td>C — alternative</td><td>32 px</td><td><code>--control-h-body</code></td><td>41 px</td><td>41 / 77 / 113 / 149</td><td>2.5</td><td>+1 px</td></tr>
-      <tr><td>Phone strip</td><td>44 px</td><td><code>--m-hit</code></td><td>52 px</td><td>1 row, sideways scroll</td><td>2.9 (15 px type)</td><td>+1 px</td></tr>
+      <tr><td>A — D-44 history</td><td>44 px</td><td><code>--control-h-touch</code></td><td>57 px</td><td>57 / 105 / 105</td><td>153 / 201</td><td>+1 px</td></tr>
+      <tr><td>B — D-36 before</td><td>36 px</td><td><code>--control-h-lg</code></td><td>45 px</td><td>45 / 85 / 85</td><td>125 / 165</td><td>+1 px</td></tr>
+      <tr><td class="pick">C — chosen D-34</td><td class="pick">30 px</td><td><code>--control-h-md</code></td><td class="pick">34 px (tab bar)</td><td class="pick">34 / 34 / 34</td><td class="pick">65 / 65</td><td>+1 px</td></tr>
+      <tr><td>More overflow</td><td>30 px</td><td>—</td><td>hidden when empty</td><td colspan="2">holds only the controls that did not fit inline (reflow on resize / Save)</td><td>—</td></tr>
+      <tr><td>Phone strip</td><td>44 px</td><td><code>--m-hit</code></td><td>52 px</td><td colspan="2">1 row, sideways scroll (unchanged)</td><td>+1 px</td></tr>
     </tbody>
   </table>
 </div>
 
 <script>
-  /* The bar as the app draws it in hybrid mode: Preview hidden, Save hidden
-   * while clean, the debug toggle visible. */
-  const BAR = [
-    { t: "↶", label: "Undo" }, { t: "↷", label: "Redo" }, "sep",
+  /* Hybrid mode: Preview hidden (closed clean; no Save until dirty), Close is ✕. */
+  const CHOSEN = [
+    { t: "↶" }, { t: "↷" }, "sep",
+    { t: "H ▾" }, "sep",
+    { h: "<b>B</b>" }, { h: "<i>I</i>" }, { h: "<s>S</s>" }, { h: "<code>&lt;/&gt;</code>" }, "sep",
+    { t: "•", label: "Bulleted list" }, { t: "1.", label: "Numbered list" },
+    { icon: "task" }, { t: "&gt;" }, "sep",
+    { icon: "link" }, { icon: "image" }, { icon: "smile" }, "sep",
+    { t: "⋯", label: "More formatting" }
+  ];
+
+  /* D-36 before: the 27 controls as shipped. Preview hidden, Save hidden. */
+  const BEFORE = [
+    { t: "↶" }, { t: "↷" }, "sep",
     { t: "H1" }, { t: "H2" }, { t: "H3" }, { t: "H4" }, { t: "H5" }, { t: "H6" }, "sep",
     { h: "<b>B</b>" }, { h: "<i>I</i>" }, { h: "<s>S</s>" }, { h: "<code>&lt;/&gt;</code>" }, "sep",
     { t: "•&nbsp;List" }, { t: "1.&nbsp;List" }, { icon: "task" }, { t: "&gt;" }, { icon: "menu" }, "sep",
     { icon: "link" }, { icon: "image" }, { icon: "smile" }, { t: "{}" }, { t: "Examples ▾" }, { t: "──" }, "sep",
-    { t: "▦" }, "sep",
-    { t: "Tx" }, "sep",
-    { icon: "split" }
+    { t: "▦" }, "sep", { t: "Tx" }, "sep", { icon: "split" }
   ];
 
   const PHONE = [
     { t: "Save", cls: "primary" }, { t: "Done" }, "sep",
-    { t: "↶" }, { t: "↷" }, "sep",
-    { t: "H1" }, { t: "H2" }, { t: "H3" }, "sep",
+    { t: "↶" }, { t: "↷" }, "sep", { t: "H ▾" }, "sep",
     { h: "<b>B</b>" }, { h: "<i>I</i>" }, "sep",
-    { t: "•&nbsp;List" }, { t: "1.&nbsp;List" }, { icon: "task" }, { icon: "link" }, { t: "Tx" }
+    { t: "•" }, { t: "1." }, { icon: "task" }, { icon: "link" }, "sep", { t: "⋯" }
   ];
 
   function cell(c) {
     if (c === "sep") return '<span class="sep"></span>';
     const cls = c.cls ? " " + c.cls : "";
+    const label = c.label ? ' title="' + c.label + '" aria-label="' + c.label + '"' : "";
     const body = c.icon
       ? '<svg aria-hidden="true"><use href="#nb-icon-' + c.icon + '"/></svg>'
       : (c.h || c.t);
-    return '<span class="eb' + cls + '">' + body + "</span>";
+    return '<span class="eb' + cls + '"' + label + ">" + body + "</span>";
   }
 
   document.querySelectorAll("[data-bar]").forEach((bar) => {
-    /* Board D is an 861 window: the debug toggle hides there. */
-    const list = bar.dataset.bar === "no-debug" ? BAR.slice(0, -2) : BAR;
+    const list = bar.dataset.bar === "before" ? BEFORE : CHOSEN;
     bar.innerHTML = list.map(cell).join("") +
-      '<span class="actions">' + cell({ t: "Close" }) + "</span>";
+      '<span class="actions">' + cell({ icon: "close" }) + "</span>";
+  });
+
+  /* Board F: anchor the More panel under its trigger, flyout on the Examples row. */
+  document.querySelectorAll(".menu-open").forEach((board) => {
+    const col = board.querySelector(".col");
+    const bar = board.querySelector(".editbar");
+    const trigger = bar.querySelector('[aria-label="More formatting"]');
+    const panel = board.querySelector(".more-panel");
+    const fly = panel && panel.querySelector(".flyout");
+    if (!col || !bar || !trigger || !panel) return;
+    const cr = col.getBoundingClientRect();
+    const br = bar.getBoundingClientRect();
+    const tr = trigger.getBoundingClientRect();
+    const pw = 190;
+    let left = tr.right - cr.left - pw;
+    left = Math.max(8, Math.min(left, cr.width - pw - 170 - 8));
+    panel.style.left = Math.round(left) + "px";
+    panel.style.top = Math.round(br.bottom - cr.top + 2) + "px";
+    panel.style.right = "auto";
+    if (fly) fly.style.top = "34px";
   });
 
   document.querySelectorAll("[data-phone]").forEach((bar) => {

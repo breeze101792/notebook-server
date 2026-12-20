@@ -29,33 +29,227 @@
   "use strict";
   window.NB = window.NB || {};
 
-  const bar       = document.getElementById("edit-bar");
-  const tableMenu = bar.querySelector(".eb-table-menu");
-  const listMenu  = bar.querySelector(".eb-list-menu");
+  const bar         = document.getElementById("edit-bar");
+  const headingMenu = bar.querySelector(".eb-heading-menu");
+  const moreMenu    = bar.querySelector(".eb-more-menu");
+  const tableMenu   = bar.querySelector(".eb-table-menu");
   const exampleMenu = bar.querySelector(".eb-example-menu");
+  const listMenu    = bar.querySelector(".eb-list-menu");
+  const moreWrap    = bar.querySelector(".eb-more");
+  const moreSep     = document.getElementById("edit-bar-more-sep");
+  const extraWrap   = bar.querySelector(".eb-extra");
+  const listWrap    = bar.querySelector(".eb-list");
+  const listAnchor  = listWrap ? listWrap.nextSibling : null;
+  const extraNodes  = extraWrap ? Array.from(extraWrap.children) : [];
+  const overflowNodes = (listWrap ? [listWrap] : []).concat(extraNodes);
+  const emojiToggle = bar.querySelector(".eb-emoji-toggle");
+  const emojiPanel  = bar.querySelector(".eb-emoji-panel");
+  const emojiSearch = bar.querySelector(".eb-emoji-search");
+  const emojiTabs   = bar.querySelector(".eb-emoji-tabs");
+  const emojiGrid   = bar.querySelector(".eb-emoji-grid");
 
-  /* Inset from the bar's inline edges. The bar wraps, so a trigger can land
-   * at either end of the pane; a fixed anchor would push its panel over the
-   * side panels. Matches the bar's row gap. */
+  /* Inset from the bar's inline edges. Matches the bar's row gap. */
   const POPOVER_INSET = 4;
+  const VIEWPORT_INSET = 8;
+  /* Mirrors the phone media query in static/css/style.css. */
+  const PHONE_MEDIA = "(max-width: 860px), ((pointer: coarse) and (max-width: 1023px))";
+
+  function isPhoneBar() {
+    return !!(window.matchMedia && window.matchMedia(PHONE_MEDIA).matches);
+  }
 
   /* Shift an open popover horizontally so it stays inside the bar's inline
-   * box. The panel is positioned from its trigger wrapper (left: 0, or
-   * right: 0 for the list menu), so the shift is written as a wrapper-
-   * relative left offset. Re-running it is idempotent: the wrapper position
-   * and the panel width do not depend on the previous offset. */
+   * box without rewriting left/right: the More panel is right-anchored and
+   * flyouts hang off their row's right edge, so a clamp is a translate. */
   function fitPopoverToBar(panel) {
-    if (!panel || panel.hidden || !panel.parentElement) return;
+    if (!panel || panel.hidden) return;
+    panel.style.transform = "";
+    if (isPhoneBar()) return;
+    const rect = panel.getBoundingClientRect();
+    if (!rect.width) return;
     const barRect = bar.getBoundingClientRect();
-    const wrapRect = panel.parentElement.getBoundingClientRect();
-    const width = panel.getBoundingClientRect().width;
-    if (!width) return;
-    const left = Math.min(
-      Math.max(wrapRect.left, barRect.left + POPOVER_INSET),
-      barRect.right - POPOVER_INSET - width
-    );
-    panel.style.left = Math.round(left - wrapRect.left) + "px";
+    const minLeft = barRect.left + POPOVER_INSET;
+    const maxRight = barRect.right - POPOVER_INSET;
+    let dx = 0;
+    if (rect.left < minLeft) dx = minLeft - rect.left;
+    else if (rect.right > maxRight) dx = maxRight - rect.right;
+    if (dx) panel.style.transform = "translateX(" + Math.round(dx) + "px)";
+  }
+
+  /* Phone menus are fixed overlays: the strip's overflow clips absolute
+   * panels. Anchor below the trigger, clamp to the viewport, flip above
+   * when it would pass the bottom. */
+  function positionPanel(panel, trigger) {
+    if (!panel || panel.hidden) return;
+    /* Clear any inline offsets from an earlier layout (e.g. phone -> desktop)
+     * before measuring the natural CSS anchor. */
+    panel.style.left = "";
+    panel.style.top = "";
+    panel.style.right = "";
+    panel.style.transform = "";
+    if (!isPhoneBar()) { fitPopoverToBar(panel); return; }
     panel.style.right = "auto";
+    const vw = document.documentElement.clientWidth || window.innerWidth;
+    const vh = window.innerHeight || document.documentElement.clientHeight;
+    const rect = panel.getBoundingClientRect();
+    const tr = trigger ? trigger.getBoundingClientRect()
+      : { left: VIEWPORT_INSET, top: 0, bottom: 0 };
+    let left = Math.min(Math.max(VIEWPORT_INSET, tr.left),
+      Math.max(VIEWPORT_INSET, vw - rect.width - VIEWPORT_INSET));
+    let top = tr.bottom + POPOVER_INSET;
+    if (top + rect.height > vh - VIEWPORT_INSET &&
+        tr.top - POPOVER_INSET - rect.height >= VIEWPORT_INSET) {
+      top = tr.top - POPOVER_INSET - rect.height;
+    }
+    panel.style.left = Math.round(left) + "px";
+    panel.style.top = Math.round(top) + "px";
+  }
+
+  function panelTrigger(panel) {
+    const wrap = panel && panel.parentElement;
+    return wrap ? wrap.querySelector("button.eb") : null;
+  }
+
+  function directRows(panel) {
+    return Array.from(panel.querySelectorAll("button"))
+      .filter((b) => b.closest(".eb-menu") === panel);
+  }
+
+  function menuItems(panel) {
+    return directRows(panel)
+      .filter((b) => !b.hidden && !b.disabled && !b.closest("[hidden]") &&
+        !(isPhoneBar() && b.closest(".eb-more-menu .eb-overflow")));
+  }
+
+  function closeMenuPanel(panel) {
+    if (!panel || panel.hidden) return;
+    panel.hidden = true;
+    panel.style.transform = "";
+    panel.style.left = "";
+    panel.style.top = "";
+    panel.style.right = "";
+    const trigger = panelTrigger(panel);
+    if (trigger) {
+      trigger.setAttribute("aria-expanded", "false");
+      if (panel.contains(document.activeElement)) trigger.focus({ preventScroll: true });
+    }
+    if (panel === moreMenu) closeFlyouts();
+  }
+
+  function closeFlyouts(except) {
+    [exampleMenu, tableMenu].forEach((p) => {
+      if (p && p !== except && !p.hidden) closeMenuPanel(p);
+    });
+  }
+
+  function closeTopMenus(except) {
+    [headingMenu, listMenu, moreMenu].forEach((p) => {
+      if (p && p !== except && !p.hidden) closeMenuPanel(p);
+    });
+  }
+
+  function isInMore(panel) {
+    return !!(panel && panel.closest(".eb-more-menu"));
+  }
+
+  function closeAllMenus(except) {
+    closeTopMenus(except);
+    closeFlyouts(except);
+    if (emojiPanel && emojiPanel !== except) closeEmojiPanel();
+    if (emojiToggle && (!emojiPanel || emojiPanel.hidden)) {
+      emojiToggle.setAttribute("aria-expanded", "false");
+    }
+  }
+
+  function showMenuPanel(panel, trigger) {
+    panel.hidden = false;
+    const tr = trigger || panelTrigger(panel);
+    if (tr) tr.setAttribute("aria-expanded", "true");
+    positionPanel(panel, tr);
+    const first = menuItems(panel)[0];
+    if (first) first.focus();
+  }
+
+  function refreshListMoveRows(menu) {
+    const target = menu || listMenu;
+    if (!target) return;
+    const rows = target.querySelectorAll('button[data-act^="list-move"]');
+    if (!rows.length) return;
+    const inHybrid = !!(NB.hybrid && NB.hybrid.isActive && NB.hybrid.isActive());
+    const inList = inHybrid && typeof NB.hybrid.isCaretInList === "function"
+      ? !!NB.hybrid.isCaretInList()
+      : !!parseListLine(currentLine().text);
+    rows.forEach((b) => {
+      b.disabled = !inList;
+      b.setAttribute("aria-disabled", String(!inList));
+    });
+  }
+
+  function toggleTopMenu(panel, trigger) {
+    if (!panel) return;
+    if (!panel.hidden) { closeMenuPanel(panel); return; }
+    if (panel === listMenu) refreshListMoveRows(listMenu);
+    if (panel === moreMenu && !moreMenu.children.length) return;
+    closeAllMenus(panel);
+    showMenuPanel(panel, trigger);
+  }
+
+  function toggleSubmenu(panel, trigger) {
+    if (!panel) return;
+    if (!panel.hidden) { closeMenuPanel(panel); return; }
+    if (isInMore(panel)) closeFlyouts(panel);
+    else closeAllMenus(panel);
+    showMenuPanel(panel, trigger);
+  }
+
+  /* More is an overflow menu: on each layout pass every overflowable
+   * control starts inline; the rightmost ones move into More until the bar
+   * is one row (or a phone strip fits without scrolling). */
+  let reflowBusy = false;
+  function reflowOverflow() {
+    if (reflowBusy) return;
+    if (!bar || bar.hidden || !moreMenu || !moreWrap || !overflowNodes.length) return;
+    reflowBusy = true;
+    try {
+    closeAllMenus();
+    if (listWrap) {
+      if (listAnchor && listAnchor.parentNode === bar) bar.insertBefore(listWrap, listAnchor);
+      else extraWrap.insertBefore(listWrap, extraWrap.firstChild);
+    }
+    for (const n of extraNodes) extraWrap.appendChild(n);
+    moreMenu.replaceChildren();
+    moreWrap.hidden = true;
+    if (moreSep) moreSep.hidden = true;
+    const phone = isPhoneBar();
+    const wraps = getComputedStyle(bar).flexWrap !== "nowrap";
+    const fits = () => {
+      if (phone || !wraps) return bar.scrollWidth <= bar.clientWidth + 1;
+      const rows = new Set();
+      for (const el of bar.children) {
+        if (el.hidden) continue;
+        const d = getComputedStyle(el).display;
+        if (d === "none" || d === "contents") continue;
+        const r = el.getBoundingClientRect();
+        rows.add(Math.round(r.top + r.height / 2));
+      }
+      return rows.size <= 1;
+    };
+    const shown = (n) => !n.hidden && getComputedStyle(n).display !== "none";
+    for (let i = overflowNodes.length - 1; i >= 0 && !fits(); i--) {
+      const n = overflowNodes[i];
+      if (!shown(n)) continue;
+      moreMenu.insertBefore(n, moreMenu.firstChild);
+      moreWrap.hidden = false;
+      if (moreSep) moreSep.hidden = false;
+    }
+    if (!moreMenu.children.length) {
+      moreWrap.hidden = true;
+      if (moreSep) moreSep.hidden = true;
+    }
+    syncMenuRoles(moreMenu);
+    } finally {
+      reflowBusy = false;
+    }
   }
 
   /* --- emoji picker -------------------------------------------------
@@ -214,12 +408,6 @@
     ] },
   ];
 
-  const emojiToggle = bar.querySelector(".eb-emoji-toggle");
-  const emojiPanel  = bar.querySelector(".eb-emoji-panel");
-  const emojiSearch = bar.querySelector(".eb-emoji-search");
-  const emojiTabs   = bar.querySelector(".eb-emoji-tabs");
-  const emojiGrid   = bar.querySelector(".eb-emoji-grid");
-
   let emojiCategory = EMOJI_CATEGORIES[0].id;
 
   function buildEmojiTabs() {
@@ -277,15 +465,23 @@
   }
 
   function openEmojiPanel() {
+    if (!emojiPanel) return;
+    closeAllMenus(emojiPanel);
     emojiPanel.hidden = false;
+    if (emojiToggle) emojiToggle.setAttribute("aria-expanded", "true");
     renderEmojiGrid();
-    fitPopoverToBar(emojiPanel);
+    positionPanel(emojiPanel, emojiToggle);
     if (emojiSearch) emojiSearch.focus();
   }
 
   function closeEmojiPanel() {
     if (!emojiPanel || emojiPanel.hidden) return;
     emojiPanel.hidden = true;
+    emojiPanel.style.transform = "";
+    emojiPanel.style.left = "";
+    emojiPanel.style.top = "";
+    emojiPanel.style.right = "";
+    if (emojiToggle) emojiToggle.setAttribute("aria-expanded", "false");
     if (emojiSearch) emojiSearch.value = "";
     emojiCategory = EMOJI_CATEGORIES[0].id;
     if (emojiTabs) {
@@ -354,10 +550,9 @@
     return b;
   }
 
-  /* Build the example dropdown from the shared blocks registry. A
-   * language with several examples becomes a nested flyout (Mermaid);
-   * the rest stay flat. The whole toggle hides when no renderer has an
-   * example. */
+  /* Build the example flyout from the shared blocks registry, flattened:
+   * every example (including Mermaid's charts) is a row in one list. The
+   * whole submenu row hides when no renderer has an example. */
   function buildExampleMenu() {
     if (!exampleMenu) return;
     const groups = (NB.blocks && NB.blocks.exampleGroups) ? NB.blocks.exampleGroups() : [];
@@ -367,39 +562,11 @@
         exampleMenu.appendChild(exampleButton(g));
         continue;
       }
-      const wrap = document.createElement("span");
-      wrap.className = "eb-submenu";
-      const btn = document.createElement("button");
-      btn.className = "eb eb-submenu-btn";
-      btn.dataset.act = "example-submenu";
-      btn.setAttribute("aria-haspopup", "true");
-      btn.textContent = g.label;
-      const fly = document.createElement("span");
-      fly.className = "eb-menu eb-submenu-menu";
-      fly.hidden = true;
-      for (const ex of g.items) fly.appendChild(exampleButton(ex));
-      wrap.appendChild(btn);
-      wrap.appendChild(fly);
-      exampleMenu.appendChild(wrap);
+      /* Mermaid's charts are flattened into the same flyout (no third level). */
+      for (const ex of g.items) exampleMenu.appendChild(exampleButton(ex));
     }
-    const outer = exampleMenu.closest(".eb-example");
+    const outer = exampleMenu.closest(".eb-overflow");
     if (outer) outer.hidden = groups.length === 0;
-  }
-
-  function closeExampleSubmenus() {
-    if (!exampleMenu) return;
-    exampleMenu.querySelectorAll(".eb-submenu-menu").forEach((m) => { m.hidden = true; });
-  }
-
-  function toggleExampleSubmenu(btn) {
-    const fly = btn.parentElement && btn.parentElement.querySelector(".eb-submenu-menu");
-    if (!fly) return;
-    const open = fly.hidden;
-    closeExampleSubmenus();
-    fly.hidden = !open;
-    /* The flyout opens to the right of its row; near the bar's right edge it
-     * must shift back inside the bar like the panels it hangs from. */
-    fitPopoverToBar(fly);
   }
 
   /* Wrap the selection with `marker` on each side, or insert a
@@ -702,23 +869,6 @@
     task:  () => listAction("task"),
     quote: () => quoteAction(),
 
-    /* List menu: move the caret's item up/down among its siblings. The
-     * two move entries are enabled only while the caret is on a list
-     * line -- decided when the menu opens, since the bar has no cheap
-     * selection-change hook. */
-    "list-menu"() {
-      if (!listMenu) return;
-      const inList = !!parseListLine(currentLine().text);
-      listMenu.hidden = !listMenu.hidden;
-      if (!listMenu.hidden) {
-        listMenu.querySelectorAll("button[data-act^='list-move']")
-          .forEach((b) => {
-            b.disabled = !inList;
-            b.setAttribute("aria-disabled", String(!inList));
-          });
-        fitPopoverToBar(listMenu);
-      }
-    },
     "list-move-up":   () => moveItemLine("up"),
     "list-move-down": () => moveItemLine("down"),
 
@@ -755,15 +905,6 @@
       const insert = "```\n" + body + "\n```";
       NB.cmEditor.setSelection(start, end);
       NB.cmEditor.replaceSelection(insert, "select");
-    },
-
-    /* Example-block dropdown trigger (items are built from the shared
-     * blocks registry at load). */
-    "example-menu"() {
-      if (!exampleMenu) return;
-      exampleMenu.hidden = !exampleMenu.hidden;
-      if (exampleMenu.hidden) closeExampleSubmenus();
-      else fitPopoverToBar(exampleMenu);
     },
 
     /* Horizontal rule on its own line. */
@@ -843,12 +984,6 @@
       const newDoc = value.slice(0, lineStart) + stripped + value.slice(lineEnd);
       NB.cmEditor.setValue(newDoc);
       NB.cmEditor.setSelection(lineStart, lineStart + stripped.length);
-    },
-
-    /* Table actions dropdown trigger. */
-    "table-menu"() {
-      tableMenu.hidden = !tableMenu.hidden;
-      if (!tableMenu.hidden) fitPopoverToBar(tableMenu);
     },
 
     /* --- table operations (markdown source) ---------------------- */
@@ -1026,13 +1161,8 @@
   }
   function refresh() {
     bar.hidden = !wantsVisible || (context === "source" && vimOn());
-    if (bar.hidden) {
-      if (tableMenu) tableMenu.hidden = true;
-      if (listMenu) listMenu.hidden = true;
-      if (exampleMenu) exampleMenu.hidden = true;
-      closeExampleSubmenus();
-      closeEmojiPanel();
-    }
+    if (bar.hidden) closeAllMenus();
+    else reflowOverflow();
   }
   function show(ctx) { if (ctx) context = ctx; wantsVisible = true; refresh(); }
   function hide() { wantsVisible = false; refresh(); }
@@ -1060,46 +1190,66 @@
     closeEmojiPanel();
   });
 
+  /* Close menus before an action runs. This listener is on the bar in the
+   * capture phase: hybrid.js claims some acts on the same node with
+   * stopPropagation(), which does not stop other listeners on the same node. */
+  bar.addEventListener("click", (e) => {
+    const trigger = e.target.closest("button[data-act]");
+    const act = trigger ? trigger.dataset.act : "";
+    if (e.target.closest(".eb-emoji-panel")) return;
+    const menu = e.target.closest(".eb-menu");
+    if (menu) {
+      if (act === "example-menu" || act === "table-menu") return;
+      if (menu === exampleMenu || menu === tableMenu) {
+        closeFlyouts();
+        if (isInMore(menu) && moreMenu) closeMenuPanel(moreMenu);
+      } else {
+        closeMenuPanel(menu);
+      }
+      return;
+    }
+    if (act === "heading-menu" || act === "more-menu" || act === "emoji") return;
+    closeAllMenus();
+  }, true);
+
   bar.addEventListener("click", (e) => {
     const btn = e.target.closest("button[data-act]");
     if (!btn) return;
     const act = btn.dataset.act;
-    // Close the example dropdown and its flyout before acting, so a
-    // failed insert cannot leave the menu stuck open. The submenu toggle
-    // must keep the parent dropdown open.
-    if (act !== "example-submenu" && exampleMenu && btn.closest(".eb-example-menu")) {
-      exampleMenu.hidden = true;
-    }
-    if (act === "example-submenu") toggleExampleSubmenu(btn);
-    else if (act === "example-block") {
-      closeExampleSubmenus();
+    if (act === "heading-menu") { toggleTopMenu(headingMenu, btn); return; }
+    if (act === "list-menu") { toggleTopMenu(listMenu, btn); return; }
+    if (act === "more-menu") { toggleTopMenu(moreMenu, btn); return; }
+    if (act === "example-menu") { toggleSubmenu(exampleMenu, btn); return; }
+    if (act === "table-menu") { toggleSubmenu(tableMenu, btn); return; }
+    if (act === "example-block") {
       insertExampleBlock(btn.dataset.example);
-    } else {
-      const fn = actions[act];
-      if (fn) fn();
+      closeAllMenus();
+      return;
     }
-    if (btn.closest(".eb-table-menu")) tableMenu.hidden = true;
-    if (listMenu && btn.closest(".eb-list-menu")) listMenu.hidden = true;
+    const fn = actions[act];
+    if (fn) fn();
   });
 
   document.addEventListener("click", (e) => {
-    if (listMenu && !listMenu.hidden && !e.target.closest(".eb-list")) {
-      listMenu.hidden = true;
-    }
-    if (exampleMenu && !exampleMenu.hidden && !e.target.closest(".eb-example")) {
-      exampleMenu.hidden = true;
-      closeExampleSubmenus();
-    }
-    if (emojiPanel && !emojiPanel.hidden && !e.target.closest(".eb-emoji-wrap")) {
-      closeEmojiPanel();
-    }
+    const open = [headingMenu, listMenu, moreMenu, exampleMenu, tableMenu, emojiPanel]
+      .filter((p) => p && !p.hidden);
+    if (!open.length) return;
+    open.forEach((p) => {
+      const wrap = p.closest(".eb-overflow, .eb-submenu, .eb-emoji-wrap") || p.parentElement;
+      if (wrap && !wrap.contains(e.target)) {
+        if (p === emojiPanel) closeEmojiPanel();
+        else closeMenuPanel(p);
+      }
+    });
   });
 
   /* A resize re-wraps the bar, so an open panel can lose the edge it was
-   * clamped to. Re-fit whichever panel is showing; hidden ones return at
-   * once, so the common case is four attribute-free no-ops. */
+   * clamped to. Re-fit whichever panel is showing. */
   window.addEventListener("resize", () => {
-    [listMenu, tableMenu, exampleMenu, emojiPanel].forEach(fitPopoverToBar);
+    reflowOverflow();
+    [headingMenu, listMenu, moreMenu, exampleMenu, tableMenu, emojiPanel].forEach((p) => {
+      if (p && !p.hidden) positionPanel(p, panelTrigger(p));
+    });
   });
 
   /* The Ctrl/Cmd+B and Ctrl/Cmd+I keyboard shortcuts are bound
@@ -1107,37 +1257,79 @@
    * work even when the vim keymap is active). We don't need a
    * keydown listener here anymore. */
 
-  /* Menus: one roving focus walk. A menu is role=menu; its buttons are
-   * menuitems; opening focuses the first; arrows/Home/End move; Esc closes
-   * and returns focus to the trigger. */
-  function wireMenu(menu) {
-    if (!menu) return;
-    menu.setAttribute("role", "menu");
-    menu.querySelectorAll("button").forEach((b) => b.setAttribute("role", "menuitem"));
-    function items() {
-      return Array.from(menu.querySelectorAll("button"))
-        .filter((b) => !b.hidden && !b.disabled);
-    }
-    menu.addEventListener("keydown", (e) => {
-      const list = items();
+  /* Bar menus: role=menu, direct rows are menuitems; focus moves to the
+   * first enabled row on open; arrows walk direct rows; ArrowRight opens a
+   * submenu; ArrowLeft / Esc in a submenu returns to its row; Esc closes
+   * the panel and focuses the trigger; Tab closes. */
+  function syncMenuRoles(panel) {
+    if (!panel) return;
+    panel.setAttribute("role", "menu");
+    directRows(panel).forEach((b) => {
+      if (b.id === "hybrid-debug-btn") b.setAttribute("role", "menuitemcheckbox");
+      else b.setAttribute("role", "menuitem");
+      if (b.hasAttribute("aria-haspopup")) {
+        if (!b.hasAttribute("aria-expanded")) b.setAttribute("aria-expanded", "false");
+      }
+    });
+  }
+
+  function wireBarMenu(panel) {
+    if (!panel) return;
+    syncMenuRoles(panel);
+    panel.addEventListener("keydown", (e) => {
+      if (e.target.closest(".eb-menu") !== panel) return;
+      const list = menuItems(panel);
       if (!list.length) return;
       const i = list.indexOf(document.activeElement);
+      const isSub = isInMore(panel);
       let next = null;
       if (e.key === "ArrowDown") next = list[(i + 1) % list.length];
       else if (e.key === "ArrowUp") next = list[(i - 1 + list.length) % list.length];
       else if (e.key === "Home") next = list[0];
       else if (e.key === "End") next = list[list.length - 1];
-      else if (e.key === "Escape") {
+      else if (e.key === "ArrowRight") {
+        const row = document.activeElement;
+        if (row && row.getAttribute("aria-haspopup") === "true") {
+          const fly = row.parentElement && row.parentElement.querySelector(".eb-menu");
+          if (fly) { e.preventDefault(); closeFlyouts(fly); showMenuPanel(fly, row); }
+        }
+        return;
+      } else if (e.key === "ArrowLeft" && isSub) {
         e.preventDefault();
-        const trigger = menu.parentElement && menu.parentElement.querySelector(".eb");
-        menu.hidden = true;
-        if (trigger) trigger.focus();
+        e.stopPropagation();
+        closeMenuPanel(panel);
+        const trig = panelTrigger(panel);
+        if (trig) trig.focus({ preventScroll: true });
+        return;
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        closeMenuPanel(panel);
+        const trig = panelTrigger(panel);
+        if (trig) trig.focus({ preventScroll: true });
+        return;
+      } else if (e.key === "Tab") {
+        closeAllMenus();
         return;
       }
       if (next) { e.preventDefault(); next.focus(); }
     });
   }
-  [listMenu, tableMenu, exampleMenu].forEach(wireMenu);
+  [headingMenu, listMenu, moreMenu, exampleMenu, tableMenu].forEach(wireBarMenu);
 
-  NB.editbar = { show, hide, refresh, actions, closeEmoji: closeEmojiPanel };
+  /* The bar can change size without a window resize (the phone's edit-open
+   * class, font scale, Save appearing); re-run the overflow pass then. */
+  if (typeof ResizeObserver !== "undefined" && bar) {
+    let roFrame = 0;
+    const ro = new ResizeObserver(() => {
+      if (roFrame) return;
+      roFrame = requestAnimationFrame(() => {
+        roFrame = 0;
+        reflowOverflow();
+      });
+    });
+    ro.observe(bar);
+  }
+
+  NB.editbar = { show, hide, refresh, reflow: reflowOverflow, actions, closeEmoji: closeEmojiPanel };
 })();

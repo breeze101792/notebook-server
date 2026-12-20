@@ -336,7 +336,9 @@ const ROW_OVERRIDES = {
   "edit-bar|id:hybrid-debug-btn": { expect: { dom: "#hybrid-debug-pane" } },
   "edit-bar|id:preview-btn": { expect: null },
   "edit-bar|act:#edit-bar:emoji": { expect: { dom: ".eb-emoji-panel" } },
+  "edit-bar|act:#edit-bar:heading-menu": { expect: { dom: ".eb-heading-menu" } },
   "edit-bar|act:#edit-bar:list-menu": { expect: { dom: ".eb-list-menu" } },
+  "edit-bar|act:#edit-bar:more-menu": { expect: { dom: ".eb-more-menu" } },
   "edit-bar|act:#edit-bar:table-menu": { expect: { dom: ".eb-table-menu" } },
   "edit-bar|act:#edit-bar:example-menu": { expect: { dom: ".eb-example-menu" } },
 

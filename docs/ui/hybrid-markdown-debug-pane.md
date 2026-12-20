@@ -17,7 +17,7 @@ The product definition is
 **Prerequisite.** None. The control and pane are additive: no existing token,
 geometry, or rule changes. The pane reads tokens from
 [`foundations.md`](foundations.md); the toggle is the markdown edit bar's
-toolbar button (36 px on a fine pointer, `--control-h-lg`; [`source-editor.md`](source-editor.md) E11).
+an overflow candidate ([`source-editor.md`](source-editor.md) E12): inline as the 30 px split icon when the bar has room, and the 28 px `Markdown source` row inside `⋯ More` when it does not ([`edit-bar-density.md`](edit-bar-density.md) §4.2).
 
 Paths: `index.html` is `templates/index.html`; `hybrid.js` is
 `static/js/hybrid.js`; `style.css` is `static/css/style.css`.
@@ -45,67 +45,60 @@ implementation detail (product P-AC13).
 
 | Property | Value | Source |
 | --- | --- | --- |
-| Element | `<button id="hybrid-debug-btn" class="eb" type="button" aria-pressed="false" aria-controls="hybrid-debug-pane" aria-label="Show the Markdown source" title="Show the Markdown source Save writes" hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="#nb-icon-split"/></svg></button>` | new |
-| Glyph | sprite symbol `#nb-icon-split`, 16 px (`--icon-md`), `currentColor`; no text label | §2.4, `foundations.md` §9 |
-| Box | the markdown edit bar's toolbar button: `min-width: 36px`, `height: 36px`, `padding: 0 8px`, `--radius-sm` (6) — the shared `.eb` value; 44 px on a coarse pointer | `style.css:934-949`; `source-editor.md` E11 |
-| Icon box | 16 × 16 inside the 36 px `.eb`; the bar's font rules are inherited but unused | `style.css:934-949`; `foundations.md` §9.1 |
-| Rest face | transparent, `--text-muted` | `style.css:801-805` |
-| Hover | `--accent-soft` face, `--text-primary` | `style.css:807-810` |
-| Pressed (`aria-pressed="true"`) | `--accent-soft` face, `--accent` 1 px border, `--accent` glyph — the toggle contract, never a filled accent | `controls.md` §2.2; graph-view toggle face `style.css:5067-5071` |
-| Active (mouse held) | same soft face in both states: `#edit-bar #hybrid-debug-btn:active { background: var(--accent-soft); color: var(--accent); border-color: var(--accent) }`, overriding the bar's filled-accent `:active` (`style.css:811`) | new; controls.md §2.2 |
+| Element | `<button id="hybrid-debug-btn" class="eb" type="button" role="menuitemcheckbox" aria-checked="false" aria-controls="hybrid-debug-pane" title="Show the Markdown source Save writes" hidden><span class="eb-ov-ico">split icon</span><span class="eb-ov-lbl">Markdown source</span></button>` — inline when it fits, otherwise a More menu row (`edit-bar-density.md` §4.2) | new |
+| Glyph / label | inline shows the split icon; inside More the label `Markdown source` replaces it (`.eb-ov-ico` / `.eb-ov-lbl`) | §2.4 |
+| Box | inline: the 30 px `.eb` control; in More: a menu row (`width: 100%`, `height: 28px`) | `style.css:995-999`; `source-editor.md` E12 |
+| Rest face | transparent, `--text-muted` | `style.css` |
+| Hover | `--accent-soft` face, `--text-primary` | `style.css` |
+| Checked (`aria-checked="true"`) | `--accent-soft` face, `--accent` 1 px border, `--accent` text — the toggle contract, never a filled accent | `controls.md` §2.2; `style.css:11504-11508` (selector now `[aria-checked="true"]`) |
+| Active (mouse held) | same soft face in both states: `#edit-bar #hybrid-debug-btn:active { background: var(--accent-soft); color: var(--accent); border-color: var(--accent) }`, overriding the bar's filled-accent `:active` | `controls.md` §2.2 |
 | Focus-visible | `--focus-ring` at +1 px — the shipped rule for the bar | `style.css:9231-9233`; `guidelines.md` §6 |
-| Name | constant `aria-label="Show the Markdown source"`; state lives in `aria-pressed` | new |
-| Visible when | hybrid mode is active **and** the viewport is 1140 px or wider | §4.3 |
-| Hidden when | source mode, preview, phone, any viewport below 1140 px | §4.3, §6 |
+| Name | the text label `Markdown source` names it; state lives in `aria-checked` (role `menuitemcheckbox`; the old `aria-pressed` is not valid on a menu item); `title` keeps `Show the Markdown source Save writes` | new |
+| Visible when | hybrid mode is active and the viewport is 1140 px or wider — inline when it fits, otherwise while `⋯ More` is open | §4.3 |
+| Hidden when | source mode, preview, phone, any viewport below 1140 px, or (when overflowed) while the More menu is closed | §4.3, §6 |
 
 ### 2.2 Placement
 
-Own separator group, after `Tx` (Clear formatting) and before the
-`.eb-actions` group:
+Inline after Clear formatting when the bar fits it; otherwise the last row of the
+edit bar's `⋯ More` overflow menu (`edit-bar-density.md` §4.2):
 
 ```
-… ── ▦ | ▦ ▾ … | Tx | ⧉ |        [Preview] [Save] [Close]
+… ── [H ▾] | [B][I][S][</>] | [•][1.][task][>] | [link][image][emoji] | [⋯ More] [Preview] [Save] [✕]
+                                                                            ├ Code block
+                                                                            ├ Examples ▸
+                                                                            ├ Table ▸
+                                                                            ├ Horizontal rule
+                                                                            ├ Clear formatting
+                                                                            ├ Move item up
+                                                                            ├ Move item down
+                                                                            └ Markdown source  ✓
 ```
 
-`index.html:502-508` is the insertion point. The split toggle is a view control,
-not a formatting command, so it gets its own separator and sits outside the
-right-hand action cluster — but the cluster's `margin-left:auto`
-(`style.css:1380-1385`) still pins Preview/Save/Close to the right edge.
+It is a view control, not a formatting command, so it lives at the bottom of
+the More panel, separated by order from the commands above it. Opening More
+and toggling the row closes More and the pane opens or closes; `aria-checked`
+shows the state on the next open.
 
-At 704 px the bar wraps to two rows and at 393 px to three
-([`hybrid-mode.md`](hybrid-mode.md) §1.2). One more 28 px control can add a
-wrap at the boundary; that is the bar's normal behaviour and is not an
-exception.
+The bar no longer wraps at 1280 px (`edit-bar-density.md` §2): the toggle is a
+menu row, so it costs the single row no width.
 
 ### 2.3 Behaviour
 
 Click toggles the pane. The click runs through the edit bar's shared
 `mousedown` handler, which calls `preventDefault()` and saves the toolbar range
 (`hybrid.js:6404-6409`), so the page keeps focus and the caret does not move.
-The toggle is wired by id, with a capture listener like Save and Close
-(`hybrid.js:7772-7773`, `:7820-7821`), not through the `data-act` router.
-`aria-pressed` follows the pane's visibility.
+The toggle is wired by id with a capture listener (`hybrid.js` `onDebugToggle`), not through
+the `data-act` router; `editbar.js`'s capture close listener closes More around the click.
 
-The label is constant; the state is `aria-pressed`. This is the same pattern as
-the graph's 2D/3D toggles (`style.css:4963`).
+The label is constant; the state is `aria-checked` on the `menuitemcheckbox` row. This is
+the same visual pattern as the graph's 2D/3D toggles (`style.css:4963`).
 
-### 2.4 The symbol
+### 2.4 The symbol (retired from the bar)
 
-A new sprite symbol, added after the last existing one (`#nb-icon-menu`,
-`index.html:246`), drawn to `foundations.md` §9.1: 16 grid, live area 1–15,
-1.5 stroke, `currentColor`, `fill="none"`.
-
-```html
-<symbol id="nb-icon-split" viewBox="0 0 16 16">
-  <rect x="2.2" y="3" width="11.6" height="10" rx="1.6" fill="none"
-        stroke="currentColor" stroke-width="1.5"/>
-  <path d="M8 3.6v8.8" fill="none" stroke="currentColor"
-        stroke-width="1.5" stroke-linecap="round"/>
-</symbol>
-```
-
-A split panel: one frame, two columns. It names the action — open a second
-column — and the tooltip and the pane's own header name the content.
+`#nb-icon-split` stays in the sprite (`templates/index.html`) for any other
+user; the More row is a text row and does not draw it. The original drawing was
+the split panel — one frame, two columns — that named the action when the
+toggle was a toolbar button.
 
 **Not `#nb-icon-code`.** That glyph already means "Edit Markdown source" on the
 top-bar `#edit-toggle` (`index.html:322`). The same glyph for a different action
@@ -357,21 +350,21 @@ existing edit bar.
 
 | Item | Contract |
 | --- | --- |
-| Roles | `button` with `aria-pressed`; `region` on the pane |
-| Name | button: "Show the Markdown source"; pane: "Markdown source, read-only" |
+| Roles | `menuitemcheckbox` with `aria-checked` inside the More menu; `region` on the pane |
+| Name | row: `Markdown source` (title `Show the Markdown source Save writes`); pane: "Markdown source, read-only" |
 | Relationship | `aria-controls="hybrid-debug-pane"` |
-| Focus order | edit bar controls, then the page, then the pane; the pane is reachable by `Tab` |
-| Focus visible | toggle: the bar's +1 px ring (`style.css:9231-9233`); pane: inset ring, `--focus-offset-inset`, because `#edit-split { overflow: hidden }` (`style.css:2916`) clips an outset ring |
-| Live updates | **no** `aria-live`: the pane changes on every idle pass, and announcing a whole document per keystroke is noise. The toggle's `aria-pressed` is the state signal |
-| Contrast | `--text-primary` on `--bg-panel` and `--text-muted` on `--bg-elev` are foundation pairs already in use. The pressed glyph is `--accent` on `--accent-soft` (≈4.2:1 in dark), above the 3:1 component floor; the state is also carried by `aria-pressed`, never colour alone |
+| Focus order | menu row order inside More (`edit-bar-density.md` §4.5), then the page, then the pane; the pane is reachable by `Tab` |
+| Focus visible | toggle: the menu row's focus state; pane: inset ring, `--focus-offset-inset`, because `#edit-split { overflow: hidden }` clips an outset ring |
+| Live updates | **no** `aria-live`: the pane changes on every idle pass, and announcing a whole document per keystroke is noise. The toggle's `aria-checked` is the state signal |
+| Contrast | `--text-primary` on `--bg-panel` and `--text-muted` on `--bg-elev` are foundation pairs already in use. The pressed glyph is `--accent` on `--accent-soft` (≈4.2:1 in dark), above the 3:1 component floor; the state is also carried by `aria-checked`, never colour alone |
 | Zoom | both columns reflow; the pane wraps at every zoom because it has no fixed line width |
 | Motion | none; `prefers-reduced-motion` needs no rule |
 
 ## 8. Exceptions
 
-None. The control is the edit bar's toolbar button (36 px on a fine pointer, `source-editor.md` E11);
-the pane is new surface, so its geometry is spec, not a delta. No existing pixel
-changes.
+None. The control is a More menu row (28 px, `source-editor.md` E12; design
+`edit-bar-density.md` §4.2); the pane is new surface, so its geometry is spec, not a
+delta. No existing pixel changes.
 
 ## 9. Proposals, not applied
 
@@ -388,7 +381,7 @@ changes.
 
 | # | Criterion | File / proof |
 | --- | --- | --- |
-| AC1 | The toggle is a 36 px `.eb` on a fine pointer showing `#nb-icon-split` at 16 px, placed after `Tx` in its own separator group | `templates/index.html:511-513`; `tests/dom/test_dom.js` |
+| AC1 | The toggle is the 28 px `Markdown source` row at the end of the `⋯ More` menu, carrying `id="hybrid-debug-btn"`, `role="menuitemcheckbox"`, `aria-checked` and `aria-controls="hybrid-debug-pane"`; hidden outside hybrid and below 1140 px | `templates/index.html` `#edit-bar`; `tests/browser/test_hybrid_browser.js`; `tests/dom/test_dom.js` |
 | AC2 | Pressed: `--accent-soft` face, `--accent` border and glyph; rest: transparent and muted; held-down: the soft face, never the bar's filled accent | `static/css/style.css`; inspection |
 | AC3 | The pane is a sibling of `#viewer` inside `#edit-split`, never inside `#viewer-content` | `tests/dom/test_dom.js` asserts `#viewer-content.contains(pane) === false` |
 | AC4 | Header 26 px; title **MARKDOWN** at the label role 600; hint `what Save writes` at 400 | `tests/dom/test_dom.js`; `hybrid-markdown-debug-pane-mockup.html` board B |

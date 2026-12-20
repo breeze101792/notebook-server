@@ -84,11 +84,13 @@ takes; it never says how big a font is.
 | Busy | `aria-busy="true"`, label + `…`, `cursor: progress` |
 | Invalid | `--danger` border, `aria-invalid`, `aria-describedby`; on a `--danger-soft` block use `--text-primary` |
 
-**The markdown toolbar has one size per pointer.** On a fine pointer a toolbar button is
-`--control-h-lg` 36 in a 45 px line (4 px either side); the bar wraps, so its height grows by
-rows — 45 / 85 / 125 / 165 px with the bottom seam (§5). A coarse pointer takes
-`--control-h-touch` 44 instead, at every width. The modal edit bar keeps its own 32 px tools in
-a 57 px line (§6). All three keep the +1 px focus offset.
+**The markdown toolbar shares the tab bar's row.** On a fine pointer the bar is one
+`--control-h-md` 30 px row inside a line that matches the tab bar, `calc(34px * --font-scale)`
+(34 px at scale 1; 1 px padding, 1 px seam, 2 px gap). It stays one row from 1280 px up — the
+Heading and More menus carry the width (`edit-bar-density.md` §4) — and wraps to 65 px at two
+rows below that. A coarse pointer takes `--control-h-touch` 44 instead, at every width. The
+modal edit bar keeps its own 32 px tools in a 57 px line (§6). All three keep the +1 px focus
+offset.
 
 **Fixed-height chrome never flexes.** A bar whose height is set by its row is
 `flex: 0 0 auto`, like `#topbar`. A bar that also scrolls (`overflow-x: auto`) loses its
@@ -202,7 +204,7 @@ footer content. Settings and the dialogs reference it; they do not redefine its 
 | Side panel | 240 default, 140 floor, 480 cap |
 | Outline | 220 default, 520 cap |
 | Tab bar | 34 px; 0 when `hideTabBar` is on |
-| Markdown edit bar | 36 px controls in a 45 px line (44 px controls in a 53 px line on a coarse pointer); 45 / 85 / 125 / 165 px at 1 / 2 / 3 / 4 rows on a fine pointer, wrapping |
+| Markdown edit bar | The tab bar's 34 px line (`min-height: calc(34px * --font-scale)`): 30 px controls (`--control-h-md`), 1 px padding, 2 px gap; one row 34 px at 1920–1280; wraps to 2 rows 65 px at 1100 / 861; coarse pointer: 44 px controls in a 47 px row; phone strip 52 px / 44 px |
 | Modal edit bar | 57 px bar; 32 px controls in a 44 px line |
 | Modal box | `min(1320px, 96vw) × min(85vh, 92vh)` |
 | Menu panel, flyout | A `#nb-menu` panel opens right/down from the pointer and flips left/up when that side does not fit. A flyout overlaps its parent item by 4 px (`--space-1`) — never a positive gap — opens away from its owning panel, and flips when that side does not fit. Every `#nb-menu` panel and flyout stays 10 px inside the window (`context-menus.md` §5.3); the edit-bar flyout keeps the seam only |
@@ -227,7 +229,8 @@ recording the decision.
 |---|---|---|
 | Explorer tree | Shipped look: 18 px guide cells, continuous `-3px` strokes, 22 px rows, accent text | The user chose this look; only ARIA/keyboard change |
 | Search + Recent | Cursor row is a listbox option, wash + `--text-primary` without weight or bar | A transient keyboard cursor is not a selection |
-| Markdown edit bar | +1 px focus offset | The rows sit 4 px apart, so the shared 2 px outset ring reaches the gap and meets the row below |
+| Markdown edit bar | +1 px focus offset | The rows sit 2 px apart, so the shared 2 px outset ring reaches the gap and meets the row below |
+| Markdown edit bar, small text size | 33 px row against a 30.6 px tab bar at `--font-scale: 0.9` | The 30 px control + 1 px padding + 1 px seam is the floor; the ladder has no smaller rung that fits |
 | Auth / workspace / session / export | +1 px focus offset | The dialog body pads by 14–18 px; an outset 2 px ring would touch the seam |
 | Edit-window bar | 44 px line; 32 px tools | Modal chrome |
 | List editor | 44 px bar tools and 44 px rows at ≤520 | Coarse-pointer floor; the table editor's precedent (`list-editor.md` E1, E2) |

@@ -91,7 +91,7 @@ async function editBarGeometry(page) {
   return page.evaluate(() => {
     const bar = document.getElementById("edit-bar");
     const root = getComputedStyle(document.documentElement);
-    const tool = parseFloat(root.getPropertyValue("--control-h-lg"));
+    const tool = parseFloat(root.getPropertyValue("--control-h-md"));
     const radiusToken = root.getPropertyValue("--radius-sm").trim();
     const cs = getComputedStyle(bar);
     const buttons = [...bar.querySelectorAll(
@@ -115,15 +115,17 @@ async function editBarGeometry(page) {
       return r.top < rect.top - 0.5 || r.bottom > rect.bottom + 0.5;
     }).length;
     const pageRect = document.getElementById("viewer-content").getBoundingClientRect();
+    const tabBar = document.getElementById("tab-bar").getBoundingClientRect().height;
     return {
       tool, rows, heights,
       minWidth: Math.min(...widths),
       btnRadius: getComputedStyle(buttons[0]).borderRadius,
       radiusToken,
       barHeight: rect.height,
+      tabBar,
       paneWidth: document.getElementById("editor-pane").clientWidth,
       controls: buttons.length,
-      expected: 2 * padY + seam + rows * tool + (rows - 1) * rowGap,
+      expected: Math.max(tabBar, 2 * padY + seam + rows * tool + (rows - 1) * rowGap),
       clipped,
       pageTop: pageRect.top,
       barBottom: rect.bottom,
@@ -143,6 +145,16 @@ async function saveAndExit(page) {
 // restores the saved session first, then applies the deep link. Waiting for a
 // generic selector can match the previously restored tab and act on the wrong
 // note, so every `?file=` open in this suite waits for the requested path.
+async function toggleDebugPane(page) {
+  const inline = await page.evaluate(() => {
+    const b = document.getElementById("hybrid-debug-btn");
+    return !!(b && b.offsetParent);
+  });
+  if (!inline) await page.click('#edit-bar [data-act="more-menu"]');
+  await page.click("#hybrid-debug-btn");
+  await page.waitForTimeout(60);
+}
+
 async function gotoNote(page, rel) {
   await page.goto(BASE + "/?file=" + encodeURIComponent(rel));
   await page.waitForFunction((p) => window.NB && window.NB.tabs &&
@@ -625,23 +637,23 @@ async function main() {
       readNote(NOTE) === SOURCE && fs.statSync(p).mtimeMs === mtimeBefore,
       JSON.stringify(readNote(NOTE)));
 
-    // --- chrome: the edit bar is a toolbar at the lg tier ----------------
-    // Regression: the bar shipped 26 px controls, off the 24 / 30 / 32 / 36
-    // ladder, so it read as a cramped strip. It then shipped 44 px in a
-    // 56 px line, taller than the 34 px tab strip above it, which read too
-    // big. The contract now: 36 px controls (--control-h-lg) in a 45 px
-    // line; the bar's height is its rows, padding, row gaps and seam. A
-    // coarse pointer above 1023 px keeps 44 (docs/ui/edit-bar-density.md
-    // AC1, AC2, §5; supersedes source-editor.md E8, AC19; controls.md AC26).
+    // --- chrome: the edit bar shares the tab bar's 34 px row ----------
+    // The contract (docs/ui/edit-bar-density.md D-34): 30 px controls
+    // (--control-h-md) in a min-height: 34px line; one row at 1920 /
+    // 1440 / 1280 with default panes and --font-scale: 1; two rows 65 px
+    // at 1100 / 861. A coarse pointer above 1023 px keeps 44.
     await page.click("#hybrid-toggle");
     await page.waitForFunction(
       () => document.getElementById("viewer-content")
         .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
     const barGeo = await editBarGeometry(page);
-    check("real browser: every edit-bar control is the " + barGeo.tool +
-      " px lg tier",
+    check("real browser: every inline edit-bar control is the " + barGeo.tool +
+      " px md tier",
       barGeo.heights.length === 1 && barGeo.heights[0] === barGeo.tool &&
       barGeo.minWidth >= barGeo.tool && barGeo.btnRadius === barGeo.radiusToken,
+      JSON.stringify(barGeo));
+    check("real browser: the edit bar's one row matches the tab bar",
+      Math.abs(barGeo.barHeight - barGeo.tabBar) <= 0.5 && barGeo.rows === 1,
       JSON.stringify(barGeo));
     check("real browser: the edit bar's height is its rows, padding and seam",
       Math.abs(barGeo.barHeight - barGeo.expected) <= 0.5 && barGeo.rows >= 1,
@@ -662,9 +674,12 @@ async function main() {
         !document.getElementById("edit-bar").hidden, null, { timeout: 8000 });
     const srcGeo = await editBarGeometry(page);
     check("real browser: the source edit bar's controls are the same " +
-      srcGeo.tool + " px lg tier",
+      srcGeo.tool + " px md tier",
       srcGeo.heights.length === 1 && srcGeo.heights[0] === srcGeo.tool &&
       srcGeo.minWidth >= srcGeo.tool && srcGeo.btnRadius === srcGeo.radiusToken,
+      JSON.stringify(srcGeo));
+    check("real browser: the source edit bar's one row matches the tab bar",
+      Math.abs(srcGeo.barHeight - srcGeo.tabBar) <= 0.5 && srcGeo.rows === 1,
       JSON.stringify(srcGeo));
     check("real browser: the source edit bar's height is its rows, padding and seam",
       Math.abs(srcGeo.barHeight - srcGeo.expected) <= 0.5 && srcGeo.rows >= 1,
@@ -672,6 +687,19 @@ async function main() {
     check("real browser: no source edit-bar control is clipped, and the page starts at the bar",
       srcGeo.clipped === 0 && Math.abs(srcGeo.pageTop - srcGeo.barBottom) <= 0.5,
       JSON.stringify(srcGeo));
+    await page.evaluate(() => {
+      document.getElementById("save-btn").hidden = false;
+      window.NB.editbar.reflow();
+    });
+    await page.waitForTimeout(80);
+    const dirtyGeo = await editBarGeometry(page);
+    check("real browser: source dirty still fits one 34 px row at 1280",
+      dirtyGeo.rows === 1 && Math.abs(dirtyGeo.barHeight - dirtyGeo.tabBar) <= 0.5,
+      JSON.stringify(dirtyGeo));
+    await page.evaluate(() => {
+      document.getElementById("save-btn").hidden = true;
+      window.NB.editbar.reflow();
+    });
     await page.click("#edit-toggle");
     await page.waitForFunction(
       () => !document.getElementById("edit-toggle").classList.contains("editing"),
@@ -698,6 +726,7 @@ async function main() {
       { window: 1100, pane: 524 },
       { window: 861, pane: 393 },
     ];
+    const WRAP_EXPECT_ROWS = { 1920: 1, 1440: 1, 1280: 1, 1100: 2, 861: 2 };
     const wrapRows = [];
     for (const col of WRAP_COLUMNS) {
       await page.setViewportSize({ width: col.window, height: 800 });
@@ -710,6 +739,7 @@ async function main() {
       });
       check("real browser wrap: at a " + col.window + " px window the bar is its " +
         geo.rows + " row(s)",
+        geo.rows === WRAP_EXPECT_ROWS[col.window] &&
         Math.abs(geo.barHeight - geo.expected) <= 0.5 && geo.clipped === 0 &&
         Math.abs(geo.pageTop - geo.barBottom) <= 0.5, JSON.stringify(geo));
     }
@@ -722,6 +752,102 @@ async function main() {
     }
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.waitForTimeout(150);
+
+    // --- edit-bar menus: focus, keyboard, clamp, close, focus restore ---
+    await page.click('#edit-bar [data-act="heading-menu"]');
+    const headingOpen = await page.evaluate(() => ({
+      open: !document.querySelector(".eb-heading-menu").hidden,
+      exp: document.querySelector('[data-act="heading-menu"]').getAttribute("aria-expanded"),
+      focus: document.activeElement && document.activeElement.dataset.act,
+    }));
+    check("real browser menu: Heading opens, sets aria-expanded, focuses H1",
+      headingOpen.open && headingOpen.exp === "true" && headingOpen.focus === "h1",
+      JSON.stringify(headingOpen));
+    await page.keyboard.press("Escape");
+    const headingClosed = await page.evaluate(() => ({
+      hidden: document.querySelector(".eb-heading-menu").hidden,
+      exp: document.querySelector('[data-act="heading-menu"]').getAttribute("aria-expanded"),
+      onTrigger: document.activeElement &&
+        document.activeElement.dataset.act === "heading-menu",
+    }));
+    check("real browser menu: Esc closes Heading and returns focus to its trigger",
+      headingClosed.hidden && headingClosed.exp === "false" && headingClosed.onTrigger,
+      JSON.stringify(headingClosed));
+
+    await page.click('#edit-bar [data-act="more-menu"]');
+    const moreFocus = await page.evaluate(() => ({
+      open: !document.querySelector(".eb-more-menu").hidden,
+      inMenu: !!(document.activeElement &&
+        document.activeElement.closest(".eb-more-menu")),
+    }));
+    check("real browser menu: More opens and focuses a direct row",
+      moreFocus.open && moreFocus.inMenu, JSON.stringify(moreFocus));
+    await page.focus('.eb-more-menu [data-act="example-menu"]');
+    await page.keyboard.press("ArrowRight");    // open the Examples flyout
+    const flyOpen = await page.evaluate(() => {
+      const fly = document.querySelector(".eb-example-menu");
+      return {
+        open: !fly.hidden,
+        focus: document.activeElement && document.activeElement.dataset.example,
+      };
+    });
+    check("real browser menu: ArrowRight opens the Examples flyout on its first row",
+      flyOpen.open && flyOpen.focus === "Flowchart", JSON.stringify(flyOpen));
+    await page.keyboard.press("Escape");
+    const flyClosed = await page.evaluate(() => ({
+      hidden: document.querySelector(".eb-example-menu").hidden,
+      moreOpen: !document.querySelector(".eb-more-menu").hidden,
+      onRow: document.activeElement &&
+        document.activeElement.dataset.act === "example-menu",
+    }));
+    check("real browser menu: Esc closes the flyout first and stays in More",
+      flyClosed.hidden && flyClosed.moreOpen && flyClosed.onRow,
+      JSON.stringify(flyClosed));
+    await page.keyboard.press("Escape");
+
+    // At 1100 the bar wraps and More sits at the row's left; the panel and
+    // its flyout are clamped inside the bar's inline box by translate.
+    await page.setViewportSize({ width: 1100, height: 800 });
+    await page.waitForTimeout(150);
+    await page.click('#edit-bar [data-act="more-menu"]');
+    await page.click('.eb-more-menu [data-act="example-menu"]');
+    const clamp = await page.evaluate(() => {
+      const bar = document.getElementById("edit-bar").getBoundingClientRect();
+      const more = document.querySelector(".eb-more-menu").getBoundingClientRect();
+      const fly = document.querySelector(".eb-example-menu").getBoundingClientRect();
+      return { barL: bar.left, barR: bar.right,
+        moreL: more.left, moreR: more.right,
+        flyL: fly.left, flyR: fly.right };
+    });
+    check("real browser menu: More and its flyout stay inside the bar at 1100",
+      clamp.moreL >= clamp.barL - 0.5 && clamp.moreR <= clamp.barR + 0.5 &&
+      clamp.flyL >= clamp.barL - 0.5 && clamp.flyR <= clamp.barR + 0.5,
+      JSON.stringify(clamp));
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.waitForTimeout(150);
+
+    // A menu action in hybrid restores focus to the page so typing goes on.
+    await page.evaluate(() => {
+      const p = document.querySelector("#viewer-content p");
+      const r = document.createRange();
+      r.selectNodeContents(p);
+      r.collapse(true);
+      const s = window.getSelection();
+      s.removeAllRanges();
+      s.addRange(r);
+    });
+    await page.click('#edit-bar [data-act="more-menu"]');
+    await page.click('.eb-more-menu [data-act="hr"]');
+    const afterMenuAct = await page.evaluate(() => ({
+      closed: document.querySelector(".eb-more-menu").hidden,
+      focusedPage: document.activeElement === document.getElementById("viewer-content"),
+      hasRule: !!document.querySelector("#viewer-content hr, #viewer-content .nb-rule"),
+    }));
+    check("real browser menu: a More action closes More and restores page focus",
+      afterMenuAct.closed && afterMenuAct.focusedPage && afterMenuAct.hasRule,
+      JSON.stringify(afterMenuAct));
     await page.click("#close-edit-btn");
     await page.waitForFunction(
       () => !window.NB.hybrid.isActive(), null, { timeout: 8000 });
@@ -2311,7 +2437,7 @@ async function main() {
         const b = document.querySelector("#viewer-content > .nb-rule").getBoundingClientRect();
         return { left: b.left, right: b.right, y: b.top + b.height / 2 };
       });
-      await page.click("#hybrid-debug-btn");
+      await toggleDebugPane(page);
       await page.waitForSelector("#hybrid-debug-pane:not([hidden])", { timeout: 4000 });
       const paneBefore = await page.evaluate(() =>
         document.getElementById("hybrid-debug-source").textContent);
@@ -2326,7 +2452,7 @@ async function main() {
       check("T-RULE-05: clicking the rule leaves the session clean",
         !(await page.evaluate(() => window.NB.hybrid.isDirty())),
         "dirty=" + (await page.evaluate(() => window.NB.hybrid.isDirty())));
-      await page.click("#hybrid-debug-btn");
+      await toggleDebugPane(page);
       await saveAndExit(page);
       await page.waitForFunction(() => !window.NB.hybrid.isActive(), null, { timeout: 8000 });
       await page.waitForTimeout(200);
@@ -2850,6 +2976,7 @@ async function main() {
       await page.waitForTimeout(250);
       await caretInBlock(page, "#viewer-content > p", -1);
       await page.waitForTimeout(100);
+      await page.click('#edit-bar [data-act="more-menu"]');
       await page.click('#edit-bar button[data-act="hr"]');
       await page.waitForTimeout(250);
       check("T-RULE-16: the edit bar's hr button inserts a wrapped rule",
@@ -3634,6 +3761,7 @@ async function main() {
     }, index);
 
     await selectParagraph(0);
+    await page.click('#edit-bar [data-act="heading-menu"]');
     await page.click('#edit-bar [data-act="h1"]');
     await page.waitForTimeout(80);
     {
@@ -5799,10 +5927,13 @@ async function main() {
       await enterHybrid();
       await page.waitForTimeout(100);
 
-      check("real browser debug pane: toggle visible at 1280",
+      check("real browser debug pane: toggle row visible in More at 1280",
+        !(await page.isVisible("#hybrid-debug-btn")) &&
+        (await page.click('[data-act="more-menu"]'), true) &&
         await page.isVisible("#hybrid-debug-btn"));
+      await page.click('[data-act="more-menu"]');
 
-      await page.click("#hybrid-debug-btn");
+      await toggleDebugPane(page);
       await page.waitForSelector("#hybrid-debug-pane:not([hidden])", { timeout: 4000 });
       check("real browser debug pane: text equals the serialization",
         await page.evaluate(() => {
@@ -5899,7 +6030,7 @@ async function main() {
       // Close: the page keeps its offset and the split class goes.
       const closeBefore = await page.evaluate(() =>
         document.getElementById("viewer-scroll").scrollTop);
-      await page.click("#hybrid-debug-btn");
+      await toggleDebugPane(page);
       await page.waitForTimeout(100);
       const closed = await page.evaluate(() => ({
         hidden: document.getElementById("hybrid-debug-pane").hidden,
@@ -5926,7 +6057,7 @@ async function main() {
       check("real browser debug pane: present at 1140",
         await page.evaluate(() => getComputedStyle(
           document.getElementById("hybrid-debug-btn")).display !== "none"));
-      await page.click("#hybrid-debug-btn");
+      await toggleDebugPane(page);
       await page.waitForTimeout(100);
       const open1140 = await page.evaluate(() => ({
         hidden: document.getElementById("hybrid-debug-pane").hidden,
@@ -5960,7 +6091,7 @@ async function main() {
         widened.btn !== "none" && widened.pane !== "none" && widened.hidden === false,
         JSON.stringify(widened));
 
-      await page.click("#hybrid-debug-btn");
+      await toggleDebugPane(page);
       await page.click("#close-edit-btn");
       await waitLeave();
       await page.setViewportSize({ width: 1280, height: 800 });

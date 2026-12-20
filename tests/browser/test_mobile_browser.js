@@ -1344,6 +1344,7 @@ async function main() {
             r.bottom > barRect.bottom + 0.5).length,
           sepCount: seps.length,
           sepH: [...new Set(seps.map((r) => Math.round(r.height)))],
+          scrolls: bar.scrollWidth > bar.clientWidth,
           editOpen: document.body.classList.contains("edit-open"),
           overflow: document.documentElement.scrollWidth - window.innerWidth,
         };
@@ -1368,6 +1369,39 @@ async function main() {
         editUi.saveVisible);
       check(size.name + ": editing adds no horizontal page overflow",
         editUi.overflow <= 1, String(editUi.overflow));
+      if (size.name === "390x844") {
+        check(size.name + ": the 390 phone strip overflows and scrolls sideways",
+          editUi.scrolls === true, String(editUi.scrolls));
+      }
+      const phoneMenu = await page.evaluate(() => {
+        const btn = document.querySelector('#edit-bar [data-act="more-menu"]');
+        btn.click();
+        const menu = document.querySelector(".eb-more-menu");
+        const r = menu.getBoundingClientRect();
+        return {
+          open: !menu.hidden,
+          pos: getComputedStyle(menu).position,
+          left: r.left, right: r.right, top: r.top, bottom: r.bottom,
+          vw: window.innerWidth, vh: window.innerHeight,
+          rows: menu.querySelectorAll("button.eb:not([hidden])").length,
+        };
+      });
+      check(size.name + ": the More menu opens as a fixed overlay inside the viewport",
+        phoneMenu.open && phoneMenu.pos === "fixed" &&
+        phoneMenu.left >= 0 && phoneMenu.right <= phoneMenu.vw + 0.5 &&
+        phoneMenu.top >= 0 && phoneMenu.bottom <= phoneMenu.vh + 0.5 &&
+        phoneMenu.rows >= 5,
+        JSON.stringify(phoneMenu));
+      await page.keyboard.press("ArrowDown");
+      const phoneArrow = await page.evaluate(() => ({
+        act: document.activeElement && document.activeElement.dataset.act,
+      }));
+      check(size.name + ": ArrowDown skips the hidden phone submenu rows",
+        ["codeblock", "hr", "clear", "hybrid-debug-btn"].indexOf(phoneArrow.act) !== -1,
+        JSON.stringify(phoneArrow));
+      await page.keyboard.press("Escape");
+      check(size.name + ": Esc closes the phone menu",
+        await page.evaluate(() => document.querySelector(".eb-more-menu").hidden));
 
       // A toolbar tap formats the user's selection and keeps the editor
       // focused (the touch keyboard must stay up).
@@ -2894,6 +2928,7 @@ async function main() {
           controlH: btns.length ? btns[0].getBoundingClientRect().height : 0,
           clipped,
           scrolls: el.scrollWidth > el.clientWidth,
+          overflowX: getComputedStyle(el).overflowX,
           pageTop: pageEl.top,
           barBottom: b.bottom,
         };
@@ -2902,8 +2937,8 @@ async function main() {
         Math.round(bar.height) === 52, JSON.stringify(bar));
       check("phone landscape + keyboard: every control is 44 px and unclipped",
         Math.round(bar.controlH) === 44 && bar.clipped === 0, JSON.stringify(bar));
-      check("phone landscape + keyboard: the strip still scrolls sideways",
-        bar.scrolls === true, JSON.stringify(bar));
+      check("phone landscape + keyboard: the strip keeps its sideways scroll container",
+        bar.overflowX === "auto", JSON.stringify(bar));
       check("phone landscape + keyboard: the page starts at the bar's bottom",
         Math.abs(bar.pageTop - bar.barBottom) <= 1, JSON.stringify(bar));
       await ctx.close();
@@ -2913,8 +2948,8 @@ async function main() {
     /*
      * The phone query stops at 1023 px with a coarse pointer, so a wider
      * tablet takes the desktop shell and, with only the base rule, the
-     * compact 36 px controls. The coarse block in style.css raises them
-     * back to 44 (docs/ui/edit-bar-density.md §5, AC4). Required, never
+     * compact 30 px controls. The coarse block in style.css raises them
+     * back to 44 (docs/ui/edit-bar-density.md §5, AC5). Required, never
      * skipped: it is the one surface where a touch target could regress
      * without any phone size noticing.
      */

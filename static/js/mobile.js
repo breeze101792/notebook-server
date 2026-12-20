@@ -248,6 +248,9 @@
     document.body.classList.toggle("settings-open", kind === "settings");
     document.body.classList.toggle("views-open", kind === "views");
     document.body.classList.toggle("edit-open", kind === "edit");
+    if (kind === "edit" && window.NB && NB.editbar && NB.editbar.reflow) {
+      NB.editbar.reflow();
+    }
     // The More button advertises its own sheet; this function is the one
     // owner of every layer transition, so the attribute cannot go stale.
     if (shell.moreBtn) {
@@ -1982,6 +1985,7 @@
     if (e.key !== "Escape") return;
     const menu = shell.menu;
     if (menu && !menu.hidden) return;   // menu.js owns Esc for its own menu
+    if (document.querySelector("#edit-bar .eb-menu:not([hidden])")) return; // editbar menus own Esc
     closeTopLayer();
   }
 

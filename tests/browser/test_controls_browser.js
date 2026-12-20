@@ -2235,11 +2235,11 @@ async function isShown(selector) {
  * opener, not just unhide a container. */
 const REVEAL_OPENERS = [
   { hidden: ".eb-emoji-panel", opener: '.eb[data-act="emoji"]' },
+  { hidden: ".eb-heading-menu", opener: '.eb[data-act="heading-menu"]' },
   { hidden: ".eb-list-menu", opener: '.eb[data-act="list-menu"]' },
+  { hidden: ".eb-more-menu", opener: '.eb[data-act="more-menu"]' },
   { hidden: ".eb-table-menu", opener: '.eb[data-act="table-menu"]' },
   { hidden: ".eb-example-menu", opener: '.eb[data-act="example-menu"]' },
-  /* The Mermaid examples are one level deeper: a submenu inside the menu. */
-  { hidden: ".eb-submenu-menu", opener: '.eb[data-act="example-submenu"]' },
 ];
 
 /* The descriptor for a key in the state the row boots. */

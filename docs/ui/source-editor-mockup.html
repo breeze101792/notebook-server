@@ -239,15 +239,17 @@ body {
 }
 
 /* ==================================================================
-   3. EDIT BAR — style.css:918-975 (edit-bar-density.md).
-      Shipped geometry, codified. Wrap is the desktop overflow model.
+   3. EDIT BAR — style.css:918-985 (edit-bar-density.md D-34).
+      30 px controls in the tab bar's 34 px row; Heading/More menus carry
+      the width; wrap is the below-1280 fallback.
    ================================================================== */
 .edit-bar {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--space-1);
-  padding: 6px var(--space-2);
+  gap: var(--space-hair);
+  padding: 1px var(--space-2);
+  min-height: calc(34px * var(--font-scale));
   background: var(--surface-panel);
   border-bottom: 1px solid var(--border);
   flex: 0 0 auto;
@@ -256,9 +258,9 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 36px;
-  height: 36px;
-  padding: 0 var(--space-2);
+  min-width: var(--control-h-md, 30px);
+  height: var(--control-h-md, 30px);
+  padding: 0 6px;
   background: transparent;
   color: var(--text-muted);
   border: 1px solid transparent;
@@ -272,6 +274,7 @@ body {
 .eb:hover, .eb.is-hover { color: var(--text-primary); background: var(--accent-soft); }
 .eb:active { background: var(--accent); color: var(--text-on-accent); }   /* E1 */
 .eb:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); } /* E4 */
+.eb svg { width: 16px; height: 16px; display: block; }
 .eb b, .eb i, .eb s, .eb code { font-size: var(--text-ui-lg); font-style: normal; font-family: inherit; }
 .eb i { font-style: italic; }
 .eb b { font-weight: 700; }
@@ -280,13 +283,13 @@ body {
   display: inline-block;
   width: 1px;
   height: var(--space-5);
-  margin: 0 var(--space-1);
+  margin: 0 var(--space-hair);
   background: var(--border);
 }
 .eb-group { display: contents; }   /* E5: role="group" without moving a flex item */
 .eb[hidden] { display: none; }
 
-.eb-actions { display: flex; gap: var(--space-1); align-items: center; margin-left: auto; }
+.eb-actions { display: flex; gap: var(--space-hair); align-items: center; margin-left: auto; }
 .eb-primary { color: var(--accent); font-weight: var(--fw-semibold); }
 .eb-primary:hover { background: var(--accent); color: var(--text-on-accent); }   /* E1 */
 .eb.editing { background: var(--accent); color: var(--text-on-accent); }            /* #preview-btn.editing, E1 */
@@ -719,7 +722,7 @@ body {
 <div class="stack">
 
 <figure class="board">
-  <div class="ruler">dark · 772 px column · source only · bar 2 rows / 63 px</div>
+  <div class="ruler">dark · 772 px column · source only · bar 1 row / 34 px</div>
   <div class="theme-dark shell" style="width:772px">
     <div class="tabstrip">
       <div class="tab is-active"><span class="label">Welcome.md</span></div>
@@ -727,61 +730,19 @@ body {
       <div class="outline-toggle">≣</div>
     </div>
     <div class="edit-bar" role="toolbar" aria-label="Formatting">
-      <span class="eb-group" role="group" aria-label="History">
-        <button class="eb" data-act="undo" title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
-        <button class="eb" data-act="redo" title="Redo (Ctrl+Y)" aria-label="Redo">↷</button>
-      </span>
+      <button class="eb">↶</button><button class="eb">↷</button>
       <span class="eb-sep" aria-hidden="true"></span>
-      <span class="eb-group" role="group" aria-label="Headings">
-        <button class="eb" data-act="h1" title="Heading 1" aria-label="Heading 1">H1</button>
-        <button class="eb" data-act="h2" title="Heading 2" aria-label="Heading 2">H2</button>
-        <button class="eb" data-act="h3" title="Heading 3" aria-label="Heading 3">H3</button>
-        <button class="eb" data-act="h4" title="Heading 4" aria-label="Heading 4">H4</button>
-        <button class="eb" data-act="h5" title="Heading 5" aria-label="Heading 5">H5</button>
-        <button class="eb" data-act="h6" title="Heading 6" aria-label="Heading 6">H6</button>
-      </span>
+      <button class="eb">H ▾</button>
       <span class="eb-sep" aria-hidden="true"></span>
-      <span class="eb-group" role="group" aria-label="Inline">
-        <button class="eb" data-act="bold" title="Bold (Ctrl+B)" aria-label="Bold"><b>B</b></button>
-        <button class="eb" data-act="italic" title="Italic (Ctrl+I)" aria-label="Italic"><i>I</i></button>
-        <button class="eb" data-act="strike" title="Strikethrough" aria-label="Strikethrough"><s>S</s></button>
-        <button class="eb" data-act="code" title="Inline code" aria-label="Inline code"><code>&lt;/&gt;</code></button>
-      </span>
+      <button class="eb"><b>B</b></button><button class="eb"><i>I</i></button><button class="eb"><s>S</s></button><button class="eb"><code>&lt;/&gt;</code></button>
       <span class="eb-sep" aria-hidden="true"></span>
-      <span class="eb-group" role="group" aria-label="Lists">
-        <button class="eb" data-act="ul" title="Bulleted list" aria-label="Bulleted list">•&nbsp;List</button>
-        <button class="eb" data-act="ol" title="Numbered list" aria-label="Numbered list">1.&nbsp;List</button>
-        <button class="eb" data-act="task" title="Task list" aria-label="Task list">☑</button>
-        <button class="eb" data-act="quote" title="Quote" aria-label="Quote">&gt;</button>
-        <span class="eb-wrap">
-          <button class="eb" data-act="list-menu" title="List actions" aria-label="List actions" aria-haspopup="true" aria-expanded="false">☰</button>
-        </span>
-      </span>
+      <button class="eb">•</button><button class="eb">1.</button><button class="eb">☑</button><button class="eb">&gt;</button>
       <span class="eb-sep" aria-hidden="true"></span>
-      <span class="eb-group" role="group" aria-label="Insert">
-        <button class="eb" data-act="link" title="Link" aria-label="Link">🔗</button>
-        <button class="eb" data-act="image" title="Image" aria-label="Image">🖼</button>
-        <span class="eb-wrap">
-          <button class="eb" data-act="emoji" title="Emoji" aria-label="Emoji" aria-haspopup="true" aria-expanded="false">😀</button>
-        </span>
-        <button class="eb" data-act="codeblock" title="Code block" aria-label="Code block">{}</button>
-        <span class="eb-wrap">
-          <button class="eb" data-act="example-menu" title="Insert example block" aria-label="Insert example block" aria-haspopup="true" aria-expanded="false">Examples ▾</button>
-        </span>
-        <button class="eb" data-act="hr" title="Horizontal rule" aria-label="Horizontal rule">──</button>
-      </span>
+      <button class="eb">🔗</button><button class="eb">🖼</button><button class="eb">😀</button>
       <span class="eb-sep" aria-hidden="true"></span>
-      <span class="eb-group" role="group" aria-label="Table">
-        <span class="eb-wrap">
-          <button class="eb" data-act="table-menu" title="Table actions" aria-label="Table actions" aria-haspopup="true" aria-expanded="false">▦</button>
-        </span>
-      </span>
-      <span class="eb-sep" aria-hidden="true"></span>
-      <span class="eb-group" role="group" aria-label="Cleanup">
-        <button class="eb" data-act="clear" title="Clear formatting" aria-label="Clear formatting">Tx</button>
-      </span>
+      <button class="eb">⋯</button>
       <span class="eb-actions">
-        <button class="eb editing" id="preview-btn" title="Render and return to preview" aria-label="Preview" aria-pressed="true">Preview</button>
+        <button class="eb editing" id="preview-btn" title="Render and return to preview" aria-label="Preview" aria-pressed="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.8 8s2.4-4 6.2-4 6.2 4 6.2 4-2.4 4-6.2 4S1.8 8 1.8 8z"/><circle cx="8" cy="8" r="1.9"/></svg></button>
         <button class="eb eb-primary" id="save-btn" title="Save current file" aria-label="Save" hidden>Save</button>
         <button class="eb" id="close-edit-btn" title="Exit edit mode" aria-label="Close">Close</button>
       </span>
@@ -815,7 +776,7 @@ body {
 </figure>
 
 <figure class="board">
-  <div class="ruler">dark · 772 px column · split · bar 2 rows / 63 px · panes 386.5 / 385.5</div>
+  <div class="ruler">dark · 772 px column · split · bar 1 row / 34 px · equal panes</div>
   <div class="theme-dark shell" style="width:772px">
     <div class="tabstrip">
       <div class="tab is-active"><span class="label">Welcome.md</span></div>
@@ -823,35 +784,19 @@ body {
       <div class="outline-toggle">≣</div>
     </div>
     <div class="edit-bar" role="toolbar" aria-label="Formatting">
-      <span class="eb-group" role="group" aria-label="History">
-        <button class="eb">↶</button><button class="eb">↷</button>
-      </span>
+      <button class="eb">↶</button><button class="eb">↷</button>
       <span class="eb-sep" aria-hidden="true"></span>
-      <span class="eb-group" role="group" aria-label="Headings">
-        <button class="eb">H1</button><button class="eb">H2</button><button class="eb">H3</button>
-        <button class="eb">H4</button><button class="eb">H5</button><button class="eb">H6</button>
-      </span>
+      <button class="eb">H ▾</button>
       <span class="eb-sep" aria-hidden="true"></span>
-      <span class="eb-group" role="group" aria-label="Inline">
-        <button class="eb"><b>B</b></button><button class="eb"><i>I</i></button>
-        <button class="eb"><s>S</s></button><button class="eb"><code>&lt;/&gt;</code></button>
-      </span>
+      <button class="eb"><b>B</b></button><button class="eb"><i>I</i></button><button class="eb"><s>S</s></button><button class="eb"><code>&lt;/&gt;</code></button>
       <span class="eb-sep" aria-hidden="true"></span>
-      <span class="eb-group" role="group" aria-label="Lists">
-        <button class="eb">•&nbsp;List</button><button class="eb">1.&nbsp;List</button>
-        <button class="eb">☑</button><button class="eb">&gt;</button><button class="eb">☰</button>
-      </span>
+      <button class="eb">•</button><button class="eb">1.</button><button class="eb">☑</button><button class="eb">&gt;</button>
       <span class="eb-sep" aria-hidden="true"></span>
-      <span class="eb-group" role="group" aria-label="Insert">
-        <button class="eb">🔗</button><button class="eb">🖼</button><button class="eb">😀</button>
-        <button class="eb">{}</button><button class="eb">Examples ▾</button><button class="eb">──</button>
-      </span>
+      <button class="eb">🔗</button><button class="eb">🖼</button><button class="eb">😀</button>
       <span class="eb-sep" aria-hidden="true"></span>
-      <span class="eb-group" role="group" aria-label="Table"><button class="eb">▦</button></span>
-      <span class="eb-sep" aria-hidden="true"></span>
-      <span class="eb-group" role="group" aria-label="Cleanup"><button class="eb">Tx</button></span>
+      <button class="eb">⋯</button>
       <span class="eb-actions">
-        <button class="eb editing" aria-pressed="true">Preview</button>
+        <button class="eb editing" aria-pressed="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.8 8s2.4-4 6.2-4 6.2 4 6.2 4-2.4 4-6.2 4S1.8 8 1.8 8z"/><circle cx="8" cy="8" r="1.9"/></svg></button>
         <button class="eb eb-primary" hidden>Save</button>
         <button class="eb">Close</button>
       </span>
@@ -900,23 +845,17 @@ body {
     <div class="edit-bar">
       <button class="eb">↶</button><button class="eb">↷</button>
       <span class="eb-sep" aria-hidden="true"></span>
-      <button class="eb">H1</button><button class="eb">H2</button><button class="eb">H3</button>
-      <button class="eb">H4</button><button class="eb">H5</button><button class="eb">H6</button>
+      <button class="eb">H ▾</button>
       <span class="eb-sep" aria-hidden="true"></span>
-      <button class="eb"><b>B</b></button><button class="eb"><i>I</i></button>
-      <button class="eb"><s>S</s></button><button class="eb"><code>&lt;/&gt;</code></button>
+      <button class="eb"><b>B</b></button><button class="eb"><i>I</i></button><button class="eb"><s>S</s></button><button class="eb"><code>&lt;/&gt;</code></button>
       <span class="eb-sep" aria-hidden="true"></span>
-      <button class="eb">•&nbsp;List</button><button class="eb">1.&nbsp;List</button>
-      <button class="eb">☑</button><button class="eb">&gt;</button><button class="eb">☰</button>
+      <button class="eb">•</button><button class="eb">1.</button><button class="eb">☑</button><button class="eb">&gt;</button>
       <span class="eb-sep" aria-hidden="true"></span>
       <button class="eb">🔗</button><button class="eb">🖼</button><button class="eb">😀</button>
-      <button class="eb">{}</button><button class="eb">Examples ▾</button><button class="eb">──</button>
       <span class="eb-sep" aria-hidden="true"></span>
-      <button class="eb">▦</button>
-      <span class="eb-sep" aria-hidden="true"></span>
-      <button class="eb">Tx</button>
+      <button class="eb">⋯</button>
       <span class="eb-actions">
-        <button class="eb editing" aria-pressed="true">Preview</button>
+        <button class="eb editing" aria-pressed="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.8 8s2.4-4 6.2-4 6.2 4 6.2 4-2.4 4-6.2 4S1.8 8 1.8 8z"/><circle cx="8" cy="8" r="1.9"/></svg></button>
         <button class="eb eb-primary" hidden>Save</button>
         <button class="eb">Close</button>
       </span>
@@ -961,23 +900,17 @@ body {
     <div class="edit-bar" style="border:1px solid var(--border); border-radius:6px">
       <button class="eb">↶</button><button class="eb">↷</button>
       <span class="eb-sep" aria-hidden="true"></span>
-      <button class="eb">H1</button><button class="eb">H2</button><button class="eb">H3</button>
-      <button class="eb">H4</button><button class="eb">H5</button><button class="eb">H6</button>
+      <button class="eb">H ▾</button>
       <span class="eb-sep" aria-hidden="true"></span>
-      <button class="eb"><b>B</b></button><button class="eb"><i>I</i></button>
-      <button class="eb"><s>S</s></button><button class="eb"><code>&lt;/&gt;</code></button>
+      <button class="eb"><b>B</b></button><button class="eb"><i>I</i></button><button class="eb"><s>S</s></button><button class="eb"><code>&lt;/&gt;</code></button>
       <span class="eb-sep" aria-hidden="true"></span>
-      <button class="eb">•&nbsp;List</button><button class="eb">1.&nbsp;List</button>
-      <button class="eb">☑</button><button class="eb">&gt;</button><button class="eb">☰</button>
+      <button class="eb">•</button><button class="eb">1.</button><button class="eb">☑</button><button class="eb">&gt;</button>
       <span class="eb-sep" aria-hidden="true"></span>
       <button class="eb">🔗</button><button class="eb">🖼</button><button class="eb">😀</button>
-      <button class="eb">{}</button><button class="eb">Examples ▾</button><button class="eb">──</button>
       <span class="eb-sep" aria-hidden="true"></span>
-      <button class="eb">▦</button>
-      <span class="eb-sep" aria-hidden="true"></span>
-      <button class="eb">Tx</button>
+      <button class="eb">⋯</button>
       <span class="eb-actions">
-        <button class="eb editing" aria-pressed="true">Preview</button>
+        <button class="eb editing" aria-pressed="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.8 8s2.4-4 6.2-4 6.2 4 6.2 4-2.4 4-6.2 4S1.8 8 1.8 8z"/><circle cx="8" cy="8" r="1.9"/></svg></button>
         <button class="eb eb-primary" hidden>Save</button>
         <button class="eb">Close</button>
       </span>
@@ -987,21 +920,15 @@ body {
     <div class="edit-bar" style="border:1px solid var(--border); border-radius:6px">
       <button class="eb">↶</button><button class="eb">↷</button>
       <span class="eb-sep" aria-hidden="true"></span>
-      <button class="eb">H1</button><button class="eb">H2</button><button class="eb">H3</button>
-      <button class="eb">H4</button><button class="eb">H5</button><button class="eb">H6</button>
+      <button class="eb">H ▾</button>
       <span class="eb-sep" aria-hidden="true"></span>
-      <button class="eb"><b>B</b></button><button class="eb"><i>I</i></button>
-      <button class="eb"><s>S</s></button><button class="eb"><code>&lt;/&gt;</code></button>
+      <button class="eb"><b>B</b></button><button class="eb"><i>I</i></button><button class="eb"><s>S</s></button><button class="eb"><code>&lt;/&gt;</code></button>
       <span class="eb-sep" aria-hidden="true"></span>
-      <button class="eb">•&nbsp;List</button><button class="eb">1.&nbsp;List</button>
-      <button class="eb">☑</button><button class="eb">&gt;</button><button class="eb">☰</button>
+      <button class="eb">•</button><button class="eb">1.</button><button class="eb">☑</button><button class="eb">&gt;</button>
       <span class="eb-sep" aria-hidden="true"></span>
       <button class="eb">🔗</button><button class="eb">🖼</button><button class="eb">😀</button>
-      <button class="eb">{}</button><button class="eb">Examples ▾</button><button class="eb">──</button>
       <span class="eb-sep" aria-hidden="true"></span>
-      <button class="eb">▦</button>
-      <span class="eb-sep" aria-hidden="true"></span>
-      <button class="eb">Tx</button>
+      <button class="eb">⋯</button>
       <span class="eb-actions">
         <button class="eb eb-primary">Save</button>
         <button class="eb unsaved">Done</button>
@@ -1012,21 +939,15 @@ body {
     <div class="edit-bar" style="border:1px solid var(--border); border-radius:6px; opacity:1">
       <button class="eb">↶</button><button class="eb">↷</button>
       <span class="eb-sep" aria-hidden="true"></span>
-      <button class="eb">H1</button><button class="eb">H2</button><button class="eb">H3</button>
-      <button class="eb">H4</button><button class="eb">H5</button><button class="eb">H6</button>
+      <button class="eb">H ▾</button>
       <span class="eb-sep" aria-hidden="true"></span>
-      <button class="eb"><b>B</b></button><button class="eb"><i>I</i></button>
-      <button class="eb"><s>S</s></button><button class="eb"><code>&lt;/&gt;</code></button>
+      <button class="eb"><b>B</b></button><button class="eb"><i>I</i></button><button class="eb"><s>S</s></button><button class="eb"><code>&lt;/&gt;</code></button>
       <span class="eb-sep" aria-hidden="true"></span>
-      <button class="eb">•&nbsp;List</button><button class="eb">1.&nbsp;List</button>
-      <button class="eb">☑</button><button class="eb">&gt;</button><button class="eb">☰</button>
+      <button class="eb">•</button><button class="eb">1.</button><button class="eb">☑</button><button class="eb">&gt;</button>
       <span class="eb-sep" aria-hidden="true"></span>
       <button class="eb">🔗</button><button class="eb">🖼</button><button class="eb">😀</button>
-      <button class="eb">{}</button><button class="eb">Examples ▾</button><button class="eb">──</button>
       <span class="eb-sep" aria-hidden="true"></span>
-      <button class="eb">▦</button>
-      <span class="eb-sep" aria-hidden="true"></span>
-      <button class="eb">Tx</button>
+      <button class="eb">⋯</button>
       <span class="eb-actions">
         <button class="eb eb-primary">Save</button>
         <button class="eb unsaved">Done</button>
@@ -1037,23 +958,17 @@ body {
     <div class="edit-bar" style="border:1px solid var(--border); border-radius:6px">
       <button class="eb">↶</button><button class="eb">↷</button>
       <span class="eb-sep" aria-hidden="true"></span>
-      <button class="eb">H1</button><button class="eb">H2</button><button class="eb">H3</button>
-      <button class="eb">H4</button><button class="eb">H5</button><button class="eb">H6</button>
+      <button class="eb">H ▾</button>
       <span class="eb-sep" aria-hidden="true"></span>
-      <button class="eb"><b>B</b></button><button class="eb"><i>I</i></button>
-      <button class="eb"><s>S</s></button><button class="eb"><code>&lt;/&gt;</code></button>
+      <button class="eb"><b>B</b></button><button class="eb"><i>I</i></button><button class="eb"><s>S</s></button><button class="eb"><code>&lt;/&gt;</code></button>
       <span class="eb-sep" aria-hidden="true"></span>
-      <button class="eb">•&nbsp;List</button><button class="eb">1.&nbsp;List</button>
-      <button class="eb">☑</button><button class="eb">&gt;</button><button class="eb">☰</button>
+      <button class="eb">•</button><button class="eb">1.</button><button class="eb">☑</button><button class="eb">&gt;</button>
       <span class="eb-sep" aria-hidden="true"></span>
       <button class="eb">🔗</button><button class="eb">🖼</button><button class="eb">😀</button>
-      <button class="eb">{}</button><button class="eb">Examples ▾</button><button class="eb">──</button>
       <span class="eb-sep" aria-hidden="true"></span>
-      <button class="eb">▦</button>
-      <span class="eb-sep" aria-hidden="true"></span>
-      <button class="eb">Tx</button>
+      <button class="eb">⋯</button>
       <span class="eb-actions">
-        <button class="eb editing" aria-pressed="true">Preview</button>
+        <button class="eb editing" aria-pressed="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.8 8s2.4-4 6.2-4 6.2 4 6.2 4-2.4 4-6.2 4S1.8 8 1.8 8z"/><circle cx="8" cy="8" r="1.9"/></svg></button>
         <button class="eb eb-primary" hidden>Save</button>
         <button class="eb">Close</button>
       </span>
@@ -1070,23 +985,17 @@ body {
   <div class="theme-light edit-bar" style="width:772px; border:1px solid var(--border); border-radius:6px">
     <button class="eb">↶</button><button class="eb">↷</button>
     <span class="eb-sep" aria-hidden="true"></span>
-    <button class="eb">H1</button><button class="eb">H2</button><button class="eb">H3</button>
-    <button class="eb">H4</button><button class="eb">H5</button><button class="eb">H6</button>
+    <button class="eb">H ▾</button>
     <span class="eb-sep" aria-hidden="true"></span>
-    <button class="eb"><b>B</b></button><button class="eb"><i>I</i></button>
-    <button class="eb"><s>S</s></button><button class="eb"><code>&lt;/&gt;</code></button>
+    <button class="eb"><b>B</b></button><button class="eb"><i>I</i></button><button class="eb"><s>S</s></button><button class="eb"><code>&lt;/&gt;</code></button>
     <span class="eb-sep" aria-hidden="true"></span>
-    <button class="eb">•&nbsp;List</button><button class="eb">1.&nbsp;List</button>
-    <button class="eb">☑</button><button class="eb">&gt;</button><button class="eb">☰</button>
+    <button class="eb">•</button><button class="eb">1.</button><button class="eb">☑</button><button class="eb">&gt;</button>
     <span class="eb-sep" aria-hidden="true"></span>
     <button class="eb">🔗</button><button class="eb">🖼</button><button class="eb">😀</button>
-    <button class="eb">{}</button><button class="eb">Examples ▾</button><button class="eb">──</button>
     <span class="eb-sep" aria-hidden="true"></span>
-    <button class="eb">▦</button>
-    <span class="eb-sep" aria-hidden="true"></span>
-    <button class="eb">Tx</button>
+    <button class="eb">⋯</button>
     <span class="eb-actions">
-      <button class="eb editing" aria-pressed="true">Preview</button>
+      <button class="eb editing" aria-pressed="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.8 8s2.4-4 6.2-4 6.2 4 6.2 4-2.4 4-6.2 4S1.8 8 1.8 8z"/><circle cx="8" cy="8" r="1.9"/></svg></button>
       <button class="eb eb-primary">Save</button>
       <button class="eb unsaved">Close</button>
     </span>
@@ -1100,95 +1009,88 @@ body {
 </div>
 
 <figure class="board">
-  <div class="ruler">dark · the four menus, anchored to their own button</div>
+  <div class="ruler">dark · the menus: Heading, More, and the Table flyout</div>
   <div class="theme-dark" style="display:flex; gap:20px; align-items:flex-start">
-    <div style="width:420px">
-      <div class="ruler">table menu · 170 px · 14 items · 428 px tall</div>
-      <div class="edit-bar" style="border:1px solid var(--border); border-radius:6px; position:relative">
-        <button class="eb">{} </button><button class="eb">Examples ▾</button><button class="eb">──</button>
-        <span class="eb-sep" aria-hidden="true"></span>
-        <span class="eb-wrap">
-          <button class="eb" aria-expanded="true" style="color:var(--accent); border-color:var(--accent)">▦</button>
-          <div class="menu menu-left" role="group" aria-label="Table actions">
-            <button class="eb">Insert table</button>
-            <button class="eb">Move row up</button>
-            <button class="eb">Move row down</button>
-            <button class="eb">Move column left</button>
-            <button class="eb">Move column right</button>
-            <button class="eb">Align column (cycle)</button>
-            <button class="eb">Insert row above</button>
-            <button class="eb">Insert row below</button>
-            <button class="eb">Delete row</button>
-            <button class="eb">Insert column left</button>
-            <button class="eb">Insert column right</button>
-            <button class="eb">Delete column</button>
-            <button class="eb">Toggle header row</button>
-            <button class="eb">Delete table</button>
-          </div>
-        </span>
-        <span class="eb-sep" aria-hidden="true"></span>
-        <button class="eb">Tx</button>
-        <span class="eb-actions">
-          <button class="eb editing" aria-pressed="true">Preview</button>
-          <button class="eb">Close</button>
-        </span>
-      </div>
-      <div style="height:440px"></div>
-    </div>
-
     <div style="width:300px">
-      <div class="ruler">list menu · 180 px · 2 items</div>
+      <div class="ruler">heading menu · 140 px · 6 rows</div>
       <div class="edit-bar" style="border:1px solid var(--border); border-radius:6px; position:relative">
         <span class="eb-wrap">
-          <button class="eb" aria-expanded="true" style="color:var(--accent); border-color:var(--accent)">☰</button>
-          <div class="menu" role="group" aria-label="List actions">
-            <button class="eb">Move item up</button>
-            <button class="eb">Move item down</button>
+          <button class="eb" aria-expanded="true" style="color:var(--accent); border-color:var(--accent)">H ▾</button>
+          <div class="menu menu-left" style="min-width:140px" role="group" aria-label="Heading">
+            <button class="eb">H ▾</button>
+            <button class="eb">H4</button><button class="eb">H5</button><button class="eb">H6</button>
           </div>
         </span>
-        <span class="eb-sep" aria-hidden="true"></span>
-        <button class="eb">🔗</button><button class="eb">🖼</button>
       </div>
-      <div style="height:120px"></div>
+      <div style="height:200px"></div>
 
-      <div class="ruler" style="margin-top:28px">example menu · 170 px · 6 rows</div>
+      <div class="ruler" style="margin-top:28px">examples flyout · 170 px · flat list</div>
       <div class="edit-bar" style="border:1px solid var(--border); border-radius:6px; position:relative">
         <span class="eb-wrap">
-          <button class="eb" aria-expanded="true" style="color:var(--accent); border-color:var(--accent)">Examples ▾</button>
-          <div class="menu menu-left" role="group" aria-label="Insert example block">
-            <span class="submenu">
-              <button class="eb submenu-btn is-hover">Mermaid</button>
-              <div class="menu" role="group" aria-label="Mermaid charts">
-                <button class="eb">Flowchart</button>
-                <button class="eb">Sequence</button>
-                <button class="eb">Pie</button>
-                <button class="eb">State</button>
-                <button class="eb">Class</button>
-                <button class="eb">ER</button>
-                <button class="eb">Gantt schedule</button>
-                <button class="eb">Timeline</button>
-              </div>
-            </span>
-            <button class="eb">WaveDrom timing</button>
-            <button class="eb">Math (KaTeX)</button>
-            <button class="eb">Graphviz graph</button>
-            <button class="eb">HTML preview</button>
+          <button class="eb" aria-expanded="true" style="color:var(--accent); border-color:var(--accent)">Examples ▸</button>
+          <div class="menu menu-left" style="min-width:170px" role="group" aria-label="Insert example block">
+            <button class="eb">Flowchart</button><button class="eb">Sequence</button>
+            <button class="eb">Pie</button><button class="eb">State</button>
+            <button class="eb">Class</button><button class="eb">ER</button>
+            <button class="eb">Gantt schedule</button><button class="eb">Timeline</button>
+            <button class="eb">WaveDrom timing</button><button class="eb">Math (KaTeX)</button>
+            <button class="eb">Graphviz graph</button><button class="eb">HTML preview</button>
             <button class="eb">SVG drawing</button>
           </div>
         </span>
-        <span class="eb-sep" aria-hidden="true"></span>
-        <button class="eb">▦</button>
       </div>
-      <div style="height:240px"></div>
+      <div style="height:330px"></div>
+    </div>
+
+    <div style="width:420px">
+      <div class="ruler">More menu · 190 px · right-anchored · Table flyout open</div>
+      <div class="edit-bar" style="border:1px solid var(--border); border-radius:6px; position:relative">
+        <span class="eb-wrap" style="margin-left:auto">
+          <button class="eb" aria-expanded="true" style="color:var(--accent); border-color:var(--accent)">⋯</button>
+          <div class="menu" style="min-width:190px" role="group" aria-label="More formatting">
+            <button class="eb">Code block</button>
+            <button class="eb">Examples ▸</button>
+            <span class="submenu">
+              <button class="eb submenu-btn is-hover">Table</button>
+              <div class="menu" style="min-width:170px" role="group" aria-label="Table actions">
+                <button class="eb">Insert table</button>
+                <button class="eb">Move row up</button>
+                <button class="eb">Move row down</button>
+                <button class="eb">Move column left</button>
+                <button class="eb">Move column right</button>
+                <button class="eb">Align column (cycle)</button>
+                <button class="eb">Insert row above</button>
+                <button class="eb">Insert row below</button>
+                <button class="eb">Delete row</button>
+                <button class="eb">Insert column left</button>
+                <button class="eb">Insert column right</button>
+                <button class="eb">Delete column</button>
+                <button class="eb">Toggle header row</button>
+                <button class="eb">Delete table</button>
+              </div>
+            </span>
+            <button class="eb">Horizontal rule</button>
+            <button class="eb">Clear formatting</button>
+            <button class="eb" style="opacity:.45">Move item up</button>
+            <button class="eb" style="opacity:.45">Move item down</button>
+            <button class="eb">Markdown source</button>
+          </div>
+        </span>
+        <span class="eb-actions">
+          <button class="eb editing" aria-pressed="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.8 8s2.4-4 6.2-4 6.2 4 6.2 4-2.4 4-6.2 4S1.8 8 1.8 8z"/><circle cx="8" cy="8" r="1.9"/></svg></button>
+          <button class="eb">Close</button>
+        </span>
+      </div>
+      <div style="height:470px"></div>
     </div>
   </div>
-  <figcaption><strong>Menus open downward from their trigger</strong>
-    All four are <code>--surface-panel</code> boxes with a 6 px radius, 4 px padding, a 2 px
-    gap and <code>--shadow-pop</code>. Items are 28 px, left-aligned, muted text, full width.
-    The trigger takes the E7 accent border while expanded. Mermaid is the only group with a
-    flyout; it opens to the right and overlaps the item by 4 px
-    (<code>left: calc(100% - var(--space-1))</code>, never a positive gap). The table menu is 428 px tall
-    and has no flip or max-height (<code>§10</code> P4).</figcaption>
+  <figcaption><strong>Heading and More own the bar's menus</strong>
+    Both are <code>--surface-panel</code> boxes with a 6 px radius, 4 px padding, a 2 px gap
+    and <code>--shadow-pop</code>. Items are 28 px, left-aligned, muted text, full width. The
+    trigger takes the E7 accent border while expanded. More is right-anchored; Examples and
+    Table open flat flyouts to the right and overlap the row by 4 px
+    (<code>left: calc(100% - var(--space-1))</code>). Move rows are disabled off a list.
+    The Table flyout is 14 rows and has no flip or max-height (<code>§10</code> P4).</figcaption>
 </figure>
 
 <figure class="board">
@@ -1215,7 +1117,7 @@ body {
             </div>
           </div>
         </span>
-        <button class="eb">{}</button><button class="eb">Examples ▾</button><button class="eb">──</button>
+        <button class="eb">⋯</button>
       </div>
       <div style="height:320px"></div>
     </div>
@@ -1239,7 +1141,7 @@ body {
             </div>
           </div>
         </span>
-        <button class="eb">{}</button>
+        <button class="eb">⋯</button>
       </div>
       <div style="height:300px"></div>
     </div>
@@ -1266,10 +1168,15 @@ body {
     <div class="edit-bar" style="position:relative">
       <button class="eb">↶</button><button class="eb">↷</button>
       <span class="eb-sep" aria-hidden="true"></span>
-      <button class="eb">H1</button><button class="eb">H2</button><button class="eb">H3</button>
-      <button class="eb"><b>B</b></button><button class="eb"><i>I</i></button>
-      <button class="eb">•&nbsp;List</button><button class="eb">☑</button><button class="eb">☰</button>
-      <button class="eb">🔗</button><button class="eb">😀</button><button class="eb">{}</button>
+      <button class="eb">H ▾</button>
+      <span class="eb-sep" aria-hidden="true"></span>
+      <button class="eb"><b>B</b></button><button class="eb"><i>I</i></button><button class="eb"><s>S</s></button><button class="eb"><code>&lt;/&gt;</code></button>
+      <span class="eb-sep" aria-hidden="true"></span>
+      <button class="eb">•</button><button class="eb">1.</button><button class="eb">☑</button><button class="eb">&gt;</button>
+      <span class="eb-sep" aria-hidden="true"></span>
+      <button class="eb">🔗</button><button class="eb">🖼</button><button class="eb">😀</button>
+      <span class="eb-sep" aria-hidden="true"></span>
+      <button class="eb">⋯</button>
       <span class="eb-actions">
         <button class="eb eb-primary">Save</button>
         <button class="eb unsaved">Done</button>
@@ -1392,13 +1299,22 @@ body {
         <button class="tb glyph is-editing" title="Back to rendered view (Ctrl/Cmd+E)" aria-label="Back to rendered view">📝</button>
       </div>
       <div class="edit-bar" style="position:relative">
-        <button class="eb">H1</button><button class="eb">H2</button>
-        <button class="eb"><b>B</b></button><button class="eb"><i>I</i></button>
-        <span class="eb-actions">
-          <button class="eb editing" aria-pressed="true">Preview</button>
+      <button class="eb">↶</button><button class="eb">↷</button>
+      <span class="eb-sep" aria-hidden="true"></span>
+      <button class="eb">H ▾</button>
+      <span class="eb-sep" aria-hidden="true"></span>
+      <button class="eb"><b>B</b></button><button class="eb"><i>I</i></button><button class="eb"><s>S</s></button><button class="eb"><code>&lt;/&gt;</code></button>
+      <span class="eb-sep" aria-hidden="true"></span>
+      <button class="eb">•</button><button class="eb">1.</button><button class="eb">☑</button><button class="eb">&gt;</button>
+      <span class="eb-sep" aria-hidden="true"></span>
+      <button class="eb">🔗</button><button class="eb">🖼</button><button class="eb">😀</button>
+      <span class="eb-sep" aria-hidden="true"></span>
+      <button class="eb">⋯</button>
+      <span class="eb-actions">
+          <button class="eb editing" aria-pressed="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.8 8s2.4-4 6.2-4 6.2 4 6.2 4-2.4 4-6.2 4S1.8 8 1.8 8z"/><circle cx="8" cy="8" r="1.9"/></svg></button>
           <button class="eb">Close</button>
         </span>
-      </div>
+    </div>
       <div class="cm" style="height:80px">
         <div class="cm-gutters">
           <div class="cm-nums"><div class="is-active">1</div><div>2</div></div>
@@ -1422,7 +1338,7 @@ body {
 <div class="stack">
 
 <figure class="board">
-  <div class="ruler">dark · 861 · desktop shell · column 353 · bar 4 rows / 119 px</div>
+  <div class="ruler">dark · 861 · desktop shell · column 353 · bar 2 rows / 65 px</div>
   <div class="theme-dark shell" style="width:353px">
     <div class="tabstrip">
       <div class="tab is-active"><span class="label">Welcome.md</span></div>
@@ -1431,23 +1347,17 @@ body {
     <div class="edit-bar">
       <button class="eb">↶</button><button class="eb">↷</button>
       <span class="eb-sep" aria-hidden="true"></span>
-      <button class="eb">H1</button><button class="eb">H2</button><button class="eb">H3</button>
-      <button class="eb">H4</button><button class="eb">H5</button><button class="eb">H6</button>
+      <button class="eb">H ▾</button>
       <span class="eb-sep" aria-hidden="true"></span>
-      <button class="eb"><b>B</b></button><button class="eb"><i>I</i></button>
-      <button class="eb"><s>S</s></button><button class="eb"><code>&lt;/&gt;</code></button>
+      <button class="eb"><b>B</b></button><button class="eb"><i>I</i></button><button class="eb"><s>S</s></button><button class="eb"><code>&lt;/&gt;</code></button>
       <span class="eb-sep" aria-hidden="true"></span>
-      <button class="eb">•&nbsp;List</button><button class="eb">1.&nbsp;List</button>
-      <button class="eb">☑</button><button class="eb">&gt;</button><button class="eb">☰</button>
+      <button class="eb">•</button><button class="eb">1.</button><button class="eb">☑</button><button class="eb">&gt;</button>
       <span class="eb-sep" aria-hidden="true"></span>
       <button class="eb">🔗</button><button class="eb">🖼</button><button class="eb">😀</button>
-      <button class="eb">{}</button><button class="eb">Examples ▾</button><button class="eb">──</button>
       <span class="eb-sep" aria-hidden="true"></span>
-      <button class="eb">▦</button>
-      <span class="eb-sep" aria-hidden="true"></span>
-      <button class="eb">Tx</button>
+      <button class="eb">⋯</button>
       <span class="eb-actions">
-        <button class="eb editing" aria-pressed="true">Preview</button>
+        <button class="eb editing" aria-pressed="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.8 8s2.4-4 6.2-4 6.2 4 6.2 4-2.4 4-6.2 4S1.8 8 1.8 8z"/><circle cx="8" cy="8" r="1.9"/></svg></button>
         <button class="eb eb-primary" hidden>Save</button>
         <button class="eb">Close</button>
       </span>
@@ -1474,9 +1384,9 @@ body {
       </div>
     </div>
   </div>
-  <figcaption><strong>861: the bar takes a third of the column</strong>
-    Four rows, 119 px, in a 353 px column — the shipped cost of keeping every control one
-    click away (§10 P14 suggests a priority overflow). Source-only is shown because the split
+  <figcaption><strong>861: the bar wraps to two rows</strong>
+    Two rows, 65 px, in a 353 px column — the below-1280 fallback; the Heading and More
+    menus keep the 1280–1920 widths to one row. Source-only is shown because the split
     halves this column to 177 / 176 px, where the editor's 40 px right gutter leaves about
     ten characters per line and every paragraph wraps.</figcaption>
 </figure>
@@ -1497,19 +1407,17 @@ body {
       <span class="strip-track" style="margin-left:-132px">
         <button class="eb">↶</button><button class="eb">↷</button>
         <span class="eb-sep" aria-hidden="true"></span>
-        <button class="eb">H1</button><button class="eb">H2</button><button class="eb">H3</button>
-        <button class="eb">H4</button><button class="eb">H5</button><button class="eb">H6</button>
+        <button class="eb">H ▾</button>
         <span class="eb-sep" aria-hidden="true"></span>
         <button class="eb"><b>B</b></button><button class="eb"><i>I</i></button>
         <button class="eb"><s>S</s></button><button class="eb"><code>&lt;/&gt;</code></button>
         <span class="eb-sep" aria-hidden="true"></span>
-        <button class="eb">•&nbsp;List</button><button class="eb">1.&nbsp;List</button>
+        <button class="eb">•</button><button class="eb">1.</button>
         <button class="eb">☑</button><button class="eb">&gt;</button>
         <span class="eb-sep" aria-hidden="true"></span>
-        <button class="eb">🔗</button><button class="eb">🖼</button><button class="eb">{} </button>
-        <button class="eb">──</button>
+        <button class="eb">🔗</button><button class="eb">🖼</button>
         <span class="eb-sep" aria-hidden="true"></span>
-        <button class="eb">Tx</button>
+        <button class="eb">⋯</button>
       </span>
     </div>
     <div class="preview" style="height:120px">
@@ -1544,7 +1452,7 @@ body {
       <span class="strip-track">
         <button class="eb">↶</button><button class="eb">↷</button>
         <span class="eb-sep" aria-hidden="true"></span>
-        <button class="eb">H1</button><button class="eb">H2</button><button class="eb">H3</button>
+        <button class="eb">H ▾</button>
       </span>
     </div>
     <div class="preview" style="height:120px">
@@ -1577,7 +1485,7 @@ body {
       <span class="strip-track">
         <button class="eb">↶</button><button class="eb">↷</button>
         <span class="eb-sep" aria-hidden="true"></span>
-        <button class="eb">H1</button><button class="eb">H2</button>
+        <button class="eb">H ▾</button>
       </span>
     </div>
     <div class="preview" style="height:100px">

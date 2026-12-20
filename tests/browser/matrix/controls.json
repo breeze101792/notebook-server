@@ -208,16 +208,16 @@
    },
    "edit-bar": {
     "source": {
-     "min": 69,
-     "max": 69
+     "min": 70,
+     "max": 70
     },
     "hybrid": {
-     "min": 69,
-     "max": 69
+     "min": 70,
+     "max": 70
     },
     "hybrid-dirty": {
-     "min": 69,
-     "max": 69
+     "min": 70,
+     "max": 70
     }
    },
    "table-editor": {
@@ -402,7 +402,7 @@
    "name:#dw-alert:button:\"Dismiss error\"",
    "name:#outline-view:button:\"Close panel\""
   ],
-  "built": "2026-12-10"
+  "built": "2026-12-20"
  },
  "rows": [
   {
@@ -6202,20 +6202,6 @@
    "behaviour": "C3"
   },
   {
-   "id": "edit-bar.edit-bar-example-submenu",
-   "surface": "edit-bar",
-   "state": "source",
-   "key": "act:#edit-bar:example-submenu",
-   "kind": "action",
-   "action": {
-    "gesture": "click"
-   },
-   "expect": null,
-   "destructive": false,
-   "reversible": false,
-   "behaviour": "C3"
-  },
-  {
    "id": "edit-bar.edit-bar-h1",
    "surface": "edit-bar",
    "state": "source",
@@ -6295,6 +6281,22 @@
     "gesture": "click"
    },
    "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C3"
+  },
+  {
+   "id": "edit-bar.edit-bar-heading-menu",
+   "surface": "edit-bar",
+   "state": "source",
+   "key": "act:#edit-bar:heading-menu",
+   "kind": "action",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": {
+    "dom": ".eb-heading-menu"
+   },
    "destructive": false,
    "reversible": false,
    "behaviour": "C3"
@@ -6405,6 +6407,22 @@
     "gesture": "click"
    },
    "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C3"
+  },
+  {
+   "id": "edit-bar.edit-bar-more-menu",
+   "surface": "edit-bar",
+   "state": "source",
+   "key": "act:#edit-bar:more-menu",
+   "kind": "action",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": {
+    "dom": ".eb-more-menu"
+   },
    "destructive": false,
    "reversible": false,
    "behaviour": "C3"

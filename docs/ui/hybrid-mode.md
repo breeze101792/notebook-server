@@ -2,7 +2,7 @@
 
 Status: Current spec — shipped surface, codified. §10.4 holds the only visual changes:
 the contrast labels on the active toggle and the pressed edit-bar controls, the active
-toggle's hover face, and E11, the bar's control size ([`edit-bar-density.md`](edit-bar-density.md)).
+toggle's hover face, and E12, the bar's row and control size ([`edit-bar-density.md`](edit-bar-density.md)).
 Everything else in this document describes what ships. Proposals live in §12.
 
 Reference mockup: [`hybrid-mode-mockup.html`](hybrid-mode-mockup.html) — dark and light,
@@ -58,7 +58,7 @@ same `NB.hybrid.enter()` path, so nothing else about entry changes.
 |---|---|---|
 | Button | `.active`: `background: var(--accent)`, `color: #fff` | `style.css:2685-2688` |
 | Topbar | `.editing`: `--accent-soft` face, `--accent` bottom border | `style.css:2647-2651` |
-| Edit bar | shown in the `hybrid` context; 36 px controls in a 45 px line — 45 px at one row, 85 at 864 and 704 (2 rows), 125 at 524 (3), 165 at 393 (4); 44 px controls on a coarse pointer; Preview hidden, Save appears when dirty | `hybrid.js:6964-6971`; `style.css:918-975` |
+| Edit bar | shown in the `hybrid` context; the tab bar's 34 px row with 30 px controls — one row at 1920 / 1440 / 1280 (34 px), wrapping to 2 rows (65 px) at 1100 / 861; 44 px controls on a coarse pointer; Preview hidden, Save appears when dirty; overflow controls move into `⋯` only when the row is full (the Markdown source toggle is inline when it fits, otherwise a More row) | `hybrid.js:6964-6971`; `style.css:918-985`; `edit-bar-density.md` §4 |
 | Close | visible; text `✕` desktop, `Done` phone; `aria-label="Exit WYSIWYG mode"` | `hybrid.js:6972-6979` |
 | Save | hidden on desktop, visible on phone at entry; label `💾` while hybrid is active | `hybrid.js:46`, `:6980-6988` |
 | Page | `contenteditable="true"`, `.hybrid-editing`, 2 px inset outline, 20 px top padding | `hybrid.js:6951-6960`; `style.css:2694-2701`, `:2737-2740` |
@@ -79,14 +79,14 @@ button's *hover* with the pale `--accent-soft` face and white text because
 |---|---|---|---|
 | Topbar | `--surface-panel`, `--border` bottom | `--accent-soft` face, `--accent` bottom | `style.css:2647-2651` |
 | Tab bar | 34 px | unchanged | `style.css:494` |
-| Edit bar | hidden | 45 / 85 / 125 / 165 px at 1 / 2 / 3 / 4 rows; 36 px controls; wraps, `--surface-panel` | `style.css:918-975` |
+| Edit bar | hidden | 34 px at 1920–1280 (1 row, the tab bar's row); 65 px at 1100 / 861 (2 rows); 30 px controls; wraps, `--surface-panel` | `style.css:918-985` |
 | Page top padding | 16 px | 20 px | `style.css:2396`, `:2737-2739` |
 | Page bottom padding | `--viewer-tail` 48 | unchanged | `style.css:2739` |
 | Side panel, outline, rail | — | unchanged | — |
 
 Entry changes no type size, block margin, colour of prose, table or code block. The first
-block moves down by the bar plus 4 px of page padding: 89 px at 864 and 704, 129 at 524 and
-169 at 393. The bar's appearance is part of the entry delta, not a hidden cost.
+block moves down by the bar plus 4 px of page padding: 38 px at 1920 / 1440 / 1280, 69 at
+1100 and 861. The bar's appearance is part of the entry delta, not a hidden cost.
 
 ### 1.4 Exit
 
@@ -539,7 +539,7 @@ The mode switch is `@media (max-width: 860px), ((pointer: coarse) and (max-width
 |---|---|---|---|
 | `#hybrid-toggle` | ≈ 21 × 33 | 44 × 44, no border/fill at rest | `style.css:2680-2684`, `:7023-7046` |
 | Active toggle | accent fill | same; tap exits through the Close prompt | `hybrid.js:9035-9038` |
-| Edit bar | 45/85/125/165 by rows, 36 px controls (44 on a coarse pointer), wraps, Save hidden until dirty | 52 strip, never shrinks (`flex: 0 0 auto`), horizontal scroll, Save/Done sticky left, order −1, 6 px right shadow, primary filled | `style.css:918-975`, `:8807-8843` |
+| Edit bar | 34 px one row at 1280+ (65 px at 2 rows below), 30 px controls (44 on a coarse pointer), wraps below 1280, Heading/More menus carry the width, Save hidden until dirty | 52 strip, never shrinks (`flex: 0 0 auto`), horizontal scroll, Save/Done sticky left, order −1, 6 px right shadow, primary filled | `style.css:918-985`, `:8807-8857` |
 | Flyout groups | present | hidden (Table, Examples, Emoji, List) | `style.css:7143-7146` |
 | Source edit entry | present | hidden (`#edit-toggle`, `#cm-host`) | `style.css:7019`, `:7087` |
 | Rail, capture, more | present | hidden while `body.edit-open` | `style.css:7152-7154` |
@@ -771,9 +771,9 @@ Kept as shipped, because changing them changes the look and no token expresses t
 
 ### 10.4 Applied exceptions
 
-Accessibility or consistency, except E11, which resizes the bar's controls to the fine-pointer
-tier and keeps the touch target for a coarse pointer. E1, E1b, E1c, E1d and E11 are visible; the
-rest are semantic or setting-only.
+Accessibility or consistency, except E12, which puts the bar on the tab bar's row with the
+fine-pointer control tier and keeps the touch target for a coarse pointer. E1, E1b, E1c, E1d
+and E12 are visible; the rest are semantic or setting-only.
 
 | # | Change | Why | Cost |
 |---|---|---|---|
@@ -790,7 +790,8 @@ rest are semantic or setting-only.
 | **E8** | Conflict badge gets `role="img"` + `aria-label="Changed on disk"` | `↻` alone is announced as a glyph, and the meaning lives in `title` | None |
 | **E9** | `prefers-reduced-motion`: `.code-copy-btn { transition: none }` | The only transition in the surface has no twin (`foundations.md` §7.3) | Reduce setting only |
 | **E10** | Task checkbox `aria-label="Done"` / `"Not done"`, updated on toggle | The checkbox is live in hybrid and has no name (`reader.md` P5) | None |
-| **E11** | The edit bar's controls take the 36 px `lg` target on a fine pointer (`--control-h-lg`), 4 px bar padding, 4 px gap, radius 6, separator 20 px; a coarse pointer keeps 44 px (`--control-h-touch`) at 1024 px and wider. Detail and the source of truth for the bar: `source-editor.md` E11. Design: `edit-bar-density.md`. | The 26 px control was off the ladder and read as a cramped strip in a daily-use toolbar (2026-12-18); 44 px then read as too big on 2026-12-20, because one row stood taller than the tab strip and a 13 px glyph filled less than a third of the box. 36 is the rung between them. | The bar grows by 40 px per row (36 + the 4 px row gap): 45 / 85 / 125 / 165 at 1–4 rows. Phone unchanged (44 / 52). **Chosen by the user 2026-12-20.** |
+| **E11** | **Superseded by E12.** The edit bar's controls took the 36 px `lg` target on a fine pointer in a 45 px line; coarse pointer kept 44 px. | 36 replaced the 44 px report; the 45 px row still did not match the 34 px tab bar and wrapped to 85 px at 1440 / 1280. | Replaced same day. Source of truth: `source-editor.md` E11, `edit-bar-density.md`. |
+| **E12** | The edit bar takes the tab bar's 34 px row (`min-height: calc(34px * --font-scale)`) with 30 px controls (`--control-h-md`), 1 px padding, 2 px gap, radius 6, 20 px separators; H1–H6 become a Heading menu; List actions, code block, examples, table, rule, clear and Markdown source stay inline when they fit and overflow into the More menu only when the row is full (More hides when empty); one row from 1280 up, 2 rows 65 px below; coarse pointer keeps 44 px at 1024 px and wider. Detail and source of truth: `source-editor.md` E12; design: `edit-bar-density.md` §4. | The user reported on 2026-12-20 that the bar should match the tab bar's size and that the height, not only the icon, was the problem. 34 px is the tab bar's row; 30 px is the tallest ladder rung that fits it. | 34 px at 1920 / 1440 / 1280 (was 45 / 85 / 85); 65 px at 1100 / 861 (was 125 / 165). Headings and moved controls take two clicks. Phone unchanged (44 / 52). **Chosen by the user 2026-12-20.** |
 
 E5 is the one exception a product owner could reject: it moves focus into chrome on exit.
 It is the dialog convention (`controls.md` §2.11) and returns the user to the control they
@@ -817,7 +818,7 @@ Each is observable in the app or the mockup and names its file.
 |---|---|---|---|
 | **AC1** | The toggle is visible only for an open, writable note and reports its state | `hybrid.js`, `index.html` | `#hybrid-toggle.hidden` is true with no note or `role="viewer"`; after entry it has `aria-pressed="true"` and `.active` |
 | **AC2** | Entry lands focus on the page and paints the region | `hybrid.js`, `style.css` | After enter, `document.activeElement` is `#viewer-content`, the outline is 2 px `--accent`, and the page top padding is 20 px |
-| **AC3** | Read/edit parity | `hybrid.js`, `style.css` | No prose size, block margin or block colour changes between modes; the layout delta is the appearance of the bar (45/85/125/165 by rows on a fine pointer) plus the 4 px top padding, and the paint delta is the inset outline |
+| **AC3** | Read/edit parity | `hybrid.js`, `style.css` | No prose size, block margin or block colour changes between modes; the layout delta is the appearance of the bar (34 px one row at 1280–1920, 65 px at 2 rows below; 30 px controls) plus the 4 px top padding, and the paint delta is the inset outline |
 | **AC4** | Block chrome is exactly four controls | `style.css`, `list-edit.js`, `table-edit.js` | A paragraph, heading, quote, image and rule show no hover outline, handle or menu; a list shows one grip, a table one chip, a fence one copy chip |
 | **AC5** | The list grip carries its name and full state set | `list-edit.js`, `style.css` | The grip is `24 × 24`, `aria-label="Reorder list item"`, its rest/hover/pressed/focus treatments match §3.1, and it hides 120 ms after the pointer leaves |
 | **AC6** | The table chip is placed in the gutter and never covers text | `table-edit.js` | The chip's right edge is 4 px left of the table; its top is the header row's centre; it clamps 8 px inside `#viewer` |

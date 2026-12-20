@@ -122,16 +122,16 @@
   .tab { display: flex; align-items: center; gap: 6px; padding: 0 12px; font-size: 11.5px; color: var(--text-muted); border-right: 1px solid var(--border); }
   .tab.current { background: var(--surface-page); color: var(--text-primary); box-shadow: inset 0 2px 0 var(--accent); }
 
-  /* Edit bar (36 px controls in a 45 px line, wraps) */
+  /* Edit bar (30 px controls in the tab bar's 34 px row; one row 1280+) */
   .editbar {
-    display: flex; align-items: center; flex-wrap: wrap; gap: 4px;
-    padding: 4px 8px;
+    display: flex; align-items: center; flex-wrap: wrap; gap: 2px;
+    padding: 1px 8px; min-height: 34px;
     background: var(--surface-panel);
     border-bottom: 1px solid var(--border);
   }
   .eb {
     display: inline-flex; align-items: center; justify-content: center;
-    min-width: 36px; height: 36px; padding: 0 8px;
+    min-width: 30px; height: 30px; padding: 0 6px;
     border: 1px solid transparent; border-radius: 6px;
     background: transparent; color: var(--text-muted);
     font: inherit; font-size: .93rem; line-height: 1;
@@ -143,8 +143,8 @@
   .eb .icon { width: 16px; height: 16px; display: block; }
   .eb.pressed, .eb[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
   .eb.sep-gap { margin-left: 2px; }
-  .ebsep { display: inline-block; width: 1px; height: 20px; margin: 0 4px; background: var(--border); }
-  .eb-actions { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+  .ebsep { display: inline-block; width: 1px; height: 20px; margin: 0 2px; background: var(--border); }
+  .eb-actions { display: flex; align-items: center; gap: 2px; margin-left: auto; }
   .eb-actions .eb { font-size: 12.5px; }
   .eb-primary { color: var(--accent); font-weight: 600; }
 
@@ -230,8 +230,9 @@
   <h1>Markdown debug pane — hybrid mode</h1>
   <p>Six boards. The left column is the hybrid page and never changes. The right column is the
      read-only Markdown the next <b>Save</b> would write — <code>domToMarkdown()</code> of the live DOM,
-     not the frozen file on disk. The two columns scroll together, proportionally. The toggle is a 32 px
-     edit-bar control (36 px on a fine pointer) using the new <code>#nb-icon-split</code> symbol.</p>
+     not the frozen file on disk. The two columns scroll together, proportionally. The toggle is the
+     <code>Markdown source</code> row at the bottom of the edit bar's <code>⋯ More</code> menu
+     (28 px; the bar is 34 px with 30 px controls).</p>
   <p>Tokens are the app's foundation tokens; no new token is introduced. The pane is a sibling of
      <code>#viewer</code> inside <code>#edit-split</code>, so the serializer never sees it.</p>
 </div>
@@ -265,19 +266,15 @@
 
       <div class="editbar">
         <span class="eb">↶</span><span class="eb">↷</span><span class="ebsep"></span>
-        <span class="eb">H1</span><span class="eb">H2</span><span class="eb">H3</span>
-        <span class="ebsep"></span>
+        <span class="eb">H ▾</span><span class="ebsep"></span>
         <span class="eb"><b>B</b></span><span class="eb"><i>I</i></span><span class="eb"><s>S</s></span><span class="eb">&lt;/&gt;</span>
         <span class="ebsep"></span>
-        <span class="eb">• List</span><span class="eb">1. List</span><span class="eb">☑</span><span class="eb">&gt;</span>
+        <span class="eb">•</span><span class="eb">1.</span><span class="eb">☑</span><span class="eb">&gt;</span>
         <span class="ebsep"></span>
-        <span class="eb">🔗</span><span class="eb">🖼</span><span class="eb">🙂</span><span class="eb">{}</span>
-        <span class="eb">Examples ▾</span><span class="eb">──</span>
+        <span class="eb">🔗</span><span class="eb">🖼</span><span class="eb">🙂</span>
         <span class="ebsep"></span>
-        <span class="eb">▦</span><span class="eb">Tx</span>
-        <span class="ebsep"></span>
-        <button class="eb" type="button" aria-pressed="false" aria-controls="hdp-a" aria-label="Show the Markdown source" title="Show the Markdown source Save writes"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><use href="#nb-icon-split"/></svg></button>
-        <span class="eb-actions"><span class="eb eb-primary">Save</span><span class="eb">✕</span></span>
+        <span class="eb">⋯</span>
+        <span class="eb-actions"><span class="eb">Save</span><span class="eb">✕</span></span>
       </div>
 
       <div class="split column">
@@ -318,19 +315,15 @@
 
       <div class="editbar">
         <span class="eb">↶</span><span class="eb">↷</span><span class="ebsep"></span>
-        <span class="eb">H1</span><span class="eb">H2</span><span class="eb">H3</span>
-        <span class="ebsep"></span>
+        <span class="eb">H ▾</span><span class="ebsep"></span>
         <span class="eb"><b>B</b></span><span class="eb"><i>I</i></span><span class="eb"><s>S</s></span><span class="eb">&lt;/&gt;</span>
         <span class="ebsep"></span>
-        <span class="eb">• List</span><span class="eb">1. List</span><span class="eb">☑</span><span class="eb">&gt;</span>
+        <span class="eb">•</span><span class="eb">1.</span><span class="eb">☑</span><span class="eb">&gt;</span>
         <span class="ebsep"></span>
-        <span class="eb">🔗</span><span class="eb">🖼</span><span class="eb">🙂</span><span class="eb">{}</span>
-        <span class="eb">Examples ▾</span><span class="eb">──</span>
+        <span class="eb">🔗</span><span class="eb">🖼</span><span class="eb">🙂</span>
         <span class="ebsep"></span>
-        <span class="eb">▦</span><span class="eb">Tx</span>
-        <span class="ebsep"></span>
-        <button class="eb pressed" type="button" aria-pressed="true" aria-controls="hdp-b" aria-label="Show the Markdown source" title="Show the Markdown source Save writes"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><use href="#nb-icon-split"/></svg></button>
-        <span class="eb-actions"><span class="eb eb-primary">Save</span><span class="eb">✕</span></span>
+        <span class="eb">⋯</span>
+        <span class="eb-actions"><span class="eb">Save</span><span class="eb">✕</span></span>
       </div>
 
       <div class="split">
@@ -371,8 +364,8 @@ Three boards on the rig. The `nRF52840` target boots, but the SPI flash ID is `0
     <p class="board-note"><b>An asymmetric split — page 55%, pane 45% — with proportional scroll.</b> At the 1140 px floor that is 352 / 280. Moving either column moves the other to the same relative position. The pane header is 26 px: the title
       <code>Markdown</code> and, pushed right, the promise <code>what Save writes</code>. The body is
       <code>--font-mono</code> at <code>--text-sm</code>, <code>pre-wrap</code> — a long paragraph line wraps
-      rather than adding a horizontal scrollbar inside a column. The toggle is pressed: accent-soft face,
-      accent border, accent glyph.</p>
+      rather than adding a horizontal scrollbar inside a column. The toggle row is pressed in More:
+      accent-soft face, accent border, accent text.</p>
   </section>
 
   <!-- ============================================================ C -->
@@ -391,19 +384,15 @@ Three boards on the rig. The `nRF52840` target boots, but the SPI flash ID is `0
 
       <div class="editbar">
         <span class="eb">↶</span><span class="eb">↷</span><span class="ebsep"></span>
-        <span class="eb">H1</span><span class="eb">H2</span><span class="eb">H3</span>
-        <span class="ebsep"></span>
+        <span class="eb">H ▾</span><span class="ebsep"></span>
         <span class="eb"><b>B</b></span><span class="eb"><i>I</i></span><span class="eb"><s>S</s></span><span class="eb">&lt;/&gt;</span>
         <span class="ebsep"></span>
-        <span class="eb">• List</span><span class="eb">1. List</span><span class="eb">☑</span><span class="eb">&gt;</span>
+        <span class="eb">•</span><span class="eb">1.</span><span class="eb">☑</span><span class="eb">&gt;</span>
         <span class="ebsep"></span>
-        <span class="eb">🔗</span><span class="eb">🖼</span><span class="eb">🙂</span><span class="eb">{}</span>
-        <span class="eb">Examples ▾</span><span class="eb">──</span>
+        <span class="eb">🔗</span><span class="eb">🖼</span><span class="eb">🙂</span>
         <span class="ebsep"></span>
-        <span class="eb">▦</span><span class="eb">Tx</span>
-        <span class="ebsep"></span>
-        <button class="eb pressed" type="button" aria-pressed="true" aria-controls="hdp-c" aria-label="Show the Markdown source" title="Show the Markdown source Save writes"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><use href="#nb-icon-split"/></svg></button>
-        <span class="eb-actions"><span class="eb eb-primary">Save</span><span class="eb">✕</span></span>
+        <span class="eb">⋯</span>
+        <span class="eb-actions"><span class="eb">Save</span><span class="eb">✕</span></span>
       </div>
 
       <div class="split">
@@ -457,13 +446,15 @@ Three boards on the rig. The `nRF52840` target boots, but the SPI flash ID is `0
       </div>
       <div class="editbar">
         <span class="eb">↶</span><span class="eb">↷</span><span class="ebsep"></span>
-        <span class="eb">H2</span><span class="eb">H3</span><span class="ebsep"></span>
-        <span class="eb"><b>B</b></span><span class="eb"><i>I</i></span><span class="eb">&lt;/&gt;</span>
+        <span class="eb">H ▾</span><span class="ebsep"></span>
+        <span class="eb"><b>B</b></span><span class="eb"><i>I</i></span><span class="eb"><s>S</s></span><span class="eb">&lt;/&gt;</span>
         <span class="ebsep"></span>
-        <span class="eb">• List</span><span class="eb">1. List</span><span class="eb">☑</span>
-        <span class="eb">Tx</span>
+        <span class="eb">•</span><span class="eb">1.</span><span class="eb">☑</span><span class="eb">&gt;</span>
         <span class="ebsep"></span>
-        <span class="eb-actions"><span class="eb eb-primary">Save</span><span class="eb">✕</span></span>
+        <span class="eb">🔗</span><span class="eb">🖼</span><span class="eb">🙂</span>
+        <span class="ebsep"></span>
+        <span class="eb">⋯</span>
+        <span class="eb-actions"><span class="eb">Save</span><span class="eb">✕</span></span>
       </div>
       <div class="split column">
         <div class="page">
@@ -491,9 +482,9 @@ Three boards on the rig. The `nRF52840` target boots, but the SPI flash ID is `0
         <div class="editbar">
           <span class="eb-actions"><span class="eb eb-primary">Save</span><span class="eb">Done</span></span>
           <span class="eb">↶</span><span class="eb">↷</span><span class="ebsep"></span>
-          <span class="eb">H1</span><span class="eb">H2</span><span class="eb">H3</span>
+          <span class="eb">H ▾</span>
           <span class="eb"><b>B</b></span><span class="eb"><i>I</i></span><span class="eb">&lt;/&gt;</span>
-          <span class="eb">• List</span><span class="eb">☑</span><span class="eb">&gt;</span>
+          <span class="eb">•</span><span class="eb">☑</span><span class="eb">&gt;</span>
           <span class="eb">🔗</span><span class="eb">🙂</span>
         </div>
         <div class="split column">

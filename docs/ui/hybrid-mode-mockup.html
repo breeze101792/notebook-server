@@ -154,25 +154,25 @@
   .tab .conflict { color: var(--danger); font-weight: 700; margin-left: 4px; }
 
   /* ------------------------------------------------------------------
-     Markdown edit bar (36 px controls in a 45 px line; 45 px + seam)
+     Markdown edit bar (30 px controls in the tab bar's 34 px row; D-34)
      ------------------------------------------------------------------ */
   .editbar {
-    display: flex; align-items: center; flex-wrap: wrap; gap: 4px;
-    padding: 4px 8px;
+    display: flex; align-items: center; flex-wrap: wrap; gap: 2px;
+    padding: 1px 8px; min-height: 34px;
     background: var(--surface-panel);
     border-bottom: 1px solid var(--border);
   }
   .eb {
     display: inline-flex; align-items: center; justify-content: center;
-    min-width: 36px; height: 36px; padding: 0 8px;
+    min-width: 30px; height: 30px; padding: 0 6px;
     background: transparent; color: var(--text-muted);
     border: 1px solid transparent; border-radius: 6px;
     font: 13px/1 var(--font-ui); cursor: pointer;
   }
   .eb:hover { color: var(--text-primary); background: var(--accent-soft); }
   .eb .u { text-decoration: underline; }
-  .sep { width: 1px; height: 20px; margin: 0 4px; background: var(--border); }
-  .actions { display: flex; gap: 4px; align-items: center; margin-left: auto; }
+  .sep { width: 1px; height: 20px; margin: 0 2px; background: var(--border); }
+  .actions { display: flex; gap: 2px; align-items: center; margin-left: auto; }
   .eb.save { color: var(--accent); font-weight: 600; }
   .eb.save:hover { background: var(--accent); color: var(--text-on-accent); }
   .eb.close { color: var(--text-muted); }
@@ -498,12 +498,12 @@
         </div>
         <div class="editbar">
           <button class="eb">↶</button><button class="eb">↷</button><span class="sep"></span>
-          <button class="eb">H1</button><button class="eb">H2</button><button class="eb">H3</button><span class="sep"></span>
+          <button class="eb">H ▾</button><span class="sep"></span>
           <button class="eb"><b>B</b></button><button class="eb"><i>I</i></button><button class="eb"><s>S</s></button><button class="eb"><code>&lt;/&gt;</code></button>
           <span class="sep"></span>
-          <button class="eb">•&nbsp;List</button><button class="eb">1.&nbsp;List</button><button class="eb">▣</button><button class="eb">&gt;</button>
+          <button class="eb">•</button><button class="eb">1.</button><button class="eb">▣</button><button class="eb">&gt;</button>
           <span class="sep"></span>
-          <button class="eb">{}</button>
+          <button class="eb">⋯</button>
           <span class="actions">
             <button class="eb close" aria-label="Exit WYSIWYG mode">✕</button>
           </span>
@@ -557,7 +557,7 @@
         <div class="tabs"><div class="tab active">week-12.md<span class="tx">×</span></div></div>
         <div class="editbar">
           <button class="eb">↶</button><button class="eb">↷</button><span class="sep"></span>
-          <button class="eb">H1</button><button class="eb">H2</button><button class="eb">H3</button>
+          <button class="eb">H ▾</button>
           <span class="actions"><button class="eb close">✕</button></span>
         </div>
         <div class="viewer">
@@ -809,7 +809,7 @@
         </div>
         <div class="editbar">
           <button class="eb">↶</button><button class="eb">↷</button><span class="sep"></span>
-          <button class="eb">H1</button><button class="eb">H2</button><button class="eb">H3</button><span class="sep"></span>
+          <button class="eb">H ▾</button><span class="sep"></span>
           <button class="eb"><b>B</b></button><button class="eb"><i>I</i></button>
           <span class="actions">
             <button class="eb save" aria-label="Save current file"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 2.5h8l3 3v8h-11z"/><path d="M5 2.5v4h5v-4"/><path d="M5 10h6v3.5H5z"/></svg></button>
@@ -846,7 +846,7 @@
         </div>
         <div class="editbar">
           <button class="eb">↶</button><button class="eb">↷</button><span class="sep"></span>
-          <button class="eb">H1</button><button class="eb">H2</button>
+          <button class="eb">H ▾</button>
           <span class="actions">
             <button class="eb save" aria-label="Save current file"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 2.5h8l3 3v8h-11z"/><path d="M5 2.5v4h5v-4"/><path d="M5 10h6v3.5H5z"/></svg></button>
             <button class="eb close unsaved">✕<span class="unsaved-dot">●</span></button>

@@ -65,9 +65,11 @@ does not survive the round trip.
 
 ### 4.1 Open and read
 
-1. The user is in hybrid mode. The edit bar shows a new split-view toggle
-   (sprite `#nb-icon-split`, name "Show the Markdown source") after `Tx`
-   (Clear formatting), in its own separator group.
+1. The user is in hybrid mode. The edit bar's `⋯ More` menu carries a
+   `Markdown source` toggle row (`role="menuitemcheckbox"`, `aria-checked`), placed after the list-move
+   rows. (Amended by [`edit-bar-density.md`](../ui/edit-bar-density.md) §4.2:
+   the toggle moved from its own toolbar group after `Tx` into More when the
+   desktop bar became one 34 px row.)
 2. Click the toggle. `#edit-split` becomes a row: the editable page keeps the
    larger share, a read-only Markdown column appears on the right.
 3. The pane's first line is already the current serialization. The caret stays
@@ -161,7 +163,7 @@ the visual ones (`AC`), the testing doc maps them to files.
 
 | # | Given / when / then | Proof |
 | --- | --- | --- |
-| P-AC1 | Given hybrid mode on desktop, when the bar renders, then one split-view toggle is present and `aria-pressed="false"`; in source mode or preview it is absent. | `tests/dom/test_dom.js` |
+| P-AC1 | Given hybrid mode on desktop, when the bar renders, then one split-view toggle row is present in the More menu with `aria-checked="false"`; in source mode or preview it is absent. | `tests/dom/test_dom.js` |
 | P-AC2 | Given hybrid mode, when the toggle is clicked, then `#hybrid-debug-pane` is visible, `#edit-split` carries `hybrid-debug`, the page stays `contenteditable`, and the pane's text equals `NB.hybrid.domToMarkdown()`. | DOM test |
 | P-AC3 | Given the pane is open, when a block is typed into and the 50 ms idle pass plus one frame run, then the pane's text equals `NB.hybrid.domToMarkdown()` for the new DOM. | DOM test |
 | P-AC4 | Given the pane is open, when a structural action runs (list move, table row insert, undo, checkbox toggle), then the pane's text equals the new serialization within one frame. | DOM test |

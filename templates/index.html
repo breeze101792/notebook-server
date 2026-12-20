@@ -442,25 +442,32 @@
           <button class="eb" data-act="undo"   title="Undo (Ctrl+Z)">↶</button>
           <button class="eb" data-act="redo"   title="Redo (Ctrl+Y)">↷</button>
           <span class="eb-sep"></span>
-          <button class="eb" data-act="h1"     title="Heading 1">H1</button>
-          <button class="eb" data-act="h2"     title="Heading 2">H2</button>
-          <button class="eb" data-act="h3"     title="Heading 3">H3</button>
-          <button class="eb" data-act="h4"     title="Heading 4">H4</button>
-          <button class="eb" data-act="h5"     title="Heading 5">H5</button>
-          <button class="eb" data-act="h6"     title="Heading 6">H6</button>
+          <span class="eb-overflow eb-heading">
+            <button class="eb" data-act="heading-menu" title="Heading" aria-label="Heading"
+                    aria-haspopup="true" aria-expanded="false">H ▾</button>
+            <div class="eb-menu eb-heading-menu" role="menu" hidden>
+              <button class="eb" data-act="h1" title="Heading 1">H1</button>
+              <button class="eb" data-act="h2" title="Heading 2">H2</button>
+              <button class="eb" data-act="h3" title="Heading 3">H3</button>
+              <button class="eb" data-act="h4" title="Heading 4">H4</button>
+              <button class="eb" data-act="h5" title="Heading 5">H5</button>
+              <button class="eb" data-act="h6" title="Heading 6">H6</button>
+            </div>
+          </span>
           <span class="eb-sep"></span>
           <button class="eb" data-act="bold"   title="Bold (Ctrl+B)"><b>B</b></button>
           <button class="eb" data-act="italic" title="Italic (Ctrl+I)"><i>I</i></button>
           <button class="eb" data-act="strike" title="Strikethrough"><s>S</s></button>
           <button class="eb" data-act="code"   title="Inline code"><code>&lt;/&gt;</code></button>
           <span class="eb-sep"></span>
-          <button class="eb" data-act="ul"     title="Bulleted list">•&nbsp;List</button>
-          <button class="eb" data-act="ol"     title="Numbered list">1.&nbsp;List</button>
+          <button class="eb" data-act="ul"     title="Bulleted list" aria-label="Bulleted list">•</button>
+          <button class="eb" data-act="ol"     title="Numbered list" aria-label="Numbered list">1.</button>
           <button class="eb" data-act="task"   title="Task list"><svg class="icon" aria-hidden="true" focusable="false"><use href="#nb-icon-task"/></svg></button>
           <button class="eb" data-act="quote"  title="Quote">&gt;</button>
           <span class="eb-overflow eb-list">
-            <button class="eb eb-list-btn" data-act="list-menu" title="List actions" aria-haspopup="true"><svg class="icon" aria-hidden="true" focusable="false"><use href="#nb-icon-menu"/></svg></button>
-            <div class="eb-menu eb-list-menu" hidden>
+            <button class="eb eb-list-btn" data-act="list-menu" title="List actions"
+                    aria-label="List actions" aria-haspopup="true" aria-expanded="false"><span class="eb-ov-ico"><svg class="icon" aria-hidden="true" focusable="false"><use href="#nb-icon-menu"/></svg></span><span class="eb-ov-lbl">List actions</span></button>
+            <div class="eb-menu eb-list-menu" role="menu" hidden>
               <button class="eb" data-act="list-move-up">Move item up</button>
               <button class="eb" data-act="list-move-down">Move item down</button>
             </div>
@@ -469,50 +476,57 @@
           <button class="eb" data-act="link"   title="Link"><svg class="icon" aria-hidden="true" focusable="false"><use href="#nb-icon-link"/></svg></button>
           <button class="eb" data-act="image"  title="Image"><svg class="icon" aria-hidden="true" focusable="false"><use href="#nb-icon-image"/></svg></button>
           <span class="eb-emoji-wrap">
-            <button class="eb eb-emoji-toggle" data-act="emoji" title="Emoji" aria-haspopup="true"><svg class="icon" aria-hidden="true" focusable="false"><use href="#nb-icon-smile"/></svg></button>
+            <button class="eb eb-emoji-toggle" data-act="emoji" title="Emoji" aria-haspopup="true" aria-expanded="false"><svg class="icon" aria-hidden="true" focusable="false"><use href="#nb-icon-smile"/></svg></button>
             <div class="eb-emoji-panel" hidden>
               <input type="search" class="eb-emoji-search" placeholder="Search emoji" aria-label="Search emoji">
               <div class="eb-emoji-tabs" role="tablist"></div>
               <div class="eb-emoji-grid"></div>
             </div>
           </span>
-          <button class="eb" data-act="codeblock" title="Code block">{}</button>
-          <span class="eb-overflow eb-example">
-            <button class="eb" data-act="example-menu" title="Insert example block" aria-haspopup="true">Examples ▾</button>
-            <div class="eb-menu eb-example-menu" hidden></div>
+          <span class="eb-sep"></span>
+          <span class="eb-extra">
+            <button class="eb" data-act="codeblock" title="Code block"><span class="eb-ov-ico">{}</span><span class="eb-ov-lbl">Code block</span></button>
+            <span class="eb-overflow eb-example">
+              <button class="eb" data-act="example-menu" title="Insert example block"
+                      aria-haspopup="true" aria-expanded="false">Examples ▾</button>
+              <div class="eb-menu eb-example-menu" role="menu" hidden></div>
+            </span>
+            <button class="eb" data-act="hr" title="Horizontal rule"><span class="eb-ov-ico">──</span><span class="eb-ov-lbl">Horizontal rule</span></button>
+            <span class="eb-overflow eb-table">
+              <button class="eb" data-act="table-menu" title="Table actions"
+                      aria-haspopup="true" aria-expanded="false"><span class="eb-ov-ico">▦</span><span class="eb-ov-lbl">Table</span></button>
+              <div class="eb-menu eb-table-menu" role="menu" hidden>
+                <button class="eb" data-act="table" title="Insert table">Insert table</button>
+                <button class="eb" data-act="table-row-up" title="Move row up">Move row up</button>
+                <button class="eb" data-act="table-row-down" title="Move row down">Move row down</button>
+                <button class="eb" data-act="table-col-left-move" title="Move column left">Move column left</button>
+                <button class="eb" data-act="table-col-right-move" title="Move column right">Move column right</button>
+                <button class="eb" data-act="table-col-align" title="Align column (cycle)">Align column (cycle)</button>
+                <button class="eb" data-act="table-row-above" title="Insert row above">Insert row above</button>
+                <button class="eb" data-act="table-row-below" title="Insert row below">Insert row below</button>
+                <button class="eb" data-act="table-row-delete" title="Delete row">Delete row</button>
+                <button class="eb" data-act="table-col-left" title="Insert column left">Insert column left</button>
+                <button class="eb" data-act="table-col-right" title="Insert column right">Insert column right</button>
+                <button class="eb" data-act="table-col-delete" title="Delete column">Delete column</button>
+                <button class="eb" data-act="table-header" title="Toggle header row">Toggle header row</button>
+                <button class="eb" data-act="table-delete" title="Delete table">Delete table</button>
+              </div>
+            </span>
+            <button class="eb" data-act="clear" title="Clear formatting"><span class="eb-ov-ico">Tx</span><span class="eb-ov-lbl">Clear formatting</span></button>
+            <button id="hybrid-debug-btn" class="eb" type="button" role="menuitemcheckbox"
+                    aria-checked="false" aria-controls="hybrid-debug-pane"
+                    title="Show the Markdown source Save writes" hidden><span class="eb-ov-ico"><svg class="icon" aria-hidden="true" focusable="false"><use href="#nb-icon-split"/></svg></span><span class="eb-ov-lbl">Markdown source</span></button>
           </span>
-          <button class="eb" data-act="hr"      title="Horizontal rule">──</button>
-          <span class="eb-sep"></span>
-          <span class="eb-overflow eb-table">
-            <button class="eb eb-table-btn" data-act="table-menu" title="Table actions">▦</button>
-            <div class="eb-menu eb-table-menu" hidden>
-              <button class="eb" data-act="table">Insert table</button>
-              <button class="eb" data-act="table-row-up">Move row up</button>
-              <button class="eb" data-act="table-row-down">Move row down</button>
-              <button class="eb" data-act="table-col-left-move">Move column left</button>
-              <button class="eb" data-act="table-col-right-move">Move column right</button>
-              <button class="eb" data-act="table-col-align">Align column (cycle)</button>
-              <button class="eb" data-act="table-row-above">Insert row above</button>
-              <button class="eb" data-act="table-row-below">Insert row below</button>
-              <button class="eb" data-act="table-row-delete">Delete row</button>
-              <button class="eb" data-act="table-col-left">Insert column left</button>
-              <button class="eb" data-act="table-col-right">Insert column right</button>
-              <button class="eb" data-act="table-col-delete">Delete column</button>
-              <button class="eb" data-act="table-header">Toggle header row</button>
-              <button class="eb" data-act="table-delete">Delete table</button>
-            </div>
+          <span class="eb-sep" id="edit-bar-more-sep"></span>
+          <span class="eb-overflow eb-more">
+            <button class="eb" data-act="more-menu" title="More formatting" aria-label="More formatting"
+                    aria-haspopup="true" aria-expanded="false">⋯</button>
+            <div class="eb-menu eb-more-menu" role="menu" hidden></div>
           </span>
-          <span class="eb-sep"></span>
-          <button class="eb" data-act="clear"  title="Clear formatting">Tx</button>
-          <span class="eb-sep"></span>
-          <!-- Debug view: a read-only column with the Markdown the next
-               save writes. Hybrid-only; hidden outside hybrid mode and
-               below 1140 px (style.css, the hybrid debug pane section). -->
-          <button id="hybrid-debug-btn" class="eb" type="button" aria-pressed="false"
-                  aria-controls="hybrid-debug-pane" aria-label="Show the Markdown source"
-                  title="Show the Markdown source Save writes" hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="#nb-icon-split"/></svg></button>
           <span class="eb-actions">
-            <button id="preview-btn" class="eb" title="Render and return to preview">Preview</button>
+            <button id="preview-btn" class="eb" title="Render and return to preview"
+                    aria-label="Preview" aria-pressed="false"><svg class="icon" aria-hidden="true"
+                    focusable="false"><use href="#nb-icon-eye"/></svg></button>
             <button id="save-btn"    class="eb eb-primary" title="Save current file" hidden>Save</button>
             <button id="close-edit-btn" class="eb" title="Exit edit mode">Close</button>
           </span>

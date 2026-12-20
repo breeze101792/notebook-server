@@ -970,8 +970,9 @@ are one `window` listener and one on the host.
      scroll box rather than being clipped;
   10. scroll the panel until the open flyout's item leaves the panel — the flyout is hidden.
 
-**Out of scope.** The edit-bar Example → Mermaid flyout (`editbar.js:336-375`) is a
-left-click menu anchored with CSS containment; it keeps §5.1 Rule 1 only. Safe-area insets
+**Out of scope.** The edit-bar More → Examples / Table flyouts (`editbar.js`, see
+`docs/ui/edit-bar-density.md` §4.2) are left-click menus anchored with CSS containment; they
+keep §5.1 Rule 1 only, and Examples is a flat list (no nested Mermaid flyout). Safe-area insets
 (the phone notch) and pinch-zoom (`visualViewport`) are not modelled: the app's own chrome
 keeps phone menus clear of the notch, and the menu never coexists with a zoom gesture.
 `innerWidth/innerHeight` is the layout viewport; the desktop shell has no body scrollbar

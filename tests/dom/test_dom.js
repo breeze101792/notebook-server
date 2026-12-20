@@ -359,79 +359,96 @@ const html = `<!DOCTYPE html><html><head>
           <div id="tab-list" class="tab-list"></div>
         </div>
         <div id="edit-bar" class="edit-bar" hidden>
-          <button class="eb" data-act="undo">Undo</button>
-          <button class="eb" data-act="redo">Redo</button>
+          <button class="eb" data-act="undo"   title="Undo (Ctrl+Z)">↶</button>
+          <button class="eb" data-act="redo"   title="Redo (Ctrl+Y)">↷</button>
           <span class="eb-sep"></span>
-          <button class="eb" data-act="h1">H1</button>
-          <button class="eb" data-act="h2">H2</button>
-          <button class="eb" data-act="h3">H3</button>
-          <button class="eb" data-act="h4">H4</button>
-          <button class="eb" data-act="h5">H5</button>
-          <button class="eb" data-act="h6">H6</button>
+          <span class="eb-overflow eb-heading">
+            <button class="eb" data-act="heading-menu" title="Heading" aria-label="Heading"
+                    aria-haspopup="true" aria-expanded="false">H ▾</button>
+            <div class="eb-menu eb-heading-menu" role="menu" hidden>
+              <button class="eb" data-act="h1" title="Heading 1">H1</button>
+              <button class="eb" data-act="h2" title="Heading 2">H2</button>
+              <button class="eb" data-act="h3" title="Heading 3">H3</button>
+              <button class="eb" data-act="h4" title="Heading 4">H4</button>
+              <button class="eb" data-act="h5" title="Heading 5">H5</button>
+              <button class="eb" data-act="h6" title="Heading 6">H6</button>
+            </div>
+          </span>
           <span class="eb-sep"></span>
-          <button class="eb" data-act="bold">B</button>
-          <button class="eb" data-act="italic">I</button>
-          <button class="eb" data-act="strike">S</button>
-          <button class="eb" data-act="code">code</button>
+          <button class="eb" data-act="bold"   title="Bold (Ctrl+B)"><b>B</b></button>
+          <button class="eb" data-act="italic" title="Italic (Ctrl+I)"><i>I</i></button>
+          <button class="eb" data-act="strike" title="Strikethrough"><s>S</s></button>
+          <button class="eb" data-act="code"   title="Inline code"><code>&lt;/&gt;</code></button>
           <span class="eb-sep"></span>
-          <button class="eb" data-act="ul">UL</button>
-          <button class="eb" data-act="ol">OL</button>
-          <button class="eb" data-act="task">Task</button>
-          <button class="eb" data-act="quote">Q</button>
+          <button class="eb" data-act="ul"     title="Bulleted list" aria-label="Bulleted list">•</button>
+          <button class="eb" data-act="ol"     title="Numbered list" aria-label="Numbered list">1.</button>
+          <button class="eb" data-act="task"   title="Task list"><svg class="icon" aria-hidden="true" focusable="false"><use href="#nb-icon-task"/></svg></button>
+          <button class="eb" data-act="quote"  title="Quote">&gt;</button>
           <span class="eb-overflow eb-list">
-            <button class="eb eb-list-btn" data-act="list-menu">☰</button>
-            <div class="eb-menu eb-list-menu" hidden>
+            <button class="eb eb-list-btn" data-act="list-menu" title="List actions"
+                    aria-label="List actions" aria-haspopup="true" aria-expanded="false"><span class="eb-ov-ico"><svg class="icon" aria-hidden="true" focusable="false"><use href="#nb-icon-menu"/></svg></span><span class="eb-ov-lbl">List actions</span></button>
+            <div class="eb-menu eb-list-menu" role="menu" hidden>
               <button class="eb" data-act="list-move-up">Move item up</button>
               <button class="eb" data-act="list-move-down">Move item down</button>
             </div>
           </span>
           <span class="eb-sep"></span>
-          <button class="eb" data-act="link">Link</button>
-          <button class="eb" data-act="image">Img</button>
+          <button class="eb" data-act="link"   title="Link"><svg class="icon" aria-hidden="true" focusable="false"><use href="#nb-icon-link"/></svg></button>
+          <button class="eb" data-act="image"  title="Image"><svg class="icon" aria-hidden="true" focusable="false"><use href="#nb-icon-image"/></svg></button>
           <span class="eb-emoji-wrap">
-            <button class="eb eb-emoji-toggle" data-act="emoji">Emoji</button>
+            <button class="eb eb-emoji-toggle" data-act="emoji" title="Emoji" aria-haspopup="true" aria-expanded="false"><svg class="icon" aria-hidden="true" focusable="false"><use href="#nb-icon-smile"/></svg></button>
             <div class="eb-emoji-panel" hidden>
-              <input type="search" class="eb-emoji-search" placeholder="Search emoji">
-              <div class="eb-emoji-tabs"></div>
+              <input type="search" class="eb-emoji-search" placeholder="Search emoji" aria-label="Search emoji">
+              <div class="eb-emoji-tabs" role="tablist"></div>
               <div class="eb-emoji-grid"></div>
             </div>
           </span>
-          <button class="eb" data-act="codeblock">CB</button>
-          <span class="eb-overflow eb-example">
-            <button class="eb" data-act="example-menu">Examples ▾</button>
-            <div class="eb-menu eb-example-menu" hidden></div>
+          <span class="eb-sep"></span>
+          <span class="eb-extra">
+            <button class="eb" data-act="codeblock" title="Code block"><span class="eb-ov-ico">{}</span><span class="eb-ov-lbl">Code block</span></button>
+            <span class="eb-overflow eb-example">
+              <button class="eb" data-act="example-menu" title="Insert example block"
+                      aria-haspopup="true" aria-expanded="false">Examples ▾</button>
+              <div class="eb-menu eb-example-menu" role="menu" hidden></div>
+            </span>
+            <button class="eb" data-act="hr" title="Horizontal rule"><span class="eb-ov-ico">──</span><span class="eb-ov-lbl">Horizontal rule</span></button>
+            <span class="eb-overflow eb-table">
+              <button class="eb" data-act="table-menu" title="Table actions"
+                      aria-haspopup="true" aria-expanded="false"><span class="eb-ov-ico">▦</span><span class="eb-ov-lbl">Table</span></button>
+              <div class="eb-menu eb-table-menu" role="menu" hidden>
+                <button class="eb" data-act="table" title="Insert table">Insert table</button>
+                <button class="eb" data-act="table-row-up" title="Move row up">Move row up</button>
+                <button class="eb" data-act="table-row-down" title="Move row down">Move row down</button>
+                <button class="eb" data-act="table-col-left-move" title="Move column left">Move column left</button>
+                <button class="eb" data-act="table-col-right-move" title="Move column right">Move column right</button>
+                <button class="eb" data-act="table-col-align" title="Align column (cycle)">Align column (cycle)</button>
+                <button class="eb" data-act="table-row-above" title="Insert row above">Insert row above</button>
+                <button class="eb" data-act="table-row-below" title="Insert row below">Insert row below</button>
+                <button class="eb" data-act="table-row-delete" title="Delete row">Delete row</button>
+                <button class="eb" data-act="table-col-left" title="Insert column left">Insert column left</button>
+                <button class="eb" data-act="table-col-right" title="Insert column right">Insert column right</button>
+                <button class="eb" data-act="table-col-delete" title="Delete column">Delete column</button>
+                <button class="eb" data-act="table-header" title="Toggle header row">Toggle header row</button>
+                <button class="eb" data-act="table-delete" title="Delete table">Delete table</button>
+              </div>
+            </span>
+            <button class="eb" data-act="clear" title="Clear formatting"><span class="eb-ov-ico">Tx</span><span class="eb-ov-lbl">Clear formatting</span></button>
+            <button id="hybrid-debug-btn" class="eb" type="button" role="menuitemcheckbox"
+                    aria-checked="false" aria-controls="hybrid-debug-pane"
+                    title="Show the Markdown source Save writes" hidden><span class="eb-ov-ico"><svg class="icon" aria-hidden="true" focusable="false"><use href="#nb-icon-split"/></svg></span><span class="eb-ov-lbl">Markdown source</span></button>
           </span>
-          <button class="eb" data-act="hr">HR</button>
-          <span class="eb-sep"></span>
-          <span class="eb-overflow eb-table">
-            <button class="eb eb-table-btn" data-act="table-menu">▦</button>
-            <div class="eb-menu eb-table-menu" hidden>
-              <button class="eb" data-act="table">Insert table</button>
-              <button class="eb" data-act="table-row-up">Move row up</button>
-              <button class="eb" data-act="table-row-down">Move row down</button>
-              <button class="eb" data-act="table-col-left-move">Move column left</button>
-              <button class="eb" data-act="table-col-right-move">Move column right</button>
-              <button class="eb" data-act="table-col-align">Align column (cycle)</button>
-              <button class="eb" data-act="table-row-above">Insert row above</button>
-              <button class="eb" data-act="table-row-below">Insert row below</button>
-              <button class="eb" data-act="table-row-delete">Delete row</button>
-              <button class="eb" data-act="table-col-left">Insert column left</button>
-              <button class="eb" data-act="table-col-right">Insert column right</button>
-              <button class="eb" data-act="table-col-delete">Delete column</button>
-              <button class="eb" data-act="table-header">Toggle header row</button>
-              <button class="eb" data-act="table-delete">Delete table</button>
-            </div>
+          <span class="eb-sep" id="edit-bar-more-sep"></span>
+          <span class="eb-overflow eb-more">
+            <button class="eb" data-act="more-menu" title="More formatting" aria-label="More formatting"
+                    aria-haspopup="true" aria-expanded="false">⋯</button>
+            <div class="eb-menu eb-more-menu" role="menu" hidden></div>
           </span>
-          <span class="eb-sep"></span>
-          <button class="eb" data-act="clear">Clear</button>
-          <span class="eb-sep"></span>
-          <button id="hybrid-debug-btn" class="eb" type="button" aria-pressed="false"
-                  aria-controls="hybrid-debug-pane" aria-label="Show the Markdown source"
-                  title="Show the Markdown source Save writes" hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="#nb-icon-split"/></svg></button>
           <span class="eb-actions">
-            <button id="preview-btn" class="eb">Preview</button>
-            <button id="save-btn" class="eb eb-primary" hidden>Save</button>
-            <button id="close-edit-btn" class="eb">Close</button>
+            <button id="preview-btn" class="eb" title="Render and return to preview"
+                    aria-label="Preview" aria-pressed="false"><svg class="icon" aria-hidden="true"
+                    focusable="false"><use href="#nb-icon-eye"/></svg></button>
+            <button id="save-btn"    class="eb eb-primary" title="Save current file" hidden>Save</button>
+            <button id="close-edit-btn" class="eb" title="Exit edit mode">Close</button>
           </span>
         </div>
         <div id="edit-split" class="edit-split">
@@ -8288,9 +8305,10 @@ function typeKey(target, text, key) {
   check("edit bar shown while editing", !$("edit-bar").hidden);
   check("Preview button visible in edit mode", !$("preview-btn").hidden);
   check("Close button visible in edit mode", !$("close-edit-btn").hidden);
-  check("Preview button label is 'Preview' when split is on",
-    $("preview-btn").textContent === "Preview",
-    "got: " + JSON.stringify($("preview-btn").textContent));
+  check("Preview button is named 'Preview' and pressed when split is on",
+    $("preview-btn").getAttribute("aria-label") === "Preview" &&
+    $("preview-btn").getAttribute("aria-pressed") === "true",
+    "got: " + JSON.stringify($("preview-btn").getAttribute("aria-pressed")));
   check("Preview button has .editing when split is on (color = on)",
     $("preview-btn").classList.contains("editing"));
   check("Save button hidden when clean", $("save-btn").hidden);
@@ -8324,9 +8342,10 @@ function typeKey(target, text, key) {
   check("Preview keeps editor open", !cmIsHidden());
   check("split class removed when preview hidden",
     !$("edit-split").classList.contains("split"));
-  check("Preview button label stays 'Preview' when split is off (only color changes)",
-    $("preview-btn").textContent === "Preview",
-    "got: " + JSON.stringify($("preview-btn").textContent));
+  check("Preview button stays named 'Preview' and unpressed when split is off",
+    $("preview-btn").getAttribute("aria-label") === "Preview" &&
+    $("preview-btn").getAttribute("aria-pressed") === "false",
+    "got: " + JSON.stringify($("preview-btn").getAttribute("aria-pressed")));
   check("Preview button loses .editing when split is off (color = off)",
     !$("preview-btn").classList.contains("editing"));
   // Preview again toggles it back on.
@@ -8417,10 +8436,60 @@ function typeKey(target, text, key) {
   // structural ones.
   const barButtons = window.document.querySelectorAll("#edit-bar .eb[data-act]");
   check("edit bar: at least 18 buttons present", barButtons.length >= 18, "got " + barButtons.length);
-  check("edit bar: no More overflow button or menu",
-    !window.document.querySelector('#edit-bar [data-act="more"]') &&
-    !window.document.querySelector("#edit-bar .eb-overflow-btn") &&
-    !window.document.querySelector("#edit-bar .eb-menu:not(.eb-table-menu):not(.eb-list-menu):not(.eb-example-menu):not(.eb-submenu-menu)"));
+  check("edit bar: Heading and More menus are present",
+    !!window.document.querySelector('#edit-bar [data-act="heading-menu"]') &&
+    !!window.document.querySelector("#edit-bar .eb-heading-menu") &&
+    !!window.document.querySelector('#edit-bar [data-act="more-menu"]') &&
+    !!window.document.querySelector("#edit-bar .eb-more-menu"));
+  {
+    const headingBtn = window.document.querySelector('#edit-bar [data-act="heading-menu"]');
+    const headingMenu = window.document.querySelector("#edit-bar .eb-heading-menu");
+    headingBtn.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+    check("edit bar: Heading opens, sets aria-expanded and focuses H1",
+      !headingMenu.hidden && headingBtn.getAttribute("aria-expanded") === "true" &&
+      window.document.activeElement &&
+      window.document.activeElement.dataset.act === "h1",
+      "focus=" + (window.document.activeElement && window.document.activeElement.dataset.act));
+    headingMenu.dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    check("edit bar: ArrowDown walks the Heading rows",
+      window.document.activeElement &&
+      window.document.activeElement.dataset.act === "h2",
+      "focus=" + (window.document.activeElement && window.document.activeElement.dataset.act));
+    headingMenu.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    check("edit bar: Esc closes Heading and returns focus to its trigger",
+      headingMenu.hidden && headingBtn.getAttribute("aria-expanded") === "false" &&
+      window.document.activeElement === headingBtn);
+    const listBtn = window.document.querySelector('#edit-bar [data-act="list-menu"]');
+    const listMenu = window.document.querySelector("#edit-bar .eb-list-menu");
+    const exRow = window.document.querySelector('#edit-bar [data-act="example-menu"]');
+    const exMenu2 = window.document.querySelector("#edit-bar .eb-example-menu");
+    cmSetValue("- a\n- b"); cmSetSel(0, 3);
+    listBtn.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+    check("edit bar: list menu opens, sets aria-expanded and focuses a row",
+      !listMenu.hidden && listBtn.getAttribute("aria-expanded") === "true" &&
+      window.document.activeElement &&
+      window.document.activeElement.closest(".eb-menu") === listMenu,
+      "focus=" + (window.document.activeElement && window.document.activeElement.textContent.trim()));
+    check("edit bar: menu roles and the debug menuitemcheckbox are set",
+      listMenu.getAttribute("role") === "menu" &&
+      listMenu.querySelector("button").getAttribute("role") === "menuitem" &&
+      window.document.querySelector("#hybrid-debug-btn").getAttribute("role") === "menuitemcheckbox" &&
+      window.document.querySelector("#hybrid-debug-btn").getAttribute("aria-checked") === "false");
+    listMenu.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    check("edit bar: Esc closes the list menu and returns focus to its trigger",
+      listMenu.hidden && listBtn.getAttribute("aria-expanded") === "false" &&
+      window.document.activeElement === listBtn);
+    exRow.focus();
+    exRow.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+    check("edit bar: inline Examples opens its flyout and focuses the first row",
+      !exMenu2.hidden && exRow.getAttribute("aria-expanded") === "true" &&
+      window.document.activeElement &&
+      window.document.activeElement.dataset.example === "Flowchart",
+      "focus=" + (window.document.activeElement && window.document.activeElement.textContent.trim()));
+    exMenu2.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    check("edit bar: Esc in the flyout closes it and returns focus to the row",
+      exMenu2.hidden && window.document.activeElement === exRow);
+  }
   // Selection-wrap: select "hello", click Bold -> **hello**.
   cmSetValue("hello world"); cmSetSel(0, 5);
   window.document.querySelector('#edit-bar .eb[data-act="bold"]').dispatchEvent(new window.Event("click", { bubbles: true }));
@@ -8530,21 +8599,17 @@ function typeKey(target, text, key) {
   check("edit bar: codeblock wraps in fences",
     /```\nprint\(1\)\n```/.test(cmGetValue()),
     "got: " + cmGetValue());
-  // Examples dropdown: built from the shared blocks registry; a language
-  // with several examples (Mermaid) becomes a nested flyout. Picking one
-  // inserts its fenced source.
+  // Examples flyout: built from the shared blocks registry and flattened.
   {
     const barEl = $("edit-bar");
     const exMenu = barEl.querySelector(".eb-example-menu");
     const exToggle = barEl.querySelector('[data-act="example-menu"]');
     const exItems = exMenu
       ? Array.from(exMenu.querySelectorAll('button[data-act="example-block"]')) : [];
-    const mermaidBtn = exMenu && exMenu.querySelector('[data-act="example-submenu"]');
-    const mermaidFly = mermaidBtn &&
-      mermaidBtn.parentElement.querySelector(".eb-submenu-menu");
     check("edit bar: example menu lists every code-block extension",
       exItems.length === 13 &&
-      exMenu.querySelectorAll(".eb-submenu-menu button").length === 8 &&
+      exMenu.querySelectorAll(".eb-submenu-menu").length === 0 &&
+      exMenu.querySelectorAll('[data-act="example-submenu"]').length === 0 &&
       exItems.some(b => b.dataset.example === "Gantt schedule") &&
       exItems.some(b => b.dataset.example === "WaveDrom timing") &&
       exItems.some(b => b.dataset.example === "Math (KaTeX)") &&
@@ -8552,35 +8617,27 @@ function typeKey(target, text, key) {
       exItems.some(b => b.dataset.example === "HTML preview") &&
       exItems.some(b => b.dataset.example === "SVG drawing"),
       "count=" + exItems.length);
-    check("edit bar: Mermaid examples live in one submenu",
-      !!mermaidBtn && mermaidBtn.textContent.trim() === "Mermaid" &&
-      !!mermaidFly && mermaidFly.querySelectorAll("button").length === 8,
-      "submenu=" + (mermaidFly ? mermaidFly.querySelectorAll("button").length : "none"));
+    const mermaidRows = exItems.filter(b =>
+      ["Flowchart", "Sequence", "Pie", "State", "Class", "ER",
+        "Gantt schedule", "Timeline"].indexOf(b.dataset.example) !== -1);
+    check("edit bar: Mermaid charts are flat rows in the example flyout",
+      mermaidRows.length === 8, "mermaid=" + mermaidRows.length);
     cmSetValue(""); cmSetSel(0, 0);
     exToggle.dispatchEvent(new window.Event("click", { bubbles: true }));
     await tick(10);
-    check("edit bar: example toggle opens the menu", !exMenu.hidden);
-    mermaidBtn.dispatchEvent(new window.Event("click", { bubbles: true }));
-    await tick(10);
-    check("edit bar: Mermaid submenu opens after a click", !mermaidFly.hidden);
-    const mmBtn = Array.from(mermaidFly.querySelectorAll("button"))
-      .find(b => b.dataset.example === "Flowchart");
-    mmBtn.dispatchEvent(new window.Event("click", { bubbles: true }));
+    check("edit bar: Examples trigger opens the flyout",
+      !exMenu.hidden && exToggle.getAttribute("aria-expanded") === "true");
+    const flowBtn = exItems.find(b => b.dataset.example === "Flowchart");
+    flowBtn.dispatchEvent(new window.Event("click", { bubbles: true }));
     await tick(10);
     check("edit bar: example inserts a fenced mermaid block",
       /```mermaid\nflowchart LR/.test(cmGetValue()),
       "got: " + JSON.stringify(cmGetValue()));
     check("edit bar: example menu closes after choosing", exMenu.hidden);
-    check("edit bar: nested Mermaid submenu closes with it", mermaidFly.hidden);
-    // A second mermaid entry must insert its own source: the six charts
-    // share one fence, so the item's label is the lookup key.
     cmSetValue(""); cmSetSel(0, 0);
     exToggle.dispatchEvent(new window.Event("click", { bubbles: true }));
     await tick(10);
-    mermaidBtn.dispatchEvent(new window.Event("click", { bubbles: true }));
-    await tick(10);
-    const pieBtn = Array.from(mermaidFly.querySelectorAll("button"))
-      .find(b => b.dataset.example === "Pie");
+    const pieBtn = exItems.find(b => b.dataset.example === "Pie");
     pieBtn.dispatchEvent(new window.Event("click", { bubbles: true }));
     await tick(10);
     check("edit bar: the Mermaid pie example inserts pie source",
@@ -8647,10 +8704,8 @@ function typeKey(target, text, key) {
     /\| Column 1 \| Column 2 \|/.test(cmGetValue()) &&
     /\| --- \| --- \|/.test(cmGetValue()),
     "got: " + cmGetValue());
-  // Change 1: "Insert table" moved out of the ⋯ overflow menu into the
-  // ▦ table-actions menu as its first item. The button still routes by
-  // data-act, so a click inserts a table regardless of which menu holds
-  // it (and regardless of whether that menu is open).
+  // The Table flyout lives inside the ⋯ More menu; its first item is still
+  // data-act=table and routes by data-act.
   {
     const bar = $("edit-bar");
     const tableMenu = bar.querySelector(".eb-table-menu");
@@ -8659,24 +8714,22 @@ function typeKey(target, text, key) {
       tableMenu.firstElementChild.getAttribute("data-act") === "table",
       tableMenu ? (tableMenu.firstElementChild
         ? tableMenu.firstElementChild.getAttribute("data-act") : "empty") : "no table menu");
-    // The ⋯ More menu is gone; the ▦ table and ☰ list menus are the only
-    // menus left under the bar.
-    check("edit bar: only the table, list, and example menus remain",
-      !bar.querySelector(".eb-menu:not(.eb-table-menu):not(.eb-list-menu):not(.eb-example-menu):not(.eb-submenu-menu)") &&
-      !bar.querySelector('[data-act="more"]') &&
-      !!bar.querySelector(".eb-list-menu"),
+    check("edit bar: Table, Examples and List menus exist (inline or overflow)",
+      !!bar.querySelector(".eb-table-menu") &&
+      !!bar.querySelector(".eb-example-menu") &&
+      !!bar.querySelector(".eb-list-menu") &&
+      !!bar.querySelector('[data-act="list-menu"]'),
       "menus=" + bar.querySelectorAll(".eb-menu").length);
-    // index.html must carry the same layout the fixture mirrors.
     const idxHtml = read("templates/index.html");
     const tmHtml = idxHtml.match(/<div class="eb-menu eb-table-menu"[^>]*>([\s\S]*?)<\/div>/);
     const tmFirst = tmHtml && tmHtml[1].match(/<button class="eb" data-act="([^"]+)"/);
     check("index.html: .eb-table-menu's first item is data-act=table",
       !!tmFirst && tmFirst[1] === "table",
       tmFirst ? tmFirst[1] : "no table menu match");
-    check("index.html: the ⋯ More menu is gone",
-      idxHtml.indexOf('<div class="eb-menu" hidden>') === -1 &&
-      idxHtml.indexOf('data-act="more"') === -1,
-      "index.html still has a plain .eb-menu or a more button");
+    check("index.html: the More menu carries Heading and More triggers",
+      idxHtml.indexOf('data-act="more-menu"') !== -1 &&
+      idxHtml.indexOf('data-act="heading-menu"') !== -1 &&
+      idxHtml.indexOf("eb-more-menu") !== -1);
   }
   // The four formerly-overflow controls are direct bar buttons now.
   cmSetValue("fmt"); cmSetSel(0, 3);
@@ -8799,14 +8852,13 @@ function typeKey(target, text, key) {
       cmGetValue() === beforeCancelImage);
     window.prompt = () => promptValue;
 
-    // List menu: move entries enable only on a list line and reorder the
+    // List menu: Move item rows enable only on a list line and reorder the
     // caret item with its nested subtree.
     const listMenu = $("edit-bar").querySelector(".eb-list-menu");
-    cmSetValue("- a\n- b\n- c"); setCursorIn("b", 0);
-    listMenu.hidden = true;
-    clickEbAction("list-menu"); await tick(10);
     const moveUp = listMenu.querySelector('[data-act="list-move-up"]');
     const moveDown = listMenu.querySelector('[data-act="list-move-down"]');
+    cmSetValue("- a\n- b\n- c"); setCursorIn("b", 0);
+    clickEbAction("list-menu"); await tick(10);
     check("edit bar list: menu opens with both move entries enabled on a list line",
       !listMenu.hidden && !moveUp.disabled && !moveDown.disabled,
       "hidden=" + listMenu.hidden + " up=" + moveUp.disabled + " down=" + moveDown.disabled);
@@ -8822,13 +8874,15 @@ function typeKey(target, text, key) {
     check("edit bar list: move down reorders the item", cmGetValue() === "- a\n- c\n- b",
       "got: " + JSON.stringify(cmGetValue()));
     cmSetValue("plain"); cmSetSel(0, 5);
-    listMenu.hidden = true;
     clickEbAction("list-menu"); await tick(10);
     check("edit bar list: move entries are disabled off a list line",
       !listMenu.hidden && moveUp.disabled && moveDown.disabled &&
       moveUp.getAttribute("aria-disabled") === "true",
       "up=" + moveUp.disabled + " aria=" + moveUp.getAttribute("aria-disabled"));
-    listMenu.hidden = true;
+    $("edit-bar").querySelector('[data-act="bold"]')
+      .dispatchEvent(new window.Event("click", { bubbles: true }));
+    await tick(10);
+    check("edit bar: another bar control closes the open menu", listMenu.hidden);
 
     // Source-mode table helpers plus the table actions driven through the
     // real edit-bar path. Regression coverage for three defects:
@@ -9041,18 +9095,21 @@ function typeKey(target, text, key) {
     window.NB.editbar.show("source");
     vimStub = false;
     const tableMenu = bar.querySelector(".eb-table-menu");
-    const listMenu = bar.querySelector(".eb-list-menu");
+    const headingMenu = bar.querySelector(".eb-heading-menu");
+    const moreMenu = bar.querySelector(".eb-more-menu");
     const emojiPanel = bar.querySelector(".eb-emoji-panel");
     tableMenu.hidden = false;
-    listMenu.hidden = false;
+    headingMenu.hidden = false;
+    moreMenu.hidden = false;
     emojiPanel.hidden = false;
     window.NB.editbar.hide();
     check("editbar vim: hide() hides the bar", bar.hidden === true,
       "hidden=" + bar.hidden);
-    check("editbar vim: hide() closes the ▦ table menu",
+    check("editbar vim: hide() closes the Heading and More menus",
+      headingMenu.hidden === true && moreMenu.hidden === true,
+      "heading=" + headingMenu.hidden + " more=" + moreMenu.hidden);
+    check("editbar vim: hide() closes the table flyout",
       tableMenu.hidden === true, "hidden=" + tableMenu.hidden);
-    check("editbar vim: hide() closes the ☰ list menu",
-      listMenu.hidden === true, "hidden=" + listMenu.hidden);
     check("editbar vim: hide() closes the emoji panel",
       emojiPanel.hidden === true, "hidden=" + emojiPanel.hidden);
 
@@ -9137,8 +9194,9 @@ function typeKey(target, text, key) {
       const src = $("hybrid-debug-source");
       const split = $("edit-split");
       check("debug pane: button visible in hybrid", !dbgBtn.hidden);
-      check("debug pane: button initially unpressed",
-        dbgBtn.getAttribute("aria-pressed") === "false");
+      check("debug pane: row initially unchecked",
+        dbgBtn.getAttribute("aria-checked") === "false" &&
+        dbgBtn.getAttribute("role") === "menuitemcheckbox");
       check("debug pane: pane hidden initially", pane.hidden);
       check("debug pane: pane is outside the serialized root", !vc.contains(pane));
 
@@ -9146,8 +9204,8 @@ function typeKey(target, text, key) {
       dbgBtn.dispatchEvent(new window.Event("click", { bubbles: true }));
       await tick(20);
       check("debug pane: opens on click", pane.hidden === false);
-      check("debug pane: button pressed after open",
-        dbgBtn.getAttribute("aria-pressed") === "true");
+      check("debug pane: row checked after open",
+        dbgBtn.getAttribute("aria-checked") === "true");
       check("debug pane: split class on #edit-split",
         split.classList.contains("hybrid-debug"));
       check("debug pane: page stays editable",
@@ -9200,8 +9258,8 @@ function typeKey(target, text, key) {
       check("debug pane: split class removed",
         !split.classList.contains("hybrid-debug"));
       check("debug pane: text cleared on close", src.textContent === "");
-      check("debug pane: button unpressed after close",
-        dbgBtn.getAttribute("aria-pressed") === "false");
+      check("debug pane: row unchecked after close",
+        dbgBtn.getAttribute("aria-checked") === "false");
     }
 
     // domToMarkdown should produce valid markdown from the rendered content.
@@ -11775,16 +11833,13 @@ function typeKey(target, text, key) {
       check("hybrid insert: edit bar example menu closes after choosing",
         exMenu.hidden);
 
-      // Same bar, submenu path: the six mermaid examples share a fence,
-      // so the chosen label must select the right source.
+      // Same flyout, flat: the Mermaid charts are rows in the Examples
+      // list, so the chosen label selects the right source.
       exToggle.dispatchEvent(new window.Event("click", { bubbles: true }));
       await tick(10);
-      const mmToggle = exMenu.querySelector('[data-act="example-submenu"]');
-      const mmFly = mmToggle && mmToggle.parentElement.querySelector(".eb-submenu-menu");
-      mmToggle.dispatchEvent(new window.Event("click", { bubbles: true }));
-      await tick(10);
-      check("hybrid insert: edit bar Mermaid submenu opens", !!mmFly && !mmFly.hidden);
-      const pieBtn = mmFly && Array.from(mmFly.querySelectorAll("button"))
+      check("hybrid insert: edit bar example flyout opens",
+        !exMenu.hidden && exMenu.querySelectorAll(".eb-submenu-menu").length === 0);
+      const pieBtn = Array.from(exMenu.querySelectorAll("button"))
         .find(b => b.dataset.example === "Pie");
       const beforeM = vc.querySelectorAll(".mermaid-container").length;
       if (pieBtn) {
@@ -23445,12 +23500,17 @@ function typeKey(target, text, key) {
     const ul = vc.querySelector("ul");
     const items = () => Array.from(ul.querySelectorAll(":scope > li"))
       .map((li) => li.textContent);
+    const listMenuH = $("edit-bar").querySelector(".eb-list-menu");
+    const openListMenu = () => {
+      const b = $("edit-bar").querySelector('[data-act="list-menu"]');
+      b.dispatchEvent(new window.Event("mousedown", { bubbles: true }));
+      b.dispatchEvent(new window.Event("click", { bubbles: true }));
+    };
     caretIn(ul.children[1]);
-    clickAct("list-menu");
+    openListMenu();
     await tick(10);
-    let listMenu = $("edit-bar").querySelector(".eb-list-menu");
-    let upBtn = listMenu.querySelector('[data-act="list-move-up"]');
-    let downBtn = listMenu.querySelector('[data-act="list-move-down"]');
+    let upBtn = listMenuH.querySelector('[data-act="list-move-up"]');
+    let downBtn = listMenuH.querySelector('[data-act="list-move-down"]');
     check("hybrid edit bar list: move entries enable on a list item",
       !upBtn.disabled && !downBtn.disabled);
     upBtn.dispatchEvent(new window.Event("click", { bubbles: true }));
@@ -23459,10 +23519,9 @@ function typeKey(target, text, key) {
       JSON.stringify(items()) === JSON.stringify(["two", "one", "three"]),
       JSON.stringify(items()));
     caretIn(ul.children[0]);
-    clickAct("list-menu");
+    openListMenu();
     await tick(10);
-    listMenu = $("edit-bar").querySelector(".eb-list-menu");
-    downBtn = listMenu.querySelector('[data-act="list-move-down"]');
+    downBtn = listMenuH.querySelector('[data-act="list-move-down"]');
     downBtn.dispatchEvent(new window.Event("click", { bubbles: true }));
     await tick(10);
     check("hybrid edit bar list: Move item down reorders the list",
@@ -23470,13 +23529,12 @@ function typeKey(target, text, key) {
       JSON.stringify(items()));
     vc.innerHTML = "<p>plain paragraph</p>";
     caretIn(vc.querySelector("p").firstChild);
-    clickAct("list-menu");
+    openListMenu();
     await tick(10);
-    listMenu = $("edit-bar").querySelector(".eb-list-menu");
-    upBtn = listMenu.querySelector('[data-act="list-move-up"]');
+    upBtn = listMenuH.querySelector('[data-act="list-move-up"]');
     check("hybrid edit bar list: move entries are disabled off a list",
       upBtn.disabled && upBtn.getAttribute("aria-disabled") === "true");
-    listMenu.hidden = true;
+    listMenuH.hidden = true;
 
     // --- context menu Copy / Paste / Paste without formatting -------
     {

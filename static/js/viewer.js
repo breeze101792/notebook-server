@@ -557,6 +557,7 @@
     }
     if (inEdit) {
       saveBtn.hidden = !viewer.isDirty(active);
+      if (NB.editbar && NB.editbar.reflow) NB.editbar.reflow();
       closeEditBtn.classList.toggle("unsaved", viewer.isDirty(active));
       topbar.classList.add("editing");
     } else {
@@ -960,6 +961,7 @@
     viewerEl.hidden = !showPreview;
     if (welcomeEl) welcomeEl.hidden = true;
     previewBtn.classList.toggle("editing", showPreview);
+    previewBtn.setAttribute("aria-pressed", String(showPreview));
     if (showPreview) {
       editSplit.classList.add("split");
       render(NB.cmEditor.getValue());
@@ -1619,6 +1621,7 @@
   previewBtn.addEventListener("click", () => {
     showPreview = !showPreview;
     previewBtn.classList.toggle("editing", showPreview);
+    previewBtn.setAttribute("aria-pressed", String(showPreview));
     const scroller = NB.cmEditor.scrollDOM();
     if (showPreview) {
       viewerEl.hidden = false;

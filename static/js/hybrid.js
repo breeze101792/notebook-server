@@ -7440,9 +7440,9 @@
     "bold", "italic", "strike", "code",
     "h1", "h2", "h3", "h4", "h5", "h6",
     "ul", "ol", "quote", "link", "image",
-    "codeblock", "example-menu", "example-block", "hr", "table", "task",
-    "list-menu", "list-move-up", "list-move-down",
-    "table-menu", "table-row-up", "table-row-down",
+    "codeblock", "example-block", "hr", "table", "task",
+    "list-move-up", "list-move-down",
+    "table-row-up", "table-row-down",
     "table-col-left-move", "table-col-right-move", "table-col-align",
     "table-row-above", "table-row-below", "table-row-delete",
     "table-col-left", "table-col-right", "table-col-delete",
@@ -7560,33 +7560,12 @@
         onContentChange();
         break;
       }
-      case "example-menu": {
-        // Opening the dropdown moves focus to its toggle, so capture the
-        // caret now for the item click that follows (same reason the
-        // emoji toggle records its range first).
-        const s = window.getSelection();
-        savedRange = (s && s.rangeCount && viewerContentEl.contains(s.anchorNode))
-          ? s.getRangeAt(0).cloneRange() : null;
-        const menu = document.querySelector(".eb-example-menu");
-        if (menu) {
-          menu.hidden = !menu.hidden;
-          if (menu.hidden) {
-            menu.querySelectorAll(".eb-submenu-menu").forEach((m) => { m.hidden = true; });
-          }
-        }
-        break;
-      }
       case "example-block": {
         // The edit bar's items carry the exact example label in
         // data-example; several mermaid examples share one fence.
         const examples = (NB.blocks && NB.blocks.examples) ? NB.blocks.examples() : [];
         const ex = examples.find((item) => item.label === btn.dataset.example);
         if (ex) insertExampleBlock(ex.lang, ex.source);
-        const menu = document.querySelector(".eb-example-menu");
-        if (menu) {
-          menu.hidden = true;
-          menu.querySelectorAll(".eb-submenu-menu").forEach((m) => { m.hidden = true; });
-        }
         break;
       }
       case "hr": {
@@ -7600,27 +7579,6 @@
           '<tbody><tr><td>cell</td><td>cell</td></tr></tbody></table>';
         document.execCommand("insertHTML", false, html);
         onContentChange();
-        break;
-      }
-      case "table-menu": {
-        const menu = document.querySelector(".eb-table-menu");
-        if (menu) menu.hidden = !menu.hidden;
-        break;
-      }
-      case "list-menu": {
-        const menu = document.querySelector(".eb-list-menu");
-        if (menu) {
-          const ctx = caretListItem();
-          menu.hidden = !menu.hidden;
-          if (!menu.hidden) {
-            const inList = !!(ctx && ctx.li);
-            menu.querySelectorAll("button[data-act^='list-move']")
-              .forEach((b) => {
-                b.disabled = !inList;
-                b.setAttribute("aria-disabled", String(!inList));
-              });
-          }
-        }
         break;
       }
       case "list-move-up":
@@ -7688,6 +7646,12 @@
       case "redo": redo(); break;
       case "clear": clearFormatting(); break;
       // Save / Close / Preview are handled by their own listeners.
+    }
+    /* A bar-menu row took focus when the menu opened; hand it back to the
+     * page with the saved caret so typing continues in the note. */
+    if (!viewerContentEl.contains(document.activeElement)) {
+      ensureEditorSelection();
+      viewerContentEl.focus({ preventScroll: true });
     }
   }
 
@@ -8970,7 +8934,7 @@
       debugFrame = 0;
     }
     if (debugBtn) {
-      debugBtn.setAttribute("aria-pressed", debugOpen ? "true" : "false");
+      debugBtn.setAttribute("aria-checked", debugOpen ? "true" : "false");
     }
     // Closing while the pane has focus would drop focus to <body> (the
     // bar's mousedown preventDefault keeps it on the pane). Hand it back
@@ -9003,6 +8967,11 @@
     if (!active) return;
     if (e) { e.stopPropagation(); e.preventDefault(); }
     setDebugPane(!debugOpen);
+    /* The toggle lives in a menu row; return focus to the editor surface. */
+    const actEl = document.activeElement;
+    if (actEl && actEl.closest && actEl.closest("#edit-bar")) {
+      viewerContentEl.focus({ preventScroll: true });
+    }
   }
 
   /* --- public API ------------------------------------------------- */
@@ -9072,6 +9041,7 @@
     const previewBtn = document.getElementById("preview-btn");
     if (previewBtn) previewBtn.hidden = true;
     if (debugBtn) debugBtn.hidden = false;
+    if (NB.editbar && NB.editbar.reflow) NB.editbar.reflow();
     if (closeEditBtn) {
       closeEditBtn.hidden = false;
       // The phone has no keyboard shortcut and icons alone are ambiguous;
@@ -9086,6 +9056,7 @@
       // the way. The phone toolbar has room and no keyboard shortcut, so
       // the explicit Save stays visible next to Done.
       saveBtn.hidden = !isPhoneMode();
+      if (NB.editbar && NB.editbar.reflow) NB.editbar.reflow();
       saveBtn.innerHTML = '<svg class="icon" aria-hidden="true" focusable="false"><use href="#' + HYBRID_SAVE_ICON + '"/></svg>';
       saveBtn.title = "Save current file";
       saveBtn.setAttribute("aria-label", "Save current file");
@@ -11847,6 +11818,7 @@
     save,
     isActive,
     isDirty,
+    isCaretInList: () => { const c = caretListItem(); return !!(c && c.li); },
     // True while the note is receiving text the keyboard did not type (an
     // iOS dictation stream or an IME composition). Read-only: the list
     // overlay uses it to stay off the DOM while a dictation stream runs.
