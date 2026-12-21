@@ -9265,7 +9265,11 @@ body[data-theme="light"] #dw-designer-overlay {
 #mobile-capture,
 #mobile-more { display: none; }
 #side-panel .tree-more,
-:where(#aux-panel) .tree-more { display: none; }
+:where(#aux-panel) .tree-more,
+.tree-new-row,
+.bookmark-more,
+.tabs-view-more,
+.session-card-more { display: none; }
 #mobile-home[hidden] { display: none; }
 #mobile-loading { display: none; }
 
@@ -9669,7 +9673,62 @@ body[data-theme="light"] #dw-designer-overlay {
     cursor: pointer;
   }
   #side-panel .tree-more:active { background: var(--bg-elev); color: var(--fg); }
-  #bookmarks-view .bookmarks-add { display: none; }
+  /* Phone row menus (mobile-row-menus.md §2-§4). */
+  .tree-new-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: var(--m-hit);
+    width: 100%;
+    margin-top: 4px;
+    padding: 0 12px;
+    border: 0;
+    border-top: 1px solid var(--border);
+    background: none;
+    color: var(--fg-muted);
+    font: inherit;
+    font-size: var(--text-body);
+    text-align: left;
+    cursor: pointer;
+  }
+  .bookmark-more,
+  .tabs-view-more,
+  .session-card-more {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--m-hit);
+    height: var(--m-hit);
+    flex: 0 0 var(--m-hit);
+    margin-left: auto;
+    padding: 0;
+    background: none;
+    border: 0;
+    border-radius: 8px;
+    color: var(--fg-muted);
+    font-size: var(--text-lg);
+    cursor: pointer;
+  }
+  .bookmark-more:active,
+  .tabs-view-more:active,
+  .session-card-more:active { background: var(--bg-elev); color: var(--fg); }
+  body > #nb-menu {
+    width: min(280px, calc(100vw - 16px));
+    padding: 4px 0;
+    border-radius: 10px;
+  }
+  body > #nb-menu button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: var(--m-hit);
+    padding: 0 12px;
+    border-radius: 0;
+    font-size: var(--text-body);
+  }
+  body > #nb-menu hr { margin: 4px 0; }
+  body > #nb-menu button.menu-back { color: var(--fg-muted); font-size: var(--text-ui-lg); }
+  body > #nb-menu button .menu-chevron { margin-left: auto; color: var(--fg-muted); font-size: var(--text-ui-lg); }
   .bookmark-row,
   .recent-row { min-height: var(--m-hit); padding: 0 8px; }
   .bookmark-row:hover,

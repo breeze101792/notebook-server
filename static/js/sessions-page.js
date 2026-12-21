@@ -181,6 +181,10 @@
    * load. The anatomy is the graph page's: a 47 px header, the scroller, a
    * footer; the header carries the page title, the summary and the selection
    * chip. */
+  function isPhone() {
+    return !!(window.NB && NB.mobile && NB.mobile.isOn && NB.mobile.isOn());
+  }
+
   function buildView() {
     pageEl.textContent = "";
 
@@ -389,6 +393,21 @@
     row.appendChild(label);
     row.appendChild(buildState(dirty, conflict));
     wrap.appendChild(row);
+    if (isPhone()) {
+      const more = document.createElement("button");
+      more.type = "button";
+      more.className = "session-card-more";
+      more.textContent = "\u22EF";
+      more.title = name + " actions";
+      more.setAttribute("aria-label", name + " actions");
+      more.addEventListener("click", (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        const rect = more.getBoundingClientRect();
+        openRowMenu(sessionId, path, rect.right, rect.bottom + 4, wrap);
+      });
+      wrap.appendChild(more);
+    }
     return wrap;
   }
 

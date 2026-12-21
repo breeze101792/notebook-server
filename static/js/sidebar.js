@@ -102,13 +102,15 @@
     if (!tree.length) {
       const empty = document.createElement("div");
       empty.className = "tree-empty";
-      empty.textContent = "No files yet. Right-click here to create one.";
+      empty.textContent = isPhone() ? "No files yet." : "No files yet. Right-click here to create one.";
       treeEl.appendChild(empty);
+      treeEl.appendChild(buildNewRow());
       return;
     }
     tree.forEach((node, i) => {
       treeEl.appendChild(renderNode(node, i === tree.length - 1, [], true));
     });
+    treeEl.appendChild(buildNewRow());
   }
 
   /* Build the leading "tree-command" guide for a row: one 18px cell per
@@ -693,7 +695,19 @@
     });
     pin.addEventListener("mousedown", (e) => e.stopPropagation());
     pin.addEventListener("dragstart", (e) => e.preventDefault());
-    row.append(icon, name, pin);
+    const more = document.createElement("button");
+    more.type = "button";
+    more.className = "tree-more";
+    more.textContent = "\u22EF";
+    more.title = baseName(path) + " actions";
+    more.setAttribute("aria-label", baseName(path) + " actions");
+    more.addEventListener("click", (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      openPinRowMenu(more, path, { path: path, type: "dir", name: baseName(path) }, scope);
+    });
+    more.addEventListener("mousedown", (e) => e.stopPropagation());
+    row.append(icon, name, pin, more);
     row.addEventListener("click", () => togglePinExpand(path));
     row.addEventListener("keydown", (e) => {
       if (e.key === "Enter" || e.key === " ") {
@@ -772,6 +786,20 @@
         }
       });
     }
+    const more = document.createElement("button");
+    more.type = "button";
+    more.className = "tree-more";
+    more.textContent = "\u22EF";
+    more.title = node.name + " actions";
+    more.setAttribute("aria-label", node.name + " actions");
+    more.addEventListener("click", (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      openPinRowMenu(more, node.path, node, scope);
+    });
+    more.addEventListener("mousedown", (e) => e.stopPropagation());
+    more.addEventListener("dragstart", (e) => e.preventDefault());
+    row.appendChild(more);
     row.addEventListener("contextmenu", (e) => {
       e.preventDefault();
       if (isPhone()) return;
@@ -793,9 +821,9 @@
   /* A pinned row's context menu groups the pin-specific actions together at
    * the top (expand/collapse, collapse all, unpin), then shows the SAME menu
    * the file browser shows for a folder row minus its redundant pin toggle. */
-  function openPinMenu(e, path, scope) {
+  function pinMenuItems(path) {
     const node = findNode(treeCache, path) || { path, type: "dir", name: baseName(path) };
-    const items = [
+    return [
       {
         label: pinExpanded.has(path) ? "Collapse" : "Expand",
         handler: () => togglePinExpand(path),
@@ -804,10 +832,22 @@
       { label: "Unpin folder", handler: () => togglePin(path) },
       { separator: true },
     ].concat(treeFolderMenuItems(node, { skipPin: true }));
+  }
+
+  function openPinMenu(e, path, scope) {
     NB.menu.open({
       owner: "sidebar", x: e.clientX, y: e.clientY, scope: scope || sidebarEl,
-      items, focusFirst: true,
+      items: pinMenuItems(path), focusFirst: true,
     });
+  }
+
+  /* Phone row menu for a pinned root or descendant row (sidebar.js). */
+  function openPinRowMenu(button, path, node, scope) {
+    const rect = button.getBoundingClientRect();
+    const items = path === node.path && node.type === "dir"
+      ? pinMenuItems(path)
+      : (node.type === "dir" ? treeFolderMenuItems(node, { skipPin: false }) : treeFileMenuItems(node));
+    openAnchoredMenu(button, items, scope || sidebarEl);
   }
 
   /* Right-clicking the empty Pinned area offers the pinned-section
@@ -1145,41 +1185,31 @@
     });
   }
 
-  /* Phone row menu: read-only v1 items only (Open / Copy link / Copy
-   * path). Anchored to the row's `…` button; menu.js clamps to the
-   * viewport. */
+  /* Phone row menu: the same item list the desktop right-click opens,
+   * anchored to the row's `…` button. menu.js clamps to the viewport. */
   function openRowMenu(button, node) {
+    const items = node.type === "dir" ? treeFolderMenuItems(node) : treeFileMenuItems(node);
+    openAnchoredMenu(button, items, sidebarEl);
+  }
+
+  /* Open a sidebar menu anchored under `button`; focus returns to the
+   * button when the menu closes. */
+  function openAnchoredMenu(button, items, scope) {
     const rect = button.getBoundingClientRect();
-    const items = node.type === "dir" ? [
-      { label: "Open", handler: () => toggleDir(node) },
-      { label: "Copy link", handler: () => NB.app.copyLink(node.path) },
-      { label: "Copy path", handler: () => NB.app.copyPath(node.path) },
-    ] : [
-      { label: "Open", handler: () => openFile(node.path) },
-      { label: "Copy link", handler: () => NB.app.copyLink(node.path) },
-      { label: "Copy path", handler: () => NB.app.copyPath(node.path) },
-    ];
     NB.menu.open({
-      owner: "sidebar", x: rect.left, y: rect.bottom + 4, scope: sidebarEl,
-      items, focusFirst: true,
-    });
-    // Return focus to the row's trigger when the menu closes (selection,
-    // outside click, or Esc). menu.js has no close callback; watch its
-    // hidden attribute.
-    if (menuEl && window.MutationObserver) {
-      const obs = new MutationObserver(() => {
-        if (!menuEl.hidden) return;
-        obs.disconnect();
+      owner: "sidebar", x: rect.right, y: rect.bottom + 4, scope: scope,
+      items: items, focusFirst: true,
+      onClose: () => {
+        if (!button.isConnected) return;
         try { button.focus({ preventScroll: true }); } catch (_) {}
-      });
-      obs.observe(menuEl, { attributes: true, attributeFilter: ["hidden"] });
-    }
+      },
+    });
   }
 
   /* Right-clicking the empty sidebar area (or an empty folder region)
    * offers root-level New file / New folder, so there's always a way to
    * create the first file without top-bar buttons. */
-  function openRootMenu(e) {
+  function rootMenuItems() {
     const items = [
       { label: "New file…", handler: () => createAtRoot("file") },
       { label: "New folder…", handler: () => createAtRoot("dir") },
@@ -1188,10 +1218,28 @@
       items.push({ separator: true });
       items.push({ label: "Collapse all folders", handler: () => collapseAll() });
     }
+    return items;
+  }
+
+  function openRootMenu(e) {
     NB.menu.open({
       owner: "sidebar", x: e.clientX, y: e.clientY, scope: sidebarEl,
-      items, focusFirst: true,
+      items: rootMenuItems(), focusFirst: true,
     });
+  }
+
+  /* Phone-only trailing tree row: the root menu's entry on touch. */
+  function buildNewRow() {
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = "tree-new-row";
+    row.setAttribute("aria-label", "New file or folder");
+    row.textContent = "\uFF0B New\u2026";
+    row.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openAnchoredMenu(row, rootMenuItems(), sidebarEl);
+    });
+    return row;
   }
   treeEl.addEventListener("contextmenu", (e) => {
     if (e.target.closest(".tree-row")) return;   // a file/folder row handles itself

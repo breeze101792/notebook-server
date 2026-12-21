@@ -51125,8 +51125,9 @@ function typeKey(target, text, key) {
         window.NB.tabs.getActive() === beforeOpen);
       const menuLabels = Array.from($("nb-menu").querySelectorAll("button"))
         .map((b) => b.textContent.trim());
-      check("mobile: tree … menu offers only read-only v1 items",
-        menuLabels.join("|") === "Open|Copy link|Copy path",
+      check("mobile: tree … menu offers the full desktop item list",
+        menuLabels.includes("New file…") && menuLabels.includes("Delete") &&
+        menuLabels.some((l) => l === "Pin folder" || l === "Unpin folder"),
         menuLabels.join(","));
       window.NB.menu.close();
     }

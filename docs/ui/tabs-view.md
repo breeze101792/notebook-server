@@ -301,9 +301,9 @@ The view is hosted in the drawer (`mobile-shell.md` §4). Nothing is built twice
 | Rail | not in the default six; a **More** row until promoted (`activity.js:148-162`, `mobile-more-sheet.md` §1.2) |
 | Header | the drawer header: 52 high, a 44 px close (`mobile-shell.md` §4) |
 | Rows | 44 high, padding `0 8px 0 12px`, close 44 × 44, `--m-hit` |
-| Tags | the dot keeps its 8 px: it is a mark, not a target, so `--m-hit` does not apply. A phone reads a tag and cannot change it: `Tag ▸` is omitted from the row menu while `NB.mobile.isOn()` (`../architecture/tab-tags.md` §7), so the mark is view-only here |
+| Tags | the dot keeps its 8 px: it is a mark, not a target, so `--m-hit` does not apply. **Superseded by [`mobile-row-menus.md`](mobile-row-menus.md):** the phone row menu keeps `Tag ▸`, so a phone can change a tab's tag |
 | Activate | a tap opens the note and closes the drawer — `NB.mobile.closeDrawer()` after the activation resolves, the `sessions.js:821` pattern; without it an empty file would leave the drawer up |
-| Menu | long-press is not a thing here; the row's menu is reached on desktop only, so pin and bulk close stay desktop-only, as they already are (`tab-bar.md` §8) |
+| Menu | **Superseded by [`mobile-row-menus.md`](mobile-row-menus.md):** each row has a `…` opening the full tab menu (pin, tags, move to session, close, delete). No long-press (`tab-bar.md` §8) |
 | Reorder | not reachable: HTML5 drag needs a pointer. The order stays shared, so a change made on desktop shows here on the next render (§4.5) |
 | Title | `#mobile-title` still names the active file; the view is the list, not the title |
 

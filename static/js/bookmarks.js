@@ -186,6 +186,20 @@
     name.textContent = baseName(path);
     name.title = path;
     row.append(pin, name);
+    if (isPhone()) {
+      const more = document.createElement("button");
+      more.type = "button";
+      more.className = "bookmark-more";
+      more.textContent = "\u22EF";
+      more.title = baseName(path) + " actions";
+      more.setAttribute("aria-label", baseName(path) + " actions");
+      more.addEventListener("click", (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        openBookmarkMenuFromButton(more, path, section);
+      });
+      row.appendChild(more);
+    }
     if (path === activeFile) row.classList.add("selected");
     row.addEventListener("click", () => NB.evt.emit("file:open-request", path));
     row.addEventListener("keydown", (e) => {
@@ -218,7 +232,7 @@
    * place so every call site (star click, context-menu item, + button,
    * drag-reorder drop, prune) is consistent. */
   function toggle(path) {
-    if (!path || isPhone()) return;   // phone list is read-only
+    if (!path) return;
 
     const i = bookmarks.indexOf(path);
     if (i >= 0) {
@@ -396,6 +410,17 @@
     NB.menu.open({
       owner: "bookmarks", x: e.clientX, y: e.clientY, scope: section.host,
       items: bookmarkMenuItems(path), focusFirst: true,
+    });
+  }
+
+  function openBookmarkMenuFromButton(button, path, section) {
+    const rect = button.getBoundingClientRect();
+    NB.menu.open({
+      owner: "bookmarks", x: rect.right, y: rect.bottom + 4, scope: section.host,
+      items: bookmarkMenuItems(path), focusFirst: true,
+      onClose: () => {
+        if (button.isConnected) button.focus({ preventScroll: true });
+      },
     });
   }
 

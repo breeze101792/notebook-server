@@ -320,6 +320,22 @@
     row.appendChild(buildState(dirty, conflicted));
     wrap.appendChild(row);
 
+    if (isPhone()) {
+      const more = document.createElement("button");
+      more.type = "button";
+      more.className = "tabs-view-more";
+      more.textContent = "\u22EF";
+      more.title = name + " actions";
+      more.setAttribute("aria-label", name + " actions");
+      more.addEventListener("click", (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        openMenuFromButton(path, row, more);
+      });
+      more.addEventListener("mousedown", (e) => e.stopPropagation());
+      wrap.appendChild(more);
+    }
+
     row.addEventListener("click", () => {
       if (swallowClick) { swallowClick = false; return; }
       activate(path);
@@ -544,6 +560,26 @@
       opts.y = e.clientY;
     }
     if (NB.tabs.openTabMenu(path, opts)) menuPath = path;
+  }
+
+  function openMenuFromButton(path, row, button) {
+    if (!NB.tabs || typeof NB.tabs.openTabMenu !== "function") return;
+    const rect = button.getBoundingClientRect();
+    const opts = {
+      x: rect.right,
+      y: rect.bottom + 4,
+      anchor: row,
+      host: viewEl,
+      onClose: () => {
+        if (menuPath === path) menuPath = null;
+        if (button.isConnected) button.focus({ preventScroll: true });
+      },
+    };
+    if (NB.tabs.openTabMenu(path, opts)) menuPath = path;
+  }
+
+  function isPhone() {
+    return !!(window.NB && NB.mobile && NB.mobile.isOn && NB.mobile.isOn());
   }
 
   function baseName(path) {

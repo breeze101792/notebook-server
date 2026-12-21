@@ -879,6 +879,10 @@ Why fixed, not absolute: the panel is now a scroll container, and a scroll conta
 its absolutely positioned descendants. The flyout is still a DOM child of its item (the close,
 focus and grace models all depend on that); only its containing block changes.
 
+**Phone:** from [`../ui/mobile-row-menus.md`](../ui/mobile-row-menus.md) §4 onward, phone menus are
+driven by the per-row `…` button and a submenu replaces the panel as a drill-in level with a Back
+row, instead of opening a flyout. The clamp description below remains the desktop rule.
+
 On a phone-width viewport the 170 px panel and a 260 px flyout cannot both fit beside a
 mid-panel item, so the clamp path covers part of the panel. That is the intended fallback:
 the flyout is the result of the tap that opened it, an outside tap closes the menu, and no

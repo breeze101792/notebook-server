@@ -360,7 +360,9 @@ plain descriptor array (`docs/architecture/context-menus.md:165-176`). Anchoring
 **Multi-selection** (`sidebar.js:1054-1066`): `Move {n} items to…` only.
 
 **Phone row** (`sidebar.js:1079-1105`): `Open` · `Copy link` · `Copy path`. Read-only; no create,
-rename, delete, pin or bookmark.
+rename, delete, pin or bookmark. **Superseded** by [`mobile-row-menus.md`](mobile-row-menus.md):
+on phone the `…` button opens the full desktop list above for files, folders, pinned rows,
+bookmarks and the root ("New…" row).
 
 **Row-menu keyboard invocation.** On the focused tree row, `Shift+F10` or the Menu key opens the
 same row menu anchored to the row's rect. Today only hybrid content offers that
@@ -964,8 +966,10 @@ only what the four views do inside the drawer.
 | Explorer empty | `No notes yet.` plus a Capture action when the role can write | `mobile-shell.md` §4.4 |
 | Inline top section | still available via the header toggle; no splitter, auto height with the 30 vh cap | measured; §2.13.4 |
 | Pinned view | rail slot 3 in the default bar order; if the user pushes it past slot 5 it moves to the More sheet, and Explorer's inline block stays the one-tap path | `mobile-more-sheet.md` §1.1 |
+| Pinned row menu | every pinned row carries a `…` opening the pinned row menu | `mobile-row-menus.md` §3 |
 | Bookmarks add | hidden | `style.css:8828` |
-| Bookmarks / Pinned | read-only: no add, remove, reorder, or context menu | `bookmarks.js:190`, `:212`; `style.css:7317-7320` |
+| Bookmarks / Pinned | **superseded by [`mobile-row-menus.md`](mobile-row-menus.md):** rows have a `…` opening the desktop menu; bookmark toggles work from the menu and the sidebar menu; the `+` add button stays hidden; toggles are gated by `canWrite()` | `bookmarks.js:190`, `:212`; `style.css:7317-7320` |
+| Bookmarks / Pinned (v1 rule) | read-only: no add, remove, reorder, or context menu | `bookmarks.js:190`, `:212`; `style.css:7317-7320` |
 | Recent field | 44 px high, 16 px fixed type — below 16 px iOS zooms the viewport on focus | foundations §4.4; the shipped phone rule sets a 44 px min-height but leaves the 14 px type (§11 C5) |
 | Resize | no handle, including the top-section splitter; scroll edges inset 0 | `style.css:8725`, `:8788`, §2.13.4 |
 | Drawer focus | lands on the view's close button after 220 ms; Recent must land on its field instead | `mobile.js:332-342`, `:353`; `activity.js:432` |

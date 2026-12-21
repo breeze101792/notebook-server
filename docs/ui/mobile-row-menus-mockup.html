@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mobile row menus — design mockup</title>
+<style>
+  * { box-sizing: border-box; }
+  html { color-scheme: dark; }
+  body {
+    margin: 0; padding: 32px 24px 56px;
+    background: #0d0e12; color: #c7cad4;
+    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  .wrap { max-width: 1380px; margin: 0 auto; }
+  .intro { max-width: 860px; }
+  .intro h1 { margin: 0 0 6px; font-size: 21px; font-weight: 650; color: #f0f1f5; }
+  .intro p { margin: 0 0 8px; font-size: 13px; color: #a6abb8; }
+  .intro code { font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; background: #191b21;
+    border: 1px solid #2b2e38; border-radius: 4px; padding: 1px 5px; color: #cfd4e2; }
+  .legend { display: flex; flex-wrap: wrap; gap: 7px 16px; margin: 14px 0 24px; font-size: 12px; color: #8e94a3; }
+  .legend b { color: #c7ccd8; font-weight: 600; }
+
+  .boards { display: grid; grid-template-columns: repeat(auto-fit, minmax(406px, 1fr)); gap: 24px; align-items: start; }
+  .board { border: 1px solid #2b2e38; border-radius: 10px; overflow: hidden; background: #101116; }
+  .board[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #1a1b1f; --panel: #22232a; --raised: #2a2b34;
+    --text: #e6e6ea; --muted: #9799a4; --accent: #7c9cff;
+    --accent-soft: rgba(124,156,255,.18); --on-accent: #14151a;
+    --border: #383a45; --danger: #f0847c; --scrim: rgba(0,0,0,.45);
+  }
+  .board[data-theme="light"] {
+    color-scheme: light;
+    --bg: #ffffff; --panel: #f6f7f9; --raised: #eceef2;
+    --text: #1f2330; --muted: #5d6470; --accent: #2f5fd0;
+    --accent-soft: rgba(47,95,208,.12); --on-accent: #ffffff;
+    --border: #d8dde4; --danger: #c0392b; --scrim: rgba(0,0,0,.28);
+  }
+  .board-head { display: flex; align-items: baseline; gap: 8px; padding: 9px 13px;
+    background: #15161c; border-bottom: 1px solid #2b2e38; font-size: 12px; color: #b9bec9; }
+  .board-head .letter { font-weight: 700; color: #7c9cff; }
+  .board-head h2 { margin: 0; font-size: 12.5px; font-weight: 600; color: #e3e5eb; }
+  .board-head .tag { margin-left: auto; font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: #7e8492; }
+  .board-note { padding: 9px 13px; background: #15161c; border-top: 1px solid #2b2e38;
+    font-size: 11.5px; line-height: 1.5; color: #8f95a3; }
+  .board-note b { color: #c2c7d2; font-weight: 600; }
+
+  /* Phone frame: 390 x 760 viewport, drawer open */
+  .phone { position: relative; width: 390px; max-width: 100%; height: 760px; margin: 0 auto;
+    background: var(--bg); color: var(--text); font-size: 15px; overflow: hidden;
+    /* --ui-mode is phone: this board shows only the phone arm */ }
+  .phone .status { height: 24px; }
+  .phone .topbar { height: 52px; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 16px;
+    background: var(--panel); border-bottom: 1px solid var(--border); font-size: 13px; }
+  .phone .topbar .title { font-weight: 600; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .phone .topbar .iconbtn { width: 44px; height: 44px; display: inline-flex; align-items: center;
+    justify-content: center; border: 0; background: transparent; color: var(--muted); font-size: 18px; }
+
+  /* Drawer: 86vw / max 340 px, anchored left */
+  .drawer { position: absolute; top: 0; left: 0; bottom: 0; width: min(86vw, 340px);
+    background: var(--panel); border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; }
+  .drawer-head { height: 52px; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 16px;
+    border-bottom: 1px solid var(--border); flex: none; }
+  .drawer-head .vtitle { font-weight: 600; font-size: 15px; flex: 1; }
+  .drawer-head .hact { width: 44px; height: 44px; display: inline-flex; align-items: center;
+    justify-content: center; border: 0; background: transparent; color: var(--muted); font-size: 16px; }
+  .drawer-body { flex: 1; overflow: hidden; padding: 4px; }
+
+  .row { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 0 0 12px;
+    border-radius: 8px; color: var(--text); font-size: 15px; }
+  .row .ico { width: 16px; color: var(--muted); flex: none; text-align: center; font-size: 12px; }
+  .row .name { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .sub { color: var(--muted); font-size: 12px; }
+  .row.current { background: var(--accent-soft); }
+  .row.indent { padding-left: 34px; }
+  .more { width: 44px; height: 44px; flex: none; display: inline-flex; align-items: center;
+    justify-content: center; border: 0; background: transparent; color: var(--muted);
+    font-size: 18px; border-radius: 8px; }
+  .more.on { background: var(--raised); color: var(--text); }
+  .newrow { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px;
+    color: var(--muted); font-size: 15px; border-top: 1px solid var(--border); margin-top: 4px; }
+  .newrow .plus { width: 16px; text-align: center; }
+
+  .section-label { padding: 10px 12px 4px; font-size: 11px; letter-spacing: .06em;
+    text-transform: uppercase; color: var(--muted); }
+
+  /* Phone menu = NB.menu in phone presentation */
+  .menu { position: absolute; width: min(280px, calc(100vw - 16px)); padding: 4px 0;
+    background: var(--raised); border: 1px solid var(--border); border-radius: 10px;
+    box-shadow: 0 12px 32px rgba(0,0,0,.45); z-index: 10; }
+  .menu button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px;
+    padding: 0 12px; border: 0; background: transparent; color: var(--text);
+    font: inherit; font-size: 15px; text-align: left; }
+  .menu button .chev { margin-left: auto; color: var(--muted); font-size: 13px; }
+  .menu button .badge { margin-left: auto; font-size: 11px; color: var(--muted); }
+  .menu button.danger { color: var(--danger); }
+  .menu button:disabled { color: var(--muted); opacity: .6; }
+  .menu .sep { height: 1px; background: var(--border); margin: 4px 0; }
+  .menu .back { color: var(--muted); font-size: 13px; }
+  .menu .menu-title { padding: 6px 12px 2px; font-size: 11px; letter-spacing: .06em;
+    text-transform: uppercase; color: var(--muted); }
+
+  .scrim { position: absolute; inset: 0; background: var(--scrim); z-index: 5; }
+
+  /* Pinned / bookmarks / tabs views fill the drawer */
+  .card { margin: 8px 4px; padding: 12px; border: 1px solid var(--border);
+    border-radius: 8px; background: var(--panel); display: flex; align-items: center; gap: 8px; }
+  .card .cname { font-size: 14px; font-weight: 600; }
+  .card .cmeta { font-size: 12px; color: var(--muted); }
+  .card .cmain { flex: 1; min-width: 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="intro">
+    <h1>Mobile row menus — mockup</h1>
+    <p>The phone path to the desktop right-click menu: one <code>…</code> button per row, opening the same item list. Submenus drill in as a full-width panel with a Back row. 390 × 760 phone frame, drawer open. No long-press.</p>
+  </div>
+  <div class="legend">
+    <span><b>…</b> trigger, 44 × 44</span>
+    <span><b>›</b> submenu — drills in</span>
+    <span><b>Back row</b> first in a child level</span>
+    <span><b>Danger</b> item</span>
+    <span><b>“New…”</b> phone-only trailing tree row</span>
+  </div>
+
+  <div class="boards">
+
+    <!-- A: tree file row menu -->
+    <section class="board" data-theme="dark">
+      <div class="board-head"><span class="letter">A</span><h2>Explorer — file row menu</h2><span class="tag">dark</span></div>
+      <div class="phone">
+        <div class="scrim"></div>
+        <div class="drawer">
+          <div class="drawer-head"><span class="vtitle">Files</span><button class="hact">⌄</button><button class="hact">×</button></div>
+          <div class="drawer-body">
+            <div class="row"><span class="ico">▸</span><span class="name">inbox</span><button class="more">⋯</button></div>
+            <div class="row indent"><span class="ico">≡</span><span class="name">Inbox.md</span><button class="more">⋯</button></div>
+            <div class="row indent current"><span class="ico">≡</span><span class="name">Projects.md</span><button class="more on">⋯</button></div>
+            <div class="row indent"><span class="ico">≡</span><span class="name">reading-list.md</span><button class="more">⋯</button></div>
+            <div class="row"><span class="ico">▸</span><span class="name">notes</span><button class="more">⋯</button></div>
+            <div class="row"><span class="ico">≡</span><span class="name">README.md</span><button class="more">⋯</button></div>
+            <button class="newrow"><span class="plus">＋</span>New…</button>
+          </div>
+        </div>
+        <div class="menu" style="top: 128px; right: 8px;">
+          <button>Open</button>
+          <div class="sep"></div>
+          <button>New file…</button>
+          <button>New folder…</button>
+          <div class="sep"></div>
+          <button>Export…</button>
+          <button>Rename / Move…</button>
+          <button>Copy…</button>
+          <button>Copy path</button>
+          <button>Copy link</button>
+          <button>Remove bookmark</button>
+          <button>Collapse all folders</button>
+          <div class="sep"></div>
+          <button class="danger">Delete</button>
+        </div>
+      </div>
+      <div class="board-note"><b>AC2.</b> Same labels as the desktop file-row right-click. Menu anchored to the <code>…</code>, clamped to the viewport, scrolls if taller than the screen.</div>
+    </section>
+
+    <!-- B: folder row + drill-in root menu -->
+    <section class="board" data-theme="dark">
+      <div class="board-head"><span class="letter">B</span><h2>Explorer — folder menu + “New…” row</h2><span class="tag">dark</span></div>
+      <div class="phone">
+        <div class="scrim"></div>
+        <div class="drawer">
+          <div class="drawer-head"><span class="vtitle">Files</span><button class="hact">⌄</button><button class="hact">×</button></div>
+          <div class="drawer-body">
+            <div class="row"><span class="ico">▾</span><span class="name">inbox</span><button class="more on">⋯</button></div>
+            <div class="row indent"><span class="ico">≡</span><span class="name">Inbox.md</span><button class="more">⋯</button></div>
+            <div class="row indent"><span class="ico">≡</span><span class="name">Projects.md</span><button class="more">⋯</button></div>
+            <div class="row"><span class="ico">▸</span><span class="name">notes</span><button class="more">⋯</button></div>
+            <div class="row"><span class="ico">≡</span><span class="name">README.md</span><button class="more">⋯</button></div>
+            <button class="newrow"><span class="plus">＋</span>New…</button>
+          </div>
+        </div>
+        <div class="menu" style="top: 78px; right: 8px;">
+          <div class="menu-title">inbox</div>
+          <button>New file…</button>
+          <button>New folder…</button>
+          <div class="sep"></div>
+          <button>Rename / Move…</button>
+          <button>Copy…</button>
+          <button>Pin folder</button>
+          <div class="sep"></div>
+          <button>Collapse all folders</button>
+          <div class="sep"></div>
+          <button class="danger">Delete</button>
+        </div>
+        <div class="menu" style="top: 480px; right: 8px; width: 280px;">
+          <div class="menu-title">Root</div>
+          <button>New file…</button>
+          <button>New folder…</button>
+          <div class="sep"></div>
+          <button>Collapse all folders</button>
+        </div>
+      </div>
+      <div class="board-note"><b>AC3, AC8.</b> Folder menu carries <code>Pin folder</code> / <code>Unpin folder</code>. The trailing <code>New…</code> row is the phone entry to the root menu (no right-click on empty tree area).</div>
+    </section>
+
+    <!-- C: pinned row -->
+    <section class="board" data-theme="dark">
+      <div class="board-head"><span class="letter">C</span><h2>Pinned view — pin row menu</h2><span class="tag">dark</span></div>
+      <div class="phone">
+        <div class="scrim"></div>
+        <div class="drawer">
+          <div class="drawer-head"><span class="vtitle">Pinned</span><button class="hact">×</button></div>
+          <div class="drawer-body">
+            <div class="row"><span class="ico">📌</span><span class="name">inbox</span><button class="more">⋯</button></div>
+            <div class="row indent"><span class="ico">≡</span><span class="name">Inbox.md</span><button class="more on">⋯</button></div>
+            <div class="row"><span class="ico">📌</span><span class="name">notes</span><button class="more">⋯</button></div>
+          </div>
+        </div>
+        <div class="menu" style="top: 130px; right: 8px;">
+          <div class="menu-title">Inbox.md</div>
+          <button>Expand</button>
+          <button>New file…</button>
+          <button>New folder…</button>
+          <div class="sep"></div>
+          <button>Rename / Move…</button>
+          <button>Copy…</button>
+          <button>Unpin folder</button>
+          <div class="sep"></div>
+          <button>Collapse all pinned folders</button>
+          <button class="danger">Delete</button>
+        </div>
+      </div>
+      <div class="board-note"><b>AC4.</b> Pin rows get the same <code>…</code>; <code>Unpin folder</code> writes the same <code>pinnedFolders</code> config the desktop uses.</div>
+    </section>
+
+    <!-- D: bookmarks view -->
+    <section class="board" data-theme="dark">
+      <div class="board-head"><span class="letter">D</span><h2>Bookmarks view — row menu</h2><span class="tag">dark</span></div>
+      <div class="phone">
+        <div class="scrim"></div>
+        <div class="drawer">
+          <div class="drawer-head"><span class="vtitle">Bookmarks <span class="sub">4</span></span><button class="hact">×</button></div>
+          <div class="drawer-body">
+            <div class="row"><span class="ico">★</span><span class="name">Projects.md</span><button class="more on">⋯</button></div>
+            <div class="row"><span class="ico">★</span><span class="name">reading-list.md</span><button class="more">⋯</button></div>
+            <div class="row"><span class="ico">★</span><span class="name">notes/meeting.md</span><button class="more">⋯</button></div>
+          </div>
+        </div>
+        <div class="menu" style="top: 66px; right: 8px;">
+          <button>Open</button>
+          <button>Export…</button>
+          <button>Rename / Move…</button>
+          <button>Copy…</button>
+          <button>Copy path</button>
+          <button>Copy link</button>
+          <button>Remove bookmark</button>
+          <button>Show in file sidebar</button>
+          <div class="sep"></div>
+          <button class="danger">Delete</button>
+        </div>
+      </div>
+      <div class="board-note"><b>AC5.</b> Bookmarks list is no longer read-only on phone: row menu works and the <code>★</code> add toggle works when <code>canWrite()</code>; a viewer gets disabled write items with the desktop title reason.</div>
+    </section>
+
+    <!-- E: tabs view -->
+    <section class="board" data-theme="dark">
+      <div class="board-head"><span class="letter">E</span><h2>Tabs view — row menu</h2><span class="tag">dark</span></div>
+      <div class="phone">
+        <div class="scrim"></div>
+        <div class="drawer">
+          <div class="drawer-head"><span class="vtitle">Tabs</span><button class="hact">×</button></div>
+          <div class="drawer-body">
+            <div class="row current"><span class="ico">≡</span><span class="name">Projects.md</span><span class="more on">⋯</span></div>
+            <div class="row"><span class="ico">≡</span><span class="name">Inbox.md</span><span class="more">⋯</span></div>
+            <div class="row"><span class="ico">≡</span><span class="name">reading-list.md</span><span class="more">⋯</span></div>
+          </div>
+        </div>
+        <div class="menu" style="top: 70px; right: 8px;">
+          <div class="menu-title">Projects.md</div>
+          <button>Pin tab</button>
+          <button>Tag<span class="chev">›</span></button>
+          <button>Move to session<span class="chev">›</span></button>
+          <button>Export…</button>
+          <button>Rename / Move…</button>
+          <button>Copy…</button>
+          <button>Copy path</button>
+          <button>Copy link</button>
+          <button>Add bookmark</button>
+          <button>Show in file sidebar</button>
+          <div class="sep"></div>
+          <button>Close</button>
+          <button>Close others</button>
+          <button disabled>Close to the right</button>
+          <div class="sep"></div>
+          <button class="danger">Delete</button>
+        </div>
+      </div>
+      <div class="board-note"><b>AC6.</b> Tabs-view rows get a <code>…</code>; the full tab menu now includes <code>Tag</code> and <code>Move to session</code> on phone.</div>
+    </section>
+
+    <!-- F: drill-in submenu -->
+    <section class="board" data-theme="dark">
+      <div class="board-head"><span class="letter">F</span><h2>Tabs view — Tag submenu, drilled in</h2><span class="tag">dark</span></div>
+      <div class="phone">
+        <div class="scrim"></div>
+        <div class="drawer">
+          <div class="drawer-head"><span class="vtitle">Tabs</span><button class="hact">×</button></div>
+          <div class="drawer-body">
+            <div class="row current"><span class="ico">≡</span><span class="name">Projects.md</span><span class="more on">⋯</span></div>
+            <div class="row"><span class="ico">≡</span><span class="name">Inbox.md</span><span class="more">⋯</span></div>
+            <div class="row"><span class="ico">≡</span><span class="name">reading-list.md</span><span class="more">⋯</span></div>
+          </div>
+        </div>
+        <div class="menu" style="top: 70px; right: 8px;">
+          <button class="back">‹ Projects.md</button>
+          <div class="sep"></div>
+          <div class="menu-title">Tag</div>
+          <button><span class="dot" style="width:8px;height:8px;border-radius:50%;background:#7c9cff"></span>Work</button>
+          <button><span class="dot" style="width:8px;height:8px;border-radius:50%;background:#5fd49a"></span>Personal</button>
+          <button><span class="dot" style="width:8px;height:8px;border-radius:50%;background:#f0b45c"></span>Reading</button>
+          <button><span class="dot" style="width:8px;height:8px;border-radius:50%;background:#e07aa8"></span>Idea</button>
+          <div class="sep"></div>
+          <button>Add tag…</button>
+          <button>Clear tag</button>
+          <div class="sep"></div>
+          <button class="danger">Delete tags…</button>
+        </div>
+      </div>
+      <div class="board-note"><b>AC7.</b> In phone mode a submenu replaces the panel at the same anchor: first row <code>‹ Projects.md</code> returns to the parent level with focus on the <code>Tag</code> item. No side-by-side flyout, no hover grace. Esc or outside tap closes from any level.</div>
+    </section>
+
+    <!-- G: sessions page card -->
+    <section class="board" data-theme="dark">
+      <div class="board-head"><span class="letter">G</span><h2>Sessions page — card menu</h2><span class="tag">dark</span></div>
+      <div class="phone">
+        <div class="scrim"></div>
+        <div class="drawer" style="width: min(86vw, 340px);">
+          <div class="drawer-head"><span class="vtitle">Sessions</span><button class="hact">×</button></div>
+          <div class="drawer-body">
+            <div class="section-label">Today</div>
+            <div class="card"><div class="cmain"><div class="cname">Embedded notes</div><div class="cmeta">6 tabs · current</div></div><button class="more on">⋯</button></div>
+            <div class="card"><div class="cmain"><div class="cname">Reading</div><div class="cmeta">3 tabs</div></div><button class="more">⋯</button></div>
+          </div>
+        </div>
+        <div class="menu" style="top: 140px; right: 8px;">
+          <button class="back">‹ Embedded notes</button>
+          <div class="sep"></div>
+          <div class="menu-title">Move to session</div>
+          <button>Reading</button>
+          <button>Scratch</button>
+        </div>
+      </div>
+      <div class="board-note"><b>AC3 / P3 applied.</b> Sessions cards get a <code>…</code> with <code>Move to session</code>; the target list drills in like any other submenu. No long-press.</div>
+    </section>
+
+    <!-- H: light theme -->
+    <section class="board" data-theme="light">
+      <div class="board-head"><span class="letter">H</span><h2>Explorer — light theme</h2><span class="tag">light</span></div>
+      <div class="phone">
+        <div class="scrim"></div>
+        <div class="drawer">
+          <div class="drawer-head"><span class="vtitle">Files</span><button class="hact">⌄</button><button class="hact">×</button></div>
+          <div class="drawer-body">
+            <div class="row"><span class="ico">▸</span><span class="name">inbox</span><button class="more">⋯</button></div>
+            <div class="row indent"><span class="ico">≡</span><span class="name">Inbox.md</span><button class="more">⋯</button></div>
+            <div class="row indent current"><span class="ico">≡</span><span class="name">Projects.md</span><button class="more on">⋯</button></div>
+            <div class="row indent"><span class="ico">≡</span><span class="name">reading-list.md</span><button class="more">⋯</button></div>
+            <button class="newrow"><span class="plus">＋</span>New…</button>
+          </div>
+        </div>
+        <div class="menu" style="top: 128px; right: 8px;">
+          <div class="menu-title">Projects.md</div>
+          <button>Open</button>
+          <div class="sep"></div>
+          <button>Export…</button>
+          <button>Rename / Move…</button>
+          <button>Copy…</button>
+          <button>Copy path</button>
+          <button>Copy link</button>
+          <button>Remove bookmark</button>
+          <div class="sep"></div>
+          <button class="danger">Delete</button>
+        </div>
+      </div>
+      <div class="board-note">Same anatomy and token set in the light theme; the scrim is lighter, the menu uses the raised surface and the same 44 px rows.</div>
+    </section>
+
+  </div>
+</div>
+</body>
+</html>

@@ -16,6 +16,7 @@
   const FLYOUT_SEAM = 4;         // = --space-1; the flyout/item overlap (§5.1)
   const FLYOUT_TOP = 5;          // the flyout's vertical offset from its item
   const FLYOUT_MAX_WIDTH = 260;  // = style.css:10273; a longer label clips
+  const PHONE_SUBMENU_CHEVRON = "\u203A";
 
   const el = document.createElement("div");
   el.id = MENU_ID;
@@ -27,6 +28,10 @@
   // closed. `scope` is the element a right-click must land inside to leave the
   // menu open; the anchor is where it was opened, for re-place on resize.
   let state = null;
+
+  // Phone drill-in stack: [{ items, label }] from the root level to the
+  // level showing. Empty while closed or on desktop.
+  let levels = [];
 
   // Flyout entry grace, keyed by submenu button: { x, y, near, flipped, top,
   // bottom } of the triangle between the pointer's exit point and the flyout's
@@ -51,11 +56,17 @@
     retireAllGraces();
 
     el.innerHTML = "";
-    buildItems(el, items);
+    const phone = phoneMode();
     el.hidden = false;
-    el.scrollTop = 0;
-    placePanel(el, opts.x, opts.y);
-    el.setAttribute("role", "menu");
+    if (phone) {
+      levels = [{ items: items, label: typeof opts.label === "string" ? opts.label : "" }];
+      renderPhoneLevel(el, 0, opts.x, opts.y);
+    } else {
+      buildItems(el, items);
+      el.scrollTop = 0;
+      placePanel(el, opts.x, opts.y);
+      el.setAttribute("role", "menu");
+    }
 
     // The accessible name belongs to the surface that opened the menu; the
     // singleton is shared, so a fixed label would misname the other menus.
@@ -74,7 +85,7 @@
 
     // The menu can open under a stationary pointer. Show that row's flyout
     // without waiting for mouseenter; it is placed in the same task.
-    const hovered = el.querySelector("button.submenu:hover");
+    const hovered = phone ? null : el.querySelector("button.submenu:hover");
     if (hovered) openOnly(hovered);
     if (opts.focusFirst) {
       const first = el.querySelector("button:not([disabled])");
@@ -92,11 +103,79 @@
     if (el.hidden) return;
     if (owner != null && (!state || state.owner !== owner)) return;
     el.hidden = true;
+    levels = [];
     el.querySelectorAll(".submenu.open").forEach((s) => s.classList.remove("open"));
     retireAllGraces();
     const finished = state;
     state = null;
     if (finished && finished.onClose) finished.onClose(reason || "outside");
+  }
+
+  /* --- phone presentation ------------------------------------------- */
+
+  function phoneMode() {
+    return !!(window.NB && NB.mobile && typeof NB.mobile.isOn === "function" && NB.mobile.isOn());
+  }
+
+  /* Render one phone level into the panel. A child level starts with a Back
+   * row that returns to the parent and restores focus to the item that
+   * opened it; a submenu replaces the panel instead of opening a flyout. */
+  function renderPhoneLevel(panel, index, anchorX, anchorY) {
+    const level = levels[index];
+    if (!level) return;
+    panel.innerHTML = "";
+    panel.setAttribute("role", "menu");
+    if (index > 0) {
+      const back = document.createElement("button");
+      back.type = "button";
+      back.className = "menu-back";
+      back.textContent = "\u2039 " + (level.parentLabel || "");
+      back.addEventListener("click", (e) => {
+        e.stopPropagation();
+        panel.innerHTML = "";
+        const popped = levels.pop();
+        renderPhoneLevel(panel, index - 1, anchorX, anchorY);
+        const opener = Array.from(panel.querySelectorAll("button")).find(
+          (b) => b.textContent.indexOf(popped.parentLabel || "") === 0);
+        if (opener) opener.focus({ preventScroll: true });
+      });
+      panel.appendChild(back);
+    }
+    for (const item of level.items || []) {
+      if (item.separator) { panel.appendChild(document.createElement("hr")); continue; }
+      if (item.submenu) { panel.appendChild(buildPhoneSubmenu(item, index, anchorX, anchorY)); continue; }
+      panel.appendChild(buildButton(item));
+    }
+    panel.scrollTop = 0;
+    if (typeof anchorX === "number" && typeof anchorY === "number") {
+      placePanel(panel, anchorX, anchorY);
+    }
+  }
+
+  function buildPhoneSubmenu(item, index, anchorX, anchorY) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = item.label;
+    const chev = document.createElement("span");
+    chev.className = "menu-chevron";
+    chev.setAttribute("aria-hidden", "true");
+    chev.textContent = PHONE_SUBMENU_CHEVRON;
+    btn.appendChild(chev);
+    if (item.disabled) {
+      btn.disabled = true;
+      btn.setAttribute("aria-disabled", "true");
+      if (item.title) btn.title = item.title;
+      return btn;
+    }
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      levels = levels.slice(0, index + 1);
+      levels.push({ items: item.submenu, label: item.label, parentLabel: item.label });
+      renderPhoneLevel(el, index + 1, anchorX, anchorY);
+      const first = el.querySelector("button:not([disabled])");
+      if (first) first.focus({ preventScroll: true });
+    });
+    return btn;
   }
 
   /* --- placement ---------------------------------------------------- */

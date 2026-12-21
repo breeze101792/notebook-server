@@ -668,7 +668,7 @@ model and the DOM.
 | E1 | The page has an `<h1>`; the card header is an `<h2>` naming the card | `§graph` has no page title, and `reader.md` §9 records the reader's missing landmark as a gap (P6) | none |
 | E2 | Card rows are 30 high (`--control-h-md`), not the row contract's 27 | They list the same thing the Tabs view lists; the two surfaces must not drift (`tabs-view.md` E2) | +3 px per row |
 | E3 | The Sessions view header gains one action (2 before collapse) | The page needs a door; the frame's cap is 2 | +24 px of header |
-| E4 | No phone surface; the entry hides at the phone breakpoints | Touch has no drag or range selection, and the phone strip is not shown; `§graph` sets the same precedent | none |
+| E4 | No phone surface; the entry hides at the phone breakpoints | **Superseded by [`mobile-row-menus.md`](mobile-row-menus.md):** on phone each card carries a `…` with `Move to session ▸` (P3, without long-press) | none |
 | E5 | A row context menu on a content page | The drag has no keyboard or touch path; the Sessions view solved the same problem with its row menu (`sessions.md` §4) | one menu, one item |
 
 ---
@@ -678,7 +678,7 @@ model and the DOM.
 | # | Proposal | Why | Cost |
 |---|---|---|---|
 | P2 | Clicking a card header switches to that session | One click instead of two to reach a session | A second navigation path and a focus question mid-drag |
-| P3 | A phone path: a long-press sheet with `Move to session ▸` | The page and its drag are desktop-only | Touch gesture plus a sheet |
+| P3 | A phone path: a long-press sheet with `Move to session ▸` | **Applied without long-press** as a per-card `…` menu in [`mobile-row-menus.md`](mobile-row-menus.md) | Touch gesture plus a sheet |
 | P4 | A `New session…` control in the page header | An empty card is a drop target a user may want to create | A second create control next to the panel's `+` |
 | P5 | Collapse a card to its header | 20 sessions with 40 tabs each is a long page | Card state to persist, and a second disclosure model |
 | P6 | `Ctrl+A` selects every tab on the page | Faster than `Shift`+click per card | One more shortcut that competes with a browser binding |

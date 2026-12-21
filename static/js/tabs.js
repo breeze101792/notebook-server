@@ -1822,10 +1822,10 @@
     });
   }
 
-  /* The whole item is omitted on a special tab, on the phone (the mark is
-   * view-only there) and when tags.js is missing; a viewer sees it disabled. */
+  /* The whole item is omitted on a special tab and when tags.js is missing;
+   * a viewer sees it disabled. Phone reaches it through the row menu. */
   function tagMenuItems(path, anchor) {
-    if (!NB.tags || !NB.tags.defs || isSpecial(path) || isPhone()) return null;
+    if (!NB.tags || !NB.tags.defs || isSpecial(path)) return null;
     const current = NB.tags.tagOf(path);
     const defs = NB.tags.defs();
     const items = defs.map((def) => {
