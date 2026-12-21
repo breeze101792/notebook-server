@@ -20,6 +20,27 @@
   const SEARCH_SORTS = ["path", "mtime", "count"];
   // Side-panel search target: note content or file name (server name=1).
   const SEARCH_TARGETS = ["content", "name"];
+  // Site icon ids and URLs. Must equal _SITE_ICONS and _SITE_ICON_URLS in
+  // app.py; the default reads the brand mark from static/favicon.svg.
+  const SITE_ICON_IDS = ["notebook", "open-book", "books", "library", "journal",
+    "notebook-pen", "tome", "compass", "moon", "sun", "leaf", "star", "flame",
+    "rocket"];
+  const SITE_ICON_URLS = {
+    notebook: "/static/favicon.svg",
+    "open-book": "/static/icons/site/open-book.svg",
+    books: "/static/icons/site/books.svg",
+    library: "/static/icons/site/library.svg",
+    journal: "/static/icons/site/journal.svg",
+    "notebook-pen": "/static/icons/site/notebook-pen.svg",
+    tome: "/static/icons/site/tome.svg",
+    compass: "/static/icons/site/compass.svg",
+    moon: "/static/icons/site/moon.svg",
+    sun: "/static/icons/site/sun.svg",
+    leaf: "/static/icons/site/leaf.svg",
+    star: "/static/icons/site/star.svg",
+    flame: "/static/icons/site/flame.svg",
+    rocket: "/static/icons/site/rocket.svg",
+  };
   // Persisted graph renderer mode. "3d" is the default.
   const GRAPH_MODE_2D = "2d";
   const GRAPH_MODE_3D = "3d";
@@ -162,6 +183,9 @@
     // The site title shown in the browser tab and the top-bar brand.
     // Defaults to "Notebook"; the user can rename it in General settings.
     siteTitle: "Notebook",
+    // The site icon shown in the browser tab and the top-bar brand.
+    // One of SITE_ICON_IDS; unknown values fall back to "notebook".
+    siteIcon: "notebook",
     // Bookmarks: an ordered array of file paths the user has pinned in
     // the Bookmarks view. Insertion order; the bookmarks module reorders
     // them via drag-and-drop. Missing files (e.g. after a delete) are
@@ -663,6 +687,20 @@
     }
     document.title = t;
   }
+  // The site icon shows in the browser tab favicon and the top-bar brand.
+  // Unknown ids (hand-edited config, stale values) fall back to the default
+  // mark. The PNG fallback link is left in place for browsers without SVG
+  // favicon support.
+  function applySiteIcon(id) {
+    const key = SITE_ICON_IDS.indexOf(id) >= 0 ? id : "notebook";
+    const url = SITE_ICON_URLS[key];
+    cfg.siteIcon = key;
+    const link = document.getElementById("site-favicon");
+    if (link) link.setAttribute("href", url);
+    const brand = document.getElementById("brand");
+    const icon = brand ? brand.querySelector(".brand-icon") : null;
+    if (icon) icon.setAttribute("src", url);
+  }
 
   /* --- config persistence ------------------------------------------- */
   /* `serverFetched` says whether `c` is the body of a successful
@@ -732,6 +770,7 @@
     applyTopbar(!!cfg.hideTopbar);
     applyTabBar(!!cfg.hideTabBar);
     applySiteTitle(cfg.siteTitle || "Notebook");
+    applySiteIcon(cfg.siteIcon || "notebook");
     // Hand-edited config values are normalised here so every reader sees a
     // known shape; the normalised value is what the next write persists.
     cfg.searchUnique = (typeof cfg.searchUnique === "boolean")
@@ -2040,6 +2079,9 @@
       applyConfig(serverCfg);
     } catch (e) {
       applyConfig({}, false);
+      // The shell already painted the saved icon; applyConfig() reset it to
+      // the default because the failed fetch had no config. Restore it.
+      applySiteIcon(document.documentElement.dataset.siteIcon || "notebook");
       // The shell already painted the saved panels; a failed fetch must not
       // reset them to DEFAULTS. Restore what applyConfig just overwrote, then
       // let activity.js adopt each side's painted view again.
@@ -2504,6 +2546,8 @@
     },
     setSiteTitle: (title) => { applySiteTitle(title); persistConfig(); },
     getSiteTitle: () => cfg.siteTitle || "Notebook",
+    setSiteIcon: (id) => { applySiteIcon(id); persistConfig(["siteIcon"]); },
+    getSiteIcon: () => cfg.siteIcon || "notebook",
     setVimMode: (on) => {
       cfg.vimMode = !!on;
       if (NB.vimnav) NB.vimnav.setEnabled(cfg.vimMode);

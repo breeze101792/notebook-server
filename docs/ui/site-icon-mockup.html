@@ -1,0 +1,558 @@
+<!doctype html>
+<html lang="en" class="theme-dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Site icon — mockup</title>
+<style>
+/* ==================================================================
+   Tokens — foundations.md Appendix A, copied from
+   settings-modal-mockup.html so the boards read in the shipped theme.
+   The doc (site-icon.md) is normative; this file is illustrative.
+   ================================================================== */
+:root,
+.theme-dark {
+  --bg: #1a1b1f;
+  --bg-panel: #22232a;
+  --bg-elev: #2a2b34;
+  --code-bg: #14151a;
+  --fg: #e6e6ea;
+  --fg-muted: #9799a4;
+  --accent: #7c9cff;
+  --accent-soft: rgba(124, 156, 255, .18);
+  --accent-fg: #14151a;
+  --border: #383a45;
+  --border-strong: #7b8194;
+  --surface-page: var(--bg);
+  --surface-panel: var(--bg-panel);
+  --surface-raised: var(--bg-elev);
+  --surface-well: var(--code-bg);
+  --text-primary: var(--fg);
+  --text-muted: var(--fg-muted);
+  --text-on-accent: var(--accent-fg);
+  --focus-ring-color: var(--accent);
+  --focus-ring: 2px solid var(--focus-ring-color);
+}
+.theme-light {
+  --bg: #ffffff;
+  --bg-panel: #f6f7f9;
+  --bg-elev: #eceef2;
+  --code-bg: #f0f2f5;
+  --fg: #1f2330;
+  --fg-muted: #5d6470;
+  --accent: #2f5fd0;
+  --accent-soft: rgba(47, 95, 208, .12);
+  --accent-fg: #ffffff;
+  --border: #d8dde4;
+  --border-strong: #78828f;
+  --surface-page: var(--bg);
+  --surface-panel: var(--bg-panel);
+  --surface-raised: var(--bg-elev);
+  --surface-well: var(--code-bg);
+  --text-primary: var(--fg);
+  --text-muted: var(--fg-muted);
+  --text-on-accent: var(--accent-fg);
+  --focus-ring-color: var(--accent);
+  --focus-ring: 2px solid var(--focus-ring-color);
+}
+:root {
+  --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --text-2xs: 9px;
+  --text-sm: .8rem;
+  --text-ui-lg: .93rem;
+  --fw-semibold: 600;
+  --lh-tight: 1.2;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-pill: 999px;
+  --stroke-1: 1px;
+  --dur-1: 120ms;
+  --ease-out: ease-out;
+  --focus-offset: 2px;
+  --opacity-disabled: .45;
+  --control-h-lg: 36px;
+  --stg-label-w: 132px;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  padding: 28px;
+  background: #15161b;
+  color: #e6e6ea;
+  font: 13px/1.45 var(--font-ui);
+}
+h1 { font-size: 18px; margin: 0 0 4px; }
+.sub { color: #9799a4; margin: 0 0 24px; font-size: 12px; }
+.board {
+  border: 1px solid #30323c;
+  border-radius: 12px;
+  padding: 18px;
+  margin-bottom: 20px;
+  background: var(--surface-panel);
+  color: var(--text-primary);
+}
+.board > h2 {
+  font-size: 11px; text-transform: uppercase; letter-spacing: .08em;
+  color: var(--text-muted); margin: 0 0 14px; font-weight: 600;
+}
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.pane {
+  background: var(--surface-page);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px;
+}
+.pane-tag {
+  font-size: 10px; text-transform: uppercase; letter-spacing: .06em;
+  color: var(--text-muted); margin-bottom: 12px;
+}
+.use { width: 100%; height: 100%; display: block; }
+
+/* Icon sheet */
+.icon-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
+.icon-cell {
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: 8px 4px; border-radius: 8px;
+}
+.icon-cell .big { width: 64px; height: 64px; }
+.icon-cell .mid { width: 32px; height: 32px; }
+.icon-cell .small { width: 16px; height: 16px; }
+.icon-cell .name { font-size: 11px; color: var(--text-muted); }
+.icon-sizes {
+  display: flex; align-items: flex-end; justify-content: center; gap: 10px;
+  margin-top: 4px;
+}
+.small-row {
+  display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px;
+  margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border);
+}
+.small-row .icon-cell { padding: 4px; gap: 3px; }
+.small-row .name { font-size: 9px; }
+
+/* Settings excerpt */
+.settings-card {
+  background: var(--surface-panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 4px 18px 18px;
+}
+.settings-card h3 {
+  margin: 14px 0 4px; font-size: 12px; letter-spacing: .3px;
+  color: var(--text-primary);
+}
+.srow {
+  display: flex; align-items: center; gap: 12px;
+  padding: 8px 0; min-width: 0;
+}
+.srow.column { flex-direction: column; align-items: stretch; gap: 0; }
+.slabel {
+  flex: 0 0 var(--stg-label-w); min-width: 0;
+  color: var(--text-muted); font-size: .93rem;
+}
+.srow.column .slabel { flex: 0 0 auto; margin-bottom: var(--space-1); }
+.stext {
+  flex: 1 1 auto; min-width: 0;
+  height: var(--control-h-lg);
+  background: var(--surface-well); color: var(--text-primary);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+  padding: 4px 8px; font: inherit; font-size: .86rem;
+}
+.site-icon-options {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
+  gap: var(--space-2);
+}
+.site-icon-tile {
+  position: relative;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: var(--space-1);
+  width: 100%; height: 64px;
+  padding: var(--space-1);
+  background: var(--surface-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+  font-size: var(--text-2xs);
+  line-height: var(--lh-tight);
+  cursor: pointer;
+  transition: background var(--dur-1) var(--ease-out),
+              border-color var(--dur-1) var(--ease-out),
+              color var(--dur-1) var(--ease-out);
+}
+.site-icon-tile .art { width: 32px; height: 32px; display: block; }
+.site-icon-tile .tname { white-space: nowrap; }
+.site-icon-tile .check {
+  position: absolute; top: 4px; right: 4px;
+  display: none; align-items: center; justify-content: center;
+  width: 14px; height: 14px;
+  background: var(--accent); color: var(--text-on-accent);
+  border-radius: var(--radius-pill);
+}
+.site-icon-tile .check svg { width: 8px; height: 8px; display: block; }
+.site-icon-tile:hover,
+.site-icon-tile.is-hover {
+  background: var(--accent-soft); border-color: var(--accent); color: var(--text-primary);
+}
+.site-icon-tile.is-checked {
+  background: var(--accent-soft); border-color: var(--accent); color: var(--text-primary);
+}
+.site-icon-tile.is-checked .check { display: flex; }
+.site-icon-tile.is-focus {
+  outline: var(--focus-ring); outline-offset: var(--focus-offset);
+}
+.site-icon-tile.is-disabled { opacity: var(--opacity-disabled); }
+
+/* State strip */
+.state-strip {
+  display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start;
+}
+.state-item { display: flex; flex-direction: column; gap: 6px; align-items: center; }
+.state-item .cap { font-size: 10px; color: var(--text-muted); }
+
+/* Shell preview */
+.shell {
+  border: 1px solid var(--border); border-radius: 10px; overflow: hidden;
+  background: var(--surface-page); color: var(--text-primary);
+}
+.topbar {
+  display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 12px;
+  background: var(--surface-panel); border-bottom: 1px solid var(--border);
+}
+.brand {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-weight: 700; letter-spacing: .3px; font-size: .93rem;
+}
+.brand .brand-icon { width: 1.1em; height: 1.1em; display: block; }
+.topbar .spacer { flex: 1; }
+.topbar .chip {
+  font-size: 11px; color: var(--text-muted);
+  border: 1px solid var(--border); border-radius: 6px; padding: 3px 8px;
+  background: var(--surface-raised);
+}
+.tabstrip {
+  display: flex; gap: 4px; padding: 4px 8px; background: var(--surface-panel);
+  border-bottom: 1px solid var(--border);
+}
+.tab {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 28px; padding: 0 10px; border-radius: 6px;
+  background: var(--surface-raised); border: 1px solid var(--border);
+  font-size: 11px; color: var(--text-primary);
+}
+.tab .fav { width: 16px; height: 16px; display: block; }
+.tab.active { border-color: var(--accent); }
+.page { padding: 16px; color: var(--text-muted); font-size: 12px; }
+.note { color: #9799a4; font-size: 11px; margin: 10px 0 0; }
+@media (max-width: 900px) {
+  .pair { grid-template-columns: 1fr; }
+  .icon-grid { grid-template-columns: repeat(4, 1fr); }
+  .small-row { grid-template-columns: repeat(4, 1fr); }
+}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="ic-notebook" viewBox="0 0 64 64">
+      <rect x="12" y="4" width="44" height="56" rx="3" ry="3" fill="#f7f3e8" stroke="#555" stroke-width="2"/>
+      <rect x="10" y="4" width="6" height="56" rx="2" ry="2" fill="#4a6fa5" stroke="#3b5a8c" stroke-width="1.5"/>
+      <line x1="22" y1="16" x2="48" y2="16" stroke="#999" stroke-width="1.5" stroke-linecap="round"/>
+      <line x1="22" y1="24" x2="48" y2="24" stroke="#999" stroke-width="1.5" stroke-linecap="round"/>
+      <line x1="22" y1="32" x2="42" y2="32" stroke="#999" stroke-width="1.5" stroke-linecap="round"/>
+      <line x1="22" y1="40" x2="48" y2="40" stroke="#999" stroke-width="1.5" stroke-linecap="round"/>
+      <line x1="22" y1="48" x2="38" y2="48" stroke="#999" stroke-width="1.5" stroke-linecap="round"/>
+      <polygon points="44,4 44,14 38,9 32,14 32,4" fill="#e07050" stroke="#c0553a" stroke-width="1"/>
+    </symbol>
+    <symbol id="ic-open-book" viewBox="0 0 64 64">
+      <path d="M6 18L30 22L32 24L34 22L58 18L58 46L34 50L32 52L30 50L6 46Z" fill="#4a6fa5" stroke="#3b5a8c" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M9 16C17 14 26 15 32 20L32 48C26 44 17 43 9 45Z" fill="#f7f3e8" stroke="#555555" stroke-width="1.5" stroke-linejoin="round"/>
+      <path d="M55 16C47 14 38 15 32 20L32 48C38 44 47 43 55 45Z" fill="#f7f3e8" stroke="#555555" stroke-width="1.5" stroke-linejoin="round"/>
+      <path d="M15 24H27M15 31H25M37 24H49M39 31H49" fill="none" stroke="#999999" stroke-width="1.5" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="ic-books" viewBox="0 0 64 64">
+      <rect x="46" y="43" width="10" height="7" rx="1" fill="#f7f3e8" stroke="#555555" stroke-width="1.5"/>
+      <rect x="6" y="41" width="42" height="11" rx="2" fill="#4a6fa5" stroke="#3b5a8c" stroke-width="2"/>
+      <rect x="49" y="28" width="8" height="7" rx="1" fill="#f7f3e8" stroke="#555555" stroke-width="1.5"/>
+      <rect x="11" y="26" width="40" height="11" rx="2" fill="#e07050" stroke="#c0553a" stroke-width="2"/>
+      <rect x="46" y="13" width="10" height="7" rx="1" fill="#f7f3e8" stroke="#555555" stroke-width="1.5"/>
+      <rect x="8" y="11" width="40" height="11" rx="2" fill="#43a047" stroke="#2f6b34" stroke-width="2"/>
+    </symbol>
+    <symbol id="ic-library" viewBox="0 0 64 64">
+      <rect x="10" y="12" width="12" height="38" rx="1.5" fill="#4a6fa5" stroke="#3b5a8c" stroke-width="2"/>
+      <rect x="24" y="8" width="12" height="42" rx="1.5" fill="#e07050" stroke="#c0553a" stroke-width="2"/>
+      <rect x="38" y="16" width="11" height="34" rx="1.5" fill="#43a047" stroke="#2f6b34" stroke-width="2"/>
+      <rect x="48" y="18" width="9" height="34" rx="1.5" fill="#ffb300" stroke="#8a5a0b" stroke-width="2" transform="rotate(12 52 36)"/>
+      <rect x="6" y="50" width="52" height="5" rx="2" fill="#8d6e63" stroke="#5d463e" stroke-width="1.5"/>
+    </symbol>
+    <symbol id="ic-journal" viewBox="0 0 64 64">
+      <rect x="14" y="6" width="36" height="52" rx="4" fill="#4a6fa5" stroke="#3b5a8c" stroke-width="2"/>
+      <line x1="20" y1="10" x2="20" y2="54" stroke="#3b5a8c" stroke-width="2" stroke-linecap="round"/>
+      <rect x="25" y="16" width="17" height="12" rx="2" fill="#f7f3e8" stroke="#555555" stroke-width="1.5"/>
+      <rect x="42" y="8" width="5" height="48" rx="1" fill="#e07050" stroke="#c0553a" stroke-width="1.5"/>
+    </symbol>
+    <symbol id="ic-notebook-pen" viewBox="0 0 64 64">
+      <rect x="10" y="10" width="32" height="44" rx="3" fill="#f7f3e8" stroke="#555555" stroke-width="2"/>
+      <rect x="10" y="10" width="6" height="44" rx="2" fill="#4a6fa5" stroke="#3b5a8c" stroke-width="1.5"/>
+      <path d="M22 20H36M22 28H36M22 36H32" fill="none" stroke="#999999" stroke-width="1.5" stroke-linecap="round"/>
+      <g transform="rotate(30 45 34)">
+        <rect x="41" y="11" width="9" height="7" rx="2" fill="#4a6fa5" stroke="#3b5a8c" stroke-width="1.5"/>
+        <rect x="41" y="16" width="9" height="35" rx="2" fill="#e07050" stroke="#c0553a" stroke-width="1.5"/>
+        <polygon points="41,50 50,50 45.5,59" fill="#f7c15c" stroke="#c0553a" stroke-width="1.5" stroke-linejoin="round"/>
+      </g>
+    </symbol>
+    <symbol id="ic-tome" viewBox="0 0 64 64">
+      <rect x="48" y="12" width="9" height="40" rx="1" fill="#f7f3e8" stroke="#555555" stroke-width="1.5"/>
+      <rect x="12" y="8" width="38" height="48" rx="3" fill="#8d6e63" stroke="#5d463e" stroke-width="2"/>
+      <rect x="12" y="8" width="9" height="48" rx="2" fill="#6b5148" stroke="#5d463e" stroke-width="1.5"/>
+      <rect x="13.5" y="16" width="6" height="2.5" rx="1" fill="#ffb300"/>
+      <rect x="13.5" y="44" width="6" height="2.5" rx="1" fill="#ffb300"/>
+      <polygon points="32,23 37,32 32,41 27,32" fill="#ffb300" stroke="#8a5a0b" stroke-width="1.5" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="ic-compass" viewBox="0 0 64 64">
+      <circle cx="32" cy="32" r="23" fill="#f7f3e8" stroke="#555555" stroke-width="2"/>
+      <polygon points="32,12 40,32 24,32" fill="#e07050" stroke="#c0553a" stroke-width="1.5" stroke-linejoin="round"/>
+      <polygon points="32,52 40,32 24,32" fill="#4a6fa5" stroke="#3b5a8c" stroke-width="1.5" stroke-linejoin="round"/>
+      <circle cx="32" cy="32" r="2.5" fill="#f7f3e8" stroke="#555555" stroke-width="1.5"/>
+    </symbol>
+    <symbol id="ic-moon" viewBox="0 0 64 64">
+      <path d="M44 8C31 11 21 21 21 34C21 45 29 53 41 54C34 48 31 42 32 34C33 24 37 15 44 8Z" fill="#4a6fa5" stroke="#3b5a8c" stroke-width="2" stroke-linejoin="round"/>
+      <polygon points="47,12 50,18 56,21 50,24 47,30 44,24 38,21 44,18" fill="#e07050" stroke="#c0553a" stroke-width="1.2" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="ic-sun" viewBox="0 0 64 64">
+      <g stroke="#e07050" stroke-width="4" stroke-linecap="round">
+        <line x1="32" y1="6" x2="32" y2="13"/>
+        <line x1="32" y1="51" x2="32" y2="58"/>
+        <line x1="6" y1="32" x2="13" y2="32"/>
+        <line x1="51" y1="32" x2="58" y2="32"/>
+        <line x1="18" y1="18" x2="13.5" y2="13.5"/>
+        <line x1="46" y1="18" x2="50.5" y2="13.5"/>
+        <line x1="46" y1="46" x2="50.5" y2="50.5"/>
+        <line x1="18" y1="46" x2="13.5" y2="50.5"/>
+      </g>
+      <circle cx="32" cy="32" r="13" fill="#ffb300" stroke="#8a5a0b" stroke-width="2"/>
+    </symbol>
+    <symbol id="ic-leaf" viewBox="0 0 64 64">
+      <path d="M50 12C30 12 14 26 14 44C14 48 16 51 19 52C38 56 52 38 50 12Z" fill="#43a047" stroke="#2f6b34" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M20 48C27 38 35 28 44 20" fill="none" stroke="#2f6b34" stroke-width="2.5" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="ic-star" viewBox="0 0 64 64">
+      <polygon points="32,7 38.2,23.5 55.8,24.3 42,35.2 46.7,52.2 32,42.5 17.3,52.2 22,35.2 8.2,24.3 25.8,23.5" fill="#ffb300" stroke="#8a5a0b" stroke-width="2" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="ic-flame" viewBox="0 0 64 64">
+      <path d="M33 5C36 15 45 20 45 33C45 45 39 58 32 58C25 58 19 48 19 38C19 32 22 28 25 25C26 30 28 32 30 32C29 23 30 13 33 5Z" fill="#e07050" stroke="#c0553a" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M32 34C35 38 37 41 37 45C37 50 35 53 32 53C29 53 27 50 27 45C27 41 30 38 32 34Z" fill="#f7c15c"/>
+    </symbol>
+    <symbol id="ic-rocket" viewBox="0 0 64 64">
+      <path d="M22 32L13 43L22 45Z" fill="#e07050" stroke="#c0553a" stroke-width="1.5" stroke-linejoin="round"/>
+      <path d="M42 32L51 43L42 45Z" fill="#e07050" stroke="#c0553a" stroke-width="1.5" stroke-linejoin="round"/>
+      <path d="M32 6C41 14 44 24 42 40L22 40C20 24 23 14 32 6Z" fill="#f7f3e8" stroke="#555555" stroke-width="2" stroke-linejoin="round"/>
+      <circle cx="32" cy="23" r="5" fill="#4a6fa5" stroke="#3b5a8c" stroke-width="1.5"/>
+      <path d="M26 40H38L32 60Z" fill="#ffb300" stroke="#8a5a0b" stroke-width="1.5" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="ck" viewBox="0 0 12 12">
+      <path d="M2.5 6.2 5 8.6 9.5 3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+  </defs>
+</svg>
+
+<h1>Site icon — mockup</h1>
+<p class="sub">Reference only. <code>site-icon.md</code> is normative. Fourteen options; the default is the existing Notebook mark.</p>
+
+<!-- 1. ICON SET -->
+<section class="board">
+  <h2>1. Icon options — 64 / 32 / 16 px, dark and light</h2>
+  <div class="pair">
+    <div class="pane theme-dark">
+      <div class="pane-tag">Dark</div>
+      <div class="icon-grid">
+        <div class="icon-cell"><div class="icon-sizes"><svg class="big"><use href="#ic-notebook"/></svg></div><span class="name">Notebook</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="big"><use href="#ic-open-book"/></svg></div><span class="name">Open Book</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="big"><use href="#ic-books"/></svg></div><span class="name">Books</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="big"><use href="#ic-library"/></svg></div><span class="name">Library</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="big"><use href="#ic-journal"/></svg></div><span class="name">Journal</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="big"><use href="#ic-notebook-pen"/></svg></div><span class="name">Notebook & Pen</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="big"><use href="#ic-tome"/></svg></div><span class="name">Tome</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="big"><use href="#ic-compass"/></svg></div><span class="name">Compass</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="big"><use href="#ic-moon"/></svg></div><span class="name">Moon</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="big"><use href="#ic-sun"/></svg></div><span class="name">Sun</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="big"><use href="#ic-leaf"/></svg></div><span class="name">Leaf</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="big"><use href="#ic-star"/></svg></div><span class="name">Star</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="big"><use href="#ic-flame"/></svg></div><span class="name">Flame</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="big"><use href="#ic-rocket"/></svg></div><span class="name">Rocket</span></div>
+      </div>
+      <div class="small-row">
+        <div class="icon-cell"><div class="icon-sizes"><svg class="mid"><use href="#ic-notebook"/></svg><svg class="small"><use href="#ic-notebook"/></svg></div><span class="name">32 / 16</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="mid"><use href="#ic-open-book"/></svg><svg class="small"><use href="#ic-open-book"/></svg></div><span class="name">32 / 16</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="mid"><use href="#ic-books"/></svg><svg class="small"><use href="#ic-books"/></svg></div><span class="name">32 / 16</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="mid"><use href="#ic-library"/></svg><svg class="small"><use href="#ic-library"/></svg></div><span class="name">32 / 16</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="mid"><use href="#ic-journal"/></svg><svg class="small"><use href="#ic-journal"/></svg></div><span class="name">32 / 16</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="mid"><use href="#ic-notebook-pen"/></svg><svg class="small"><use href="#ic-notebook-pen"/></svg></div><span class="name">32 / 16</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="mid"><use href="#ic-tome"/></svg><svg class="small"><use href="#ic-tome"/></svg></div><span class="name">32 / 16</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="mid"><use href="#ic-compass"/></svg><svg class="small"><use href="#ic-compass"/></svg></div><span class="name">32 / 16</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="mid"><use href="#ic-moon"/></svg><svg class="small"><use href="#ic-moon"/></svg></div><span class="name">32 / 16</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="mid"><use href="#ic-sun"/></svg><svg class="small"><use href="#ic-sun"/></svg></div><span class="name">32 / 16</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="mid"><use href="#ic-leaf"/></svg><svg class="small"><use href="#ic-leaf"/></svg></div><span class="name">32 / 16</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="mid"><use href="#ic-star"/></svg><svg class="small"><use href="#ic-star"/></svg></div><span class="name">32 / 16</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="mid"><use href="#ic-flame"/></svg><svg class="small"><use href="#ic-flame"/></svg></div><span class="name">32 / 16</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="mid"><use href="#ic-rocket"/></svg><svg class="small"><use href="#ic-rocket"/></svg></div><span class="name">32 / 16</span></div>
+      </div>
+    </div>
+    <div class="pane theme-light">
+      <div class="pane-tag">Light</div>
+      <div class="icon-grid">
+        <div class="icon-cell"><div class="icon-sizes"><svg class="big"><use href="#ic-notebook"/></svg></div><span class="name">Notebook</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="big"><use href="#ic-open-book"/></svg></div><span class="name">Open Book</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="big"><use href="#ic-books"/></svg></div><span class="name">Books</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="big"><use href="#ic-library"/></svg></div><span class="name">Library</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="big"><use href="#ic-journal"/></svg></div><span class="name">Journal</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="big"><use href="#ic-notebook-pen"/></svg></div><span class="name">Notebook & Pen</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="big"><use href="#ic-tome"/></svg></div><span class="name">Tome</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="big"><use href="#ic-compass"/></svg></div><span class="name">Compass</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="big"><use href="#ic-moon"/></svg></div><span class="name">Moon</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="big"><use href="#ic-sun"/></svg></div><span class="name">Sun</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="big"><use href="#ic-leaf"/></svg></div><span class="name">Leaf</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="big"><use href="#ic-star"/></svg></div><span class="name">Star</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="big"><use href="#ic-flame"/></svg></div><span class="name">Flame</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="big"><use href="#ic-rocket"/></svg></div><span class="name">Rocket</span></div>
+      </div>
+      <div class="small-row">
+        <div class="icon-cell"><div class="icon-sizes"><svg class="mid"><use href="#ic-notebook"/></svg><svg class="small"><use href="#ic-notebook"/></svg></div><span class="name">32 / 16</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="mid"><use href="#ic-open-book"/></svg><svg class="small"><use href="#ic-open-book"/></svg></div><span class="name">32 / 16</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="mid"><use href="#ic-books"/></svg><svg class="small"><use href="#ic-books"/></svg></div><span class="name">32 / 16</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="mid"><use href="#ic-library"/></svg><svg class="small"><use href="#ic-library"/></svg></div><span class="name">32 / 16</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="mid"><use href="#ic-journal"/></svg><svg class="small"><use href="#ic-journal"/></svg></div><span class="name">32 / 16</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="mid"><use href="#ic-notebook-pen"/></svg><svg class="small"><use href="#ic-notebook-pen"/></svg></div><span class="name">32 / 16</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="mid"><use href="#ic-tome"/></svg><svg class="small"><use href="#ic-tome"/></svg></div><span class="name">32 / 16</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="mid"><use href="#ic-compass"/></svg><svg class="small"><use href="#ic-compass"/></svg></div><span class="name">32 / 16</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="mid"><use href="#ic-moon"/></svg><svg class="small"><use href="#ic-moon"/></svg></div><span class="name">32 / 16</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="mid"><use href="#ic-sun"/></svg><svg class="small"><use href="#ic-sun"/></svg></div><span class="name">32 / 16</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="mid"><use href="#ic-leaf"/></svg><svg class="small"><use href="#ic-leaf"/></svg></div><span class="name">32 / 16</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="mid"><use href="#ic-star"/></svg><svg class="small"><use href="#ic-star"/></svg></div><span class="name">32 / 16</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="mid"><use href="#ic-flame"/></svg><svg class="small"><use href="#ic-flame"/></svg></div><span class="name">32 / 16</span></div>
+        <div class="icon-cell"><div class="icon-sizes"><svg class="mid"><use href="#ic-rocket"/></svg><svg class="small"><use href="#ic-rocket"/></svg></div><span class="name">32 / 16</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 2. SETTINGS ROW -->
+<section class="board">
+  <h2>2. Settings → General → Site — dark: Notebook selected; light: Rocket selected</h2>
+  <div class="pair">
+    <div class="pane theme-dark">
+      <div class="pane-tag">Dark — default</div>
+      <div class="settings-card">
+        <h3>Site</h3>
+        <div class="srow">
+          <span class="slabel">Site title</span>
+          <input class="stext" type="text" value="Notebook" readonly>
+        </div>
+        <div class="srow column">
+          <span class="slabel">Site icon</span>
+          <div class="site-icon-options">
+            <div class="site-icon-tile is-checked"><svg class="art"><use href="#ic-notebook"/></svg><span class="tname">Notebook</span><span class="check"><svg><use href="#ck"/></svg></span></div>
+            <div class="site-icon-tile"><svg class="art"><use href="#ic-open-book"/></svg><span class="tname">Open Book</span><span class="check"><svg><use href="#ck"/></svg></span></div>
+            <div class="site-icon-tile"><svg class="art"><use href="#ic-books"/></svg><span class="tname">Books</span><span class="check"><svg><use href="#ck"/></svg></span></div>
+            <div class="site-icon-tile"><svg class="art"><use href="#ic-library"/></svg><span class="tname">Library</span><span class="check"><svg><use href="#ck"/></svg></span></div>
+            <div class="site-icon-tile"><svg class="art"><use href="#ic-journal"/></svg><span class="tname">Journal</span><span class="check"><svg><use href="#ck"/></svg></span></div>
+            <div class="site-icon-tile"><svg class="art"><use href="#ic-notebook-pen"/></svg><span class="tname">Notebook & Pen</span><span class="check"><svg><use href="#ck"/></svg></span></div>
+            <div class="site-icon-tile"><svg class="art"><use href="#ic-tome"/></svg><span class="tname">Tome</span><span class="check"><svg><use href="#ck"/></svg></span></div>
+            <div class="site-icon-tile"><svg class="art"><use href="#ic-compass"/></svg><span class="tname">Compass</span><span class="check"><svg><use href="#ck"/></svg></span></div>
+            <div class="site-icon-tile"><svg class="art"><use href="#ic-moon"/></svg><span class="tname">Moon</span><span class="check"><svg><use href="#ck"/></svg></span></div>
+            <div class="site-icon-tile"><svg class="art"><use href="#ic-sun"/></svg><span class="tname">Sun</span><span class="check"><svg><use href="#ck"/></svg></span></div>
+            <div class="site-icon-tile"><svg class="art"><use href="#ic-leaf"/></svg><span class="tname">Leaf</span><span class="check"><svg><use href="#ck"/></svg></span></div>
+            <div class="site-icon-tile"><svg class="art"><use href="#ic-star"/></svg><span class="tname">Star</span><span class="check"><svg><use href="#ck"/></svg></span></div>
+            <div class="site-icon-tile"><svg class="art"><use href="#ic-flame"/></svg><span class="tname">Flame</span><span class="check"><svg><use href="#ck"/></svg></span></div>
+            <div class="site-icon-tile"><svg class="art"><use href="#ic-rocket"/></svg><span class="tname">Rocket</span><span class="check"><svg><use href="#ck"/></svg></span></div>
+          </div>
+        </div>
+        <h3 style="margin-top:18px">File watching</h3>
+        <div class="srow"><span class="slabel">Status</span><span style="font-size:.86rem">Polling (5s)</span></div>
+      </div>
+    </div>
+    <div class="pane theme-light">
+      <div class="pane-tag">Light — Rocket selected</div>
+      <div class="settings-card">
+        <h3>Site</h3>
+        <div class="srow">
+          <span class="slabel">Site title</span>
+          <input class="stext" type="text" value="Notebook" readonly>
+        </div>
+        <div class="srow column">
+          <span class="slabel">Site icon</span>
+          <div class="site-icon-options">
+            <div class="site-icon-tile"><svg class="art"><use href="#ic-notebook"/></svg><span class="tname">Notebook</span><span class="check"><svg><use href="#ck"/></svg></span></div>
+            <div class="site-icon-tile"><svg class="art"><use href="#ic-open-book"/></svg><span class="tname">Open Book</span><span class="check"><svg><use href="#ck"/></svg></span></div>
+            <div class="site-icon-tile"><svg class="art"><use href="#ic-books"/></svg><span class="tname">Books</span><span class="check"><svg><use href="#ck"/></svg></span></div>
+            <div class="site-icon-tile"><svg class="art"><use href="#ic-library"/></svg><span class="tname">Library</span><span class="check"><svg><use href="#ck"/></svg></span></div>
+            <div class="site-icon-tile"><svg class="art"><use href="#ic-journal"/></svg><span class="tname">Journal</span><span class="check"><svg><use href="#ck"/></svg></span></div>
+            <div class="site-icon-tile"><svg class="art"><use href="#ic-notebook-pen"/></svg><span class="tname">Notebook & Pen</span><span class="check"><svg><use href="#ck"/></svg></span></div>
+            <div class="site-icon-tile"><svg class="art"><use href="#ic-tome"/></svg><span class="tname">Tome</span><span class="check"><svg><use href="#ck"/></svg></span></div>
+            <div class="site-icon-tile"><svg class="art"><use href="#ic-compass"/></svg><span class="tname">Compass</span><span class="check"><svg><use href="#ck"/></svg></span></div>
+            <div class="site-icon-tile"><svg class="art"><use href="#ic-moon"/></svg><span class="tname">Moon</span><span class="check"><svg><use href="#ck"/></svg></span></div>
+            <div class="site-icon-tile"><svg class="art"><use href="#ic-sun"/></svg><span class="tname">Sun</span><span class="check"><svg><use href="#ck"/></svg></span></div>
+            <div class="site-icon-tile"><svg class="art"><use href="#ic-leaf"/></svg><span class="tname">Leaf</span><span class="check"><svg><use href="#ck"/></svg></span></div>
+            <div class="site-icon-tile"><svg class="art"><use href="#ic-star"/></svg><span class="tname">Star</span><span class="check"><svg><use href="#ck"/></svg></span></div>
+            <div class="site-icon-tile"><svg class="art"><use href="#ic-flame"/></svg><span class="tname">Flame</span><span class="check"><svg><use href="#ck"/></svg></span></div>
+            <div class="site-icon-tile is-checked"><svg class="art"><use href="#ic-rocket"/></svg><span class="tname">Rocket</span><span class="check"><svg><use href="#ck"/></svg></span></div>
+          </div>
+        </div>
+        <h3 style="margin-top:18px">File watching</h3>
+        <div class="srow"><span class="slabel">Status</span><span style="font-size:.86rem">Polling (5s)</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="pane theme-dark" style="margin-top:16px">
+    <div class="pane-tag">Tile states — rest · hover · selected · focus-visible · disabled</div>
+    <div class="state-strip">
+      <div class="state-item"><div class="site-icon-tile"><svg class="art"><use href="#ic-leaf"/></svg><span class="tname">Leaf</span><span class="check"><svg><use href="#ck"/></svg></span></div><span class="cap">Rest</span></div>
+      <div class="state-item"><div class="site-icon-tile is-hover"><svg class="art"><use href="#ic-leaf"/></svg><span class="tname">Leaf</span><span class="check"><svg><use href="#ck"/></svg></span></div><span class="cap">Hover</span></div>
+      <div class="state-item"><div class="site-icon-tile is-checked"><svg class="art"><use href="#ic-leaf"/></svg><span class="tname">Leaf</span><span class="check"><svg><use href="#ck"/></svg></span></div><span class="cap">Selected</span></div>
+      <div class="state-item"><div class="site-icon-tile is-focus"><svg class="art"><use href="#ic-leaf"/></svg><span class="tname">Leaf</span><span class="check"><svg><use href="#ck"/></svg></span></div><span class="cap">Focus-visible</span></div>
+      <div class="state-item"><div class="site-icon-tile is-disabled"><svg class="art"><use href="#ic-leaf"/></svg><span class="tname">Leaf</span><span class="check"><svg><use href="#ck"/></svg></span></div><span class="cap">Disabled</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- 3. SHELL PREVIEW -->
+<section class="board">
+  <h2>3. Where it appears — top-bar brand and browser tab</h2>
+  <div class="pair">
+    <div class="shell theme-dark">
+      <div class="topbar">
+        <span class="brand"><svg class="brand-icon"><use href="#ic-rocket"/></svg>Notebook</span>
+        <span class="spacer"></span>
+        <span class="chip">Workspace</span>
+      </div>
+      <div class="tabstrip">
+        <span class="tab active"><svg class="fav"><use href="#ic-rocket"/></svg>Home</span>
+        <span class="tab"><svg class="fav"><use href="#ic-notebook"/></svg>Notes</span>
+      </div>
+      <div class="page">Dark — Rocket is the brand and tab mark; other tabs in the same browser show the same server icon.</div>
+    </div>
+    <div class="shell theme-light">
+      <div class="topbar">
+        <span class="brand"><svg class="brand-icon"><use href="#ic-rocket"/></svg>Notebook</span>
+        <span class="spacer"></span>
+        <span class="chip">Workspace</span>
+      </div>
+      <div class="tabstrip">
+        <span class="tab active"><svg class="fav"><use href="#ic-rocket"/></svg>Home</span>
+        <span class="tab"><svg class="fav"><use href="#ic-notebook"/></svg>Notes</span>
+      </div>
+      <div class="page">Light — the same art is the browser-tab favicon at 16 px and the brand at 1.1em.</div>
+    </div>
+  </div>
+  <p class="note">The Home Screen tile (manifest / apple-touch-icon) stays on the v4 Notebook mark; see app-icon.md.</p>
+</section>
+
+</body>
+</html>

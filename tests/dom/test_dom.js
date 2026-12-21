@@ -293,6 +293,8 @@ const html = `<!DOCTYPE html><html><head>
       </symbol>
     </defs>
   </svg>
+  <link rel="icon" type="image/png" sizes="192x192" id="site-favicon-png" href="/static/icons/icon-192-v4.png">
+  <link rel="icon" type="image/svg+xml" sizes="any" id="site-favicon" href="/static/favicon.svg">
   <div id="app">
     <header id="topbar">
       <button type="button" id="brand" class="brand" title="Reload content from disk" aria-label="Reload content from disk"><img class="brand-icon" src="/static/favicon.svg" alt="" aria-hidden="true">📓 Notebook</button>
@@ -679,6 +681,26 @@ const html = `<!DOCTYPE html><html><head>
             <div class="settings-row">
               <label class="settings-label" for="settings-site-title">Site title</label>
               <input type="text" id="settings-site-title" class="settings-text-input" placeholder="Notebook" maxlength="60" spellcheck="false">
+            </div>
+            <div class="settings-row settings-row-column" id="settings-site-icon-row">
+              <span class="settings-label" id="settings-site-icon-label">Site icon</span>
+              <div class="settings-control site-icon-options" role="radiogroup"
+                   aria-labelledby="settings-site-icon-label">
+                <label class="site-icon-tile"><input type="radio" name="siteIcon" value="notebook" aria-label="Notebook"><img class="site-icon-art" src="/static/favicon.svg" alt="" aria-hidden="true"><span class="site-icon-name">Notebook</span><span class="site-icon-check" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.5 3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></label>
+                <label class="site-icon-tile"><input type="radio" name="siteIcon" value="open-book" aria-label="Open Book"><img class="site-icon-art" src="/static/icons/site/open-book.svg" alt="" aria-hidden="true"><span class="site-icon-name">Open Book</span><span class="site-icon-check" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.5 3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></label>
+                <label class="site-icon-tile"><input type="radio" name="siteIcon" value="books" aria-label="Books"><img class="site-icon-art" src="/static/icons/site/books.svg" alt="" aria-hidden="true"><span class="site-icon-name">Books</span><span class="site-icon-check" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.5 3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></label>
+                <label class="site-icon-tile"><input type="radio" name="siteIcon" value="library" aria-label="Library"><img class="site-icon-art" src="/static/icons/site/library.svg" alt="" aria-hidden="true"><span class="site-icon-name">Library</span><span class="site-icon-check" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.5 3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></label>
+                <label class="site-icon-tile"><input type="radio" name="siteIcon" value="journal" aria-label="Journal"><img class="site-icon-art" src="/static/icons/site/journal.svg" alt="" aria-hidden="true"><span class="site-icon-name">Journal</span><span class="site-icon-check" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.5 3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></label>
+                <label class="site-icon-tile"><input type="radio" name="siteIcon" value="notebook-pen" aria-label="Notebook &amp; Pen"><img class="site-icon-art" src="/static/icons/site/notebook-pen.svg" alt="" aria-hidden="true"><span class="site-icon-name">Notebook &amp; Pen</span><span class="site-icon-check" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.5 3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></label>
+                <label class="site-icon-tile"><input type="radio" name="siteIcon" value="tome" aria-label="Tome"><img class="site-icon-art" src="/static/icons/site/tome.svg" alt="" aria-hidden="true"><span class="site-icon-name">Tome</span><span class="site-icon-check" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.5 3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></label>
+                <label class="site-icon-tile"><input type="radio" name="siteIcon" value="compass" aria-label="Compass"><img class="site-icon-art" src="/static/icons/site/compass.svg" alt="" aria-hidden="true"><span class="site-icon-name">Compass</span><span class="site-icon-check" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.5 3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></label>
+                <label class="site-icon-tile"><input type="radio" name="siteIcon" value="moon" aria-label="Moon"><img class="site-icon-art" src="/static/icons/site/moon.svg" alt="" aria-hidden="true"><span class="site-icon-name">Moon</span><span class="site-icon-check" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.5 3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></label>
+                <label class="site-icon-tile"><input type="radio" name="siteIcon" value="sun" aria-label="Sun"><img class="site-icon-art" src="/static/icons/site/sun.svg" alt="" aria-hidden="true"><span class="site-icon-name">Sun</span><span class="site-icon-check" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.5 3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></label>
+                <label class="site-icon-tile"><input type="radio" name="siteIcon" value="leaf" aria-label="Leaf"><img class="site-icon-art" src="/static/icons/site/leaf.svg" alt="" aria-hidden="true"><span class="site-icon-name">Leaf</span><span class="site-icon-check" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.5 3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></label>
+                <label class="site-icon-tile"><input type="radio" name="siteIcon" value="star" aria-label="Star"><img class="site-icon-art" src="/static/icons/site/star.svg" alt="" aria-hidden="true"><span class="site-icon-name">Star</span><span class="site-icon-check" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.5 3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></label>
+                <label class="site-icon-tile"><input type="radio" name="siteIcon" value="flame" aria-label="Flame"><img class="site-icon-art" src="/static/icons/site/flame.svg" alt="" aria-hidden="true"><span class="site-icon-name">Flame</span><span class="site-icon-check" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.5 3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></label>
+                <label class="site-icon-tile"><input type="radio" name="siteIcon" value="rocket" aria-label="Rocket"><img class="site-icon-art" src="/static/icons/site/rocket.svg" alt="" aria-hidden="true"><span class="site-icon-name">Rocket</span><span class="site-icon-check" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.5 3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></label>
+              </div>
             </div>
             <h3>File watching</h3>
             <div class="settings-row">
@@ -34140,6 +34162,46 @@ function typeKey(target, text, key) {
   siteTitleInput.dispatchEvent(new window.Event("input", { bubbles: true }));
   await tick(20);
 
+  // Site icon picker: 14 radios, default checked, live apply and cfg.
+  const siteIconRadiosAll = Array.from(
+    window.document.querySelectorAll('input[name="siteIcon"]'));
+  check("site icon: 14 options in the picker", siteIconRadiosAll.length === 14,
+    "count=" + siteIconRadiosAll.length);
+  const defaultIconRadio = window.document.querySelector(
+    'input[name="siteIcon"][value="notebook"]');
+  check("site icon: notebook is checked by default",
+    !!(defaultIconRadio && defaultIconRadio.checked));
+  const rocketRadio = window.document.querySelector(
+    'input[name="siteIcon"][value="rocket"]');
+  rocketRadio.checked = true;
+  rocketRadio.dispatchEvent(new window.Event("change", { bubbles: true }));
+  await tick(20);
+  const brandIconEl = brandEl.querySelector(".brand-icon");
+  const faviconLink = $("site-favicon");
+  check("site icon: brand image updates to the chosen icon",
+    brandIconEl && brandIconEl.getAttribute("src") === "/static/icons/site/rocket.svg",
+    "src=" + (brandIconEl && brandIconEl.getAttribute("src")));
+  check("site icon: favicon href updates to the chosen icon",
+    faviconLink && faviconLink.getAttribute("href") === "/static/icons/site/rocket.svg",
+    "href=" + (faviconLink && faviconLink.getAttribute("href")));
+  check("site icon: cfg.siteIcon updated",
+    window.NB.app.getCfg().siteIcon === "rocket",
+    "siteIcon=" + window.NB.app.getCfg().siteIcon);
+  check("site icon: png fallback link stays present", !!$("site-favicon-png"));
+  defaultIconRadio.checked = true;
+  defaultIconRadio.dispatchEvent(new window.Event("change", { bubbles: true }));
+  await tick(20);
+  check("site icon: selecting notebook restores the default mark",
+    brandIconEl.getAttribute("src") === "/static/favicon.svg" &&
+    faviconLink.getAttribute("href") === "/static/favicon.svg" &&
+    window.NB.app.getCfg().siteIcon === "notebook");
+  // An unknown value normalises to the default.
+  window.NB.app.setSiteIcon("banana");
+  await tick(20);
+  check("site icon: unknown id falls back to notebook",
+    window.NB.app.getCfg().siteIcon === "notebook" &&
+    faviconLink.getAttribute("href") === "/static/favicon.svg");
+
   // Hide top bar: Appearance checkbox, live + persisted.
   const hideTopbarCheck = $("settings-hide-topbar");
   check("topbar: hide-top-bar checkbox exists in Appearance", !!hideTopbarCheck);
@@ -45101,7 +45163,13 @@ function typeKey(target, text, key) {
     check("boot: <title> is rendered from boot state",
       /<title>\{\{\s*boot\.site_title\s*\}\}<\/title>/.test(tpl));
     check("boot: brand text is rendered from boot state",
-      /id="brand" class="brand"[^>]*>\s*<img class="brand-icon" src="\/static\/favicon\.svg"[^>]*>\s*\{\{\s*boot\.site_title\s*\}\}/.test(tpl));
+      /id="brand" class="brand"[^>]*>\s*<img class="brand-icon" src="\{\{\s*boot\.site_icon_url\s*\}\}"[^>]*>\s*\{\{\s*boot\.site_title\s*\}\}/.test(tpl));
+    check("boot: site icon id is rendered on <html>",
+      /<html[^>]*data-site-icon="\{\{\s*boot\.site_icon\s*\}\}"/.test(tpl));
+    check("boot: favicon uses the boot site icon URL",
+      /id="site-favicon" href="\{\{\s*boot\.site_icon_url\s*\}\}"/.test(tpl));
+    check("boot: png favicon fallback stays present",
+      /id="site-favicon-png"/.test(tpl));
     check("boot: side panel collapse state is rendered server-side",
       /id="side-panel"\{%.*sidebar_collapsed.*%\}\s*class="collapsed"/.test(tpl));
     check("boot: aux panel collapse state is rendered server-side",

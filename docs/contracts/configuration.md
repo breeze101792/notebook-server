@@ -169,6 +169,7 @@ into the page shell for first paint.
 | `wallpaperScroll` | `scroll`, `fixed` | Pattern scrolls with content, or stays fixed in the viewport (`app.py`) |
 | `hideTopbar` | boolean | Hides the top bar; body gets `.topbar-hidden` (`app.js`) |
 | `siteTitle` | string | Browser tab title and top-bar brand; defaults to `"Notebook"` (`app.js`) |
+| `siteIcon` | `notebook`, `open-book`, `books`, `library`, `journal`, `notebook-pen`, `tome`, `compass`, `moon`, `sun`, `leaf`, `star`, `flame`, `rocket` | Browser-tab favicon and top-bar brand mark; defaults to `"notebook"` (`static/favicon.svg`); unknown values fall back to `notebook`. The manifest and apple-touch icons stay v4 (`app.py`, `app.js`; [`ui/site-icon.md`](../ui/site-icon.md)) |
 | `graphParticles` | boolean | Ambient particle drift in the graph view (`app.js`) |
 | `settingsModalWidth` | `compact`, `medium`, `wide` | Sets `--settings-modal-width` (`app.js`) |
 | `settingsModalHeight` | `compact`, `medium`, `wide` | Sets the settings modal height (`app.js`) |
@@ -248,10 +249,10 @@ for the default it is the unresolved `DATA_DIR` string.
 
 `boot_state()` (`app.py`) validates and embeds a small subset into the
 HTML shell so the first frame already matches the saved settings. The
-subset is: theme, site title, font scale, pane widths, pane collapse state,
-topbar hidden, the active side-panel view, the activity-bar icon order, the
-hidden activity-bar views, the Explorer top-section split height, and the
-assembled wallpaper classes (`app.py`).
+subset is: theme, site title, site icon id and URL, font scale, pane widths,
+pane collapse state, topbar hidden, the active side-panel view, the
+activity-bar icon order, the hidden activity-bar views, the Explorer
+top-section split height, and the assembled wallpaper classes (`app.py`).
 
 The active view is embedded as `hidden` on every `.side-panel-view` host
 except the active one (`_ACTIVE_VIEWS`, `app.py`), so the panel's first

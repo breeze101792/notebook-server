@@ -22,6 +22,7 @@ import sys
 import tempfile
 import time
 import unittest
+import xml.etree.ElementTree as ET
 from unittest import mock
 from http.server import BaseHTTPRequestHandler
 
@@ -146,7 +147,8 @@ class TestIndexAndSeed(BaseTest):
         # text, font size, and pane widths all jump). Regression cover for
         # that flash.
         self.post("/api/config", {
-            "theme": "light", "siteTitle": "My Notes", "fontSize": "xlarge",
+            "theme": "light", "siteTitle": "My Notes", "siteIcon": "rocket",
+            "fontSize": "xlarge",
             "sidebarWidth": 312, "auxPanelWidth": 344,
             "sidebarCollapsed": False, "auxPanelCollapsed": True,
             "wallpaper": "grid", "wallpaperColor": "green",
@@ -156,6 +158,10 @@ class TestIndexAndSeed(BaseTest):
         })
         html = self.client.get("/").get_data(as_text=True)
         self.assertIn("<title>My Notes</title>", html)
+        self.assertIn('data-site-icon="rocket"', html)
+        self.assertIn('id="site-favicon" href="/static/icons/site/rocket.svg"', html)
+        self.assertIn('id="site-favicon-png"', html)
+        self.assertIn('class="brand-icon" src="/static/icons/site/rocket.svg"', html)
         self.assertIn("--font-scale: 1.3", html)
         self.assertIn("--side-panel-width: 312px", html)
         # The activity bar's saved order is on the nav so its first icon pass
@@ -257,6 +263,46 @@ class TestIndexAndSeed(BaseTest):
         self.assertNotIn("javascript:", html)
         # The title is escaped, never emitted as live markup.
         self.assertNotIn("<img src=x", html)
+
+    def test_boot_state_site_icon(self):
+        # Default, known and hostile/unknown values all resolve against the
+        # allowlist; the URL map follows the id.
+        self.assertEqual(nb.boot_state({})["site_icon"], "notebook")
+        self.assertEqual(nb.boot_state({})["site_icon_url"],
+                         "/static/favicon.svg")
+        self.assertEqual(nb.boot_state({"siteIcon": "open-book"})["site_icon_url"],
+                         "/static/icons/site/open-book.svg")
+        self.assertEqual(nb.boot_state({"siteIcon": "rocket"})["site_icon_url"],
+                         "/static/icons/site/rocket.svg")
+        for bad in ("banana", "<script>alert(1)</script>", 7, None, ["rocket"]):
+            state = nb.boot_state({"siteIcon": bad})
+            self.assertEqual(state["site_icon"], "notebook")
+            self.assertEqual(state["site_icon_url"], "/static/favicon.svg")
+
+    def test_site_icon_files_and_client_allowlist(self):
+        # Every mapped icon file exists and is a standalone, script-free SVG
+        # with the shared 64-unit viewBox and no id/width/height.
+        for icon in nb._SITE_ICONS:
+            url = nb._SITE_ICON_URLS[icon]
+            path = os.path.join(ROOT, url.lstrip("/"))
+            self.assertTrue(os.path.isfile(path), path)
+            root = ET.parse(path).getroot()
+            self.assertEqual(root.tag.split("}")[-1], "svg", path)
+            self.assertEqual(root.attrib.get("viewBox"), "0 0 64 64", path)
+            self.assertNotIn("width", root.attrib, path)
+            self.assertNotIn("height", root.attrib, path)
+            for node in root.iter():
+                self.assertNotEqual(node.tag.split("}")[-1], "script", path)
+                self.assertNotIn("id", node.attrib, path)
+        # The client allowlist and URL map must equal the server's.
+        with open(os.path.join(ROOT, "static/js/app.js")) as fh:
+            js = fh.read()
+        block = re.search(r"const SITE_ICON_IDS = \[(.*?)\];", js, re.S)
+        self.assertIsNotNone(block)
+        ids = re.findall(r'"([^"]+)"', block.group(1))
+        self.assertEqual(tuple(ids), nb._SITE_ICONS)
+        for icon, url in nb._SITE_ICON_URLS.items():
+            self.assertIn(url, js)
 
     def test_boot_state_clamps_pane_widths(self):
         # Widths below the drag minimum or above the max are clamped, so a

@@ -1435,6 +1435,14 @@ _MAX_PANE_WIDTH = 2000
 # clamp so a hand-edited blob cannot paint an absurd split.
 _MIN_EXPLORER_TOP_HEIGHT = 56
 _MAX_EXPLORER_TOP_HEIGHT = 2000
+_SITE_ICONS = ("notebook", "open-book", "books", "library", "journal",
+               "notebook-pen", "tome", "compass", "moon", "sun", "leaf",
+               "star", "flame", "rocket")
+_SITE_ICON_URLS = {
+    "notebook": "/static/favicon.svg",
+    **{icon: "/static/icons/site/%s.svg" % icon
+       for icon in _SITE_ICONS if icon != "notebook"},
+}
 _WALLPAPERS = ("none", "lines", "grid")
 _WALLPAPER_COLORS = ("neutral", "blue", "green", "purple", "amber")
 _WALLPAPER_INTENSITIES = ("subtle", "medium", "bold")
@@ -1645,6 +1653,8 @@ def boot_state(cfg=None):
         site_title = "Notebook"
     site_title = site_title.strip()[:60]
 
+    site_icon = _choice("siteIcon", _SITE_ICONS, "notebook")
+
     wallpaper = _choice("wallpaper", _WALLPAPERS, "none")
     wallpaper_color = _choice("wallpaperColor", _WALLPAPER_COLORS, "neutral")
     wallpaper_intensity = _choice("wallpaperIntensity", _WALLPAPER_INTENSITIES, "subtle")
@@ -1725,6 +1735,8 @@ def boot_state(cfg=None):
     return {
         "theme": theme,
         "site_title": site_title,
+        "site_icon": site_icon,
+        "site_icon_url": _SITE_ICON_URLS[site_icon],
         "font_scale": _FONT_SCALES[font_name],
         # Collapsed panes collapse to 0 regardless of the saved width.
         "side_panel_width": 0 if sidebar_collapsed

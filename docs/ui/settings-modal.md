@@ -417,6 +417,7 @@ viewport (and 598 px at 1280). Both figures are in exception **E12**.
 | Tab / control | Model | What it writes | Source |
 |---|---|---|---|
 | Site title | live on `input`, debounced | `siteTitle` | `settings.js:490-494`, `app.js:521-526` |
+| Site icon | live on radio `change` | `siteIcon` | [`site-icon.md`](site-icon.md) §4.2, §5.4 |
 | Autosave + delay | live on `change` | `autosave`, `autosaveDelay` (clamped 1–300) | `settings.js` `syncAutosaveToggle()` |
 | Auto-exit + idle delay | live on `change` | `autoExitEdit`, `autoExitEditDelay` (clamped 1–120 min) | `settings.js` `syncAutoExitToggle()`; `viewer.js` `armIdleExit()` |
 | VIM mode | live on `change` | `vimMode` | `settings.js:450-455` |
@@ -466,6 +467,7 @@ Controls are listed in shipped document order. "Writes" names the config key or 
 |---|---|---|---|
 | 1 | `h3` | `Site` | — |
 | 2 | Row: label `Site title` + text input | placeholder `Notebook` | `maxlength="60"`, `spellcheck="false"`; live, debounced → `siteTitle` |
+| 2a | Column row: label `Site icon` + 14 icon radio tiles | `Notebook`, `Open Book`, `Books`, `Library`, `Journal`, `Notebook & Pen`, `Tome`, `Compass`, `Moon`, `Sun`, `Leaf`, `Star`, `Flame`, `Rocket` | live on radio change → `siteIcon`; owned by [`site-icon.md`](site-icon.md) §5 |
 | 3 | `h3` | `File watching` | — |
 | 4 | Help paragraph | "Get notified when files in your notebook are changed by another program (vim, a sync tool, a different browser tab, etc.). Detection runs by default using a 5-second poll. Click *Enable* below to upgrade to the native folder observer, which is push-based and uses no network -- the browser will ask for permission to read your notebook folder." | `em` on "Enable" |
 | 5 | Row: label `Status` + value | `Watching <folder>` / `Polling (5s)` / `Watching off` | 8 px dot before the word; dot and text both `--ok` when on, `--warn` when off; `Unavailable` when `NB.watcher` is absent and the button is disabled |

@@ -159,14 +159,15 @@ its own `<style>` element at runtime — so there is no `visimer.css`.
 registering `/static/sw.js` would limit the worker to `/static/` and break
 offline shell loading.
 
-**`CACHE` version.** `const CACHE = "notebook-v45"`. Bumping this string makes
+**`CACHE` version.** `const CACHE = "notebook-v49"`. Bumping this string makes
 every installed worker re-run `install` (re-precache the current assets) and
 `activate` (delete every cache whose name is not the current `CACHE`). Bump it
 whenever a precached asset changes or a file is added to `PRECACHE`. Without a
 bump, an installed browser keeps serving assets from its old cache.
 
-**`PRECACHE`.** A hand-written list of **58 entries**: the app shell (`/`),
-`manifest.json`, `favicon.svg`, the three precached v4 icons
+**`PRECACHE`.** A hand-written list of **80 entries**: the app shell (`/`),
+`manifest.json`, `favicon.svg`, the thirteen site-icon SVGs under
+`icons/site/`, the three precached v4 icons
 (`apple-touch-icon-v4.png`, `icon-192-v4.png`, `icon-512-v4.png` — the 1024 is
 manifest-only), the two stylesheets, the five vendor libs needed to boot
 (`marked`, `highlight`, `purify`, `turndown`, `turndown-plugin-gfm`), and all

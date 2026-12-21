@@ -50,6 +50,7 @@
   const wallpaperScrollRadios = Array.from(overlayEl.querySelectorAll('input[name="wallpaperScroll"]'));
   const wallpaperColorRadios = Array.from(overlayEl.querySelectorAll('input[name="wallpaperColor"]'));
   const wallpaperIntensityRadios = Array.from(overlayEl.querySelectorAll('input[name="wallpaperIntensity"]'));
+  const siteIconRadios = Array.from(overlayEl.querySelectorAll('input[name="siteIcon"]'));
   const watchStatusEl = document.getElementById("settings-watch-status");
   const watchToggleBtn = document.getElementById("settings-watch-toggle");
   const autosaveToggleEl = document.getElementById("settings-autosave-toggle");
@@ -263,6 +264,7 @@
     syncAutoExitToggle();
     syncVimrc();
     syncAppearanceText();
+    syncSiteIcon();
     syncSpellcheck();
     syncSpellcheckWords(true);
     refreshWatchStatus();
@@ -848,6 +850,12 @@
     }
   }
 
+  /* Sync the site-icon radios from the live cfg. */
+  function syncSiteIcon() {
+    const id = (NB.app && NB.app.getSiteIcon) ? NB.app.getSiteIcon() : "notebook";
+    for (const radio of siteIconRadios) radio.checked = (radio.value === id);
+  }
+
   /* True when this browser can paint the misspelling underline at all. */
   function hasHighlightApi() {
     return !!(window.CSS && CSS.highlights &&
@@ -995,6 +1003,15 @@
   if (siteTitleEl) {
     siteTitleEl.addEventListener("input", () => {
       if (NB.app && NB.app.setSiteTitle) NB.app.setSiteTitle(siteTitleEl.value);
+    });
+  }
+
+  /* Site icon: live on radio change. */
+  for (const radio of siteIconRadios) {
+    radio.addEventListener("change", () => {
+      if (radio.checked && NB.app && NB.app.setSiteIcon) {
+        NB.app.setSiteIcon(radio.value);
+      }
     });
   }
 

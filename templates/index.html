@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"{% if boot.workspace_id %} data-workspace="{{ boot.workspace_id }}"{% endif %}{% if boot.auth_enabled is defined %} data-auth="{{ 'on' if boot.auth_enabled else 'off' }}"{% endif %}{% if boot.role is defined %} data-role="{{ boot.role or '' }}"{% endif %} style="--font-scale: {{ boot.font_scale }}; --side-panel-width: {{ boot.side_panel_width }}px; --aux-panel-width: {{ boot.aux_panel_width }}px;{% if boot.explorer_top_height %} --explorer-top-height: {{ boot.explorer_top_height }}px;{% endif %}">
+<html lang="en"{% if boot.workspace_id %} data-workspace="{{ boot.workspace_id }}"{% endif %}{% if boot.auth_enabled is defined %} data-auth="{{ 'on' if boot.auth_enabled else 'off' }}"{% endif %}{% if boot.role is defined %} data-role="{{ boot.role or '' }}"{% endif %}{% if boot.site_icon is defined %} data-site-icon="{{ boot.site_icon }}"{% endif %} style="--font-scale: {{ boot.font_scale }}; --side-panel-width: {{ boot.side_panel_width }}px; --aux-panel-width: {{ boot.aux_panel_width }}px;{% if boot.explorer_top_height %} --explorer-top-height: {{ boot.explorer_top_height }}px;{% endif %}">
 {% from "_edit_window.html" import edit_header, edit_bar, edit_footer %}
 <head>
   <meta charset="utf-8">
@@ -23,8 +23,8 @@
        converge on identical values. The theme is applied at the top of
        <body>, where document.body exists. -->
   <link rel="manifest" href="/static/manifest.json">
-  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
-  <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192-v4.png">
+  <link rel="icon" type="image/png" sizes="192x192" id="site-favicon-png" href="/static/icons/icon-192-v4.png">
+  <link rel="icon" type="image/svg+xml" sizes="any" id="site-favicon" href="{{ boot.site_icon_url }}">
   <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon-v4.png">
   <link rel="apple-touch-icon-precomposed" href="/static/icons/apple-touch-icon-v4.png">
   <link rel="stylesheet" href="/static/css/style.css?v={{ asset_v }}">
@@ -307,7 +307,7 @@
   </svg>
   <div id="app">
     <header id="topbar">
-      <button type="button" id="brand" class="brand" title="Reload content from disk" aria-label="Reload content from disk"><img class="brand-icon" src="/static/favicon.svg" alt="" aria-hidden="true">{{ boot.site_title }}</button>
+      <button type="button" id="brand" class="brand" title="Reload content from disk" aria-label="Reload content from disk"><img class="brand-icon" src="{{ boot.site_icon_url }}" alt="" aria-hidden="true">{{ boot.site_title }}</button>
       {% if boot.workspace_id %}
       {# A session role is "admin" or "viewer". With auth off there is no
          role but the shell embeds the workspace list: that is a
@@ -1022,6 +1022,96 @@
               <label class="settings-label" for="settings-site-title">Site title</label>
               <input type="text" id="settings-site-title" class="settings-text-input"
                 placeholder="Notebook" maxlength="60" spellcheck="false">
+            </div>
+            <div class="settings-row settings-row-column" id="settings-site-icon-row">
+              <span class="settings-label" id="settings-site-icon-label">Site icon</span>
+              <div class="settings-control site-icon-options" role="radiogroup"
+                   aria-labelledby="settings-site-icon-label">
+                <label class="site-icon-tile">
+                  <input type="radio" name="siteIcon" value="notebook" aria-label="Notebook">
+                  <img class="site-icon-art" src="/static/favicon.svg" alt="" aria-hidden="true">
+                  <span class="site-icon-name">Notebook</span>
+                  <span class="site-icon-check" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.5 3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                </label>
+                <label class="site-icon-tile">
+                  <input type="radio" name="siteIcon" value="open-book" aria-label="Open Book">
+                  <img class="site-icon-art" src="/static/icons/site/open-book.svg" alt="" aria-hidden="true">
+                  <span class="site-icon-name">Open Book</span>
+                  <span class="site-icon-check" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.5 3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                </label>
+                <label class="site-icon-tile">
+                  <input type="radio" name="siteIcon" value="books" aria-label="Books">
+                  <img class="site-icon-art" src="/static/icons/site/books.svg" alt="" aria-hidden="true">
+                  <span class="site-icon-name">Books</span>
+                  <span class="site-icon-check" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.5 3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                </label>
+                <label class="site-icon-tile">
+                  <input type="radio" name="siteIcon" value="library" aria-label="Library">
+                  <img class="site-icon-art" src="/static/icons/site/library.svg" alt="" aria-hidden="true">
+                  <span class="site-icon-name">Library</span>
+                  <span class="site-icon-check" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.5 3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                </label>
+                <label class="site-icon-tile">
+                  <input type="radio" name="siteIcon" value="journal" aria-label="Journal">
+                  <img class="site-icon-art" src="/static/icons/site/journal.svg" alt="" aria-hidden="true">
+                  <span class="site-icon-name">Journal</span>
+                  <span class="site-icon-check" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.5 3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                </label>
+                <label class="site-icon-tile">
+                  <input type="radio" name="siteIcon" value="notebook-pen" aria-label="Notebook &amp; Pen">
+                  <img class="site-icon-art" src="/static/icons/site/notebook-pen.svg" alt="" aria-hidden="true">
+                  <span class="site-icon-name">Notebook &amp; Pen</span>
+                  <span class="site-icon-check" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.5 3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                </label>
+                <label class="site-icon-tile">
+                  <input type="radio" name="siteIcon" value="tome" aria-label="Tome">
+                  <img class="site-icon-art" src="/static/icons/site/tome.svg" alt="" aria-hidden="true">
+                  <span class="site-icon-name">Tome</span>
+                  <span class="site-icon-check" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.5 3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                </label>
+                <label class="site-icon-tile">
+                  <input type="radio" name="siteIcon" value="compass" aria-label="Compass">
+                  <img class="site-icon-art" src="/static/icons/site/compass.svg" alt="" aria-hidden="true">
+                  <span class="site-icon-name">Compass</span>
+                  <span class="site-icon-check" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.5 3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                </label>
+                <label class="site-icon-tile">
+                  <input type="radio" name="siteIcon" value="moon" aria-label="Moon">
+                  <img class="site-icon-art" src="/static/icons/site/moon.svg" alt="" aria-hidden="true">
+                  <span class="site-icon-name">Moon</span>
+                  <span class="site-icon-check" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.5 3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                </label>
+                <label class="site-icon-tile">
+                  <input type="radio" name="siteIcon" value="sun" aria-label="Sun">
+                  <img class="site-icon-art" src="/static/icons/site/sun.svg" alt="" aria-hidden="true">
+                  <span class="site-icon-name">Sun</span>
+                  <span class="site-icon-check" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.5 3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                </label>
+                <label class="site-icon-tile">
+                  <input type="radio" name="siteIcon" value="leaf" aria-label="Leaf">
+                  <img class="site-icon-art" src="/static/icons/site/leaf.svg" alt="" aria-hidden="true">
+                  <span class="site-icon-name">Leaf</span>
+                  <span class="site-icon-check" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.5 3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                </label>
+                <label class="site-icon-tile">
+                  <input type="radio" name="siteIcon" value="star" aria-label="Star">
+                  <img class="site-icon-art" src="/static/icons/site/star.svg" alt="" aria-hidden="true">
+                  <span class="site-icon-name">Star</span>
+                  <span class="site-icon-check" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.5 3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                </label>
+                <label class="site-icon-tile">
+                  <input type="radio" name="siteIcon" value="flame" aria-label="Flame">
+                  <img class="site-icon-art" src="/static/icons/site/flame.svg" alt="" aria-hidden="true">
+                  <span class="site-icon-name">Flame</span>
+                  <span class="site-icon-check" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.5 3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                </label>
+                <label class="site-icon-tile">
+                  <input type="radio" name="siteIcon" value="rocket" aria-label="Rocket">
+                  <img class="site-icon-art" src="/static/icons/site/rocket.svg" alt="" aria-hidden="true">
+                  <span class="site-icon-name">Rocket</span>
+                  <span class="site-icon-check" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.5 3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                </label>
+              </div>
             </div>
             <h3>File watching</h3>
             <p class="settings-help">

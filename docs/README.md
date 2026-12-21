@@ -159,6 +159,7 @@ directly in a browser.
 | [`ui/mobile-more-sheet.md`](ui/mobile-more-sheet.md) | The phone rail's view set and the More sheet that carries the rest of the sidebar, including the grabber drag that dismisses it: model, states, ARIA, tokens, AC1–AC18. Mockup: [`ui/mobile-shell-mockup.html`](ui/mobile-shell-mockup.html). |
 | [`ui/mobile-settings.md`](ui/mobile-settings.md) | Settings as a full page in four segments — Appearance, Rail, Wallpaper, Server: the rail editor (order, hide/show, the rail/More divider, the Hidden group), the wallpaper group, the tablist contract, gates, focus rules and AC1–AC23. Mockup: [`ui/mobile-shell-mockup.html`](ui/mobile-shell-mockup.html). |
 | [`ui/app-icon.md`](ui/app-icon.md) | The Home Screen tile: the dark-frame cause, the four file sets, the brand mark on a paper tile, the v4 file set and its wiring, AC1–AC8. Mockup: [`ui/app-icon-mockup.html`](ui/app-icon-mockup.html). |
+| [`ui/site-icon.md`](ui/site-icon.md) | The site icon: fourteen built-in options (including six book-family marks) selected in Settings → General → Site, the `siteIcon` config key, live favicon and brand apply, and the Home Screen tile boundary. Mockup: [`ui/site-icon-mockup.html`](ui/site-icon-mockup.html). |
 | [`ui/welcome.md`](ui/welcome.md) | Welcome, no tabs, empty/no workspace, load failure, offline and first run. Mockup: [`ui/welcome-mockup.html`](ui/welcome-mockup.html). |
 
 Old design records — the previous per-feature handoffs (`settings-modal`, `mobile-shell`,

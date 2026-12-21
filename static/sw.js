@@ -95,7 +95,8 @@
  * three must reach already installed workers, as must the sign-out purge of
  * the new key (auth.js). */
 /* Bumped v47 -> v48: the layout editor window joins the precache, so installed workers must refresh layout-editor.js, hybrid.js, viewer.js, index.html and style.css. */
-const CACHE = "notebook-v48";
+/* Bumped v48 -> v49: the site icon picker adds thirteen site-icon SVGs, so installed workers must refresh the shell, settings.js, app.js, style.css and the icon files. */
+const CACHE = "notebook-v49";
 // Only the assets needed to boot are precached. The heavy on-demand
 // renderer bundles (mermaid, graphviz, CodeMirror, KaTeX, WaveDrom) are
 // deliberately NOT listed: precaching 6.8MB at install would make the
@@ -106,6 +107,19 @@ const PRECACHE = [
   "/",
   "/static/manifest.json",
   "/static/favicon.svg",
+  "/static/icons/site/open-book.svg",
+  "/static/icons/site/books.svg",
+  "/static/icons/site/library.svg",
+  "/static/icons/site/journal.svg",
+  "/static/icons/site/notebook-pen.svg",
+  "/static/icons/site/tome.svg",
+  "/static/icons/site/compass.svg",
+  "/static/icons/site/moon.svg",
+  "/static/icons/site/sun.svg",
+  "/static/icons/site/leaf.svg",
+  "/static/icons/site/star.svg",
+  "/static/icons/site/flame.svg",
+  "/static/icons/site/rocket.svg",
   "/static/icons/icon-192-v4.png",
   "/static/icons/icon-512-v4.png",
   "/static/icons/apple-touch-icon-v4.png",
