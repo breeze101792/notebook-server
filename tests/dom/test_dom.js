@@ -31553,6 +31553,10 @@ function typeKey(target, text, key) {
   await tick(20);
   const cnt = tabs().length;
   const createdTab = window.document.querySelector('.tab[data-path="created.md"]');
+  const midDown = new window.MouseEvent("mousedown",
+    { bubbles: true, cancelable: true, button: 1 });
+  createdTab.dispatchEvent(midDown);
+  check("middle-click mousedown suppresses autoscroll", midDown.defaultPrevented);
   createdTab.dispatchEvent(new window.MouseEvent("auxclick", { bubbles: true, button: 1 }));
   await tick(20);
   check("middle-click closes tab", tabs().length === cnt - 1 && !window.NB.tabs.isOpen("created.md"),

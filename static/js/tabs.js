@@ -790,6 +790,9 @@
           activate(next.dataset.path);
         }
       });
+      tab.addEventListener("mousedown", (e) => {
+        if (e.button === 1) e.preventDefault();
+      });
       tab.addEventListener("auxclick", (e) => {
         if (e.button === 1 && !pinned.has(path)) { e.preventDefault(); close(path); }
       });
