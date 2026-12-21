@@ -36440,7 +36440,7 @@ function typeKey(target, text, key) {
   await tick(10);
 
   // --- wallpaperIntensity: how bold the stroke is. "subtle" is barely
-  //     there (alpha 0.05); "medium" and "bold" step it up. The classes
+  //     there (alpha 0.03); "medium" and "bold" step it up. The classes
   //     set --wp-a so the user can dial how visible the pattern is.
   //     Settings are LIVE: picking a radio updates the class immediately,
   //     no Apply/Save step.

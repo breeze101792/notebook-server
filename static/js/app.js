@@ -614,8 +614,44 @@
   const WALLPAPER_INTENSITIES = ["subtle", "medium", "bold"];
   const WALLPAPER_SCROLL = ["scroll", "fixed"];
   const WALLPAPER_PREFIX = "wallpaper-";
+  // Grid pitch in CSS px before device snapping. The stroke is one device
+  // pixel at any scale, so it never splits across two pixels and reads bold.
+  const WALLPAPER_GRID_PITCH = 24;
   const viewerPageEl = document.getElementById("viewer-content");
   const viewerScrollEl = document.getElementById("viewer-scroll");
+  function wallpaperDpr() {
+    const dpr = window.devicePixelRatio;
+    return (typeof dpr === "number" && dpr > 0) ? dpr : 1;
+  }
+  let wallpaperStrokeDpr = 0;
+  let wallpaperWatching = false;
+  function syncWallpaperStroke() {
+    const dpr = wallpaperDpr();
+    if (dpr === wallpaperStrokeDpr) return;
+    wallpaperStrokeDpr = dpr;
+    const pitch = Math.round(WALLPAPER_GRID_PITCH * dpr) / dpr;
+    const root = document.documentElement.style;
+    root.setProperty("--wp-stroke", (1 / dpr) + "px");
+    root.setProperty("--wp-grid-pitch", pitch + "px");
+  }
+  function watchWallpaperDpr() {
+    syncWallpaperStroke();
+    if (wallpaperWatching) return;
+    wallpaperWatching = true;
+    window.addEventListener("resize", syncWallpaperStroke);
+    if (!window.matchMedia) return;
+    let mq = null;
+    const onChange = () => {
+      syncWallpaperStroke();
+      arm();
+    };
+    const arm = () => {
+      if (mq) mq.removeEventListener("change", onChange);
+      mq = window.matchMedia("(resolution: " + wallpaperDpr() + "dppx)");
+      mq.addEventListener("change", onChange);
+    };
+    arm();
+  }
   function wallpaperHost() {
     return (cfg.wallpaperScroll === "fixed" && viewerScrollEl)
       ? viewerScrollEl
@@ -773,6 +809,7 @@
     applyFontSize(cfg.fontSize || "medium");
     applySettingsModalWidth(cfg.settingsModalWidth || "medium");
     applySettingsModalHeight(cfg.settingsModalHeight || "medium");
+    watchWallpaperDpr();
     applyWallpaper(cfg.wallpaper || "none");
     applyWallpaperColor(cfg.wallpaperColor || "neutral");
     applyWallpaperIntensity(cfg.wallpaperIntensity || "subtle");

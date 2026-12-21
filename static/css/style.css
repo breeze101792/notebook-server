@@ -3417,7 +3417,7 @@ body[data-theme="light"] .mobile-accent-dot[data-swatch="pink"] { background: #b
    * these; body[data-theme="light"] flips neutral to black so it stays
    * visible on a light body. */
   --wp-rgb: 255 255 255;
-  --wp-a: 0.05;
+  --wp-a: 0.03;
 }
 body[data-theme="light"] :is(#viewer-content, #viewer-scroll) {
   --wp-rgb: 0 0 0;
@@ -3432,24 +3432,30 @@ body[data-theme="light"] :is(#viewer-content, #viewer-scroll) {
 /* Intensity presets. Subtle is a barely-there hint, Bold is a clear
  * but still secondary pattern. The default (subtle) keeps the wallpaper
  * out of the way unless the user actively dials it up. */
-:is(#viewer-content, #viewer-scroll).wallpaper-intensity-subtle { --wp-a: 0.05; }
-:is(#viewer-content, #viewer-scroll).wallpaper-intensity-medium { --wp-a: 0.10; }
-:is(#viewer-content, #viewer-scroll).wallpaper-intensity-bold   { --wp-a: 0.18; }
+:is(#viewer-content, #viewer-scroll).wallpaper-intensity-subtle { --wp-a: 0.03; }
+:is(#viewer-content, #viewer-scroll).wallpaper-intensity-medium { --wp-a: 0.06; }
+:is(#viewer-content, #viewer-scroll).wallpaper-intensity-bold   { --wp-a: 0.10; }
 
+/* --wp-stroke and --wp-grid-pitch are set from JS to device-pixel snapped
+ * values (app.js syncWallpaperStroke): 1px CSS lines straddle device pixels at
+ * fractional browser zoom or display scaling, so some lines render solid and
+ * others split across two pixels, reading as bold. The var() fallbacks keep
+ * the patterns correct before boot. The lines keep their 1.5em pitch so they
+ * stay on the text baselines; only the stroke snaps. */
 :is(#viewer-content, #viewer-scroll).wallpaper-lines {
   background-image: repeating-linear-gradient(
     to bottom,
     transparent 0,
-    transparent calc(1.5em - 1px),
-    rgb(var(--wp-rgb) / var(--wp-a)) calc(1.5em - 1px),
+    transparent calc(1.5em - var(--wp-stroke, 1px)),
+    rgb(var(--wp-rgb) / var(--wp-a)) calc(1.5em - var(--wp-stroke, 1px)),
     rgb(var(--wp-rgb) / var(--wp-a)) 1.5em
   );
 }
 :is(#viewer-content, #viewer-scroll).wallpaper-grid {
   background-image:
-    linear-gradient(to right,  rgb(var(--wp-rgb) / var(--wp-a)) 1px, transparent 1px),
-    linear-gradient(to bottom, rgb(var(--wp-rgb) / var(--wp-a)) 1px, transparent 1px);
-  background-size: 24px 24px;
+    linear-gradient(to right,  rgb(var(--wp-rgb) / var(--wp-a)) var(--wp-stroke, 1px), transparent var(--wp-stroke, 1px)),
+    linear-gradient(to bottom, rgb(var(--wp-rgb) / var(--wp-a)) var(--wp-stroke, 1px), transparent var(--wp-stroke, 1px));
+  background-size: var(--wp-grid-pitch, 24px) var(--wp-grid-pitch, 24px);
 }
 /* The CodeMirror 6 mount (#cm-host) is a flex item inside
  * .edit-split. CM6 injects its own .cm-editor / .cm-scroller

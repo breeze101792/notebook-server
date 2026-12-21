@@ -73,7 +73,12 @@ The page paints no background of its own, so `--bg` on `body` (`:141-148`) —
 `--surface-page` in the token set — shows through. The wallpaper gradients are painted on
 `#viewer-content` in `scroll` mode and on `#viewer-scroll` in `fixed` mode (`:2433-2471`;
 host rule in `docs/archive/design/viewer-scroll-container.md`). Pattern pitch is `1.5em`
-for lines and `24px` for the grid, so lines track the prose line-height on desktop.
+for lines and `24px` for the grid, so lines track the prose line-height on desktop. `app.js`
+writes `--wp-stroke` (= 1 device pixel at the current `devicePixelRatio`) and
+`--wp-grid-pitch` (= round(24 × dpr) / dpr) on `<html>`, so both patterns paint a single
+device-pixel stroke at fractional zoom or display scaling; the lines keep the `1.5em`
+pitch. Intensity alpha is 0.03 / 0.06 / 0.10 (subtle / medium / bold) so the pattern stays
+behind the text.
 **Do not change the wallpaper, its host, or the page's transparency.** The page must stay
 `overflow: visible` or the pattern host and figure sizing both break (`:2388-2391`).
 

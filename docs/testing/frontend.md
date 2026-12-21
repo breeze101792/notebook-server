@@ -2,15 +2,15 @@
 
 The frontend is tested in two places. `tests/dom/test_dom.js` is the primary
 suite: 56,412 lines with a hand-rolled harness, no framework, loading the real
-app into jsdom. The twenty `test_*_browser.js` scripts under `tests/browser/` cover
+app into jsdom. The twenty-one `test_*_browser.js` scripts under `tests/browser/` cover
 behavior only a real browser can produce: the hybrid editing engine, the
 hybrid block types (lists, tasks, tables, selection), the fence editor, the
 table-editor and layout-editor modals, the Visimer canvas, the Graphviz and WaveDrom windows, the
 phone shell, the core UI (tree, tabs, search, graph, bookmarks, outline,
 settings), auth/export/PWA, AI/ACP plus the CodeMirror editor, the AI panel's
 rendered reply fences, rendered figure sizing, the settings modal's scroll
-invariant, the chrome type contract, and the
-reader's per-syntax style contract.
+invariant, the chrome type contract, the
+reader's per-syntax style contract, and the wallpaper stroke at fractional zoom.
 
 Run them:
 
@@ -29,12 +29,13 @@ node tests/browser/test_table_editor_browser.js  # the "Edit table" modal
 node tests/browser/test_layout_editor_browser.js  # the "Edit layout" modal
 node tests/browser/test_ai_blocks_browser.js   # AI panel special fences
 node tests/browser/test_figure_sizing_browser.js # rendered SVG sizing
+node tests/browser/test_wallpaper_browser.js  # wallpaper pattern stroke
 ```
 
 `package.json` has one `test:browser:*` script per suite, so any single suite
 also runs as `npm run test:browser:<name>` (`core`, `auth`, `ai`, `ai-blocks`,
 `blocks`, `figure-sizing`, `hybrid-blocks`, `mobile`, `designer`,
-`table-editor`, `list-editor`, `layout-editor`, `dw`; the hybrid suite itself is `npm run test:browser`).
+`table-editor`, `list-editor`, `layout-editor`, `dw`, `wallpaper`; the hybrid suite itself is `npm run test:browser`).
 
 ## The jsdom DOM harness
 
@@ -746,6 +747,10 @@ The audit suites cover the rest of the app end to end:
   and ignores the chords. The inert-end cases run with a real caret: `Ctrl+Z`
   at index 0 and `Ctrl+Shift+Z` / `Ctrl+Y` at the top leave the open cell
   editable, focused, and still writing typed characters to the model.
+- `test_wallpaper_browser.js` — the grid and lines wallpapers at DPR 1, 1.1, 1.25,
+  1.5 and 1.75: every line is one device pixel wide, grid spacing is
+  round(24 × dpr), lines stay on the 1.5em pitch, and the intensity alphas are
+  0.03 / 0.06 / 0.10.
 - `test_figure_sizing_browser.js` — rendered SVG sizing: font-scale response,
   the wide/tall/huge/tiny layout matrix, per-engine units (Graphviz pt,
   WaveDrom px, Mermaid viewBox, inline-SVG viewBox/explicit), the tall-mode
@@ -783,7 +788,7 @@ defaulted to 5099. All use the same
 reaches its summary with a failure. An uncaught Playwright error aborts the
 suite before that summary.
 
-Current status of the browser gate: eighteen suites; `npm run test:browser:all`
+Current status of the browser gate: twenty-one suites; `npm run test:browser:all`
 runs them all and exits non-zero if any fails. Latest additions: the reader
 style audit (506 checks over 53 markdown constructs) and the settings modal
 scroll invariant (330 checks, 0 failed, 32 skipped).
