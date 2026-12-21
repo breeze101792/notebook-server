@@ -1211,7 +1211,7 @@ These replace `style.css:3865-4394`. Class names stay.
   text-align: left;
   cursor: pointer;
 }
-.search-panel-hit:hover { background: var(--surface-raised); }
+.search-panel-hit:hover { background: var(--accent-soft); }
 .search-panel-hit.is-active { background: var(--accent-soft); }
 .search-panel-hit:focus-visible {
   outline: var(--focus-ring);

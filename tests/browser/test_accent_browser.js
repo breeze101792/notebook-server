@@ -535,6 +535,107 @@ async function main() {
       JSON.stringify({ booted, accent: after.dataAccent,
         theme: after.dataTheme, color: after.accent }));
 
+    // ---------------------------------------------------------------
+    console.log("== accent follows every accent surface (sanity) ==");
+    // ---------------------------------------------------------------
+    const surfaces = await page.evaluate(() => {
+      const host = document.createElement("div");
+      host.innerHTML =
+        '<div class="side-panel-view" data-view="tabs"><div class="tab-item-wrap">' +
+          '<button class="tab-item" aria-current="true">Tab</button></div></div>' +
+        '<div class="side-panel-view" data-view="sessions"><div class="session-row-wrap">' +
+          '<button class="session-row" aria-current="true">Session</button></div></div>' +
+        '<div class="outline-item active"><a href="#">Heading</a></div>' +
+        '<div id="activity-probe" class="activity-btn active"></div>' +
+        '<div id="topbar"><button class="primary">Go</button></div>' +
+        '<div class="tags-list"><button class="tab-item tag-note" aria-current="true">Note</button></div>';
+      document.body.appendChild(host);
+      const css = (sel, prop, pseudo) => {
+        const el = host.querySelector(sel);
+        if (!el) return null;
+        return getComputedStyle(el, pseudo || null)[prop];
+      };
+      const out = {
+        tabCurrentBg: css(".tab-item[aria-current='true']", "backgroundColor"),
+        tabCurrentBar: css(".tab-item[aria-current='true']", "backgroundColor", "::before"),
+        sessionBar: css(".session-row[aria-current='true']", "backgroundColor", "::before"),
+        outlineColor: css(".outline-item.active > a", "color"),
+        outlineBar: css(".outline-item.active > a", "borderLeftColor"),
+        outlineActiveVar: getComputedStyle(document.body).getPropertyValue("--outline-active").trim(),
+        primaryBg: css("#topbar button.primary", "backgroundColor"),
+        primaryFg: css("#topbar button.primary", "color"),
+        tagNoteBg: css(".tag-note[aria-current='true']", "backgroundColor"),
+        tagNoteBar: css(".tag-note[aria-current='true']", "backgroundColor", "::before"),
+      };
+      const act = host.querySelector("#activity-probe");
+      // Move into the real activity bar so the rail ::before rule matches.
+      const rail = document.getElementById("activity-bar");
+      if (rail) rail.appendChild(act);
+      out.railBar = getComputedStyle(act, "::before").backgroundColor;
+      act.remove();
+      host.remove();
+      // Checked switch inside the real Settings overlay.
+      const ov = document.getElementById("settings-overlay");
+      if (ov) {
+        const cb = document.createElement("input");
+        cb.type = "checkbox"; cb.checked = true;
+        ov.appendChild(cb);
+        out.switchBg = getComputedStyle(cb).backgroundColor;
+        out.knobBg = getComputedStyle(cb, "::after").backgroundColor;
+        cb.remove();
+      }
+      return out;
+    });
+    const green = rgb([43, 238, 124]);
+    const greenSoft = rgba([43, 238, 124, 0.18]);
+    const onGreen = rgb([20, 21, 26]);
+    check("sanity: current tab row, session bar and rail bar use the accent",
+      surfaces.tabCurrentBg === greenSoft && surfaces.tabCurrentBar === green &&
+      surfaces.sessionBar === green && surfaces.railBar === green,
+      JSON.stringify(surfaces));
+    check("sanity: active Outline row uses the accent token",
+      surfaces.outlineColor === green && surfaces.outlineBar === green &&
+      surfaces.outlineActiveVar === "#2bee7c",
+      JSON.stringify({ color: surfaces.outlineColor, bar: surfaces.outlineBar,
+        token: surfaces.outlineActiveVar }));
+    check("sanity: primary button face is the accent with dark text",
+      surfaces.primaryBg === green && surfaces.primaryFg === onGreen,
+      JSON.stringify({ bg: surfaces.primaryBg, fg: surfaces.primaryFg }));
+    check("sanity: current tag-note row uses the accent face and marker bar",
+      surfaces.tagNoteBg === greenSoft && surfaces.tagNoteBar === green,
+      JSON.stringify({ bg: surfaces.tagNoteBg, bar: surfaces.tagNoteBar }));
+    check("sanity: checked switch uses the accent face and dark knob",
+      surfaces.switchBg === green && surfaces.knobBg === onGreen,
+      JSON.stringify({ bg: surfaces.switchBg, knob: surfaces.knobBg }));
+
+    // Source scan: no accent literals outside the token blocks, swatch
+    // rules and the content-side fallbacks (graph canvas, export).
+    const cssSrc = fs.readFileSync(path.join(PROJ, "static/css/style.css"), "utf8");
+    const cssLines = cssSrc.split("\n");
+    const accRe = /#7c9cff|#2f5fd0|124,\s*156,\s*255|47,\s*95,\s*208/i;
+    const cssOffenders = [];
+    cssLines.forEach((line, i) => {
+      if (!accRe.test(line)) return;
+      const n = i + 1;
+      const tokenBlock = n <= 430;            // :root, light, accent blocks
+      const swatch = /data-swatch|data-theme="light" \.mobile-accent-dot/.test(line);
+      const swatchCtx = /accent-swatch\[data-swatch|mobile-accent-dot\[data-swatch/.test(line);
+      if (!tokenBlock && !swatch && !swatchCtx) cssOffenders.push(n + ": " + line.trim().slice(0, 80));
+    });
+    check("sanity: style.css has no stray blue accent literals", cssOffenders.length === 0,
+      cssOffenders.join(" | "));
+    const jsOffenders = [];
+    for (const f of fs.readdirSync(path.join(PROJ, "static/js"))) {
+      if (!f.endsWith(".js") || f === "graph-2d.js" || f === "graph-3d.js" || f === "export.js") continue;
+      const src = fs.readFileSync(path.join(PROJ, "static/js", f), "utf8");
+      if (/7c9cff|2f5fd0|124,\s*156,\s*255|47,\s*95,\s*208/i.test(src)) jsOffenders.push(f);
+    }
+    check("sanity: no accent literals in app JS outside graph/export fallbacks",
+      jsOffenders.length === 0, jsOffenders.join(", "));
+    const tplSrc = fs.readFileSync(path.join(PROJ, "templates/index.html"), "utf8");
+    check("sanity: template has no hard-coded accent literal",
+      !/#7c9cff|#2f5fd0|124,\s*156,\s*255|47,\s*95,\s*208/i.test(tplSrc));
+
     check("accent suite: no pageerror during the run",
       pageErrors.length === 0, pageErrors.join(" | "));
   } catch (err) {

@@ -63,7 +63,7 @@ One row is a wrapper plus two sibling buttons; a button cannot contain a button.
 |---|---|---|
 | Wrapper | `.session-row-wrap`, flex, gap 2, `flex: 0 0 auto` | `style.css:8309-8316` |
 | Row button | 30 px min, padding `3px 6px 3px 10px`, radius `--radius-xs` (4), `--text-body`/`--lh-normal`, left | `:8317-8338` |
-| Hover | neutral `--surface-raised` on the row when the wrapper is hovered and the row is not active | `:8341-8344` |
+| Hover | `--accent-soft` on the row when the wrapper is hovered and the row is not active | `style.css` `.session-row-wrap:hover` |
 | Active | `--accent-soft` face, `--accent` text, 2 px accent marker 14 px tall at the left edge; weight stays 400 | `:8345-8355` |
 | Focus | ring at `--focus-offset-inset` (−2) | `:8356` |
 | Name | flexes first, ellipsis, `title` = full name | `:8358-8364` |

@@ -5477,7 +5477,7 @@ body > #nb-menu .submenu.open {
   text-align: left;
   cursor: pointer;
 }
-.search-panel-hit:hover { background: var(--surface-raised); }
+.search-panel-hit:hover { background: var(--accent-soft); }
 .search-panel-hit.is-active { background: var(--accent-soft); }
 .search-panel-hit:focus-visible {
   outline: 2px solid var(--accent);
@@ -7409,7 +7409,7 @@ body > #nb-menu .submenu.open {
 }
 .export-modal .settings-checkbox input {
   margin: 0;
-  accent-color: var(--accent, #2f5fd0);
+  accent-color: var(--accent);
 }
 #export-file-label.empty { color: var(--fg-muted); }
 
@@ -11061,7 +11061,7 @@ body.topbar-hidden #workspace-rail-btn { display: flex; }
 /* The whole strip reacts: pointing at the ⋯ warms the row it acts on.
  * Hover is neutral; only the active row is tinted (D17). */
 .side-panel-view[data-view="sessions"] .session-row-wrap:hover .session-row:not([aria-current="true"]) {
-  background: var(--bg-elev);
+  background: var(--accent-soft);
 }
 /* Active: tinted face + a 14 px accent marker + 600. The marker is the
  * same 2 px indicator the activity bar uses, and being 14 px tall it
@@ -11332,7 +11332,7 @@ body > #nb-menu button.danger:hover {
   cursor: pointer;
 }
 .side-panel-view[data-view="tabs"] .tab-item-wrap:hover .tab-item:not([aria-current="true"]) {
-  background: var(--surface-raised);
+  background: var(--accent-soft);
 }
 .tab-item[aria-current="true"] { background: var(--accent-soft); }
 .tab-item[aria-current="true"]::before {
@@ -11499,8 +11499,8 @@ body > #nb-menu button.danger:hover {
 /* Hover, the Tabs view's rule scoped to this view, plus the note rows, which
  * sit outside a .tab-item-wrap. */
 .side-panel-view[data-view="tags"] .tab-item-wrap:hover .tag-row,
-.tags-list .tag-note:hover {
-  background: var(--surface-raised);
+.tags-list .tag-note:hover:not([aria-current="true"]) {
+  background: var(--accent-soft);
 }
 
 /* The header +: a 24 px box, the .session-add geometry. */

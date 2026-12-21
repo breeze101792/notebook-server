@@ -165,7 +165,7 @@ the scroller; header, footer and empty block stay fixed.
 | State | Face | Text | Mark |
 |---|---|---|---|
 | Rest | transparent | `--text-primary` | — |
-| Hover | `--surface-raised` | `--text-primary` | — |
+| Hover | `--accent-soft` | `--text-primary` | — |
 | Current (the active file) | `--accent-soft` | `--text-primary`, weight 400 | 2 × 14 px `--accent` marker at the left edge |
 | Dirty | as above | as above | the state column shows the 8 px `--accent` dot, right of the name |
 | Conflict | as above | as above | the state column shows the 14 px `--warn` glyph instead of the dot |
@@ -380,7 +380,7 @@ ragged, so it can never read as `#nb-icon-outline`, and it is not the Workspace'
   cursor: pointer;
 }
 .side-panel-view[data-view="tabs"] .tab-item-wrap:hover .tab-item:not([aria-current="true"]) {
-  background: var(--surface-raised);
+  background: var(--accent-soft);
 }
 .tab-item[aria-current="true"] { background: var(--accent-soft); }
 .tab-item[aria-current="true"]::before {

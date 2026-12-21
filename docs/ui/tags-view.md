@@ -161,7 +161,7 @@ and the Tabs view use (`tab-tags.md` §7; `tabs-view.js:296`).
 | State | Face | Name | Swatch | Count | Chevron |
 |---|---|---|---|---|---|
 | Rest | transparent | `--text-primary` | the tag's colour | `--text-muted` | `--text-muted`, right |
-| Hover | `--surface-raised` | unchanged | unchanged | unchanged | unchanged |
+| Hover | `--accent-soft` | unchanged | unchanged | unchanged | unchanged |
 | Focus-visible | — | — | — | — | ring at `--focus-offset-inset` (`--focus-ring`) |
 | Expanded | unchanged | unchanged | unchanged | unchanged | rotated 90° (`--dur-1 var(--ease-out)`) |
 | Zero notes | unchanged | unchanged | unchanged | `0` | present; the row still expands |
@@ -197,7 +197,8 @@ row is the hit area.
 | Order | base name, case-insensitive, ties by full path — a **view** sort over the array `entries()` returned. Nothing sorts the maps, so the stored order `stateKey` depends on never moves (`tab-tags.md` §3, `app.js:1030`) |
 | Indent | `padding: 0 0 var(--space-1) calc(var(--space-2) + var(--space-1))` — 12 px, the swatch column plus its two gaps, so a note's name lands on the tag name's left edge (28 px) |
 | Note row box | `.tab-item`: 30 px, `--radius-xs`, `--text-body`/`--lh-normal`, no swatch, no count |
-| Note hover | `--surface-raised` |
+| Note hover | `--accent-soft` (the sidebar hover wash) |
+| Note current | the open note's row carries `aria-current="true"` and inherits `.tab-item[aria-current="true"]`: `--accent-soft` face plus the 2 px `--accent` marker bar (`style.css:11337-11346`); updated live on `file:open` / `tabs:changed` |
 | Zero notes | one non-interactive line, `No notes carry this tag.`, `--text-sm`, `--text-muted`, italic, at the note indent |
 | Activation | `NB.tabs.open(path)` (`tabs.js:2275`); on a phone, `NB.mobile.closeDrawer()` after it resolves (`sessions.js:843` pattern, `mobile.js:1473`) |
 | A path that no longer exists | never listed and never counted (§4.3). The map keeps the entry until the boot prune (`tab-tags.md` §6, D5); this view only filters it out, and writes nothing |
@@ -487,8 +488,8 @@ No token, no colour and no component shape is added. The swatch is `.tab-item-ta
 /* Hover, the Tabs view's rule scoped to this view (style.css:10355-10357), plus
  * the note rows, which sit outside a .tab-item-wrap. */
 .side-panel-view[data-view="tags"] .tab-item-wrap:hover .tag-row,
-.tags-list .tag-note:hover {
-  background: var(--surface-raised);
+.tags-list .tag-note:hover:not([aria-current="true"]) {
+  background: var(--accent-soft);
 }
 
 /* The trailing meta cell (guidelines.md §2.1). */

@@ -142,6 +142,7 @@ rules are needed.
 | Focus rings | `--focus-ring` / `--focus-ring-color` | semantic alias, repeated |
 | Selection wash | `--selection-bg` / `--selection` | semantic alias, repeated |
 | Links, heading accents, active row text | `--accent` | reader/prose rules |
+| Current rows in the side-panel lists (Tabs, Sessions, Bookmarks, Tags note rows, Outline) | `--accent` / `--accent-soft` | `.tab-item[aria-current="true"]`, `.session-row[aria-current="true"]`, `.outline-item.active` |
 | Primary buttons, checked switch track, active tab edge, active markers, drag handles | `--accent` / `--accent-soft` | existing component rules |
 | Text/icon on accent fills | `--text-on-accent` / `--accent-fg` | semantic alias, repeated |
 | Outline active marker, tab active border | `--outline-active` | base token |

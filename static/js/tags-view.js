@@ -313,6 +313,7 @@
       note.type = "button";
       note.className = ROW_CLASS + " " + NOTE_CLASS;
       note.dataset.path = path;
+      if (path === activePath()) note.setAttribute("aria-current", "true");
       note.textContent = baseName(path);
       note.title = path;
       note.addEventListener("click", () => openNote(path));
@@ -320,6 +321,20 @@
       list.appendChild(item);
     }
     return list;
+  }
+
+  function activePath() {
+    return (NB.tabs && typeof NB.tabs.getActive === "function")
+      ? NB.tabs.getActive() : null;
+  }
+
+  function syncCurrent(path) {
+    if (!listEl) return;
+    const current = path || null;
+    listEl.querySelectorAll("." + NOTE_CLASS).forEach((btn) => {
+      if (current && btn.dataset.path === current) btn.setAttribute("aria-current", "true");
+      else btn.removeAttribute("aria-current");
+    });
   }
 
   function comparePaths(a, b) {
@@ -585,4 +600,6 @@
   // refresh only filters for display and never prunes (tab-tags.md D5).
   NB.evt.on("tags:changed", () => { render(); });
   NB.evt.on("tree:refreshed", (tree) => { render(tree); });
+  NB.evt.on("file:open", (path) => { syncCurrent(path); });
+  NB.evt.on("tabs:changed", (info) => { syncCurrent(info && info.activeFile); });
 })();
