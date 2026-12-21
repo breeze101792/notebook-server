@@ -43,6 +43,7 @@
     el.setAttribute("aria-labelledby", "settings-tab-" + el.dataset.section);
   }
   const themeRadios = Array.from(overlayEl.querySelectorAll('input[name="theme"]'));
+  const accentRadios = Array.from(overlayEl.querySelectorAll('input[name="accent"]'));
   const fontSizeRadios = Array.from(overlayEl.querySelectorAll('input[name="fontSize"]'));
   const settingsModalWidthRadios = Array.from(overlayEl.querySelectorAll('input[name="settingsModalWidth"]'));
   const settingsModalHeightRadios = Array.from(overlayEl.querySelectorAll('input[name="settingsModalHeight"]'));
@@ -214,6 +215,7 @@
     const cfg = NB.app.getCfg();
     const groups = [
       [themeRadios,             cfg.theme],
+      [accentRadios,            cfg.accent],
       [fontSizeRadios,          cfg.fontSize],
       [settingsModalWidthRadios, cfg.settingsModalWidth],
       [settingsModalHeightRadios, cfg.settingsModalHeight],
@@ -305,6 +307,9 @@
    * is no draft, no Apply, no Cancel. */
   themeRadios.forEach(r => r.addEventListener("change", () => {
     if (r.checked) NB.app.setTheme(r.value);
+  }));
+  accentRadios.forEach(r => r.addEventListener("change", () => {
+    if (r.checked) NB.app.setAccent(r.value);
   }));
   fontSizeRadios.forEach(r => r.addEventListener("change", () => {
     if (r.checked) {

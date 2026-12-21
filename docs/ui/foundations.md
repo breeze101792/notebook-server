@@ -26,7 +26,7 @@ Six rules. Each one names the decision it forces later.
 | P1 | **The note is the page; chrome is a frame.** Chrome never competes with prose. | Three chrome surfaces only (§3). No shadow on resting chrome (§5). Separation is one hairline. |
 | P2 | **Keyboard is the primary input.** Every chrome control is reachable and visible when focused. | One focus-ring token, mandatory (§10). Tree rows become focusable (§9, AC9). |
 | P3 | **Dense, never cramped.** Desktop shows a lot at 14 px; touch gets its own sizes. | 4 px spacing scale, 24 px desktop target floor, 44 px on coarse (§5, §10). |
-| P4 | **Two themes, one shape.** Themes change colour and shadow alpha only. | No theme-specific geometry. Every colour is a token in §3. No `filter: brightness()` for state. |
+| P4 | **Two themes, one shape.** Themes and the user accent ([`themes.md`](themes.md)) change colour and shadow alpha only. | No theme-specific geometry. Every colour is a token in §3. No `filter: brightness()` for state. |
 | P5 | **No build step, no new dependency.** The browser is the compiler. | Custom properties in `style.css`, icons as an inline `<symbol>` sprite (§9). No preprocessor, no web font. |
 | P6 | **Emoji are content, not chrome.** | A chrome glyph is an SVG on the 16 grid. Emoji stay in prose and the picker (§9). |
 
@@ -809,7 +809,8 @@ No framework, no build step, no new dependency.
 | Migration edits | In place, one declaration at a time | Keeps the diff reviewable |
 
 Do not reorder existing declarations. Do not move the light block. Do not introduce
-a third theme selector.
+a third theme selector; accent overrides (`body[data-accent]`, [`themes.md`](themes.md)
+§2) change accent-family tokens only and are not a theme block.
 
 The only edits inside the existing blocks are the three values in §3.6 and the eight
 white-on-accent rules, each with a one-line comment giving the measured ratio.

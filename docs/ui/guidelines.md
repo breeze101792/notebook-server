@@ -131,7 +131,7 @@ against it. A new list copies this table, not the nearest surface.
 
 | Tier | Where | Rule |
 |---|---|---|
-| Base | `:root` and `body[data-theme="light"]` | Historical names (`--bg`, `--fg`, `--accent`). Never renamed. |
+| Base | `:root` and `body[data-theme="light"]`; accent overrides on `body[data-accent]` and `body[data-theme="light"][data-accent]` ([`themes.md`](themes.md) §2) | Historical names (`--bg`, `--fg`, `--accent`). Never renamed. An accent block may override only the accent-family tokens and their semantic aliases. |
 | Semantic | the same two theme blocks | `--surface-*`, `--text-*`, `--focus-*`, `--overlay-*`, `--selection-*`; aliases repeated per theme |
 | Primitive | a `:root` block after the themes | numbers: space, radius, stroke, z, duration, control heights, icons |
 | Component | the doc that owns the component | declared where every consumer can see them |
@@ -157,6 +157,7 @@ Rules:
 | Surface | Owner | Reads |
 |---|---|---|
 | Tokens, type, space, elevation, motion, breakpoints | [`foundations.md`](foundations.md) | — |
+| The accent colour setting, accent palettes, what follows the accent, graph mapping | [`themes.md`](themes.md) | foundations §2–§3 |
 | Type roles, choosing a role, retired literal sizes, and how layout follows the scale | [`typography.md`](typography.md) | foundations §4 |
 | Control anatomy, states, focus, ARIA | [`controls.md`](controls.md) | foundations, typography |
 | Desktop shell, topbar, rail, side panel, outline, phone conversion | [`shell-frame.md`](shell-frame.md) | foundations, controls |

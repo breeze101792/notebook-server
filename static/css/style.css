@@ -214,6 +214,220 @@ body[data-theme="light"] {
 }
 
 /* ------------------------------------------------------------------ */
+/* Accent palettes (docs/ui/themes.md §2)                              */
+/* Dark blocks first; light blocks follow with higher specificity.     */
+/* ------------------------------------------------------------------ */
+body[data-accent="blue"] {
+  --accent: #7c9cff;
+  --accent-soft: rgba(124, 156, 255, .18);
+  --outline-active: #7c9cff;
+  --selection: rgba(124, 156, 255, .28);
+  --accent-fg: #14151a;
+  --focus-ring-color: var(--accent);
+  --focus-ring: 2px solid var(--focus-ring-color);
+  --selection-bg: var(--selection);
+  --text-on-accent: var(--accent-fg);
+  --te-sel-fill: rgba(124, 156, 255, .10);
+  --designer-grid: rgba(124, 156, 255, .12);
+}
+body[data-accent="red"] {
+  --accent: #f47b8f;
+  --accent-soft: rgba(244, 123, 143, .18);
+  --outline-active: #f47b8f;
+  --selection: rgba(244, 123, 143, .28);
+  --accent-fg: #14151a;
+  --focus-ring-color: var(--accent);
+  --focus-ring: 2px solid var(--focus-ring-color);
+  --selection-bg: var(--selection);
+  --text-on-accent: var(--accent-fg);
+  --te-sel-fill: rgba(244, 123, 143, .10);
+  --designer-grid: rgba(244, 123, 143, .12);
+}
+body[data-accent="orange"] {
+  --accent: #ee862b;
+  --accent-soft: rgba(238, 134, 43, .18);
+  --outline-active: #ee862b;
+  --selection: rgba(238, 134, 43, .28);
+  --accent-fg: #14151a;
+  --focus-ring-color: var(--accent);
+  --focus-ring: 2px solid var(--focus-ring-color);
+  --selection-bg: var(--selection);
+  --text-on-accent: var(--accent-fg);
+  --te-sel-fill: rgba(238, 134, 43, .10);
+  --designer-grid: rgba(238, 134, 43, .12);
+}
+body[data-accent="yellow"] {
+  --accent: #eebd2b;
+  --accent-soft: rgba(238, 189, 43, .18);
+  --outline-active: #eebd2b;
+  --selection: rgba(238, 189, 43, .28);
+  --accent-fg: #14151a;
+  --focus-ring-color: var(--accent);
+  --focus-ring: 2px solid var(--focus-ring-color);
+  --selection-bg: var(--selection);
+  --text-on-accent: var(--accent-fg);
+  --te-sel-fill: rgba(238, 189, 43, .10);
+  --designer-grid: rgba(238, 189, 43, .12);
+}
+body[data-accent="green"] {
+  --accent: #2bee7c;
+  --accent-soft: rgba(43, 238, 124, .18);
+  --outline-active: #2bee7c;
+  --selection: rgba(43, 238, 124, .28);
+  --accent-fg: #14151a;
+  --focus-ring-color: var(--accent);
+  --focus-ring: 2px solid var(--focus-ring-color);
+  --selection-bg: var(--selection);
+  --text-on-accent: var(--accent-fg);
+  --te-sel-fill: rgba(43, 238, 124, .10);
+  --designer-grid: rgba(43, 238, 124, .12);
+}
+body[data-accent="teal"] {
+  --accent: #2beede;
+  --accent-soft: rgba(43, 238, 222, .18);
+  --outline-active: #2beede;
+  --selection: rgba(43, 238, 222, .28);
+  --accent-fg: #14151a;
+  --focus-ring-color: var(--accent);
+  --focus-ring: 2px solid var(--focus-ring-color);
+  --selection-bg: var(--selection);
+  --text-on-accent: var(--accent-fg);
+  --te-sel-fill: rgba(43, 238, 222, .10);
+  --designer-grid: rgba(43, 238, 222, .12);
+}
+body[data-accent="violet"] {
+  --accent: #b98ef6;
+  --accent-soft: rgba(185, 142, 246, .18);
+  --outline-active: #b98ef6;
+  --selection: rgba(185, 142, 246, .28);
+  --accent-fg: #14151a;
+  --focus-ring-color: var(--accent);
+  --focus-ring: 2px solid var(--focus-ring-color);
+  --selection-bg: var(--selection);
+  --text-on-accent: var(--accent-fg);
+  --te-sel-fill: rgba(185, 142, 246, .10);
+  --designer-grid: rgba(185, 142, 246, .12);
+}
+body[data-accent="pink"] {
+  --accent: #f36dd2;
+  --accent-soft: rgba(243, 109, 210, .18);
+  --outline-active: #f36dd2;
+  --selection: rgba(243, 109, 210, .28);
+  --accent-fg: #14151a;
+  --focus-ring-color: var(--accent);
+  --focus-ring: 2px solid var(--focus-ring-color);
+  --selection-bg: var(--selection);
+  --text-on-accent: var(--accent-fg);
+  --te-sel-fill: rgba(243, 109, 210, .10);
+  --designer-grid: rgba(243, 109, 210, .12);
+}
+
+body[data-theme="light"][data-accent="blue"] {
+  --accent: #2f5fd0;
+  --accent-soft: rgba(47, 95, 208, .12);
+  --outline-active: #2f5fd0;
+  --selection: rgba(47, 95, 208, .16);
+  --accent-fg: #ffffff;
+  --focus-ring-color: var(--accent);
+  --focus-ring: 2px solid var(--focus-ring-color);
+  --selection-bg: var(--selection);
+  --text-on-accent: var(--accent-fg);
+  --te-sel-fill: rgba(47, 95, 208, .08);
+  --designer-grid: rgba(47, 95, 208, .14);
+}
+body[data-theme="light"][data-accent="red"] {
+  --accent: #c31835;
+  --accent-soft: rgba(195, 24, 53, .12);
+  --outline-active: #c31835;
+  --selection: rgba(195, 24, 53, .16);
+  --accent-fg: #ffffff;
+  --focus-ring-color: var(--accent);
+  --focus-ring: 2px solid var(--focus-ring-color);
+  --selection-bg: var(--selection);
+  --text-on-accent: var(--accent-fg);
+  --te-sel-fill: rgba(195, 24, 53, .08);
+  --designer-grid: rgba(195, 24, 53, .14);
+}
+body[data-theme="light"][data-accent="orange"] {
+  --accent: #9a5213;
+  --accent-soft: rgba(154, 82, 19, .12);
+  --outline-active: #9a5213;
+  --selection: rgba(154, 82, 19, .16);
+  --accent-fg: #ffffff;
+  --focus-ring-color: var(--accent);
+  --focus-ring: 2px solid var(--focus-ring-color);
+  --selection-bg: var(--selection);
+  --text-on-accent: var(--accent-fg);
+  --te-sel-fill: rgba(154, 82, 19, .08);
+  --designer-grid: rgba(154, 82, 19, .14);
+}
+body[data-theme="light"][data-accent="yellow"] {
+  --accent: #7b600f;
+  --accent-soft: rgba(123, 96, 15, .12);
+  --outline-active: #7b600f;
+  --selection: rgba(123, 96, 15, .16);
+  --accent-fg: #ffffff;
+  --focus-ring-color: var(--accent);
+  --focus-ring: 2px solid var(--focus-ring-color);
+  --selection-bg: var(--selection);
+  --text-on-accent: var(--accent-fg);
+  --te-sel-fill: rgba(123, 96, 15, .08);
+  --designer-grid: rgba(123, 96, 15, .14);
+}
+body[data-theme="light"][data-accent="green"] {
+  --accent: #0e7137;
+  --accent-soft: rgba(14, 113, 55, .12);
+  --outline-active: #0e7137;
+  --selection: rgba(14, 113, 55, .16);
+  --accent-fg: #ffffff;
+  --focus-ring-color: var(--accent);
+  --focus-ring: 2px solid var(--focus-ring-color);
+  --selection-bg: var(--selection);
+  --text-on-accent: var(--accent-fg);
+  --te-sel-fill: rgba(14, 113, 55, .08);
+  --designer-grid: rgba(14, 113, 55, .14);
+}
+body[data-theme="light"][data-accent="teal"] {
+  --accent: #0e7169;
+  --accent-soft: rgba(14, 113, 105, .12);
+  --outline-active: #0e7169;
+  --selection: rgba(14, 113, 105, .16);
+  --accent-fg: #ffffff;
+  --focus-ring-color: var(--accent);
+  --focus-ring: 2px solid var(--focus-ring-color);
+  --selection-bg: var(--selection);
+  --text-on-accent: var(--accent-fg);
+  --te-sel-fill: rgba(14, 113, 105, .08);
+  --designer-grid: rgba(14, 113, 105, .14);
+}
+body[data-theme="light"][data-accent="violet"] {
+  --accent: #8037e6;
+  --accent-soft: rgba(128, 55, 230, .12);
+  --outline-active: #8037e6;
+  --selection: rgba(128, 55, 230, .16);
+  --accent-fg: #ffffff;
+  --focus-ring-color: var(--accent);
+  --focus-ring: 2px solid var(--focus-ring-color);
+  --selection-bg: var(--selection);
+  --text-on-accent: var(--accent-fg);
+  --te-sel-fill: rgba(128, 55, 230, .08);
+  --designer-grid: rgba(128, 55, 230, .14);
+}
+body[data-theme="light"][data-accent="pink"] {
+  --accent: #b6168e;
+  --accent-soft: rgba(182, 22, 142, .12);
+  --outline-active: #b6168e;
+  --selection: rgba(182, 22, 142, .16);
+  --accent-fg: #ffffff;
+  --focus-ring-color: var(--accent);
+  --focus-ring: 2px solid var(--focus-ring-color);
+  --selection-bg: var(--selection);
+  --text-on-accent: var(--accent-fg);
+  --te-sel-fill: rgba(182, 22, 142, .08);
+  --designer-grid: rgba(182, 22, 142, .14);
+}
+
+/* ------------------------------------------------------------------ */
 /* Design system — primitives (theme-independent)                      */
 /* ------------------------------------------------------------------ */
 :root {
@@ -1846,8 +2060,8 @@ body > #nb-menu button:disabled:hover { background: none; }
   --stg-ok: var(--ok);
   --stg-warn: var(--warn);
 
-  /* Switch knob: the app's --accent-fg is dark in the dark theme, so the
-   * knob is taken from --fg there and from --accent-fg in light. */
+  /* Off-switch knob: --fg in dark, --accent-fg in light (below). The
+   * checked knob always uses --accent-fg (see the switch rules). */
   --stg-switch-knob: var(--fg);
 
   /* One focus ring for every control in Settings. */
@@ -2037,7 +2251,9 @@ body[data-theme="light"] #settings-overlay {
   transition: transform .15s ease;
 }
 #settings-overlay input[type="checkbox"]:checked { background: var(--accent); }
-#settings-overlay input[type="checkbox"]:checked::after { transform: translateX(16px); }
+#settings-overlay input[type="checkbox"]:checked::after {
+  transform: translateX(16px); background: var(--accent-fg);
+}
 #settings-overlay input[type="checkbox"]:focus-visible {
   outline: var(--stg-focus-ring); outline-offset: 2px;
 }
@@ -2052,13 +2268,13 @@ body[data-theme="light"] #settings-overlay {
 #settings-overlay :is(.theme-options,
   .settings-modal-width-options, .settings-modal-height-options,
   .wallpaper-options, .wallpaper-scroll-options,
-  .wallpaper-color-options, .wallpaper-intensity-options) {
+  .wallpaper-color-options, .wallpaper-intensity-options, .accent-options) {
   display: flex; flex-wrap: wrap; gap: var(--stg-space-2);
 }
 #settings-overlay :is(.theme-options,
   .settings-modal-width-options, .settings-modal-height-options,
   .wallpaper-options, .wallpaper-scroll-options,
-  .wallpaper-color-options, .wallpaper-intensity-options) label {
+  .wallpaper-color-options, .wallpaper-intensity-options, .accent-options) label {
   /* Anchors the hidden absolute input here; otherwise focusing it scrolls
    * the overflow: hidden modal and shifts the header off-screen. */
   position: relative;
@@ -2072,33 +2288,102 @@ body[data-theme="light"] #settings-overlay {
 #settings-overlay :is(.theme-options,
   .settings-modal-width-options, .settings-modal-height-options,
   .wallpaper-options, .wallpaper-scroll-options,
-  .wallpaper-color-options, .wallpaper-intensity-options) label:hover {
+  .wallpaper-color-options, .wallpaper-intensity-options, .accent-options) label:hover {
   border-color: var(--accent); color: var(--fg);
 }
 /* D4: :has() is the real selector; .is-checked is a harmless fallback. */
 #settings-overlay :is(.theme-options,
   .settings-modal-width-options, .settings-modal-height-options,
   .wallpaper-options, .wallpaper-scroll-options,
-  .wallpaper-color-options, .wallpaper-intensity-options) label:has(input:checked),
+  .wallpaper-color-options, .wallpaper-intensity-options, .accent-options) label:has(input:checked),
 #settings-overlay :is(.theme-options,
   .settings-modal-width-options, .settings-modal-height-options,
   .wallpaper-options, .wallpaper-scroll-options,
-  .wallpaper-color-options, .wallpaper-intensity-options) label.is-checked {
+  .wallpaper-color-options, .wallpaper-intensity-options, .accent-options) label.is-checked {
   background: var(--accent-soft); border-color: var(--accent);
   color: var(--accent); font-weight: 600;
 }
 #settings-overlay :is(.theme-options,
   .settings-modal-width-options, .settings-modal-height-options,
   .wallpaper-options, .wallpaper-scroll-options,
-  .wallpaper-color-options, .wallpaper-intensity-options) label:has(input:focus-visible) {
+  .wallpaper-color-options, .wallpaper-intensity-options, .accent-options) label:has(input:focus-visible) {
   outline: var(--focus-ring); outline-offset: var(--focus-offset);
 }
 #settings-overlay :is(.theme-options,
   .settings-modal-width-options, .settings-modal-height-options,
   .wallpaper-options, .wallpaper-scroll-options,
-  .wallpaper-color-options, .wallpaper-intensity-options) input {
+  .wallpaper-color-options, .wallpaper-intensity-options, .accent-options) input {
   position: absolute; width: 1px; height: 1px; opacity: 0; margin: 0;
 }
+
+/* Settings -> accent swatch chips (themes.md §5.1). The label keeps the
+ * chip box; padding is even so the 18 px swatch sets the height at every
+ * font scale. Checked adds a centred check glyph, not a coloured ring. */
+#settings-overlay .accent-options label {
+  padding: var(--space-1);
+  gap: 0;
+  /* Same line box as a text chip: the 18 px swatch centres inside it, so
+   * the height follows --font-scale like the Theme chips. */
+  min-height: calc(1.5em + 2 * var(--space-1) + 2 * var(--stroke-1));
+}
+#settings-overlay .accent-options label:has(input:checked),
+#settings-overlay .accent-options label.is-checked {
+  background: var(--surface-raised);
+  color: var(--text-muted);
+}
+#settings-overlay .accent-swatch {
+  position: relative;
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-pill);
+}
+#settings-overlay .accent-options label:has(input:checked) .accent-swatch::after,
+#settings-overlay .accent-options label.is-checked .accent-swatch::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 10px;
+  height: 10px;
+  margin: auto;
+  background: var(--accent-fg);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 6.3l2.7 2.7 5.3-5.8' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 6.3l2.7 2.7 5.3-5.8' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* Swatch colours follow the resolved base theme (themes.md §2, §5.1). */
+#settings-overlay .accent-swatch[data-swatch="blue"],
+.mobile-accent-dot[data-swatch="blue"] { background: #7c9cff; }
+#settings-overlay .accent-swatch[data-swatch="red"],
+.mobile-accent-dot[data-swatch="red"] { background: #f47b8f; }
+#settings-overlay .accent-swatch[data-swatch="orange"],
+.mobile-accent-dot[data-swatch="orange"] { background: #ee862b; }
+#settings-overlay .accent-swatch[data-swatch="yellow"],
+.mobile-accent-dot[data-swatch="yellow"] { background: #eebd2b; }
+#settings-overlay .accent-swatch[data-swatch="green"],
+.mobile-accent-dot[data-swatch="green"] { background: #2bee7c; }
+#settings-overlay .accent-swatch[data-swatch="teal"],
+.mobile-accent-dot[data-swatch="teal"] { background: #2beede; }
+#settings-overlay .accent-swatch[data-swatch="violet"],
+.mobile-accent-dot[data-swatch="violet"] { background: #b98ef6; }
+#settings-overlay .accent-swatch[data-swatch="pink"],
+.mobile-accent-dot[data-swatch="pink"] { background: #f36dd2; }
+body[data-theme="light"] #settings-overlay .accent-swatch[data-swatch="blue"],
+body[data-theme="light"] .mobile-accent-dot[data-swatch="blue"] { background: #2f5fd0; }
+body[data-theme="light"] #settings-overlay .accent-swatch[data-swatch="red"],
+body[data-theme="light"] .mobile-accent-dot[data-swatch="red"] { background: #c31835; }
+body[data-theme="light"] #settings-overlay .accent-swatch[data-swatch="orange"],
+body[data-theme="light"] .mobile-accent-dot[data-swatch="orange"] { background: #9a5213; }
+body[data-theme="light"] #settings-overlay .accent-swatch[data-swatch="yellow"],
+body[data-theme="light"] .mobile-accent-dot[data-swatch="yellow"] { background: #7b600f; }
+body[data-theme="light"] #settings-overlay .accent-swatch[data-swatch="green"],
+body[data-theme="light"] .mobile-accent-dot[data-swatch="green"] { background: #0e7137; }
+body[data-theme="light"] #settings-overlay .accent-swatch[data-swatch="teal"],
+body[data-theme="light"] .mobile-accent-dot[data-swatch="teal"] { background: #0e7169; }
+body[data-theme="light"] #settings-overlay .accent-swatch[data-swatch="violet"],
+body[data-theme="light"] .mobile-accent-dot[data-swatch="violet"] { background: #8037e6; }
+body[data-theme="light"] #settings-overlay .accent-swatch[data-swatch="pink"],
+body[data-theme="light"] .mobile-accent-dot[data-swatch="pink"] { background: #b6168e; }
 
 /* Settings -> font-size preview tiles (E12). The row shows what each
  * setting produces: the specimen is absolutely sized, so it reads the
@@ -9941,6 +10226,55 @@ body[data-theme="light"] #dw-designer-overlay {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  /* Accent row: the 198 px control column holds two rows of four 44 px
+   * swatches (4 x 44 + 3 x 4 gap = 188 <= 198). */
+  .mobile-settings-row.is-control.is-accent {
+    align-items: start;
+    padding: var(--space-2) 0;
+  }
+  .mobile-settings-row.is-control.is-accent .mobile-settings-label {
+    line-height: var(--m-hit);
+  }
+  .mobile-accent-options {
+    display: grid;
+    grid-template-columns: repeat(4, var(--m-hit));
+    gap: var(--space-1);
+    width: 100%;
+  }
+  .mobile-accent-swatch {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: var(--m-hit);
+    height: var(--m-hit);
+    padding: 0;
+    border: var(--stroke-1) solid transparent;
+    border-radius: var(--radius-circle);
+    background: none;
+    cursor: pointer;
+  }
+  .mobile-accent-swatch[aria-pressed="true"] { border-color: var(--accent); }
+  .mobile-accent-swatch:focus-visible {
+    outline: var(--focus-ring);
+    outline-offset: var(--focus-offset-inset);
+  }
+  .mobile-accent-dot {
+    display: block;
+    width: 22px;
+    height: 22px;
+    border-radius: var(--radius-circle);
+  }
+  .mobile-accent-swatch[aria-pressed="true"]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    width: 10px;
+    height: 10px;
+    margin: auto;
+    background: var(--accent-fg);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 6.3l2.7 2.7 5.3-5.8' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 6.3l2.7 2.7 5.3-5.8' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
   }
   .mobile-settings-select {
     width: 100%;

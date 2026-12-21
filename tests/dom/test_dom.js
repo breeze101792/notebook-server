@@ -784,6 +784,19 @@ const html = `<!DOCTYPE html><html><head>
               </div>
             </div>
             <div class="settings-row">
+              <span class="settings-label">Accent</span>
+              <div class="settings-control accent-options" role="radiogroup" aria-label="Accent colour">
+                <label title="Blue"><input type="radio" name="accent" value="blue"><span class="accent-swatch" data-swatch="blue" aria-hidden="true"></span><span class="sr-only">Blue</span></label>
+                <label title="Red"><input type="radio" name="accent" value="red"><span class="accent-swatch" data-swatch="red" aria-hidden="true"></span><span class="sr-only">Red</span></label>
+                <label title="Orange"><input type="radio" name="accent" value="orange"><span class="accent-swatch" data-swatch="orange" aria-hidden="true"></span><span class="sr-only">Orange</span></label>
+                <label title="Yellow"><input type="radio" name="accent" value="yellow"><span class="accent-swatch" data-swatch="yellow" aria-hidden="true"></span><span class="sr-only">Yellow</span></label>
+                <label title="Green"><input type="radio" name="accent" value="green"><span class="accent-swatch" data-swatch="green" aria-hidden="true"></span><span class="sr-only">Green</span></label>
+                <label title="Teal"><input type="radio" name="accent" value="teal"><span class="accent-swatch" data-swatch="teal" aria-hidden="true"></span><span class="sr-only">Teal</span></label>
+                <label title="Violet"><input type="radio" name="accent" value="violet"><span class="accent-swatch" data-swatch="violet" aria-hidden="true"></span><span class="sr-only">Violet</span></label>
+                <label title="Pink"><input type="radio" name="accent" value="pink"><span class="accent-swatch" data-swatch="pink" aria-hidden="true"></span><span class="sr-only">Pink</span></label>
+              </div>
+            </div>
+            <div class="settings-row">
               <span class="settings-label">Font size · <span id="settings-font-size-current">14 px</span></span>
               <div class="settings-control font-size-options" role="radiogroup" aria-label="Font size">
                 <label class="fs-tile fs-s"><input type="radio" name="fontSize" value="small" aria-label="Small — 12.6 px"><span class="fs-tile-aa">Aa</span><span class="fs-tile-cap"><b>S</b><span class="fs-tile-px">12.6 px</span></span></label>
@@ -4793,6 +4806,113 @@ function typeKey(target, text, key) {
     /"theme":"auto"/.test(lastThemePost), lastThemePost);
   window.NB.settings.close();
   await tick(10);
+
+  console.log("== accent ==");
+  {
+    check("accent: default body data-accent is blue",
+      window.document.body.dataset.accent === "blue",
+      "data-accent=" + window.document.body.dataset.accent);
+    window.NB.settings.open();
+    await tick(20);
+    const accGroup = window.document.querySelector(
+      '.accent-options[role="radiogroup"][aria-label="Accent colour"]');
+    const accRadios = Array.from(
+      window.document.querySelectorAll('input[name="accent"]'));
+    check("accent: 8 radios in the Accent colour radiogroup",
+      !!accGroup && accRadios.length === 8 &&
+      accRadios.map((r) => r.value).join(",") ===
+        "blue,red,orange,yellow,green,teal,violet,pink",
+      accRadios.map((r) => r.value).join(","));
+    check("accent: default radio is blue",
+      (window.document.querySelector('input[name="accent"]:checked') || {}).value
+        === "blue");
+    const cssSrc = read("static/css/style.css");
+    // themes.md §5.1: .accent-options must join all six shared chip rule
+    // blocks. Dedicated `.accent-options` rules would pass a global count,
+    // so parse each `#settings-overlay :is(...)` selector list and classify
+    // it by its selector tail/declarations.
+    const chipRuleKinds = {
+      "flex-wrap": (tail, body) => tail === "" && /flex-wrap:\s*wrap/.test(body),
+      "label box": (tail, body) => tail === "label" && /position:\s*relative/.test(body),
+      "hover": (tail) => tail === "label:hover",
+      "checked": (tail) => tail === "label:has(input:checked)" ||
+        tail === "label.is-checked",
+      "focus-visible": (tail) => tail === "label:has(input:focus-visible)",
+      "hidden input": (tail, body) => tail === "input" &&
+        /position:\s*absolute/.test(body),
+    };
+    const chipRules = {};
+    for (const kind of Object.keys(chipRuleKinds)) chipRules[kind] = [];
+    const isOpen = "#settings-overlay :is(";
+    let scan = 0;
+    while ((scan = cssSrc.indexOf(isOpen, scan)) !== -1) {
+      const listStart = scan + isOpen.length;
+      let depth = 1;
+      let i = listStart;
+      while (i < cssSrc.length && depth > 0) {
+        const ch = cssSrc[i++];
+        if (ch === "(") depth++;
+        else if (ch === ")") depth--;
+      }
+      if (depth !== 0) break;
+      const listText = cssSrc.slice(listStart, i - 1);
+      const brace = cssSrc.indexOf("{", i);
+      if (brace === -1) break;
+      const tail = cssSrc.slice(i, brace).split(",")[0].trim();
+      const closeBrace = cssSrc.indexOf("}", brace);
+      const body = cssSrc.slice(brace + 1,
+        closeBrace === -1 ? cssSrc.length : closeBrace);
+      const hasAccent = listText.split(",")
+        .map((s) => s.trim()).indexOf(".accent-options") >= 0;
+      for (const kind of Object.keys(chipRuleKinds)) {
+        if (chipRuleKinds[kind](tail, body)) {
+          chipRules[kind].push({
+            hasAccent,
+            list: listText.replace(/\s+/g, " ").trim(),
+          });
+        }
+      }
+      scan = i;
+    }
+    for (const kind of Object.keys(chipRuleKinds)) {
+      const found = chipRules[kind];
+      const missing = found.filter((r) => !r.hasAccent);
+      check("accent: shared chip rule '" + kind + "' includes .accent-options",
+        found.length > 0 && missing.length === 0,
+        "rules=" + found.length +
+          (missing.length ? " missing=" + JSON.stringify(missing.map((r) => r.list)) : ""));
+    }
+    const realSetAccent = window.NB.app.setAccent;
+    let setAccentArg = null;
+    window.NB.app.setAccent = (v) => { setAccentArg = v; return realSetAccent(v); };
+    const greenRadio = window.document.querySelector(
+      'input[name="accent"][value="green"]');
+    greenRadio.checked = true;
+    greenRadio.dispatchEvent(new window.Event("change", { bubbles: true }));
+    await tick(20);
+    window.NB.app.setAccent = realSetAccent;
+    check("accent: picking Green calls setAccent('green')", setAccentArg === "green",
+      String(setAccentArg));
+    check("accent: picking Green sets body data-accent=green immediately",
+      window.document.body.dataset.accent === "green" &&
+      window.NB.app.getCfg().accent === "green",
+      "data-accent=" + window.document.body.dataset.accent +
+      " cfg=" + window.NB.app.getCfg().accent);
+    await tick(400);
+    const accentPost = fetchLog.filter(l => l.startsWith("POST /api/config")).pop() || "";
+    check("accent: config POST carries accent=green",
+      /"accent":"green"/.test(accentPost), accentPost);
+    window.NB.app.setAccent("not-an-accent");
+    check("accent: unknown value normalises to blue",
+      window.document.body.dataset.accent === "blue" &&
+      window.NB.app.getCfg().accent === "blue",
+      "data-accent=" + window.document.body.dataset.accent +
+      " cfg=" + window.NB.app.getCfg().accent);
+    window.NB.app.setAccent("blue");
+    await tick(400);
+    window.NB.settings.close();
+    await tick(10);
+  }
 
   console.log("== viewer + outline ==");
   // Selector must use a single compound (#viewer :is(h1,h2,h3,...)) or a
@@ -51588,7 +51708,7 @@ function typeKey(target, text, key) {
       sPanel("wallpaper").hidden && sPanel("server").hidden,
       "visible=" + sVisiblePanels().map((p) => p.id).join(","));
     check("mobile AC1: each panel holds the rows of §1",
-      panelLabels("appearance").join(",") === "Theme,Text size" &&
+      panelLabels("appearance").join(",") === "Theme,Accent,Text size" &&
       (sPanel("rail").querySelector(".mobile-settings-note") || {}).textContent ===
         "The first five are on the rail; the rest are in More." &&
       !!sPanel("rail").querySelector(".mobile-rail-list") &&
@@ -51704,8 +51824,9 @@ function typeKey(target, text, key) {
         "Neutral,Blue,Green,Purple,Amber",
       wSelect ? Array.from(wSelect.options).map((o) => o.value).join(",") : "no select");
     check("mobile AC18: every strip is a role=group with its full setting name",
-      ["Theme", "Text size"].every((n) => !!$("mobile-settings").querySelector(
-        '#mobile-panel-appearance [role="group"][aria-label="' + n + '"]')) &&
+      ["Theme", "Accent colour", "Text size"].every((n) =>
+        !!$("mobile-settings").querySelector(
+          '#mobile-panel-appearance [role="group"][aria-label="' + n + '"]')) &&
       ["Wallpaper pattern", "Wallpaper intensity", "Wallpaper scroll"]
         .every((n) => !!wSeg(n)) &&
       !$("mobile-settings").querySelector(
@@ -52176,7 +52297,7 @@ function typeKey(target, text, key) {
     const vPostBefore = cfgPosts().length;
     await tick(360);
     check("mobile AC8: a viewer sees Admin only on Appearance, with no control",
-      vSeg.appearance.admin.join(",") === "Admin only,Admin only" &&
+      vSeg.appearance.admin.join(",") === "Admin only,Admin only,Admin only" &&
       vSeg.appearance.buttons === 0 && vSeg.appearance.segs === 0,
       vSeg.appearance.admin.join(",") + " buttons=" + vSeg.appearance.buttons);
     check("mobile AC8: a viewer sees Admin only on Rail, with the note and no list",

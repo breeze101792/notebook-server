@@ -31,7 +31,7 @@ Four segments, one visible at a time, so nothing is two screens down:
 
 | Segment | Contents | Writes | Source |
 |---|---|---|---|
-| **Appearance** | Theme (Auto / Dark / Light), Text size (S / M / L / XL) | `theme`, `fontSize` | `mobile.js:791-821`; `app.js:2215-2216` |
+| **Appearance** | Theme (Auto / Dark / Light), Accent (8 rainbow swatches), Text size (S / M / L / XL) | `theme`, `accent`, `fontSize` | `mobile.js:791-821`; `app.js:2215-2216`; Accent: [`themes.md`](themes.md) §5.2 |
 | **Rail** | the phone rail: order and visibility | `sidebarOrder`, `sidebarHidden` | `activity.js:844-851`; `app.js:2241-2268` |
 | **Wallpaper** | Pattern (None / Lines / Grid), Colour (select), Intensity (Subtle / Medium / Bold), Scroll (Scroll / Fixed) | `wallpaper`, `wallpaperColor`, `wallpaperIntensity`, `wallpaperScroll` | `app.js:599-616`, `:2284-2290` |
 | **Server** | origin · Online / Offline, the server-wide note, Sign out (auth only) | none | `mobile.js:999-1025`, `:837-854` |
@@ -97,7 +97,7 @@ on the phone at all: the order decides what is one tap away.
 │   └── button[role=tab] "Server"
 ├── p.sr-only#mobile-rail-status      role="status" — outside every panel, never rebuilt
 └── .mobile-settings-body             the active role="tabpanel", scrolls
-    ├── #mobile-panel-appearance      Theme [Auto|Dark|Light] · Text size [S|M|L|XL]
+    ├── #mobile-panel-appearance      Theme [Auto|Dark|Light] · Accent (8 swatches) · Text size [S|M|L|XL]
     ├── #mobile-panel-rail            note + .mobile-rail-section
     │   ├── .mobile-rail-list
     │   │   ├── .mobile-rail-row[data-view]      icon · label · ↑ · ↓ · Hide   × 1..n

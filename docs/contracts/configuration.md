@@ -162,6 +162,7 @@ into the page shell for first paint.
 | Key | Values | Effect |
 | --- | --- | --- |
 | `theme` | `auto`, `light`, `dark` | Body theme; `auto` follows the system preference (`app.js`) |
+| `accent` | `blue`, `red`, `orange`, `yellow`, `green`, `teal`, `violet`, `pink` | Accent colour picked from the rainbow; sets `body[data-accent]` and resolves the accent-family tokens per theme. Default `blue` (current look). Unknown values fall back to `blue` on read (`app.py`, `app.js`; [`ui/themes.md`](../ui/themes.md)) |
 | `fontSize` | `small`, `medium`, `large`, `xlarge` | Sets `--font-scale` to 0.9 / 1.0 / 1.15 / 1.3 (`app.py`) |
 | `wallpaper` | `none`, `lines`, `grid` | Background pattern (`app.py`) |
 | `wallpaperColor` | `neutral`, `blue`, `green`, `purple`, `amber` | Pattern stroke color; `neutral` follows the theme (`app.py`) |

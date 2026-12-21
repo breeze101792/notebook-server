@@ -1446,6 +1446,9 @@ _SITE_ICON_URLS = {
 _WALLPAPERS = ("none", "lines", "grid")
 _WALLPAPER_COLORS = ("neutral", "blue", "green", "purple", "amber")
 _WALLPAPER_INTENSITIES = ("subtle", "medium", "bold")
+# Accent colour ids, in desktop swatch order. Must equal ACCENTS in app.js
+# (docs/ui/themes.md §1).
+_ACCENTS = ("blue", "red", "orange", "yellow", "green", "teal", "violet", "pink")
 # The side-panel views the shell can boot into. Must equal the ids
 # activity.js registers and the data-view hosts templates/index.html
 # ships; tests/test_app.py enforces that. "graph" is an overlay, not a
@@ -1659,6 +1662,7 @@ def boot_state(cfg=None):
     wallpaper_color = _choice("wallpaperColor", _WALLPAPER_COLORS, "neutral")
     wallpaper_intensity = _choice("wallpaperIntensity", _WALLPAPER_INTENSITIES, "subtle")
     wallpaper_scroll = _choice("wallpaperScroll", ("scroll", "fixed"), "scroll")
+    accent = _choice("accent", _ACCENTS, "blue")
 
     # Hidden activity-bar views. Same allowlist and de-dupe rule; the order
     # list still shows these rows so they can be unhidden.
@@ -1734,6 +1738,7 @@ def boot_state(cfg=None):
 
     return {
         "theme": theme,
+        "accent": accent,
         "site_title": site_title,
         "site_icon": site_icon,
         "site_icon_url": _SITE_ICON_URLS[site_icon],
@@ -1780,10 +1785,11 @@ def _render_index():
     reload is flash-free.
     """
     if auth_enabled() and not session.get("role"):
-        # Login screen: defaults only. Theme is safe to keep (it is not a
-        # secret and avoids a theme flip on the login screen).
+        # Login screen: defaults only. Theme and accent are safe to keep (they
+        # are not secrets and avoid a flip on the login screen).
         cfg = _read_public_config()
-        state = boot_state({"theme": cfg.get("theme", "auto")})
+        state = boot_state({"theme": cfg.get("theme", "auto"),
+                            "accent": cfg.get("accent", "blue")})
     else:
         state = boot_state()
     return render_template("index.html", boot=state, asset_v=asset_version())

@@ -38,7 +38,7 @@
 </head>
 <body{% if boot.topbar_hidden %} class="topbar-hidden"{% endif %}>
 <script>
-(function(){var t={{ boot.theme|tojson }},r=t==="auto"?(window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"):t==="light"?"light":"dark";document.body.dataset.theme=r;var l=document.getElementById("hljs-light"),d=document.getElementById("hljs-dark");if(l)l.disabled=r!=="light";if(d)d.disabled=r==="light"})();
+(function(){var t={{ boot.theme|tojson }},a={{ boot.accent|tojson }},r=t==="auto"?(window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"):t==="light"?"light":"dark";document.body.dataset.theme=r;document.body.dataset.accent=a;var l=document.getElementById("hljs-light"),d=document.getElementById("hljs-dark");if(l)l.disabled=r!=="light";if(d)d.disabled=r==="light"})();
 </script>
   <!-- Tree icon sprite: static/js/sidebar.js pulls each file/folder icon
        through <use href="#nb-icon-…">. Inline SVG renders in colour on
@@ -1230,6 +1230,19 @@
                 <label><input type="radio" name="theme" value="auto"> Auto</label>
                 <label><input type="radio" name="theme" value="dark"> Dark</label>
                 <label><input type="radio" name="theme" value="light"> Light</label>
+              </div>
+            </div>
+            <div class="settings-row">
+              <span class="settings-label">Accent</span>
+              <div class="settings-control accent-options" role="radiogroup" aria-label="Accent colour">
+                <label title="Blue"><input type="radio" name="accent" value="blue"><span class="accent-swatch" data-swatch="blue" aria-hidden="true"></span><span class="sr-only">Blue</span></label>
+                <label title="Red"><input type="radio" name="accent" value="red"><span class="accent-swatch" data-swatch="red" aria-hidden="true"></span><span class="sr-only">Red</span></label>
+                <label title="Orange"><input type="radio" name="accent" value="orange"><span class="accent-swatch" data-swatch="orange" aria-hidden="true"></span><span class="sr-only">Orange</span></label>
+                <label title="Yellow"><input type="radio" name="accent" value="yellow"><span class="accent-swatch" data-swatch="yellow" aria-hidden="true"></span><span class="sr-only">Yellow</span></label>
+                <label title="Green"><input type="radio" name="accent" value="green"><span class="accent-swatch" data-swatch="green" aria-hidden="true"></span><span class="sr-only">Green</span></label>
+                <label title="Teal"><input type="radio" name="accent" value="teal"><span class="accent-swatch" data-swatch="teal" aria-hidden="true"></span><span class="sr-only">Teal</span></label>
+                <label title="Violet"><input type="radio" name="accent" value="violet"><span class="accent-swatch" data-swatch="violet" aria-hidden="true"></span><span class="sr-only">Violet</span></label>
+                <label title="Pink"><input type="radio" name="accent" value="pink"><span class="accent-swatch" data-swatch="pink" aria-hidden="true"></span><span class="sr-only">Pink</span></label>
               </div>
             </div>
             <div class="settings-row">

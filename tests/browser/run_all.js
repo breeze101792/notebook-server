@@ -21,6 +21,7 @@ const SUITES = [
    * Every child here still runs in its own process group, so a timeout kills
    * the Flask server and the browser with it instead of leaking them. */
   { name: "settings scroll", file: "test_settings_browser.js", port: 5076 },
+  { name: "accent", file: "test_accent_browser.js", port: 5084 },
   { name: "auth/export/PWA", file: "test_auth_export_browser.js", port: 5081 },
   { name: "AI/ACP/editor", file: "test_ai_editor_browser.js", port: 5086 },
   { name: "AI blocks", file: "test_ai_blocks_browser.js", port: 5092 },

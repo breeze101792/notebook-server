@@ -803,6 +803,52 @@
   // where the user left off. A reload rebuilds this module and resets it.
   let settingsTab = "appearance";
 
+  // Accent colour options, in the desktop swatch order (themes.md §1).
+  const ACCENT_OPTIONS = [
+    { label: "Blue", value: "blue" },
+    { label: "Red", value: "red" },
+    { label: "Orange", value: "orange" },
+    { label: "Yellow", value: "yellow" },
+    { label: "Green", value: "green" },
+    { label: "Teal", value: "teal" },
+    { label: "Violet", value: "violet" },
+    { label: "Pink", value: "pink" },
+  ];
+
+  function accentSwatches(current, onPick) {
+    const wrap = document.createElement("div");
+    wrap.className = "mobile-accent-options";
+    wrap.setAttribute("role", "group");
+    wrap.setAttribute("aria-label", "Accent colour");
+    for (const opt of ACCENT_OPTIONS) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "mobile-accent-swatch";
+      btn.dataset.swatch = opt.value;
+      btn.setAttribute("aria-label", opt.label);
+      btn.setAttribute("title", opt.label);
+      const on = opt.value === current;
+      btn.classList.toggle("on", on);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+      const dot = document.createElement("span");
+      dot.className = "mobile-accent-dot";
+      dot.dataset.swatch = opt.value;
+      dot.setAttribute("aria-hidden", "true");
+      btn.appendChild(dot);
+      btn.addEventListener("click", () => {
+        wrap.querySelectorAll("button").forEach((b) => {
+          b.classList.remove("on");
+          b.setAttribute("aria-pressed", "false");
+        });
+        btn.classList.add("on");
+        btn.setAttribute("aria-pressed", "true");
+        onPick(opt.value);
+      });
+      wrap.appendChild(btn);
+    }
+    return wrap;
+  }
+
   function segmented(label, options, current, onPick) {
     const wrap = document.createElement("div");
     wrap.className = "mobile-settings-seg";
@@ -906,6 +952,10 @@
       { label: "Dark", value: "dark" },
       { label: "Light", value: "light" },
     ], cfg.theme || "auto", (v) => NB.app.setTheme(v)) : adminOnly());
+    const accent = controlRow("Accent");
+    accent.classList.add("is-accent");
+    accent.appendChild(canWrite() ? accentSwatches(
+      cfg.accent || "blue", (v) => NB.app.setAccent(v)) : adminOnly());
     const size = controlRow("Text size");
     size.appendChild(canWrite() ? segmented("Text size", [
       { label: "S", value: "small" },
@@ -913,7 +963,7 @@
       { label: "L", value: "large" },
       { label: "XL", value: "xlarge" },
     ], cfg.fontSize || "medium", (v) => NB.app.setFontSize(v)) : adminOnly());
-    panel.append(theme, size);
+    panel.append(theme, accent, size);
     return panel;
   }
 

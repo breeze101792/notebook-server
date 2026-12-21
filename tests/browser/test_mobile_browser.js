@@ -1672,7 +1672,7 @@ async function main() {
         s.visibleIds.length === 1 && s.visibleIds[0] === "mobile-panel-appearance",
         s.visibleIds.join(","));
       check("settings AC1: every panel holds the rows of §1",
-        s.panels[0].labels.join(",") === "Theme,Text size" &&
+        s.panels[0].labels.join(",") === "Theme,Accent,Text size" &&
         s.panels[1].note ===
           "The first five are on the rail; the rest are in More." &&
         s.panels[2].labels.join(",") === "Pattern,Colour,Intensity,Scroll" &&
@@ -1803,7 +1803,7 @@ async function main() {
       await tabClick("appearance");
       const appControls = await controlGeom();
       check("settings AC19: every Appearance control shares one x and one 198 width",
-        appControls.length === 2 &&
+        appControls.length === 3 &&
         appControls.every((c) => Math.abs(c.left - 176) <= 1 &&
           Math.abs(c.w - 198) <= 1),
         JSON.stringify(appControls));
@@ -2238,7 +2238,7 @@ async function main() {
         '[aria-label="Text size"] button:has-text("M")');
       const app320 = await controlGeom();
       check("settings AC19: at 320 every Appearance control shares x=106 and 198 wide",
-        app320.length === 2 &&
+        app320.length === 3 &&
         app320.every((c) => Math.abs(c.left - 106) <= 1 &&
           Math.abs(c.w - 198) <= 1),
         JSON.stringify(app320));

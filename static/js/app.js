@@ -16,6 +16,9 @@
   const AUTO_EXIT_EDIT_DELAY_MIN_MIN = 1;
   const AUTO_EXIT_EDIT_DELAY_MAX_MIN = 120;
   const AUTO_EXIT_EDIT_DELAY_DEFAULT_MIN = 5;
+  // Accent colour ids. Must equal _ACCENTS in app.py (docs/ui/themes.md §1).
+  const ACCENTS = ["blue", "red", "orange", "yellow", "green", "teal",
+    "violet", "pink"];
   // Search sort values accepted from config and the panel (server order=).
   const SEARCH_SORTS = ["path", "mtime", "count"];
   // Side-panel search target: note content or file name (server name=1).
@@ -105,6 +108,7 @@
 
   const DEFAULTS = {
     theme: "auto",
+    accent: "blue",
     fontSize: "medium",
     wallpaper: "none",
     // Pattern stroke color. "neutral" uses the theme default (white in
@@ -509,6 +513,11 @@
     // tick) will then produce SVGs in the right theme.
     if (NB.mermaid && NB.mermaid.reinit) NB.mermaid.reinit(resolved);
   }
+  function applyAccent(pref) {
+    const id = ACCENTS.includes(pref) ? pref : "blue";
+    cfg.accent = id;
+    document.body.dataset.accent = id;
+  }
   if (themeMQ) {
     themeMQ.addEventListener("change", () => {
       if (cfg.theme === "auto") {
@@ -760,6 +769,7 @@
     wsRevKnown = !!(revMap && wsId && Number.isInteger(revMap[wsId]));
     wsBootLoaded = fetched;
     applyTheme(cfg.theme || "auto");
+    applyAccent(cfg.accent || "blue");
     applyFontSize(cfg.fontSize || "medium");
     applySettingsModalWidth(cfg.settingsModalWidth || "medium");
     applySettingsModalHeight(cfg.settingsModalHeight || "medium");
@@ -2052,9 +2062,10 @@
   // holds the phone's waiting card around it on every exit path.
   async function settleBoot() {
     wire();
-    // Snapshot both panels before the async config fetch so the failed-fetch
-    // path below can restore them intact.
+    // Snapshot both panels and the shell-painted accent before the async
+    // config fetch so the failed-fetch path below can restore them intact.
     const shellPanel = shellPanelState();
+    const shellAccent = document.body.dataset.accent;
     // The incoming link is candidate 1, and the phone must not let a resume
     // note rewrite the URL, so read it before anything opens a note.
     const deepLink = parseDeepLink();
@@ -2079,9 +2090,10 @@
       applyConfig(serverCfg);
     } catch (e) {
       applyConfig({}, false);
-      // The shell already painted the saved icon; applyConfig() reset it to
-      // the default because the failed fetch had no config. Restore it.
+      // The shell already painted the saved icon and accent; applyConfig()
+      // reset them to defaults because the failed fetch had no config.
       applySiteIcon(document.documentElement.dataset.siteIcon || "notebook");
+      applyAccent(shellAccent || "blue");
       // The shell already painted the saved panels; a failed fetch must not
       // reset them to DEFAULTS. Restore what applyConfig just overwrote, then
       // let activity.js adopt each side's painted view again.
@@ -2410,6 +2422,7 @@
     // decision table is testable without re-running a boot.
     bootGate: authGateOpen,
     setTheme: (pref) => { applyTheme(pref); persistConfig(["theme"]); },
+    setAccent: (pref) => { applyAccent(pref); persistConfig(["accent"]); },
     setFontSize: (name) => { applyFontSize(name); persistConfig(["fontSize"]); },
     getFontSize: () => cfg.fontSize || "medium",
     // Side-panel search prefs. Keyed persists so a phone can write only

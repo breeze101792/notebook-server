@@ -147,7 +147,8 @@ class TestIndexAndSeed(BaseTest):
         # text, font size, and pane widths all jump). Regression cover for
         # that flash.
         self.post("/api/config", {
-            "theme": "light", "siteTitle": "My Notes", "siteIcon": "rocket",
+            "theme": "light", "accent": "violet",
+            "siteTitle": "My Notes", "siteIcon": "rocket",
             "fontSize": "xlarge",
             "sidebarWidth": 312, "auxPanelWidth": 344,
             "sidebarCollapsed": False, "auxPanelCollapsed": True,
@@ -176,6 +177,8 @@ class TestIndexAndSeed(BaseTest):
         self.assertIn("wallpaper-color-green", html)
         self.assertIn("wallpaper-intensity-bold", html)
         self.assertIn("wallpaper-fixed", html)
+        self.assertIn('a="violet"', html)
+        self.assertIn("document.body.dataset.accent=a", html)
 
     def test_index_renders_the_session_picker_hidden_after_the_chip(self):
         # The top-bar session picker ships empty and hidden: the client owns
@@ -232,6 +235,7 @@ class TestIndexAndSeed(BaseTest):
         # nasty values a text editor could produce.
         state = nb.boot_state({
             "theme": "<script>alert(1)</script>",
+            "accent": "<script>alert(1)</script>",
             "siteTitle": "  <img src=x onerror=alert(1)>  ",
             "fontSize": "' onmouseover='alert(1)",
             "sidebarWidth": "not-a-number",
@@ -244,6 +248,7 @@ class TestIndexAndSeed(BaseTest):
             "sidebarHidden": ["<script>alert(1)</script>", "ai"],
         })
         self.assertEqual(state["theme"], "auto")
+        self.assertEqual(state["accent"], "blue")
         self.assertEqual(state["font_scale"], 1.0)
         self.assertEqual(state["side_panel_width"], 240)   # bad -> default
         self.assertEqual(state["aux_panel_width"], 2000)   # clamped to ceiling
@@ -278,6 +283,16 @@ class TestIndexAndSeed(BaseTest):
             state = nb.boot_state({"siteIcon": bad})
             self.assertEqual(state["site_icon"], "notebook")
             self.assertEqual(state["site_icon_url"], "/static/favicon.svg")
+
+    def test_boot_state_accent(self):
+        # Default, every known value and unknown/hostile values all resolve
+        # against the allowlist (themes.md AC1).
+        self.assertEqual(nb.boot_state({})["accent"], "blue")
+        for accent in ("blue", "red", "orange", "yellow", "green", "teal",
+                       "violet", "pink"):
+            self.assertEqual(nb.boot_state({"accent": accent})["accent"], accent)
+        for bad in ("purple", "<script>alert(1)</script>", 7, None, ["pink"]):
+            self.assertEqual(nb.boot_state({"accent": bad})["accent"], "blue")
 
     def test_site_icon_files_and_client_allowlist(self):
         # Every mapped icon file exists and is a standalone, script-free SVG
@@ -402,7 +417,7 @@ class TestIndexAndSeed(BaseTest):
         # Save the prefs while auth is still off (POST /api/config is
         # admin-gated), then turn auth on for the anonymous check.
         self.post("/api/config", {
-            "theme": "dark", "siteTitle": "Secret Title",
+            "theme": "dark", "accent": "teal", "siteTitle": "Secret Title",
             "fontSize": "xlarge", "sidebarWidth": 333,
             "sidebarCollapsed": True, "wallpaper": "grid",
         })
@@ -422,9 +437,11 @@ class TestIndexAndSeed(BaseTest):
         # workspace block, which needs a role or auth-off full access.
         self.assertNotIn('id="session-bar"', html)
         self.assertIn("wallpaper-none", html)
-        # The saved theme is not a secret; keep it so the login screen
-        # matches the user's chosen theme.
+        # The saved theme and accent are not secrets; keep them so the login
+        # screen matches the user's chosen colours.
         self.assertIn("dark", html)
+        self.assertIn('a="teal"', html)
+        self.assertIn("document.body.dataset.accent=a", html)
         # After a real login the shell embeds the saved chrome.
         client = nb.app.test_client()
         client.post("/api/login", json={"password": "admin-pw-secret"})

@@ -176,16 +176,16 @@
    },
    "settings": {
     "auth-off": {
-     "min": 136,
-     "max": 136
+     "min": 144,
+     "max": 144
     },
     "admin": {
-     "min": 139,
-     "max": 139
+     "min": 147,
+     "max": 147
     },
     "provider-edit": {
-     "min": 142,
-     "max": 142
+     "min": 150,
+     "max": 150
     }
    },
    "reader": {
@@ -360,8 +360,8 @@
      "max": 5
     },
     "settings-page": {
-     "min": 45,
-     "max": 45
+     "min": 53,
+     "max": 53
     }
    },
    "lightbox": {
@@ -4510,6 +4510,21 @@
    "expect": null,
    "destructive": false,
    "reversible": false,
+   "behaviour": "C13",
+   "noop": "already at the fixture's value: a choice cannot move off itself"
+  },
+  {
+   "id": "settings.settings-section-appearance-radio-blue-2",
+   "surface": "settings",
+   "state": "auth-off",
+   "key": "name:#settings-section-appearance:radio:\"Blue\"~2",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
    "behaviour": "C13"
   },
   {
@@ -4605,6 +4620,20 @@
    "surface": "settings",
    "state": "auth-off",
    "key": "name:#settings-section-appearance:radio:\"Green\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C13"
+  },
+  {
+   "id": "settings.settings-section-appearance-radio-green-2",
+   "surface": "settings",
+   "state": "auth-off",
+   "key": "name:#settings-section-appearance:radio:\"Green\"~2",
    "kind": "choice",
    "action": {
     "gesture": "click"
@@ -4764,10 +4793,52 @@
    "noop": "already at the fixture's value: a choice cannot move off itself"
   },
   {
+   "id": "settings.settings-section-appearance-radio-orange",
+   "surface": "settings",
+   "state": "auth-off",
+   "key": "name:#settings-section-appearance:radio:\"Orange\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C13"
+  },
+  {
+   "id": "settings.settings-section-appearance-radio-pink",
+   "surface": "settings",
+   "state": "auth-off",
+   "key": "name:#settings-section-appearance:radio:\"Pink\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C13"
+  },
+  {
    "id": "settings.settings-section-appearance-radio-purple",
    "surface": "settings",
    "state": "auth-off",
    "key": "name:#settings-section-appearance:radio:\"Purple\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C13"
+  },
+  {
+   "id": "settings.settings-section-appearance-radio-red",
+   "surface": "settings",
+   "state": "auth-off",
+   "key": "name:#settings-section-appearance:radio:\"Red\"",
    "kind": "choice",
    "action": {
     "gesture": "click"
@@ -4822,6 +4893,34 @@
    "noop": "already at the fixture's value: a choice cannot move off itself"
   },
   {
+   "id": "settings.settings-section-appearance-radio-teal",
+   "surface": "settings",
+   "state": "auth-off",
+   "key": "name:#settings-section-appearance:radio:\"Teal\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C13"
+  },
+  {
+   "id": "settings.settings-section-appearance-radio-violet",
+   "surface": "settings",
+   "state": "auth-off",
+   "key": "name:#settings-section-appearance:radio:\"Violet\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C13"
+  },
+  {
    "id": "settings.settings-section-appearance-radio-wide",
    "surface": "settings",
    "state": "auth-off",
@@ -4840,6 +4939,20 @@
    "surface": "settings",
    "state": "auth-off",
    "key": "name:#settings-section-appearance:radio:\"Wide\"~2",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C13"
+  },
+  {
+   "id": "settings.settings-section-appearance-radio-yellow",
+   "surface": "settings",
+   "state": "auth-off",
+   "key": "name:#settings-section-appearance:radio:\"Yellow\"",
    "kind": "choice",
    "action": {
     "gesture": "click"
@@ -10456,10 +10569,38 @@
    "behaviour": "C14"
   },
   {
+   "id": "mobile.mobile-panel-appearance-button-blue",
+   "surface": "mobile",
+   "state": "settings-page",
+   "key": "name:#mobile-panel-appearance:button:\"Blue\"",
+   "kind": "action",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C14"
+  },
+  {
    "id": "mobile.mobile-panel-appearance-button-dark",
    "surface": "mobile",
    "state": "settings-page",
    "key": "name:#mobile-panel-appearance:button:\"Dark\"",
+   "kind": "action",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C14"
+  },
+  {
+   "id": "mobile.mobile-panel-appearance-button-green",
+   "surface": "mobile",
+   "state": "settings-page",
+   "key": "name:#mobile-panel-appearance:button:\"Green\"",
    "kind": "action",
    "action": {
     "gesture": "click"
@@ -10512,6 +10653,48 @@
    "behaviour": "C14"
   },
   {
+   "id": "mobile.mobile-panel-appearance-button-orange",
+   "surface": "mobile",
+   "state": "settings-page",
+   "key": "name:#mobile-panel-appearance:button:\"Orange\"",
+   "kind": "action",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C14"
+  },
+  {
+   "id": "mobile.mobile-panel-appearance-button-pink",
+   "surface": "mobile",
+   "state": "settings-page",
+   "key": "name:#mobile-panel-appearance:button:\"Pink\"",
+   "kind": "action",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C14"
+  },
+  {
+   "id": "mobile.mobile-panel-appearance-button-red",
+   "surface": "mobile",
+   "state": "settings-page",
+   "key": "name:#mobile-panel-appearance:button:\"Red\"",
+   "kind": "action",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C14"
+  },
+  {
    "id": "mobile.mobile-panel-appearance-button-s",
    "surface": "mobile",
    "state": "settings-page",
@@ -10526,10 +10709,52 @@
    "behaviour": "C14"
   },
   {
+   "id": "mobile.mobile-panel-appearance-button-teal",
+   "surface": "mobile",
+   "state": "settings-page",
+   "key": "name:#mobile-panel-appearance:button:\"Teal\"",
+   "kind": "action",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C14"
+  },
+  {
+   "id": "mobile.mobile-panel-appearance-button-violet",
+   "surface": "mobile",
+   "state": "settings-page",
+   "key": "name:#mobile-panel-appearance:button:\"Violet\"",
+   "kind": "action",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C14"
+  },
+  {
    "id": "mobile.mobile-panel-appearance-button-xl",
    "surface": "mobile",
    "state": "settings-page",
    "key": "name:#mobile-panel-appearance:button:\"XL\"",
+   "kind": "action",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C14"
+  },
+  {
+   "id": "mobile.mobile-panel-appearance-button-yellow",
+   "surface": "mobile",
+   "state": "settings-page",
+   "key": "name:#mobile-panel-appearance:button:\"Yellow\"",
    "kind": "action",
    "action": {
     "gesture": "click"
