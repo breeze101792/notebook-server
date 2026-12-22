@@ -285,9 +285,10 @@ id, label association and keyboard toggle.
 | Focus | `--focus-ring` at offset **2** px | `style.css:1608-1610` |
 | Disabled | `opacity: var(--opacity-disabled)`, `cursor: not-allowed` | unified |
 
-The switch is the control for Autosave, VIM mode, Hide top bar, Graph background particles, Require
+The switch is the control for Autosave, Hide top bar, Graph background particles and Require
 a password to read (`index.html:761`, `:778`, `:833`, `:837`, `:1080`). There is one shape and one
-size across all five.
+size across all four. The old `VIM mode` switch is removed in favour of the General `Default edit
+mode` select ([`edit-modes.md`](edit-modes.md) §6).
 
 ### 3.6 Radio chips
 
@@ -420,7 +421,7 @@ viewport (and 598 px at 1280). Both figures are in exception **E12**.
 | Site icon | live on radio `change` | `siteIcon` | [`site-icon.md`](site-icon.md) §4.2, §5.4 |
 | Autosave + delay | live on `change` | `autosave`, `autosaveDelay` (clamped 1–300) | `settings.js` `syncAutosaveToggle()` |
 | Auto-exit + idle delay | live on `change` | `autoExitEdit`, `autoExitEditDelay` (clamped 1–120 min) | `settings.js` `syncAutoExitToggle()`; `viewer.js` `armIdleExit()` |
-| VIM mode | live on `change` | `vimMode` | `settings.js:450-455` |
+| Default edit mode | live on `change` | `defaultEditMode` | `settings.js`; `app.js` `setDefaultEditMode`; [`edit-modes.md`](edit-modes.md) §5–§6 |
 | Watch toggle | live on click, after the picker resolves | `watchEnabled` | `settings.js:376-391` |
 | Hide top bar, particles | live on `change` | `hideTopbar`, `graphParticles` | `settings.js:474-487` |
 | Activity bar order / visibility / side | live on a drop, a Hide/Unhide click, or a Left/Right click; a no-op drop writes nothing | `sidebarOrder`, `sidebarHidden`, `sidebarSide`; re-renders both rails immediately | `settings.js:369-597`; [`activity-bar-order.md`](activity-bar-order.md), [`secondary-sidebar.md`](secondary-sidebar.md) §8 |
@@ -460,6 +461,8 @@ or in the adjacent note.
 ## 4. Each tab
 
 Controls are listed in shipped document order. "Writes" names the config key or endpoint.
+The General `Default edit mode` row and the removal of the old `VIM mode` switch are owned by
+[`edit-modes.md`](edit-modes.md) §6.
 
 ### 4.1 General
 
@@ -477,22 +480,24 @@ Controls are listed in shipped document order. "Writes" names the config key or 
 | 9 | Row: label `Auto-exit edit mode` + switch | switch, checked by default | live → `autoExitEdit` |
 | 10 | Row: label `Idle exit delay (min)` + number | `5` | `min=1 max=120 step=1`; right-aligned, 90 px; disabled while auto-exit is off; live → `autoExitEditDelay` |
 | 11 | Help paragraph | "Leave edit mode after this many minutes without input, but only while the note has no unsaved changes." | — |
+| 11a | Row: label `Default edit mode` + select `#settings-default-edit-mode` | options `Hybrid (WYSIWYG)` · `Source (Vim)` · `Source (plain)` | live on `change` → `defaultEditMode`; reads `NB.app.getDefaultEditMode()` on open and `config:changed`; native select, `class="settings-text-input"`; [`edit-modes.md`](edit-modes.md) §6.1 |
+| 11b | Help paragraph | "Mode the top-bar edit button opens. Shortcuts and the tab menu can open any mode." | — |
 | 12 | `h3` | `Keyboard` | — |
-| 13 | Help paragraph | "Enable VIM-style keybindings. When on, the sidebar, outline, and editor act as three vim \"windows\" (Ctrl+W to cycle). Inside the editor itself, CodeMirror 6's vim mode gives you full VIM (normal/insert, motions, text objects, `:w` to save, `:q` to exit, etc.). Press `?` from the shell for the full keymap." | two inline `<code>` and one `<kbd>` |
-| 14 | Row: label `VIM mode` + switch | unchecked by default | live → `vimMode` |
-| 15 | Column row: label `VIM initial script`, textarea, actions | placeholder: "# One binding per line. Examples: / # nmap j gj / # imap jj <Esc> / # unmap <leader>w" (four lines) | 8 rows, mono; Save (primary) + status line, below the textarea |
-| 16 | Status line | `Saved (0 bindings; the editor is unchanged)` · `Saved (N binding(s) applied)` · `Line N: <message> (+K more)` · `Save failed: <message>` | Success is `--ok`; a parse or IO error is `--warn`; the status is hidden until a save; a failed parse keeps the last good config |
-| 17 | `h3` | `Spelling` | — |
-| 18 | Help paragraph `#settings-spellcheck-help` | "Underline misspelled words while editing and offer corrections on right-click." | `id` so the switch can name it via `aria-describedby` |
-| 19 | Row: label `Spellcheck` + switch | checked by default | live → `spellcheck`; plain checkbox, not `role="switch"` (§3.5); `aria-describedby` → the help paragraph |
-| 20 | Note `#settings-spellcheck-note` | "Spelling dictionary could not be loaded." · "This browser has no text-highlight API; its own spellcheck is used." | `.settings-note`, `role="status"`, hidden until a failure; `--warn` for the first, `--text-muted` for the second; the second disables the switch. Absent on the phone (§9.4) |
-| 21 | Column: label `Personal words`, textarea `#settings-spellcheck-words`, actions | placeholder `one word per line`; help "One word per line. These words are never marked, and compounds made from them are accepted too." | 10 rows, mono, `spellcheck="false"`; filled from `spellcheckWords` on open; Save + status line below (row 23) |
-| 22 | (help paragraph) | see row 21 | `id="settings-spellcheck-words-help"`, `aria-describedby` on the textarea |
-| 23 | Action row: `Save` (secondary) + status `#settings-spellcheck-words-status` | `Saved 24 words.` · `Saved 22 words; 2 ignored: i2c, foo_bar.` · `Saved 1,000 words; 12 dropped (the list is capped at 1,000).` · `Save failed: <message>` | `role="status"`, hidden until the first save; success `--ok`, otherwise `--warn` |
+| 13 | Help paragraph | "Source (Vim) mode gives the sidebar, outline, and editor the Vim keymap: they act as three vim \"windows\" (Ctrl+W to cycle). Inside the editor, CodeMirror 6 gives you full VIM (normal/insert, motions, text objects, `:w` to save, `:q` to exit, etc.). Press `?` from the shell for the full keymap." | two inline `<code>` and one `<kbd>` |
+| 14 | Column row: label `VIM initial script`, textarea, actions | placeholder: "# One binding per line. Examples: / # nmap j gj / # imap jj <Esc> / # unmap <leader>w" (four lines) | 8 rows, mono; Save (primary) + status line, below the textarea; applied only in Source (Vim) |
+| 15 | Status line | `Saved (0 bindings; the editor is unchanged)` · `Saved (N binding(s) applied)` · `Line N: <message> (+K more)` · `Save failed: <message>` | Success is `--ok`; a parse or IO error is `--warn`; the status is hidden until a save; a failed parse keeps the last good config |
+| 16 | `h3` | `Spelling` | — |
+| 17 | Help paragraph `#settings-spellcheck-help` | "Underline misspelled words while editing and offer corrections on right-click." | `id` so the switch can name it via `aria-describedby` |
+| 18 | Row: label `Spellcheck` + switch | checked by default | live → `spellcheck`; plain checkbox, not `role="switch"` (§3.5); `aria-describedby` → the help paragraph |
+| 19 | Note `#settings-spellcheck-note` | "Spelling dictionary could not be loaded." · "This browser has no text-highlight API; its own spellcheck is used." | `.settings-note`, `role="status"`, hidden until a failure; `--warn` for the first, `--text-muted` for the second; the second disables the switch. Absent on the phone (§9.4) |
+| 20 | Column: label `Personal words`, textarea `#settings-spellcheck-words`, actions | placeholder `one word per line`; help "One word per line. These words are never marked, and compounds made from them are accepted too." | 10 rows, mono, `spellcheck="false"`; filled from `spellcheckWords` on open; Save + status line below (row 22) |
+| 21 | (help paragraph) | see row 20 | `id="settings-spellcheck-words-help"`, `aria-describedby` on the textarea |
+| 22 | Action row: `Save` (secondary) + status `#settings-spellcheck-words-status` | `Saved 24 words.` · `Saved 22 words; 2 ignored: i2c, foo_bar.` · `Saved 1,000 words; 12 dropped (the list is capped at 1,000).` · `Save failed: <message>` | `role="status"`, hidden until the first save; success `--ok`, otherwise `--warn` |
 
 Sources: `index.html:972-1050`; `settings.js` `syncAutosaveToggle()`, `syncAutoExitToggle()`, `syncSpellcheck()`, `saveSpellcheckWords()`, `syncVimrc()`;
-`watcher.js:81-86`; `style.css:1691-1713`, `:1729-1731`. Rows 17–23 are
-shipped: [`spellcheck.md`](spellcheck.md) §3.
+`watcher.js:81-86`; `style.css:1691-1713`, `:1729-1731`. Rows 16–22 are
+shipped: [`spellcheck.md`](spellcheck.md) §3. Row 11a and the removal of the old
+`VIM mode` row are owned by [`edit-modes.md`](edit-modes.md) §6.
 
 The VIM script is deliberately explicit: the parser reports line-level errors and a half-typed line
 must not be applied mid-keystroke (`settings.js:496-506`).
@@ -562,8 +567,8 @@ preset is written to `:root` immediately (`app.js:304-313`).
 | # | Element | Copy | State and behaviour |
 |---|---|---|---|
 | 1 | `h3` | `Shortcuts` | — |
-| 2 | Help paragraph | "Customize the app's keyboard shortcuts. These bindings are active when VIM mode is off; VIM's own keymap is documented in the `?` :help overlay and is configured separately under VIM mode." | — |
-| 3 | List `#settings-shortcuts-list` | 9 configurable rows | `role="list"`; rendered on every open (`settings.js:288-311`) |
+| 2 | Help paragraph | "Customize the app's keyboard shortcuts. These fire in reading mode and while editing; Source (Vim) mode also has its own keymap, documented in the `?` overlay." | — |
+| 3 | List `#settings-shortcuts-list` | 11 configurable rows | `role="list"`; rendered on every open (`settings.js:288-311`) |
 | 4 | Row | label · `<kbd>` binding · `Change…` · `Reset` | `Reset` hidden while the binding equals its default |
 | 5 | Capturing row | binding cell reads `Press a key… (Esc to cancel)`, button reads `Cancel` | accent border + `--accent-soft` face + a pulsing halo; one row at a time; Esc cancels |
 | 6 | Footer row | `Reset all to defaults` | Right-aligned after a top rule; no label column |
@@ -574,13 +579,13 @@ preset is written to `:root` immediately (`app.js:304-313`).
 | 11 | Help paragraph | "In hybrid mode, typing these at the start of a line renders immediately: `#`–`######` headings, `-` / `*` / `+` bullets, `1.` / `1)` ordered list, `>` quote, `[ ]` / `[x]` task item, and `**bold**` / `*italic*` / `_italic_` / `~~strike~~` / `` `code` `` / `[[wikilink]]` inline pairs." | — |
 
 Sources: `index.html:897-997`; `settings.js:263-368`; `style.css:2171-2253`; `shortcuts.js:286`
-(order), `:50-60` (defaults). The 9 actions are Save current file, Open search, Previous tab, Next tab, Toggle edit mode,
-Toggle hybrid (WYSIWYG) mode, Cycle sidebar / editor / outline, Toggle top bar, Open Settings, with bindings `Ctrl+S`, `/`,
-`Alt+H`, `Alt+L`, `Ctrl+Shift+E`, `Ctrl+E`, `Ctrl+W`, `Ctrl+Shift+T`, `Ctrl+Comma` on this platform
-(`tests/dom/test_dom.js:25740-25776`).
+(order), `:50-60` (defaults). The 11 actions are listed in [`edit-modes.md`](edit-modes.md) §6.3:
+Save current file, Open search, Previous tab, Next tab, Toggle source (Vim) mode, Toggle source
+(plain) mode, Toggle hybrid (WYSIWYG) mode, Cycle left panel / editor / right panel, Toggle top
+bar, Toggle tab bar, Open Settings. The plain-source default is empty and renders `—`.
 
-The VIM keymap is deliberately not in this list. VIM's bindings live under General → VIM mode and
-the `?` overlay (`index.html:892-896`).
+The VIM keymap is deliberately not in this list. It belongs to Source (Vim) mode and is documented
+in the `?` overlay (`index.html:892-896`; [`edit-modes.md`](edit-modes.md) §2.3, §7).
 
 ### 4.5 Security
 
@@ -1317,7 +1322,7 @@ Each is testable and names its file and check. `style.css` = `static/css/style.c
 | **AC1** | The overlay and box keep their shipped geometry | `style.css` | The overlay is `--overlay-scrim` at `--z-modal`; the modal is 75 vw × 85 vh at the defaults, clamped at 96 vw / 92 vh, `--radius-lg`, `--shadow-modal`, `--surface-panel` |
 | **AC2** | The nav has seven tabs in shipped order, with Workspaces conditional | `index.html` | With a workspace: General, Workspaces, Appearance, Shortcuts, Security, AI, About. Without: six, in order. Every `data-tab` has a section id and back (`tests/dom/test_dom.js:25640-25656`) |
 | **AC3** | The nav is a real tablist | `index.html`, `settings.js`, `style.css` | `aria-orientation="vertical"`; ids on tabs; `role="tabpanel"` + `aria-labelledby` on sections; one `tabindex="0"`; arrows move and activate; Home/End |
-| **AC4** | General writes live and the delay follows autosave | `settings.js` | Typing a title persists `siteTitle` after 250 ms; toggling Autosave off disables the delay field; toggling VIM persists `vimMode` |
+| **AC4** | General writes live and the delay follows autosave | `settings.js` | Typing a title persists `siteTitle` after 250 ms; toggling Autosave off disables the delay field; changing Default edit mode persists `defaultEditMode` |
 | **AC5** | The watch row reports state as dot + word and one button | `settings.js`, `style.css` | Copy is `Watching …` / `Polling (5s)` / `Watching off`; classes `watch-on`/`watch-off`; button `Enable`/`Disable`; `Unavailable` + disabled when `NB.watcher` is absent |
 | **AC6** | The VIM script is explicit and keeps the last good config | `settings.js` | Save applies, then persists; a parse error shows `Line N: …` in `--warn`, the textarea keeps the text, `cfg.vimrc` is unchanged; success shows `Saved (N binding(s) applied)` |
 | **AC7** | Appearance has eight chip groups, two switches, and the activity-bar order list, all live | `index.html`, `settings.js` | Theme, font size, modal width, modal height, wallpaper, scroll, colour, intensity; Hide top bar, particles; the order list writes `sidebarOrder` on a drop and `sidebarHidden` on Hide/Unhide, and a drop that resolves to the same position writes nothing. Each change updates `cfg` and `:root` immediately |

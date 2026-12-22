@@ -102,7 +102,7 @@ function behaviourFor(surface, key) {
         k === "id:workspace-rail-btn") return "C1";
     if (k === "id:session-switch") return "C2";
     if (k === "id:back-btn") return "C14";
-    if (k === "id:edit-toggle" || k === "id:hybrid-toggle") return "C3";
+    if (k === "id:edit-toggle") return "C3";
     if (k === "id:logout-btn") return "C12";
     return "C13";
   }

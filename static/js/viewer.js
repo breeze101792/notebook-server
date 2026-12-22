@@ -31,6 +31,30 @@
   const saveBtn    = document.getElementById("save-btn");
   const closeEditBtn = document.getElementById("close-edit-btn");
 
+  // Edit-mode ids owned by this module (edit-modes.md §1). A source cache
+  // entry's `editMode` holds one of the two source ids or null; hybrid mode
+  // is tracked by hybrid.js's active flag.
+  const EDIT_MODE_HYBRID = "hybrid";
+  const EDIT_MODE_SOURCE_VIM = "source-vim";
+  const EDIT_MODE_SOURCE_PLAIN = "source-plain";
+  const EDIT_MODES = [EDIT_MODE_HYBRID, EDIT_MODE_SOURCE_VIM, EDIT_MODE_SOURCE_PLAIN];
+  const DEFAULT_MODE_NAMES = {
+    [EDIT_MODE_HYBRID]: "WYSIWYG edit mode",
+    [EDIT_MODE_SOURCE_VIM]: "Edit Markdown source (Vim)",
+    [EDIT_MODE_SOURCE_PLAIN]: "Edit Markdown source (plain)",
+  };
+  const DEFAULT_MODE_TITLES = {
+    [EDIT_MODE_HYBRID]: "WYSIWYG edit mode (Ctrl/Cmd+E)",
+    [EDIT_MODE_SOURCE_VIM]: "Edit Markdown source (Vim) (Ctrl/Cmd+Shift+E)",
+    [EDIT_MODE_SOURCE_PLAIN]: "Edit Markdown source (plain)",
+  };
+  const DEFAULT_MODE_ACTIONS = {
+    [EDIT_MODE_HYBRID]: "toggleHybrid",
+    [EDIT_MODE_SOURCE_VIM]: "toggleEdit",
+    [EDIT_MODE_SOURCE_PLAIN]: "toggleSourcePlain",
+  };
+  const EXIT_EDIT_LABEL = "Exit edit mode";
+
   // path -> { content, editMode, savedContent }
   const cache = new Map();
   // path -> in-flight prefetch, so a boot prefetch and the restore's
@@ -97,29 +121,117 @@
    * Ctrl+Z returns to the saved bytes. Hybrid mode enters on the saved
    * content and swaps in the draft, which is recorded in the hybrid
    * history for the same undo. */
-  function recoverDraft() {
+  function isValidEditMode(mode) {
+    return EDIT_MODES.indexOf(mode) >= 0;
+  }
+
+  function isSourceMode(mode) {
+    return mode === EDIT_MODE_SOURCE_VIM || mode === EDIT_MODE_SOURCE_PLAIN;
+  }
+
+  function normalizeDraftMode(mode) {
+    if (mode === EDIT_MODE_HYBRID) return EDIT_MODE_HYBRID;
+    if (mode === EDIT_MODE_SOURCE_VIM) return EDIT_MODE_SOURCE_VIM;
+    if (mode === EDIT_MODE_SOURCE_PLAIN || mode === "source") {
+      return EDIT_MODE_SOURCE_PLAIN;
+    }
+    return EDIT_MODE_SOURCE_PLAIN;
+  }
+
+  /* The active tab is owned by tabs.js; fall back to the viewer's path only
+   * when tabs.js is absent (a partial harness). */
+  function activeTabPath() {
+    if (NB.tabs && NB.tabs.getActive) return NB.tabs.getActive();
+    return active;
+  }
+
+  // True while a special tab (§graph/§search) owns the editor surface.
+  // showSpecial() sets it; showViewer()/showEditor()/showWelcome() clear it.
+  // A stale viewer.active note behind a special view must not take the
+  // same-note activate early return or let a hybrid exit unhide the reader.
+  let specialActive = false;
+
+  function canWriteActive() {
+    return !!(NB.auth && NB.auth.canWrite && NB.auth.canWrite());
+  }
+
+  function clearVimLayers() {
+    if (NB.cmEditor && NB.cmEditor.setVimMode) NB.cmEditor.setVimMode(false);
+    if (NB.vimnav && NB.vimnav.setEnabled) NB.vimnav.setEnabled(false);
+    if (NB.editbar && NB.editbar.refresh) NB.editbar.refresh();
+  }
+
+  function setVimLayersForMode(mode) {
+    const vim = mode === EDIT_MODE_SOURCE_VIM;
+    if (NB.cmEditor && NB.cmEditor.setVimMode) NB.cmEditor.setVimMode(vim);
+    if (NB.vimnav && NB.vimnav.setEnabled) NB.vimnav.setEnabled(vim);
+    if (NB.editbar && NB.editbar.refresh) NB.editbar.refresh();
+  }
+
+  function clearSourceMode() {
     const t = cur();
-    if (!t || !t.draft) { hideDraftBar(); return; }
+    if (t && t.editMode) t.editMode = null;
+    clearVimLayers();
+  }
+
+  function currentEditMode() {
+    const path = activeTabPath();
+    if (!path || isSpecialPath(path)) return null;
+    if (NB.hybrid && typeof NB.hybrid.isActive === "function" &&
+        NB.hybrid.isActive()) {
+      return EDIT_MODE_HYBRID;
+    }
+    const t = cache.get(path);
+    if (!t || !t.editMode) return null;
+    return isSourceMode(t.editMode) ? t.editMode : null;
+  }
+
+  /* Put the stashed buffer back. A mode argument (not an event) chooses the
+   * requested mode; otherwise the draft's stored mode is used. The draft is
+   * removed only after the surface accepts it; any failure restores it. */
+  async function recoverDraft(modeArg) {
+    const t = cur();
+    if (!t || !t.draft) { hideDraftBar(); return false; }
+    const requested = isValidEditMode(modeArg) ? modeArg : null;
     const d = t.draft;
+    const mode = requested || normalizeDraftMode(d.mode);
+    t.content = t.savedContent;
+    t.editMode = null;
     delete t.draft;
     hideDraftBar();
-    if (d.mode === "hybrid" && NB.hybrid && NB.hybrid.recoverDraft) {
-      t.content = t.savedContent;
-      t.editMode = false;
-      render();
-      Promise.resolve(NB.hybrid.recoverDraft(d.content)).catch((e) => {
-        if (NB.app && NB.app.notify) NB.app.notify("Recover failed: " + e.message);
-      });
-      return;
-    }
-    t.content = t.savedContent;
-    Promise.resolve(viewer.startEdit()).then(() => {
+    let entered = false;
+    try {
+      if (mode === EDIT_MODE_HYBRID) {
+        render();
+        entered = await viewer.enterEditMode(EDIT_MODE_HYBRID);
+        if (!entered) { t.draft = d; t.content = t.savedContent; updateDraftBar(); return false; }
+        if (NB.hybrid && NB.hybrid.recoverDraft) {
+          await Promise.resolve(NB.hybrid.recoverDraft(d.content));
+        }
+        refreshTopbar();
+        return true;
+      }
+      entered = await viewer.enterEditMode(mode);
+      if (!entered) { t.draft = d; t.content = t.savedContent; updateDraftBar(); return false; }
       t.content = d.content;
-      NB.cmEditor.setValue(d.content);
+      NB.cmEditor.setValue(d.content, { userEvent: "recover.draft" });
       NB.evt.emit("viewer:dirty-changed", { path: active, dirty: true });
-    }).catch((e) => {
+      refreshTopbar();
+      return true;
+    } catch (e) {
+      t.draft = d;
+      t.content = t.savedContent;
+      updateDraftBar();
+      if (entered) {
+        if (mode === EDIT_MODE_HYBRID && NB.hybrid && NB.hybrid.exit) {
+          void NB.hybrid.exit(false);
+        } else {
+          viewer.forceCloseEdit();
+        }
+      }
       if (NB.app && NB.app.notify) NB.app.notify("Recover failed: " + e.message);
-    });
+      return false;
+    }
   }
 
   function discardDraft() {
@@ -128,7 +240,7 @@
     delete t.draft;
     hideDraftBar();
     t.content = t.savedContent;
-    t.editMode = false;
+    t.editMode = null;
     render();
     NB.evt.emit("viewer:dirty-changed", { path: active, dirty: false });
   }
@@ -636,36 +748,71 @@
    * to indicate we're editing; the top bar also gets a tint. The edit
    * bar appears under the tabs, and the main area splits into editor
    * (left) + live preview (right). */
-  function refreshTopbar() {
-    const t = cur();
-    const inEdit = !!(t && t.editMode);
-    setEditModeLabel(inEdit);
-    if (inEdit) {
-      editBtn.classList.add("editing");
-    } else {
-      editBtn.classList.remove("editing");
-    }
-    if (inEdit) {
-      saveBtn.hidden = !viewer.isDirty(active);
-      if (NB.editbar && NB.editbar.reflow) NB.editbar.reflow();
-      closeEditBtn.classList.toggle("unsaved", viewer.isDirty(active));
-      topbar.classList.add("editing");
-    } else {
-      topbar.classList.remove("editing");
-    }
+  function defaultEditMode() {
+    const mode = (NB.app && NB.app.getDefaultEditMode)
+      ? NB.app.getDefaultEditMode() : EDIT_MODE_HYBRID;
+    return isValidEditMode(mode) ? mode : EDIT_MODE_HYBRID;
   }
 
-  /* The top-bar source-edit toggle is an icon. It keeps the memo glyph in
-   * both states; the .editing accent fill (see style.css) and the
-   * tooltip carry the state. The WYSIWYG toggle beside it keeps the
-   * pencil, so the two modes read apart at a glance. The label always
-   * names the action the click will take. */
-  function setEditModeLabel(inEdit) {
-    editBtn.innerHTML = '<svg class="icon" aria-hidden="true" focusable="false"><use href="#nb-icon-code"/></svg>';
-    editBtn.title = inEdit
-      ? "Back to rendered view (Ctrl/Cmd+Shift+E)"
-      : "Edit Markdown source (Ctrl/Cmd+Shift+E)";
-    editBtn.setAttribute("aria-label", inEdit ? "Back to rendered view" : "Edit Markdown source");
+  /* WAI aria-keyshortcuts notation for a stored chord: "Mod" expands to both
+   * the Control and Meta alternatives ("Control+E Meta+E"). */
+  function ariaKeyShortcut(chord) {
+    if (!chord) return "";
+    const tokens = String(chord).split("+");
+    const key = tokens[tokens.length - 1];
+    const mods = tokens.slice(0, -1);
+    const keyName = key.length === 1
+      ? key.toUpperCase()
+      : key.charAt(0).toUpperCase() + key.slice(1);
+    const expand = (primary) => {
+      const out = [];
+      for (const m of mods) {
+        const low = m.toLowerCase();
+        if (low === "mod") out.push(primary);
+        else if (low === "ctrl") out.push("Control");
+        else if (low === "alt") out.push("Alt");
+        else if (low === "shift") out.push("Shift");
+      }
+      const unique = out.filter((v, i) => out.indexOf(v) === i);
+      unique.push(keyName);
+      return unique.join("+");
+    };
+    const hasMod = mods.some((m) => m.toLowerCase() === "mod");
+    return hasMod ? expand("Control") + " " + expand("Meta") : expand("Control");
+  }
+
+  function refreshTopbar() {
+    const path = activeTabPath();
+    const special = !!path && isSpecialPath(path);
+    const hasNote = !!path && !special;
+    const mode = currentEditMode();
+    const inEdit = !!mode;
+    const visible = hasNote && canWriteActive();
+    if (editBtn) {
+      editBtn.hidden = !visible;
+      editBtn.classList.toggle("editing", inEdit);
+      editBtn.setAttribute("aria-pressed", inEdit ? "true" : "false");
+      const def = defaultEditMode();
+      if (inEdit) {
+        editBtn.title = EXIT_EDIT_LABEL;
+        editBtn.setAttribute("aria-label", EXIT_EDIT_LABEL);
+      } else {
+        editBtn.title = DEFAULT_MODE_TITLES[def];
+        editBtn.setAttribute("aria-label", DEFAULT_MODE_NAMES[def]);
+      }
+      const action = DEFAULT_MODE_ACTIONS[def];
+      const chord = (NB.shortcuts && NB.shortcuts.getBinding)
+        ? NB.shortcuts.getBinding(action) : "";
+      const aria = ariaKeyShortcut(chord);
+      if (aria) editBtn.setAttribute("aria-keyshortcuts", aria);
+      else editBtn.removeAttribute("aria-keyshortcuts");
+    }
+    if (topbar) topbar.classList.toggle("editing", inEdit);
+    if (inEdit && isSourceMode(mode)) {
+      if (saveBtn) saveBtn.hidden = !viewer.isDirty(active);
+      if (NB.editbar && NB.editbar.reflow) NB.editbar.reflow();
+      if (closeEditBtn) closeEditBtn.classList.toggle("unsaved", viewer.isDirty(active));
+    }
   }
 
   /* --- scroll sync -------------------------------------------------- */
@@ -986,6 +1133,7 @@
   });
 
   function showViewer() {
+    specialActive = false;
     clearTimeout(liveTimer);
     cancelIdleExit();
     editSplit.classList.remove("split");
@@ -1028,6 +1176,15 @@
    * only visible child. The special view's onActivate handler shows
    * its own container. */
   function showSpecial() {
+    // A special tab has no edit mode: drop any active source session and
+    // its Vim layers, and tear down hybrid if a direct caller left it live,
+    // before the view steps aside.
+    specialActive = true;
+    clearSourceMode();
+    if (NB.hybrid && NB.hybrid.isActive && NB.hybrid.isActive() &&
+        NB.hybrid.exit) {
+      void NB.hybrid.exit(false);
+    }
     // The reader goes away here, so its offset is saved while it is still
     // the visible surface: a pending debounce would find a hidden scroller
     // afterwards and drop the write.
@@ -1047,6 +1204,7 @@
     if (NB.editbar) NB.editbar.hide();
   }
   function showEditor() {
+    specialActive = false;
     if (cmHostEl) cmHostEl.hidden = false;
     viewerEl.hidden = !showPreview;
     if (welcomeEl) welcomeEl.hidden = true;
@@ -1085,6 +1243,8 @@
     return null;
   }
   function showWelcome(opts) {
+    specialActive = false;
+    clearSourceMode();
     active = null;
     // A session swap lands on an empty target while other sessions keep their
     // stashed drafts, so the empty state can keep the cache.
@@ -1166,9 +1326,7 @@
    * ever disappearing on a timer while still returning a forgotten,
    * already-saved session to preview. */
   function editingNow() {
-    const t = cur();
-    if (t && t.editMode) return true;
-    return !!(NB.hybrid && NB.hybrid.isActive && NB.hybrid.isActive());
+    return currentEditMode() !== null;
   }
 
   function editingClean() {
@@ -1203,11 +1361,7 @@
   function fireIdleExit() {
     idleExitTimer = null;
     if (!idleExitEnabled() || !editingNow() || !editingClean()) return;
-    if (NB.hybrid && NB.hybrid.isActive && NB.hybrid.isActive()) {
-      if (NB.hybrid.requestExit) void NB.hybrid.requestExit();
-      return;
-    }
-    void viewer.closeEdit();
+    void viewer.exitEditMode();
   }
 
   /* --- prefetch -------------------------------------------------------- */
@@ -1224,7 +1378,7 @@
    * seed (boot-pipeline.md §5). */
   function warmEntry(path, data) {
     const content = (data && data.content) || "";
-    const entry = { content, editMode: false, savedContent: content,
+    const entry = { content, editMode: null, savedContent: content,
                     mtime: (data && data.mtime) || null };
     cache.set(path, entry);
     // Without this baseline the note the boot prefetched is never watched:
@@ -1251,6 +1405,49 @@
     return p;
   }
 
+  function beginSourceSession(t, mode, path) {
+    if (!t || cur() !== t) return false;
+    if (active !== path || activeTabPath() !== path || isSpecialPath(path)) {
+      return false;
+    }
+    t.editMode = mode;
+    showPreview = true;  // always start with the preview pane visible
+    setVimLayersForMode(mode);
+    NB.cmEditor.setValue(t.content);
+    showEditor();
+    refreshTopbar();
+    return true;
+  }
+
+  async function startSourceMode(t, mode) {
+    if (!t) return false;
+    const path = active;
+    // The CodeMirror bundle is fetched on demand: a reader who never edits
+    // never downloads it.
+    if (NB.cmEditor.isReady && !NB.cmEditor.isReady()) {
+      try { await NB.cmEditor.load(); } catch (_) { /* entered anyway */ }
+      // The user may have opened a special tab or another note while the
+      // bundle loaded; never mount the editor over it.
+      if (cur() !== t || active !== path || activeTabPath() !== path ||
+          isSpecialPath(path)) {
+        return false;
+      }
+    }
+    return beginSourceSession(t, mode, path);
+  }
+
+  async function enterHybridMode(t, baseline, carried) {
+    if (!NB.hybrid || !NB.hybrid.enter) return false;
+    const path = active;
+    const opts = (baseline !== null && baseline !== undefined)
+      ? { baseline: baseline, carriedSource: carried } : undefined;
+    await NB.hybrid.enter(path, opts);
+    if (cur() !== t || active !== path || activeTabPath() !== path) return false;
+    if (!(NB.hybrid.isActive && NB.hybrid.isActive())) return false;
+    refreshTopbar();
+    return true;
+  }
+
   /* --- public API ----------------------------------------------------- */
   const viewer = {
     // Shared with hybrid.js and export.js: drop marked's task-item
@@ -1275,12 +1472,30 @@
      * emit file:open, or the slow earlier fetch would overwrite the
      * later click's content (and flip the tab bar back). The cache
      * entry is still populated; only the UI switch is abandoned. */
-    async activate(path) {
+    async activate(path, opts) {
+      const force = !!(opts && opts.force);
+      const tabPath = activeTabPath();
+      const onThisNote = tabPath === path && !isSpecialPath(path) && !specialActive;
+      // A note already displayed keeps its live editor buffer: a sidebar,
+      // bookmark or deep-link activation of the open note must not replace
+      // unsaved CM6 content with the stale cached copy. A special tab active
+      // over the same note must not take this branch: the reader is hidden
+      // and needs showViewer()/file:open.
+      if (path === active && !force && onThisNote) {
+        // A session swap keeps the same path but changes the read-position
+        // scope, so restore the offset for the new scope on request.
+        if (opts && opts.restoreReadPos) restoreReadPos(path);
+        return true;
+      }
       const token = ++activateToken;
       const isStale = () => token !== activateToken;
       if (active && active !== path) {
         const prev = cache.get(active);
-        if (prev && prev.editMode) prev.content = NB.cmEditor.getValue();
+        if (prev && prev.editMode) {
+          prev.content = NB.cmEditor.getValue();
+          prev.editMode = null;
+          clearVimLayers();
+        }
         // The outgoing tab's exact offset, captured before the render
         // replaces the content (read-position.md §5.1).
         saveReadPos();
@@ -1294,7 +1509,7 @@
         const pending = prefetching.get(path);
         if (pending) await pending;
         t = cache.get(path);
-        if (isStale()) return t ? t.content : "";
+        if (isStale()) return false;
       }
       if (!t) {
         const data = await NB.api.getFile(path);
@@ -1302,23 +1517,30 @@
           // A newer activate() took over mid-fetch. Still seed the
           // cache (so the file is warm for its next activation) but
           // leave the display to the newer call.
-          return warmEntry(path, data).content;
+          warmEntry(path, data);
+          return false;
         }
         t = warmEntry(path, data);
       }
       // Never paint over a wiped shell: a 401 mid-boot locks and clears the
       // viewer, and a body that lands afterwards must not refill it -- not
       // even as a return value a caller could render.
-      if (locked()) return "";
+      if (locked()) return false;
       prefetchedOnly.delete(path);
       active = path;
-      if (t.editMode) { NB.cmEditor.setValue(t.content); showEditor(); }
-      else { showViewer(); render(); }
+      if (t.editMode) {
+        NB.cmEditor.setValue(t.content);
+        setVimLayersForMode(t.editMode);
+        showEditor();
+      } else {
+        showViewer();
+        render();
+      }
       restoreReadPos(path);
       updateDraftBar();
       NB.evt.emit("file:open", path);
       if (NB.mobile && NB.mobile.setTitle) NB.mobile.setTitle(path);
-      return t.content;
+      return true;
     },
 
     /* Fetch `path` and warm the cache for it without painting: the network
@@ -1336,6 +1558,8 @@
 
     /* Drop the cache for a closed tab. */
     close(path) {
+      const t = cache.get(path);
+      if (active === path && t && t.editMode) clearSourceMode();
       cache.delete(path);
       if (NB.watcher) NB.watcher.forget(path);
       if (readPosRestorePath === path) cancelReadPosRestore();
@@ -1381,6 +1605,134 @@
      * the only visible child. Called by tabs.js when the graph special
      * tab (§graph) is activated. */
     showSpecial() { hideDraftBar(); showSpecial(); },
+    refreshTopbar,
+    isSpecialActive() { return specialActive; },
+    getEditMode() { return currentEditMode(); },
+    /* The single entry for the top-bar button, shortcuts and the tab menu.
+     * Same mode exits; another source variant switches in place; a switch
+     * involving hybrid goes through the safe exit/fold transitions. */
+    async toggleEditMode(mode) {
+      if (!isValidEditMode(mode)) return false;
+      if (!canWriteActive()) return false;
+      const path = activeTabPath();
+      if (!path || isSpecialPath(path)) return false;
+      if (currentEditMode() === mode) return await viewer.exitEditMode();
+      return await viewer.enterEditMode(mode);
+    },
+    /* Enter or switch to `mode` without the same-mode exit branch. */
+    async enterEditMode(mode) {
+      if (!isValidEditMode(mode)) return false;
+      if (!canWriteActive()) return false;
+      const path = activeTabPath();
+      if (!path || isSpecialPath(path)) return false;
+      if (path !== active) return false;
+      const t = cache.get(path);
+      if (!t) return false;
+      const current = currentEditMode();
+      if (current === mode) return true;
+      const draft = t.draft || null;
+      if (mode === EDIT_MODE_HYBRID) {
+        let baseline = null;
+        let carried = null;
+        if (current && isSourceMode(current)) {
+          const saved = t.savedContent;
+          carried = NB.cmEditor.getValue();
+          if (carried !== saved) baseline = saved;
+          else carried = null;
+          viewer.endEdit();
+          if (cur() !== t || active !== path) return false;
+          // Keep the cache on the saved baseline while hybrid carries the
+          // folded buffer in the DOM: a discard (Close Cancel) then renders
+          // the saved bytes instead of the carried buffer.
+          if (baseline !== null) t.content = saved;
+        } else if (draft) {
+          t.content = t.savedContent;
+        }
+        if (draft) hideDraftBar();
+        if (current === null && draft) { showViewer(); render(); }
+        const entered = await enterHybridMode(t, baseline, carried);
+        if (!entered) {
+          if (draft) { t.draft = draft; updateDraftBar(); }
+          return false;
+        }
+        if (draft) {
+          try {
+            if (NB.hybrid && NB.hybrid.recoverDraft) {
+              await Promise.resolve(NB.hybrid.recoverDraft(draft.content));
+            }
+            delete t.draft;
+            hideDraftBar();
+          } catch (e) {
+            t.draft = draft;
+            updateDraftBar();
+            if (NB.hybrid && NB.hybrid.exit) void NB.hybrid.exit(false);
+            if (NB.app && NB.app.notify) NB.app.notify("Recover failed: " + e.message);
+            return false;
+          }
+          refreshTopbar();
+        }
+        return true;
+      }
+      if (current && isSourceMode(current)) {
+        return viewer.switchSourceVariant(mode);
+      }
+      if (current === EDIT_MODE_HYBRID) {
+        if (!NB.hybrid || !NB.hybrid.exitForModeChange) return false;
+        const exited = await NB.hybrid.exitForModeChange();
+        if (!exited) return false;
+        if (!canWriteActive() || activeTabPath() !== path || active !== path) return false;
+        if (NB.hybrid.isActive && NB.hybrid.isActive()) return false;
+      }
+      if (draft) t.content = t.savedContent;
+      const started = await startSourceMode(t, mode);
+      if (!started) {
+        if (draft) { t.draft = draft; updateDraftBar(); }
+        return false;
+      }
+      if (draft) {
+        try {
+          t.content = draft.content;
+          NB.cmEditor.setValue(draft.content, { userEvent: "recover.draft" });
+          delete t.draft;
+          hideDraftBar();
+          NB.evt.emit("viewer:dirty-changed", { path: path, dirty: true });
+          refreshTopbar();
+        } catch (e) {
+          t.draft = draft;
+          t.content = t.savedContent;
+          updateDraftBar();
+          viewer.forceCloseEdit();
+          if (NB.app && NB.app.notify) NB.app.notify("Recover failed: " + e.message);
+          return false;
+        }
+      }
+      return true;
+    },
+    /* Exit whichever mode is active. Resolves false if the user cancels or
+     * a save fails (source Close keeps its discard prompt). */
+    async exitEditMode() {
+      const mode = currentEditMode();
+      if (!mode) return false;
+      if (mode === EDIT_MODE_HYBRID) {
+        if (!NB.hybrid || !NB.hybrid.exitForModeChange) return false;
+        return await NB.hybrid.exitForModeChange();
+      }
+      return await viewer.closeEdit();
+    },
+    /* In-place switch between source-vim and source-plain: no write, no
+     * prompt, no document reset. */
+    switchSourceVariant(variant) {
+      if (!isSourceMode(variant)) return false;
+      const t = cur();
+      if (!t) return false;
+      const current = currentEditMode();
+      if (!isSourceMode(current)) return false;
+      if (current === variant) return true;
+      t.editMode = variant;
+      setVimLayersForMode(variant);
+      refreshTopbar();
+      return true;
+    },
 
     getPath() { return active; },
     getContent() { const t = cur(); return t ? (t.editMode ? NB.cmEditor.getValue() : t.content) : ""; },
@@ -1407,7 +1759,7 @@
       if (!t || !draft) return false;
       t.draft = {
         content: String(draft.content == null ? "" : draft.content),
-        mode: draft.mode === "hybrid" ? "hybrid" : "source",
+        mode: normalizeDraftMode(draft.mode),
       };
       NB.evt.emit("viewer:dirty-changed", { path, dirty: true });
       if (path === active) updateDraftBar();
@@ -1420,27 +1772,27 @@
     recoverDraft,
     discardDraft,
 
-    startEdit() {
-      const t = cur(); if (!t) return;
+    startEdit(mode) {
+      const m = isSourceMode(mode) ? mode : EDIT_MODE_SOURCE_PLAIN;
+      const t = cur(); if (!t) return false;
+      const path = active;
       // The CodeMirror bundle is fetched on demand. If it isn't in the
       // page yet, load it first, then enter edit mode; otherwise this
       // stays synchronous (a reader who never edits never downloads it).
       if (NB.cmEditor.isReady && !NB.cmEditor.isReady()) {
         return Promise.resolve(NB.cmEditor.load())
           .catch(() => {})
-          .then(() => { if (cur() === t) { t.editMode = true; showPreview = true; NB.cmEditor.setValue(t.content); showEditor(); } });
+          .then(() => beginSourceSession(t, m, path));
       }
-      t.editMode = true;
-      showPreview = true;  // always start with the preview pane visible
-      NB.cmEditor.setValue(t.content);
-      showEditor();
+      return beginSourceSession(t, m, path);
     },
     /* End edit mode and render the saved content. */
     endEdit() {
       const t = cur(); if (!t) return;
       t.content = NB.cmEditor.getValue();
-      t.editMode = false;
+      t.editMode = null;
       showPreview = true;  // reset for next edit session
+      clearVimLayers();
       // The split preview is the reader's live surface: its offset is the
       // one to keep, and this must be read before the render can clamp it.
       // A collapsed preview never showed the reader, so it gets the stored
@@ -1451,6 +1803,7 @@
       showViewer();
       render();
       if (!readerWasVisible) restoreReadPos(active);
+      refreshTopbar();
       NB.evt.emit("viewer:dirty-changed", { path: active, dirty: viewer.isDirty(active) });
     },
     /* Close button: exit edit mode, but prompt before discarding unsaved
@@ -1461,6 +1814,7 @@
      * and accepting reverted the buffer under the write. */
     async closeEdit() {
       const t = cur(); if (!t) return false;
+      if (!t.editMode) return false;
       await viewer.flushPendingSave();
       if (viewer.isDirty(active)) {
         const ok = confirm('You have unsaved changes in "' + active + '".\n\n' +
@@ -1470,24 +1824,14 @@
         // session starts clean (Save button hidden until they type).
         NB.cmEditor.setValue(t.savedContent);
       }
-      this.endEdit();
+      viewer.endEdit();
       return true;
     },
-    /* Source-edit toggle. When WYSIWYG (hybrid) mode is active, end that
-     * session first: its contenteditable surface and listeners sit on top
-     * of the viewer, so starting CM6 underneath would leave both active.
-     * exiting hybrid re-renders the note from the cache, which is the
-     * content CM6 then loads. The exit goes through hybrid's own save path,
-     * so unsaved WYSIWYG bytes are written (or asked about) instead of
-     * being dropped; a failed save keeps the WYSIWYG session open. */
+    /* Compatibility alias: the old source-edit toggle now opens Source
+     * (Vim). The top-bar button, shortcuts and tab menu call
+     * toggleEditMode directly. */
     async toggleEdit() {
-      const t = cur(); if (!t) return;
-      if (t.editMode) { await this.closeEdit(); return; }
-      if (NB.hybrid && NB.hybrid.isActive && NB.hybrid.isActive()) {
-        await NB.hybrid.requestExit();
-        if (NB.hybrid.isActive()) return;
-      }
-      return this.startEdit();
+      return await viewer.toggleEditMode(EDIT_MODE_SOURCE_VIM);
     },
 
     /* Vim's :q! -- exit edit mode discarding unsaved edits without the
@@ -1495,9 +1839,9 @@
      * reverted to the last saved content so the next session starts
      * clean. Returns true if edit mode was left. */
     forceCloseEdit() {
-      const t = cur(); if (!t) return false;
+      const t = cur(); if (!t || !t.editMode) return false;
       if (viewer.isDirty(active)) NB.cmEditor.setValue(t.savedContent);
-      this.endEdit();
+      viewer.endEdit();
       return true;
     },
 
@@ -1530,12 +1874,13 @@
         t.content = fresh.content;
         t.savedContent = fresh.content;
         t.mtime = fresh.mtime != null ? fresh.mtime : t.mtime;
-        t.editMode = false;
+        if (t.editMode) { t.editMode = null; clearVimLayers(); }
         showPreview = true;
         if (NB.watcher) NB.watcher.noteOpened(path, t.mtime);
         showViewer();
         if (NB.cmEditor) NB.cmEditor.setValue(t.content);
         render();
+        refreshTopbar();
         NB.evt.emit("viewer:dirty-changed", { path, dirty: false });
         NB.evt.emit("viewer:conflict", { path, conflict: false });
         return true;
@@ -1565,18 +1910,19 @@
       }
       const t = cur(); if (!t) return true;
       if (!t.editMode) return true;
+      const mode = isSourceMode(t.editMode) ? t.editMode : EDIT_MODE_SOURCE_PLAIN;
       if (!viewer.isDirty(active)) {
-        this.endEdit();
+        viewer.endEdit();
         return true;
       }
       // Keep the dirty buffer and switch. A prompt here forced a save or
       // lost the edit; the tab now shows a dot and a Recover bar when
       // opened again. Source mode restores the saved document before the
       // draft is applied, so Ctrl+Z after Recover returns to saved bytes.
-      t.draft = { content: NB.cmEditor.getValue(), mode: "source" };
+      t.draft = { content: NB.cmEditor.getValue(), mode: mode };
       NB.cmEditor.setValue(t.savedContent);
       t.content = t.savedContent;
-      this.endEdit();
+      viewer.endEdit();
       NB.evt.emit("viewer:dirty-changed", { path: active, dirty: true });
       return true;
     },
@@ -1726,7 +2072,7 @@
       viewerScrollEl.removeEventListener("scroll", onViewerScroll);
     }
   });
-  if (draftRecoverBtn) draftRecoverBtn.addEventListener("click", recoverDraft);
+  if (draftRecoverBtn) draftRecoverBtn.addEventListener("click", () => recoverDraft());
   if (draftDiscardBtn) draftDiscardBtn.addEventListener("click", discardDraft);
   saveBtn.addEventListener("click", () => {
     Promise.resolve(NB.viewer.save()).catch((err) => {
@@ -1827,13 +2173,15 @@
       if (showPreview) render(t.content);
       refreshTopbar();
     } else if (wasActive) {
-      t.editMode = false;
+      t.editMode = null;
+      clearVimLayers();
       showPreview = true;  // reset for next edit session
       showViewer();
       render();
     } else {
-      t.editMode = false;
+      t.editMode = null;
     }
+    refreshTopbar();
     NB.evt.emit("viewer:dirty-changed", { path, dirty: false });
     NB.evt.emit("viewer:conflict", { path, conflict: false });
   });
@@ -2014,18 +2362,25 @@
     document.addEventListener(type, armIdleExit, { passive: true, capture: true });
   }
   NB.evt.on("viewer:dirty-changed", (evt) => {
-    if (!evt || evt.path !== active) return;
-    armIdleExit();
+    if (evt && evt.path === active) armIdleExit();
+    refreshTopbar();
   });
-  NB.evt.on("hybrid:entered", () => { armIdleExit(); });
-  NB.evt.on("hybrid:exited", () => { cancelIdleExit(); });
-  NB.evt.on("config:changed", () => { armIdleExit(); });
+  NB.evt.on("hybrid:entered", () => { armIdleExit(); refreshTopbar(); });
+  NB.evt.on("hybrid:exited", () => { cancelIdleExit(); refreshTopbar(); });
+  NB.evt.on("config:changed", () => { armIdleExit(); refreshTopbar(); });
+  NB.evt.on("file:open", refreshTopbar);
+  NB.evt.on("tabs:changed", refreshTopbar);
+  NB.evt.on("auth:status", refreshTopbar);
   // A lock wipes the shell, so a body only a prefetch warmed must not stay in
   // memory: no tab owns it, and the tab model is cleared by the same event.
   NB.evt.on("auth:locked", () => {
+    clearSourceMode();
+    refreshTopbar();
     for (const path of prefetchedOnly) cache.delete(path);
     prefetchedOnly.clear();
   });
+  // Seed the button (hidden until a writable note is active and auth answers).
+  refreshTopbar();
 
   /* --- keyboard scrolling ------------------------------------------- */
   /* Arrow Up/Down and Page Up/Down scroll the markdown content when the

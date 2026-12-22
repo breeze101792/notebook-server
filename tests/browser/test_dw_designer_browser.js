@@ -146,7 +146,7 @@ async function waitForServer(child) {
 async function bootNote(page, rel, containerSel) {
   await page.goto(BASE + "/?file=" + encodeURIComponent(rel));
   await page.waitForSelector("#viewer-content " + containerSel, { timeout: 60000 });
-  await page.click("#hybrid-toggle");
+  await page.click("#edit-toggle");
   await page.waitForFunction(
     () => document.getElementById("viewer-content")
       .getAttribute("contenteditable") === "true", null, { timeout: 8000 });

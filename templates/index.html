@@ -294,7 +294,7 @@
         <path d="M2.6 4.5h10.8M2.6 8h10.8M2.6 11.5h10.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
       </symbol>
       <!-- Split view: one frame, two columns. Marks the hybrid debug pane
-           toggle; distinct from #nb-icon-code ("Edit Markdown source"). -->
+           toggle; distinct from #nb-icon-code (the inline-code action). -->
       <symbol id="nb-icon-split" viewBox="0 0 16 16">
         <rect x="2.2" y="3" width="11.6" height="10" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.5"/>
         <path d="M8 3.6v8.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
@@ -373,10 +373,9 @@
       <div class="topbar-actions">
         <button id="back-btn" class="icon-btn" title="Back" aria-label="Back" disabled><svg class="icon" aria-hidden="true" focusable="false"><use href="#nb-icon-back"/></svg></button>
         <button id="mobile-title" class="mobile-title" type="button" aria-label="Browse notes"></button>
-        <button id="hybrid-toggle" class="icon-btn" title="WYSIWYG edit mode (Ctrl/Cmd+E)" aria-label="WYSIWYG edit mode" hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="#nb-icon-pencil"/></svg></button>
         <button id="mobile-capture" class="icon-btn mobile-icon" type="button" title="Quick capture" aria-label="Quick capture" aria-haspopup="dialog" hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="#nb-icon-plus"/></svg></button>
         <button id="mobile-more" class="icon-btn mobile-icon" type="button" title="Note menu" aria-label="Note menu" aria-haspopup="menu" aria-expanded="false"><svg class="icon" aria-hidden="true" focusable="false"><use href="#nb-icon-more"/></svg></button>
-        <button id="edit-toggle" class="icon-btn" title="Edit Markdown source (Ctrl/Cmd+Shift+E)" aria-label="Edit Markdown source"><svg class="icon" aria-hidden="true" focusable="false"><use href="#nb-icon-code"/></svg></button>
+        <button type="button" id="edit-toggle" class="icon-btn" title="WYSIWYG edit mode (Ctrl/Cmd+E)" aria-label="WYSIWYG edit mode" aria-pressed="false" hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="#nb-icon-pencil"/></svg></button>
       </div>
     </header>
 
@@ -1152,19 +1151,26 @@
               Leave edit mode after this many minutes without input, but only while
               the note has no unsaved changes.
             </p>
+            <div class="settings-row">
+              <label class="settings-label" for="settings-default-edit-mode">Default edit mode</label>
+              <select id="settings-default-edit-mode" class="settings-text-input">
+                <option value="hybrid">Hybrid (WYSIWYG)</option>
+                <option value="source-vim">Source (Vim)</option>
+                <option value="source-plain">Source (plain)</option>
+              </select>
+            </div>
+            <p class="settings-help">
+              Mode the top-bar edit button opens. Shortcuts and the tab menu can open
+              any mode.
+            </p>
             <h3>Keyboard</h3>
             <p class="settings-help">
-              Enable VIM-style keybindings. When on, the left panel, the editor and
-              the right panel act as three vim "windows" (Ctrl+W to cycle). Inside the
-              editor itself,
-              CodeMirror 6's vim mode gives you full VIM (normal/insert, motions,
-              text objects, <code>:w</code> to save, <code>:q</code> to exit, etc.).
-              Press <kbd>?</kbd> from the shell for the full keymap.
+              Source (Vim) mode gives the sidebar, outline, and editor the Vim
+              keymap: they act as three vim "windows" (Ctrl+W to cycle). Inside the
+              editor, CodeMirror 6 gives you full VIM (normal/insert, motions, text
+              objects, <code>:w</code> to save, <code>:q</code> to exit, etc.). Press
+              <kbd>?</kbd> from the shell for the full keymap.
             </p>
-            <div class="settings-row">
-              <label class="settings-label" for="settings-vim-toggle">VIM mode</label>
-              <input type="checkbox" id="settings-vim-toggle">
-            </div>
             <div class="settings-row settings-vimrc">
               <label class="settings-label" for="settings-vimrc">VIM initial script</label>
               <textarea id="settings-vimrc" class="settings-vimrc-area"
@@ -1330,17 +1336,15 @@
             </div>
           </section>
 
-          <!-- Shortcuts: the non-vim app keymap. Live, with a per-row
-               "Change" (capture-next-key) and "Reset" flow. The VIM
-               keymap is deliberately not editable here -- it's its
-               own thing, see Settings -> VIM mode and the :help
-               overlay for VIM's bindings. -->
+          <!-- Shortcuts: the app keymap. Live, with a per-row
+               "Change" (capture-next-key) and "Reset" flow. Source (Vim)
+               mode has its own keymap, documented in the :help overlay. -->
           <section class="settings-section" data-section="shortcuts" id="settings-section-shortcuts" hidden>
             <h3>Shortcuts</h3>
             <p class="settings-help">
-              Customize the app's keyboard shortcuts. These bindings are active when
-              VIM mode is off; VIM's own keymap is documented in the
-              <kbd>?</kbd> :help overlay and is configured separately under VIM mode.
+              Customize the app's keyboard shortcuts. These fire in reading mode and
+              while editing; Source (Vim) mode also has its own keymap, documented in
+              the <kbd>?</kbd> overlay.
             </p>
             <div id="settings-shortcuts-list" class="shortcuts-list" role="list">
               <!-- rows are rendered by settings.js (it reads the

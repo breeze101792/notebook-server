@@ -1228,21 +1228,19 @@ async function settingsTab(page, tab) {
 
 /* --- editor modes ------------------------------------------------------ */
 
-/* Source mode through the real button; the edit bar and CodeMirror both have
- * to exist before a row can drive them. */
+/* Source (plain) mode; the edit bar and CodeMirror both have to exist before
+ * a row can drive them. */
 async function enterSource(page) {
-  if (!(await isShown("#edit-bar"))) {
-    await page.click("#edit-toggle");
-    await page.waitForSelector("#edit-bar:not([hidden])", { timeout: 10000 });
-  }
+  await page.evaluate(() => window.NB.viewer.enterEditMode("source-plain"));
+  await page.waitForSelector("#edit-bar:not([hidden])", { timeout: 10000 });
   await page.waitForSelector("#cm-host:not([hidden])", { timeout: 15000 });
   await page.waitForTimeout(300);
 }
 
-/* Hybrid mode through the real button: #viewer-content becomes editable. */
+/* Hybrid mode through the single top-bar button (the default mode). */
 async function enterHybrid(page) {
   if (!(await page.evaluate(() => !!(NB.hybrid && NB.hybrid.isActive && NB.hybrid.isActive())))) {
-    await page.click("#hybrid-toggle");
+    await page.click("#edit-toggle");
   }
   await page.waitForFunction(() => document.getElementById("viewer-content")
     .getAttribute("contenteditable") === "true", null, { timeout: 15000 });

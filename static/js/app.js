@@ -81,18 +81,21 @@
   // (boot-pipeline.md §3.1).
   const AUTH_HINT_ON = "on";
   const AUTH_HINT_OFF = "off";
-  // Retired single-panel config keys, migrated on read (secondary-sidebar.md
-  // §6.3) and never re-posted. A read-merge-write copies every key the server
-  // blob still holds, so the merge must drop these explicitly or the first
-  // desktop save would keep them in the file forever.
-  const LEGACY_CONFIG_KEYS = ["activeView", "outlineWidth", "outlineCollapsed"];
+  // Retired keys, migrated on read and never re-posted. A read-merge-write
+  // copies every key the server blob still holds, so the merge must drop these
+  // explicitly or the first desktop save would keep them in the file forever.
+  // vimMode is retired into defaultEditMode (edit-modes.md §5.2).
+  const LEGACY_CONFIG_KEYS = ["activeView", "outlineWidth", "outlineCollapsed",
+                              "vimMode"];
   // A write that carries one of these is a write from the current client and
   // may retire the legacy keys above. A phone keyed write carries none of
   // them, so it must leave the legacy keys alone: dropping them there would
   // delete the desktop's right-panel width without writing its replacement.
   const LEGACY_RETIRING_KEYS = ["auxPanelWidth", "auxPanelCollapsed",
                                 "activeViewLeft", "activeViewRight",
-                                "sidebarSide"];
+                                "sidebarSide", "defaultEditMode"];
+  // Valid default edit mode ids (edit-modes.md §1, §5).
+  const EDIT_MODE_IDS = ["hybrid", "source-vim", "source-plain"];
   // Same debounce as the config write below.
   const WORKSPACE_SAVE_DELAY_MS = 250;
   // Cross-device sync: the poll interval while the tab is visible, and the
@@ -234,11 +237,9 @@
     // a 1080p screen without scrolling; shorter viewports trigger the
     // 92vh outer clamp in the CSS rule.
     settingsModalHeight: "medium",
-    // VIM-style keymap (shell keymap + CodeMirror 6's vim mode in
-    // the editor). Off by default -- opt-in via the General settings
-    // tab. The live state is mirrored to NB.vimnav.setEnabled() on
-    // boot + on every toggle.
-    vimMode: false,
+    // The mode the single top-bar edit button opens (edit-modes.md §5).
+    // Vim belongs to source-vim; the old vimMode key is migrated on read.
+    defaultEditMode: "hybrid",
     // Autosave (WYSIWYG / hybrid edit mode only). When on, the note
     // saves itself once keyboard/mouse interaction stops for
     // autosaveDelay seconds (or immediately when the tab is hidden or
@@ -774,6 +775,15 @@
         typeof loaded.outlineCollapsed === "boolean") {
       loaded.auxPanelCollapsed = loaded.outlineCollapsed;
     }
+    // defaultEditMode migration (edit-modes.md §5.2): a valid id wins; an
+    // absent or invalid one maps vimMode === true to source-vim, else hybrid.
+    // vimMode is deleted from the loaded object so the next write drops it.
+    if (typeof loaded.defaultEditMode !== "string" ||
+        EDIT_MODE_IDS.indexOf(loaded.defaultEditMode) < 0) {
+      loaded.defaultEditMode = loaded.vimMode === true
+        ? "source-vim" : "hybrid";
+    }
+    delete loaded.vimMode;
     for (const key of LEGACY_CONFIG_KEYS) delete loaded[key];
     cfg = { ...DEFAULTS, ...loaded };
     // Overlay the active workspace's state. Missing fields fall back to the
@@ -820,6 +830,8 @@
     applySiteIcon(cfg.siteIcon || "notebook");
     // Hand-edited config values are normalised here so every reader sees a
     // known shape; the normalised value is what the next write persists.
+    cfg.defaultEditMode = EDIT_MODE_IDS.indexOf(cfg.defaultEditMode) >= 0
+      ? cfg.defaultEditMode : DEFAULTS.defaultEditMode;
     cfg.searchUnique = (typeof cfg.searchUnique === "boolean")
       ? cfg.searchUnique : DEFAULTS.searchUnique;
     cfg.searchSort = SEARCH_SORTS.indexOf(cfg.searchSort) >= 0
@@ -1702,7 +1714,15 @@
     // for the edit-mode toolbar are wired inside viewer.js (where the
     // edit-mode state machine lives) so the dirty-aware visibility for
     // Save stays in one place.
-    editBtn.addEventListener("click", () => NB.viewer.toggleEdit());
+    editBtn.addEventListener("click", () => {
+      if (!NB.viewer) return;
+      // Any active mode exits on a click, even when it is not the default.
+      if (NB.viewer.getEditMode && NB.viewer.getEditMode()) {
+        NB.viewer.exitEditMode();
+      } else if (NB.viewer.toggleEditMode) {
+        NB.viewer.toggleEditMode(NB.app.getDefaultEditMode());
+      }
+    });
 
     // Panel open/closed and the active view are owned by NB.activity, one
     // record per side. Each panel's own header chevron goes through the same
@@ -1759,8 +1779,21 @@
         },
         tabPrev: () => NB.vimnav && NB.vimnav.cycleTabWithCommit && NB.vimnav.cycleTabWithCommit("prev"),
         tabNext: () => NB.vimnav && NB.vimnav.cycleTabWithCommit && NB.vimnav.cycleTabWithCommit("next"),
-        toggleEdit: () => { if (NB.viewer && NB.viewer.toggleEdit) NB.viewer.toggleEdit(); },
-        toggleHybrid: () => { NB.evt.emit("shortcut:toggleHybrid"); },
+        toggleEdit: () => {
+          if (NB.viewer && NB.viewer.toggleEditMode) {
+            NB.viewer.toggleEditMode("source-vim");
+          }
+        },
+        toggleSourcePlain: () => {
+          if (NB.viewer && NB.viewer.toggleEditMode) {
+            NB.viewer.toggleEditMode("source-plain");
+          }
+        },
+        toggleHybrid: () => {
+          if (NB.viewer && NB.viewer.toggleEditMode) {
+            NB.viewer.toggleEditMode("hybrid");
+          }
+        },
         windowCycle: () => NB.vimnav && NB.vimnav.cycleWindow && NB.vimnav.cycleWindow(),
         toggleTopbar: () => NB.app.setHideTopbar(!NB.app.getHideTopbar()),
         toggleTabbar: () => NB.app.setHideTabBar(!NB.app.getHideTabBar()),
@@ -2224,13 +2257,6 @@
     if (treeOk && !authLocked()) NB.sidebar.paintTree();
     const tree = NB.sidebar.getTree();
 
-    // Init the VIM keymap from the persisted cfg. vimnav.js attaches
-    // its global keydown listener at module-load time (so it can be
-    // called on first paint without a race), but the listener is
-    // gated by an `enabled` flag that setEnabled() flips. Off by
-    // default; only the user opt-in turns it on.
-    if (NB.vimnav) NB.vimnav.setEnabled(!!cfg.vimMode);
-
     // Normalise the saved sessions against the live tree, then restore. The
     // tree may have changed since the state was written, so `known` is the
     // same predicate the old hand-rolled filter used. The fallback file is
@@ -2598,18 +2624,17 @@
     getSiteTitle: () => cfg.siteTitle || "Notebook",
     setSiteIcon: (id) => { applySiteIcon(id); persistConfig(["siteIcon"]); },
     getSiteIcon: () => cfg.siteIcon || "notebook",
-    setVimMode: (on) => {
-      cfg.vimMode = !!on;
-      if (NB.vimnav) NB.vimnav.setEnabled(cfg.vimMode);
-      // VIM mode is the whole stack: the shell keymap (vimnav, above)
-      // AND the editor's vim keymap (cm-bridge compartment). Toggling
-      // the setting flips both so vim can be disabled completely.
-      if (NB.cmEditor && NB.cmEditor.setVimMode) NB.cmEditor.setVimMode(cfg.vimMode);
-      // VIM mode hides the edit toolbar; refresh it live so toggling the
-      // setting while editing shows/hides the bar without a reload.
-      if (NB.editbar && NB.editbar.refresh) NB.editbar.refresh();
-      persistConfig();
+    // Default edit mode for the top-bar button (edit-modes.md §5). Ignore an
+    // invalid value; persist only the named key and refresh the button now.
+    setDefaultEditMode: (mode) => {
+      if (EDIT_MODE_IDS.indexOf(mode) < 0) return;
+      cfg.defaultEditMode = mode;
+      persistConfig(["defaultEditMode"]);
+      NB.evt.emit("config:changed", cfg);
+      if (NB.viewer && NB.viewer.refreshTopbar) NB.viewer.refreshTopbar();
     },
+    getDefaultEditMode: () => EDIT_MODE_IDS.indexOf(cfg.defaultEditMode) >= 0
+      ? cfg.defaultEditMode : DEFAULTS.defaultEditMode,
     // Replace the full shortcut override map (called by shortcuts.js
     // when the user changes a binding or hits "Reset all"). Live:
     // the shortcuts listener reads cfg.shortcuts on every keydown, so
@@ -2618,7 +2643,6 @@
       cfg.shortcuts = (map && typeof map === "object") ? { ...map } : {};
       persistConfig();
     },
-    getVimMode: () => !!cfg.vimMode,
     // Autosave toggle (hybrid / WYSIWYG edit mode only). Flipping it
     // just persists the flag + emits config:changed; hybrid.js reads
     // cfg.autosave live via getCfg() on each keystroke, so no further
@@ -2713,8 +2737,8 @@
     getExplorerTop: () => cfg.explorerTop || DEFAULTS.explorerTop,
     // Update the user's vimrc. The Settings modal calls this on save;
     // applyConfig already pulls cfg.vimrc into the editor when the
-    // view is created (and when setVimMode(true) re-creates the
-    // plugin), so this method just persists. Re-apply is the modal's
+    // view is created (and when a source-vim session enables Vim), so
+    // this method just persists. Re-apply is the modal's
     // responsibility (it can call NB.cmEditor.applyVimrc(text) to
     // surface parse errors before persisting).
     setVimrc: (text) => {

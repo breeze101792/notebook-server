@@ -131,7 +131,7 @@ async function main() {
       writeNote(src);
       await page.goto(BASE + "/?file=" + encodeURIComponent(NOTE));
       await page.waitForSelector("#viewer-content h1, #viewer-content pre", { timeout: 15000 });
-      await page.click("#hybrid-toggle");
+      await page.click("#edit-toggle");
       await page.waitForFunction(
         () => document.getElementById("viewer-content")
           .getAttribute("contenteditable") === "true", null, { timeout: 8000 });

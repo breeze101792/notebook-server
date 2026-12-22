@@ -1,23 +1,21 @@
 /* shortcuts.js -- configurable keyboard shortcuts for the app shell.
  *
- * This module owns the app-level keybindings that are active when
- * VIM mode is OFF. When VIM mode is on, vimnav.js takes over the
- * keyboard (it binds Ctrl+S save, Ctrl+Shift+E toggle edit, etc.) and the
- * user customizes those via the :help overlay -- deliberately, the
- * VIM keymap is not configurable here. (See Settings -> VIM mode
- * and the :help overlay for VIM's own bindings.)
+ * This module owns the app-level keybindings. They fire in reading mode and
+ * while editing; Source (Vim) mode also has its own keymap (vimnav.js),
+ * documented in the ? overlay and not configurable here.
  *
  * The app-level actions:
- *   save         Mod+S        -- save the current file
- *   openSearch   /            -- open the Search panel
- *   tabPrev      Alt+H        -- previous tab
- *   tabNext      Alt+L        -- next tab
- *   toggleEdit   Mod+Shift+E  -- enter / leave edit mode
- *   toggleHybrid Mod+E        -- enter / leave WYSIWYG mode
- *   windowCycle  Mod+W        -- cycle left panel / editor / right panel
- *   toggleTopbar Mod+Shift+T  -- hide / show the top bar
- *   toggleTabbar Mod+Shift+B  -- hide / show the file tab strip
- *   openSettings Mod+comma    -- open the Settings modal
+ *   save              Mod+S        -- save the current file
+ *   openSearch        /            -- open the Search panel
+ *   tabPrev           Alt+H        -- previous tab
+ *   tabNext           Alt+L        -- next tab
+ *   toggleEdit        Mod+Shift+E  -- toggle Source (Vim) mode
+ *   toggleSourcePlain ""           -- toggle Source (plain) mode (unbound)
+ *   toggleHybrid      Mod+E        -- toggle Hybrid (WYSIWYG) mode
+ *   windowCycle       Mod+W        -- cycle left panel / editor / right panel
+ *   toggleTopbar      Mod+Shift+T  -- hide / show the top bar
+ *   toggleTabbar      Mod+Shift+B  -- hide / show the file tab strip
+ *   openSettings      Mod+comma    -- open the Settings modal
  *
  * Bindings are stored in cfg.shortcuts as {action: chordString}, where
  * a chord string is a "+"-joined list of modifiers + a key, e.g.
@@ -57,6 +55,7 @@
     tabPrev:      "Alt+H",
     tabNext:      "Alt+L",
     toggleEdit:   "Mod+Shift+E",
+    toggleSourcePlain: "",
     toggleHybrid: "Mod+E",
     windowCycle:  "Mod+W",
     toggleTopbar: "Mod+Shift+T",
@@ -76,7 +75,8 @@
     openSearch:   "Open search",
     tabPrev:      "Previous tab",
     tabNext:      "Next tab",
-    toggleEdit:   "Toggle edit mode",
+    toggleEdit:   "Toggle source (Vim) mode",
+    toggleSourcePlain: "Toggle source (plain) mode",
     toggleHybrid: "Toggle hybrid (WYSIWYG) mode",
     windowCycle:  "Cycle left panel / editor / right panel",
     toggleTopbar: "Toggle top bar",
@@ -287,7 +287,7 @@
     // event. "First match wins" is the collision policy.
     const cfg = (window.NB && NB.app && NB.app.getCfg) ? NB.app.getCfg() : null;
     const overrides = (cfg && cfg.shortcuts) || {};
-    const order = ["save", "openSearch", "tabPrev", "tabNext", "toggleEdit", "toggleHybrid", "windowCycle", "toggleTopbar", "toggleTabbar", "openSettings"];
+    const order = ["save", "openSearch", "tabPrev", "tabNext", "toggleEdit", "toggleSourcePlain", "toggleHybrid", "windowCycle", "toggleTopbar", "toggleTabbar", "openSettings"];
     let matchAction = null;
     let matchChord = null;
     for (const action of order) {
@@ -318,12 +318,6 @@
     // and don't fire -- the keystroke passes through to the input.
     // Same intuition vim's own / follows in the shell keymap.
     if (chordHasNoModifiers(matchChord) && typingTargetHasFocus()) return;
-    // The source editor owns the keyboard while it is open. The WYSIWYG
-    // toggle can do nothing there (the surface is hidden), so yield the
-    // chord before claiming it: CM6 and the VIM keymap keep their own
-    // binding for it (Ctrl+E scrolls in normal mode).
-    const cmHost = document.getElementById("cm-host");
-    if (cmHost && !cmHost.hidden && matchAction === "toggleHybrid") return;
     // Claim the chord for the app. preventDefault tells the browser
     // "we handle this key", which is important even when we don't
     // run the handler below (e.g. a modal is up): in that case the
@@ -378,8 +372,12 @@
   function captureNext(cb) { captureCb = cb; }
 
   /* --- cfg helpers ------------------------------------------------- */
+  function hasAction(action) {
+    return Object.prototype.hasOwnProperty.call(DEFAULTS, action);
+  }
+
   function getBinding(action) {
-    if (!DEFAULTS[action]) return "";
+    if (!hasAction(action)) return "";
     const cfg = (window.NB && NB.app && NB.app.getCfg) ? NB.app.getCfg() : null;
     const overrides = (cfg && cfg.shortcuts) || {};
     return Object.prototype.hasOwnProperty.call(overrides, action)
@@ -388,7 +386,7 @@
   }
 
   function setBinding(action, chord) {
-    if (!DEFAULTS[action]) return;
+    if (!hasAction(action)) return;
     const cfg = (window.NB && NB.app && NB.app.getCfg) ? NB.app.getCfg() : null;
     if (!cfg) return;
     cfg.shortcuts = cfg.shortcuts || { ...DEFAULTS };

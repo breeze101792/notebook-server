@@ -14,6 +14,7 @@
    "edit-bar",
    "table-editor",
    "list-editor",
+   "layout-editor",
    "designers",
    "ai-panel",
    "export",
@@ -24,42 +25,42 @@
   "baseline": {
    "shell": {
     "desktop-auth-off": {
-     "min": 5,
-     "max": 5
+     "min": 4,
+     "max": 4
     },
     "desktop-admin": {
-     "min": 5,
-     "max": 5
+     "min": 4,
+     "max": 4
     },
     "dark": {
-     "min": 5,
-     "max": 5
+     "min": 4,
+     "max": 4
     }
    },
    "tree": {
     "desktop-auth-off": {
-     "min": 48,
-     "max": 48
+     "min": 49,
+     "max": 49
     },
     "desktop-admin": {
-     "min": 48,
-     "max": 48
+     "min": 49,
+     "max": 49
     },
     "dark": {
-     "min": 48,
-     "max": 48
+     "min": 49,
+     "max": 49
     },
     "menu-open": {
      "min": 11,
      "max": 11
     },
     "row-hover": {
-     "min": 48,
-     "max": 48
+     "min": 49,
+     "max": 49
     },
     "rename-inline": {
-     "min": 48,
-     "max": 48
+     "min": 49,
+     "max": 49
     }
    },
    "tabs": {
@@ -162,8 +163,8 @@
      "max": 11
     },
     "tag": {
-     "min": 11,
-     "max": 11
+     "min": 20,
+     "max": 20
     },
     "workspace": {
      "min": 6,
@@ -176,16 +177,16 @@
    },
    "settings": {
     "auth-off": {
-     "min": 144,
-     "max": 144
+     "min": 160,
+     "max": 160
     },
     "admin": {
-     "min": 147,
-     "max": 147
+     "min": 163,
+     "max": 163
     },
     "provider-edit": {
-     "min": 150,
-     "max": 150
+     "min": 166,
+     "max": 166
     }
    },
    "reader": {
@@ -208,16 +209,16 @@
    },
    "edit-bar": {
     "source": {
-     "min": 70,
-     "max": 70
+     "min": 71,
+     "max": 71
     },
     "hybrid": {
-     "min": 70,
-     "max": 70
+     "min": 71,
+     "max": 71
     },
     "hybrid-dirty": {
-     "min": 70,
-     "max": 70
+     "min": 71,
+     "max": 71
     }
    },
    "table-editor": {
@@ -254,6 +255,20 @@
     "long": {
      "min": 20,
      "max": 20
+    }
+   },
+   "layout-editor": {
+    "mixed": {
+     "min": 17,
+     "max": 17
+    },
+    "nested": {
+     "min": 14,
+     "max": 14
+    },
+    "long": {
+     "min": 41,
+     "max": 41
     }
    },
    "designers": {
@@ -328,32 +343,32 @@
    },
    "mobile": {
     "phone-390": {
-     "min": 14,
-     "max": 14
+     "min": 13,
+     "max": 13
     },
     "drawer-explorer": {
-     "min": 67,
-     "max": 67
+     "min": 68,
+     "max": 68
     },
     "drawer-open": {
-     "min": 77,
-     "max": 77
+     "min": 78,
+     "max": 78
     },
     "drawer-tags": {
-     "min": 67,
-     "max": 67
+     "min": 68,
+     "max": 68
     },
     "drawer-bookmarks": {
-     "min": 67,
-     "max": 67
+     "min": 68,
+     "max": 68
     },
     "drawer-tabs": {
-     "min": 67,
-     "max": 67
+     "min": 68,
+     "max": 68
     },
     "drawer-sessions": {
-     "min": 67,
-     "max": 67
+     "min": 68,
+     "max": 68
     },
     "views-sheet": {
      "min": 5,
@@ -402,7 +417,7 @@
    "name:#dw-alert:button:\"Dismiss error\"",
    "name:#outline-view:button:\"Close panel\""
   ],
-  "built": "2026-12-20"
+  "built": "2026-12-22"
  },
  "rows": [
   {
@@ -424,20 +439,6 @@
    "surface": "shell",
    "state": "desktop-auth-off",
    "key": "id:edit-toggle",
-   "kind": "action",
-   "action": {
-    "gesture": "click"
-   },
-   "expect": null,
-   "destructive": false,
-   "reversible": false,
-   "behaviour": "C3"
-  },
-  {
-   "id": "shell.hybrid-toggle",
-   "surface": "shell",
-   "state": "desktop-auth-off",
-   "key": "id:hybrid-toggle",
    "kind": "action",
    "action": {
     "gesture": "click"
@@ -520,6 +521,20 @@
    "expect": {
     "request": "2xx GET /api/tree"
    },
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C1"
+  },
+  {
+   "id": "tree.file-tree-button-new-file-or-folder",
+   "surface": "tree",
+   "state": "desktop-auth-off",
+   "key": "name:#file-tree:button:\"New file or folder\"",
+   "kind": "action",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
    "destructive": false,
    "reversible": false,
    "behaviour": "C1"
@@ -3107,6 +3122,48 @@
    "behaviour": "C1"
   },
   {
+   "id": "dialogs.tag-custom-color",
+   "surface": "dialogs",
+   "state": "tag",
+   "key": "id:tag-custom-color",
+   "kind": "field",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C1"
+  },
+  {
+   "id": "dialogs.tag-custom-hex",
+   "surface": "dialogs",
+   "state": "tag",
+   "key": "id:tag-custom-hex",
+   "kind": "field",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C1"
+  },
+  {
+   "id": "dialogs.tag-custom-toggle",
+   "surface": "dialogs",
+   "state": "tag",
+   "key": "id:tag-custom-toggle",
+   "kind": "action",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C1"
+  },
+  {
    "id": "dialogs.tag-dialog-close",
    "surface": "dialogs",
    "state": "tag",
@@ -3456,10 +3513,66 @@
    "noop": "already at the fixture's value: a choice cannot move off itself"
   },
   {
+   "id": "dialogs.tag-form-radio-brown",
+   "surface": "dialogs",
+   "state": "tag",
+   "key": "name:#tag-form:radio:\"Brown\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C8"
+  },
+  {
    "id": "dialogs.tag-form-radio-green",
    "surface": "dialogs",
    "state": "tag",
    "key": "name:#tag-form:radio:\"Green\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C8"
+  },
+  {
+   "id": "dialogs.tag-form-radio-indigo",
+   "surface": "dialogs",
+   "state": "tag",
+   "key": "name:#tag-form:radio:\"Indigo\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C8"
+  },
+  {
+   "id": "dialogs.tag-form-radio-orange",
+   "surface": "dialogs",
+   "state": "tag",
+   "key": "name:#tag-form:radio:\"Orange\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C8"
+  },
+  {
+   "id": "dialogs.tag-form-radio-pink",
+   "surface": "dialogs",
+   "state": "tag",
+   "key": "name:#tag-form:radio:\"Pink\"",
    "kind": "choice",
    "action": {
     "gesture": "click"
@@ -3502,6 +3615,34 @@
    "surface": "dialogs",
    "state": "tag",
    "key": "name:#tag-form:radio:\"Slate\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C8"
+  },
+  {
+   "id": "dialogs.tag-form-radio-teal",
+   "surface": "dialogs",
+   "state": "tag",
+   "key": "name:#tag-form:radio:\"Teal\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C8"
+  },
+  {
+   "id": "dialogs.tag-form-radio-yellow",
+   "surface": "dialogs",
+   "state": "tag",
+   "key": "name:#tag-form:radio:\"Yellow\"",
    "kind": "choice",
    "action": {
     "gesture": "click"
@@ -4058,6 +4199,20 @@
    "closesModal": true
   },
   {
+   "id": "settings.settings-default-edit-mode",
+   "surface": "settings",
+   "state": "auth-off",
+   "key": "id:settings-default-edit-mode",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C13"
+  },
+  {
    "id": "settings.settings-graph-particles",
    "surface": "settings",
    "state": "auth-off",
@@ -4325,20 +4480,6 @@
    "destructive": false,
    "reversible": false,
    "behaviour": "C12"
-  },
-  {
-   "id": "settings.settings-vim-toggle",
-   "surface": "settings",
-   "state": "auth-off",
-   "key": "id:settings-vim-toggle",
-   "kind": "toggle",
-   "action": {
-    "gesture": "click"
-   },
-   "expect": null,
-   "destructive": false,
-   "reversible": true,
-   "behaviour": "C13"
   },
   {
    "id": "settings.settings-vimrc",
@@ -4991,6 +5132,20 @@
    "behaviour": "C13"
   },
   {
+   "id": "settings.settings-shortcuts-list-button-change-11",
+   "surface": "settings",
+   "state": "auth-off",
+   "key": "name:#settings-shortcuts-list:button:\"Change…\"~11",
+   "kind": "action",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C13"
+  },
+  {
    "id": "settings.settings-shortcuts-list-button-change-2",
    "surface": "settings",
    "state": "auth-off",
@@ -5145,6 +5300,26 @@
    ],
    "noPrompt": true,
    "noPromptReason": "restores one default binding; no dialog"
+  },
+  {
+   "id": "settings.settings-shortcuts-list-button-reset-11",
+   "surface": "settings",
+   "state": "auth-off",
+   "key": "name:#settings-shortcuts-list:button:\"Reset\"~11",
+   "kind": "action",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C13",
+   "reveal": [
+    "#settings-shortcuts-list > div:nth-of-type(11) > span:nth-of-type(2) > button:nth-of-type(1)"
+   ],
+   "preKeys": [
+    "F9"
+   ]
   },
   {
    "id": "settings.settings-shortcuts-list-button-reset-2",
@@ -5321,6 +5496,203 @@
    ],
    "noPrompt": true,
    "noPromptReason": "restores one default binding; no dialog"
+  },
+  {
+   "id": "settings.settings-site-icon-row-radio-books",
+   "surface": "settings",
+   "state": "auth-off",
+   "key": "name:#settings-site-icon-row:radio:\"Books\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C13"
+  },
+  {
+   "id": "settings.settings-site-icon-row-radio-compass",
+   "surface": "settings",
+   "state": "auth-off",
+   "key": "name:#settings-site-icon-row:radio:\"Compass\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C13"
+  },
+  {
+   "id": "settings.settings-site-icon-row-radio-flame",
+   "surface": "settings",
+   "state": "auth-off",
+   "key": "name:#settings-site-icon-row:radio:\"Flame\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C13"
+  },
+  {
+   "id": "settings.settings-site-icon-row-radio-journal",
+   "surface": "settings",
+   "state": "auth-off",
+   "key": "name:#settings-site-icon-row:radio:\"Journal\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C13"
+  },
+  {
+   "id": "settings.settings-site-icon-row-radio-leaf",
+   "surface": "settings",
+   "state": "auth-off",
+   "key": "name:#settings-site-icon-row:radio:\"Leaf\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C13"
+  },
+  {
+   "id": "settings.settings-site-icon-row-radio-library",
+   "surface": "settings",
+   "state": "auth-off",
+   "key": "name:#settings-site-icon-row:radio:\"Library\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C13"
+  },
+  {
+   "id": "settings.settings-site-icon-row-radio-moon",
+   "surface": "settings",
+   "state": "auth-off",
+   "key": "name:#settings-site-icon-row:radio:\"Moon\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C13"
+  },
+  {
+   "id": "settings.settings-site-icon-row-radio-notebook-pen",
+   "surface": "settings",
+   "state": "auth-off",
+   "key": "name:#settings-site-icon-row:radio:\"Notebook & Pen\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C13"
+  },
+  {
+   "id": "settings.settings-site-icon-row-radio-notebook",
+   "surface": "settings",
+   "state": "auth-off",
+   "key": "name:#settings-site-icon-row:radio:\"Notebook\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C13",
+   "noop": "already at the fixture's value: a choice cannot move off itself"
+  },
+  {
+   "id": "settings.settings-site-icon-row-radio-open-book",
+   "surface": "settings",
+   "state": "auth-off",
+   "key": "name:#settings-site-icon-row:radio:\"Open Book\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C13"
+  },
+  {
+   "id": "settings.settings-site-icon-row-radio-rocket",
+   "surface": "settings",
+   "state": "auth-off",
+   "key": "name:#settings-site-icon-row:radio:\"Rocket\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C13"
+  },
+  {
+   "id": "settings.settings-site-icon-row-radio-star",
+   "surface": "settings",
+   "state": "auth-off",
+   "key": "name:#settings-site-icon-row:radio:\"Star\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C13"
+  },
+  {
+   "id": "settings.settings-site-icon-row-radio-sun",
+   "surface": "settings",
+   "state": "auth-off",
+   "key": "name:#settings-site-icon-row:radio:\"Sun\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C13"
+  },
+  {
+   "id": "settings.settings-site-icon-row-radio-tome",
+   "surface": "settings",
+   "state": "auth-off",
+   "key": "name:#settings-site-icon-row:radio:\"Tome\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C13"
   },
   {
    "id": "settings.settings-workspace-list-button-notebookactivedefault-tmp-not",
@@ -6891,6 +7263,20 @@
    "behaviour": "C3"
   },
   {
+   "id": "edit-bar.layout-editor-btn",
+   "surface": "edit-bar",
+   "state": "hybrid",
+   "key": "id:layout-editor-btn",
+   "kind": "action",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C3"
+  },
+  {
    "id": "edit-bar.preview-btn",
    "surface": "edit-bar",
    "state": "source",
@@ -7792,6 +8178,747 @@
    "reversible": false,
    "behaviour": "C5",
    "layoutChange": true
+  },
+  {
+   "id": "layout-editor.layout-editor-apply",
+   "surface": "layout-editor",
+   "state": "mixed",
+   "key": "id:layout-editor-apply",
+   "kind": "action",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": {
+    "dom": "!#layout-editor-overlay"
+   },
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19",
+   "closesModal": true
+  },
+  {
+   "id": "layout-editor.layout-editor-cancel",
+   "surface": "layout-editor",
+   "state": "mixed",
+   "key": "id:layout-editor-cancel",
+   "kind": "action",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": {
+    "dom": "!#layout-editor-overlay"
+   },
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19",
+   "closesModal": true
+  },
+  {
+   "id": "layout-editor.layout-editor-close",
+   "surface": "layout-editor",
+   "state": "mixed",
+   "key": "id:layout-editor-close",
+   "kind": "action",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": {
+    "dom": "!#layout-editor-overlay"
+   },
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19",
+   "closesModal": true
+  },
+  {
+   "id": "layout-editor.layout-editor-redo",
+   "surface": "layout-editor",
+   "state": "mixed",
+   "key": "id:layout-editor-redo",
+   "kind": "action",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19"
+  },
+  {
+   "id": "layout-editor.layout-editor-undo",
+   "surface": "layout-editor",
+   "state": "mixed",
+   "key": "id:layout-editor-undo",
+   "kind": "action",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19"
+  },
+  {
+   "id": "layout-editor.ly-move-bottom",
+   "surface": "layout-editor",
+   "state": "mixed",
+   "key": "id:ly-move-bottom",
+   "kind": "action",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19"
+  },
+  {
+   "id": "layout-editor.ly-move-down",
+   "surface": "layout-editor",
+   "state": "mixed",
+   "key": "id:ly-move-down",
+   "kind": "action",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19"
+  },
+  {
+   "id": "layout-editor.ly-move-top",
+   "surface": "layout-editor",
+   "state": "mixed",
+   "key": "id:ly-move-top",
+   "kind": "action",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19"
+  },
+  {
+   "id": "layout-editor.ly-move-up",
+   "surface": "layout-editor",
+   "state": "mixed",
+   "key": "id:ly-move-up",
+   "kind": "action",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19"
+  },
+  {
+   "id": "layout-editor.layout-editor-overlay-button-maximize",
+   "surface": "layout-editor",
+   "state": "mixed",
+   "key": "name:#layout-editor-overlay:button:\"Maximize\"",
+   "kind": "action",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19",
+   "layoutChange": true
+  },
+  {
+   "id": "layout-editor.ly-list-option-bulleted-listitem-one",
+   "surface": "layout-editor",
+   "state": "nested",
+   "key": "name:#ly-list:option:\"Bulleted listitem one\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19"
+  },
+  {
+   "id": "layout-editor.ly-list-option-bulleted-listone",
+   "surface": "layout-editor",
+   "state": "mixed",
+   "key": "name:#ly-list:option:\"Bulleted listone\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19"
+  },
+  {
+   "id": "layout-editor.ly-list-option-code-block-cint-x",
+   "surface": "layout-editor",
+   "state": "nested",
+   "key": "name:#ly-list:option:\"Code block · cint x;\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19"
+  },
+  {
+   "id": "layout-editor.ly-list-option-heading-1heading",
+   "surface": "layout-editor",
+   "state": "mixed",
+   "key": "name:#ly-list:option:\"Heading 1Heading\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19",
+   "noop": "already at the fixture's value: a choice cannot move off itself"
+  },
+  {
+   "id": "layout-editor.ly-list-option-heading-1long-layout",
+   "surface": "layout-editor",
+   "state": "long",
+   "key": "name:#ly-list:option:\"Heading 1Long layout\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19",
+   "noop": "already at the fixture's value: a choice cannot move off itself"
+  },
+  {
+   "id": "layout-editor.ly-list-option-heading-1nested",
+   "surface": "layout-editor",
+   "state": "nested",
+   "key": "name:#ly-list:option:\"Heading 1Nested\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19",
+   "noop": "already at the fixture's value: a choice cannot move off itself"
+  },
+  {
+   "id": "layout-editor.ly-list-option-heading-1setext-heading",
+   "surface": "layout-editor",
+   "state": "mixed",
+   "key": "name:#ly-list:option:\"Heading 1Setext heading\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19"
+  },
+  {
+   "id": "layout-editor.ly-list-option-mermaidflowchart-td",
+   "surface": "layout-editor",
+   "state": "mixed",
+   "key": "name:#ly-list:option:\"Mermaidflowchart TD\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19"
+  },
+  {
+   "id": "layout-editor.ly-list-option-paragraphfinal-paragraph",
+   "surface": "layout-editor",
+   "state": "mixed",
+   "key": "name:#ly-list:option:\"ParagraphFinal paragraph.\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19"
+  },
+  {
+   "id": "layout-editor.ly-list-option-paragraphintro-paragraph",
+   "surface": "layout-editor",
+   "state": "mixed",
+   "key": "name:#ly-list:option:\"ParagraphIntro paragraph.\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19"
+  },
+  {
+   "id": "layout-editor.ly-list-option-paragraphparagraph-1",
+   "surface": "layout-editor",
+   "state": "long",
+   "key": "name:#ly-list:option:\"ParagraphParagraph 1.\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19"
+  },
+  {
+   "id": "layout-editor.ly-list-option-paragraphparagraph-10",
+   "surface": "layout-editor",
+   "state": "long",
+   "key": "name:#ly-list:option:\"ParagraphParagraph 10.\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19"
+  },
+  {
+   "id": "layout-editor.ly-list-option-paragraphparagraph-11",
+   "surface": "layout-editor",
+   "state": "long",
+   "key": "name:#ly-list:option:\"ParagraphParagraph 11.\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19"
+  },
+  {
+   "id": "layout-editor.ly-list-option-paragraphparagraph-12",
+   "surface": "layout-editor",
+   "state": "long",
+   "key": "name:#ly-list:option:\"ParagraphParagraph 12.\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19"
+  },
+  {
+   "id": "layout-editor.ly-list-option-paragraphparagraph-13",
+   "surface": "layout-editor",
+   "state": "long",
+   "key": "name:#ly-list:option:\"ParagraphParagraph 13.\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19"
+  },
+  {
+   "id": "layout-editor.ly-list-option-paragraphparagraph-14",
+   "surface": "layout-editor",
+   "state": "long",
+   "key": "name:#ly-list:option:\"ParagraphParagraph 14.\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19"
+  },
+  {
+   "id": "layout-editor.ly-list-option-paragraphparagraph-15",
+   "surface": "layout-editor",
+   "state": "long",
+   "key": "name:#ly-list:option:\"ParagraphParagraph 15.\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19"
+  },
+  {
+   "id": "layout-editor.ly-list-option-paragraphparagraph-16",
+   "surface": "layout-editor",
+   "state": "long",
+   "key": "name:#ly-list:option:\"ParagraphParagraph 16.\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19"
+  },
+  {
+   "id": "layout-editor.ly-list-option-paragraphparagraph-17",
+   "surface": "layout-editor",
+   "state": "long",
+   "key": "name:#ly-list:option:\"ParagraphParagraph 17.\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19"
+  },
+  {
+   "id": "layout-editor.ly-list-option-paragraphparagraph-18",
+   "surface": "layout-editor",
+   "state": "long",
+   "key": "name:#ly-list:option:\"ParagraphParagraph 18.\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19"
+  },
+  {
+   "id": "layout-editor.ly-list-option-paragraphparagraph-19",
+   "surface": "layout-editor",
+   "state": "long",
+   "key": "name:#ly-list:option:\"ParagraphParagraph 19.\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19"
+  },
+  {
+   "id": "layout-editor.ly-list-option-paragraphparagraph-2",
+   "surface": "layout-editor",
+   "state": "long",
+   "key": "name:#ly-list:option:\"ParagraphParagraph 2.\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19"
+  },
+  {
+   "id": "layout-editor.ly-list-option-paragraphparagraph-20",
+   "surface": "layout-editor",
+   "state": "long",
+   "key": "name:#ly-list:option:\"ParagraphParagraph 20.\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19"
+  },
+  {
+   "id": "layout-editor.ly-list-option-paragraphparagraph-21",
+   "surface": "layout-editor",
+   "state": "long",
+   "key": "name:#ly-list:option:\"ParagraphParagraph 21.\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19"
+  },
+  {
+   "id": "layout-editor.ly-list-option-paragraphparagraph-22",
+   "surface": "layout-editor",
+   "state": "long",
+   "key": "name:#ly-list:option:\"ParagraphParagraph 22.\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19"
+  },
+  {
+   "id": "layout-editor.ly-list-option-paragraphparagraph-23",
+   "surface": "layout-editor",
+   "state": "long",
+   "key": "name:#ly-list:option:\"ParagraphParagraph 23.\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19"
+  },
+  {
+   "id": "layout-editor.ly-list-option-paragraphparagraph-24",
+   "surface": "layout-editor",
+   "state": "long",
+   "key": "name:#ly-list:option:\"ParagraphParagraph 24.\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19"
+  },
+  {
+   "id": "layout-editor.ly-list-option-paragraphparagraph-25",
+   "surface": "layout-editor",
+   "state": "long",
+   "key": "name:#ly-list:option:\"ParagraphParagraph 25.\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19"
+  },
+  {
+   "id": "layout-editor.ly-list-option-paragraphparagraph-26",
+   "surface": "layout-editor",
+   "state": "long",
+   "key": "name:#ly-list:option:\"ParagraphParagraph 26.\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19"
+  },
+  {
+   "id": "layout-editor.ly-list-option-paragraphparagraph-27",
+   "surface": "layout-editor",
+   "state": "long",
+   "key": "name:#ly-list:option:\"ParagraphParagraph 27.\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19"
+  },
+  {
+   "id": "layout-editor.ly-list-option-paragraphparagraph-28",
+   "surface": "layout-editor",
+   "state": "long",
+   "key": "name:#ly-list:option:\"ParagraphParagraph 28.\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19"
+  },
+  {
+   "id": "layout-editor.ly-list-option-paragraphparagraph-29",
+   "surface": "layout-editor",
+   "state": "long",
+   "key": "name:#ly-list:option:\"ParagraphParagraph 29.\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19"
+  },
+  {
+   "id": "layout-editor.ly-list-option-paragraphparagraph-3",
+   "surface": "layout-editor",
+   "state": "long",
+   "key": "name:#ly-list:option:\"ParagraphParagraph 3.\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19"
+  },
+  {
+   "id": "layout-editor.ly-list-option-paragraphparagraph-30",
+   "surface": "layout-editor",
+   "state": "long",
+   "key": "name:#ly-list:option:\"ParagraphParagraph 30.\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19"
+  },
+  {
+   "id": "layout-editor.ly-list-option-paragraphparagraph-4",
+   "surface": "layout-editor",
+   "state": "long",
+   "key": "name:#ly-list:option:\"ParagraphParagraph 4.\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19"
+  },
+  {
+   "id": "layout-editor.ly-list-option-paragraphparagraph-5",
+   "surface": "layout-editor",
+   "state": "long",
+   "key": "name:#ly-list:option:\"ParagraphParagraph 5.\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19"
+  },
+  {
+   "id": "layout-editor.ly-list-option-paragraphparagraph-6",
+   "surface": "layout-editor",
+   "state": "long",
+   "key": "name:#ly-list:option:\"ParagraphParagraph 6.\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19"
+  },
+  {
+   "id": "layout-editor.ly-list-option-paragraphparagraph-7",
+   "surface": "layout-editor",
+   "state": "long",
+   "key": "name:#ly-list:option:\"ParagraphParagraph 7.\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19"
+  },
+  {
+   "id": "layout-editor.ly-list-option-paragraphparagraph-8",
+   "surface": "layout-editor",
+   "state": "long",
+   "key": "name:#ly-list:option:\"ParagraphParagraph 8.\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19"
+  },
+  {
+   "id": "layout-editor.ly-list-option-paragraphparagraph-9",
+   "surface": "layout-editor",
+   "state": "long",
+   "key": "name:#ly-list:option:\"ParagraphParagraph 9.\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19"
+  },
+  {
+   "id": "layout-editor.ly-list-option-quotequoted-block",
+   "surface": "layout-editor",
+   "state": "nested",
+   "key": "name:#ly-list:option:\"Quotequoted block\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19"
+  },
+  {
+   "id": "layout-editor.ly-list-option-ruleno-text",
+   "surface": "layout-editor",
+   "state": "mixed",
+   "key": "name:#ly-list:option:\"RuleNo text\"",
+   "kind": "choice",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C19"
   },
   {
    "id": "designers.designer-add-label",
@@ -10318,20 +11445,6 @@
    "behaviour": "C14"
   },
   {
-   "id": "mobile.hybrid-toggle",
-   "surface": "mobile",
-   "state": "phone-390",
-   "key": "id:hybrid-toggle",
-   "kind": "action",
-   "action": {
-    "gesture": "click"
-   },
-   "expect": null,
-   "destructive": false,
-   "reversible": false,
-   "behaviour": "C14"
-  },
-  {
    "id": "mobile.logout-btn",
    "surface": "mobile",
    "state": "phone-390",
@@ -10545,6 +11658,20 @@
    "surface": "mobile",
    "state": "drawer-bookmarks",
    "key": "name:#bookmarks-view:button:\"Close panel\"",
+   "kind": "action",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C14"
+  },
+  {
+   "id": "mobile.file-tree-button-new-file-or-folder",
+   "surface": "mobile",
+   "state": "drawer-explorer",
+   "key": "name:#file-tree:button:\"New file or folder\"",
    "kind": "action",
    "action": {
     "gesture": "click"
@@ -11239,6 +12366,20 @@
    "surface": "mobile",
    "state": "drawer-tabs",
    "key": "name:.tab-item-wrap[data-path=\"Welcome.md\"]:button:\"Close Welcome.md\"",
+   "kind": "action",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C14"
+  },
+  {
+   "id": "mobile.tab-item-wrap-data-path-welcome-md-button-welcome-md-actions",
+   "surface": "mobile",
+   "state": "drawer-tabs",
+   "key": "name:.tab-item-wrap[data-path=\"Welcome.md\"]:button:\"Welcome.md actions\"",
    "kind": "action",
    "action": {
     "gesture": "click"

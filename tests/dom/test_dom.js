@@ -317,8 +317,7 @@ const html = `<!DOCTYPE html><html><head>
       <button id="mobile-title" class="mobile-title" aria-label="Browse notes"></button>
       <button id="mobile-capture" class="icon-btn" title="Quick capture" aria-label="Quick capture" hidden>＋</button>
       <button id="mobile-more" class="icon-btn" title="Note menu" aria-label="Note menu">⋯</button>
-      <button id="hybrid-toggle" class="icon-btn" title="WYSIWYG edit mode" aria-label="WYSIWYG edit mode" hidden>✎</button>
-      <button id="edit-toggle" class="icon-btn" title="Edit Markdown source (Ctrl/Cmd+E)" aria-label="Edit Markdown source">📝</button>
+      <button type="button" id="edit-toggle" class="icon-btn" title="WYSIWYG edit mode (Ctrl/Cmd+E)" aria-label="WYSIWYG edit mode" aria-pressed="false" hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="#nb-icon-pencil"/></svg></button>
     </header>
     <main id="layout" data-sidebar-side="{}">
       <nav id="activity-bar" class="activity-bar" aria-label="Activity bar"
@@ -733,11 +732,26 @@ const html = `<!DOCTYPE html><html><head>
               Leave edit mode after this many minutes without input, but only while
               the note has no unsaved changes.
             </p>
-            <h3>Keyboard</h3>
             <div class="settings-row">
-              <label class="settings-label" for="settings-vim-toggle">VIM mode</label>
-              <input type="checkbox" id="settings-vim-toggle">
+              <label class="settings-label" for="settings-default-edit-mode">Default edit mode</label>
+              <select id="settings-default-edit-mode" class="settings-text-input">
+                <option value="hybrid">Hybrid (WYSIWYG)</option>
+                <option value="source-vim">Source (Vim)</option>
+                <option value="source-plain">Source (plain)</option>
+              </select>
             </div>
+            <p class="settings-help">
+              Mode the top-bar edit button opens. Shortcuts and the tab menu can open
+              any mode.
+            </p>
+            <h3>Keyboard</h3>
+            <p class="settings-help">
+              Source (Vim) mode gives the sidebar, outline, and editor the Vim
+              keymap: they act as three vim "windows" (Ctrl+W to cycle). Inside the
+              editor, CodeMirror 6 gives you full VIM (normal/insert, motions, text
+              objects, <code>:w</code> to save, <code>:q</code> to exit, etc.). Press
+              <kbd>?</kbd> from the shell for the full keymap.
+            </p>
             <div class="settings-row settings-vimrc">
               <label class="settings-label" for="settings-vimrc">VIM initial script</label>
               <textarea id="settings-vimrc" class="settings-vimrc-area" rows="8" spellcheck="false" placeholder="# One binding per line. Examples:&#10;# nmap j gj&#10;# imap jj &lt;Esc&gt;&#10;# unmap &lt;leader&gt;w"></textarea>
@@ -877,9 +891,9 @@ const html = `<!DOCTYPE html><html><head>
           <section class="settings-section" data-section="shortcuts" id="settings-section-shortcuts" hidden>
             <h3>Shortcuts</h3>
             <p class="settings-help">
-              Customize the app's keyboard shortcuts. These bindings are active when
-              VIM mode is off; VIM's own keymap is documented in the
-              <kbd>?</kbd> :help overlay and is configured separately under VIM mode.
+              Customize the app's keyboard shortcuts. These fire in reading mode and
+              while editing; Source (Vim) mode also has its own keymap, documented in
+              the <kbd>?</kbd> overlay.
             </p>
             <div id="settings-shortcuts-list" class="shortcuts-list" role="list"></div>
             <div class="settings-row shortcuts-footer">
@@ -5164,10 +5178,24 @@ function typeKey(target, text, key) {
   // this, but we want to test the reinit path in isolation).
   window.NB.app.setTheme("light");
   await tick(40);
-  // The next viewer.render() (e.g. re-open the same file) should
-  // re-initialize mermaid with the new theme.
+  // The next viewer.render() should re-initialize mermaid with the new
+  // theme. Re-activating the already-active note is now a no-op (AC14),
+  // so switch away and back to force a fresh render.
+  const mermaidOtherTab = window.NB.tabs.getOpen().find(p => p !== "notes/mermaid.md");
+  let tempMermaidTab = null;
+  if (mermaidOtherTab) {
+    await window.NB.tabs.activate(mermaidOtherTab);
+  } else {
+    tempMermaidTab = "Welcome.md";
+    await window.NB.tabs.open(tempMermaidTab);
+  }
+  await tick(40);
   await window.NB.tabs.activate("notes/mermaid.md");
   await tick(80);
+  if (tempMermaidTab) {
+    await window.NB.tabs.close(tempMermaidTab, { force: true });
+    await tick(20);
+  }
   check("mermaid: theme switch re-initializes mermaid (inits went up)",
     __mermaid.inits > initsBefore, "inits before/after: " + initsBefore + "/" + __mermaid.inits);
   // The new init is recorded AFTER the previous one; the latest
@@ -7047,19 +7075,21 @@ function typeKey(target, text, key) {
       /postMessage/.test(srcdoc) && /__nbHtmlPreviewKey/.test(srcdoc));
 
     // End-to-end: a bridged Ctrl+Shift+E reaches the real shortcut
-    // handler and calls NB.viewer.toggleEdit (spied so the test does not
-    // actually enter edit mode). This is the bug the bridge fixes.
-    const origToggle = window.NB.viewer.toggleEdit;
+    // handler and calls NB.viewer.toggleEditMode("source-vim") (spied so
+    // the test does not actually enter edit mode).
+    const origToggle = window.NB.viewer.toggleEditMode;
     let toggleCalls = 0;
-    window.NB.viewer.toggleEdit = function () { toggleCalls++; };
+    let toggleMode = null;
+    window.NB.viewer.toggleEditMode = function (mode) { toggleCalls++; toggleMode = mode; };
     window.dispatchEvent(new window.MessageEvent("message", {
       data: { __nbHtmlPreviewKey: true, key: "E", ctrlKey: true, shiftKey: true },
       source: liveFrame,
     }));
     await tick(20);
-    check("html-live key bridge: bridged Ctrl+Shift+E fires toggleEdit",
-      toggleCalls === 1, "calls=" + toggleCalls);
-    window.NB.viewer.toggleEdit = origToggle;
+    check("html-live key bridge: bridged Ctrl+Shift+E fires toggleEditMode(source-vim)",
+      toggleCalls === 1 && toggleMode === "source-vim",
+      "calls=" + toggleCalls + " mode=" + toggleMode);
+    window.NB.viewer.toggleEditMode = origToggle;
   }
 
   // --- resize bridge: content height sizes the frame (no inner scroll) ---
@@ -7833,7 +7863,7 @@ function typeKey(target, text, key) {
   await tick(20);
   check("re-open does not duplicate (still 2)", tabs().length === 2, "got " + tabs().length);
   // dirty dot appears while editing and persists after leaving edit mode
-  click("edit-toggle");
+  await window.NB.viewer.enterEditMode("source-plain");
   await tick(10);
   cmSetValue("# File A\n\nDIRTY EDIT\n");
   cmFireInput();
@@ -8502,6 +8532,11 @@ function typeKey(target, text, key) {
     tabs().length + " tab(s), active=" + activeTabPath());
 
   console.log("== edit + save ==");
+  // This block drives the CodeMirror source surface through the top-bar
+  // button; with the default now hybrid, configure Source (plain) so one
+  // click opens the source editor (AC2/AC4 cover the default switch).
+  window.NB.app.setDefaultEditMode("source-plain");
+  await tick(10);
   // The previous "dirty dot" test left the active file with unsaved edits
   // and still in edit mode. Exit edit mode (discarding unsaved changes),
   // then re-enter clean.
@@ -8519,23 +8554,24 @@ function typeKey(target, text, key) {
     await tick(10);
   }
   check("baseline: active file is clean", !window.NB.viewer.isDirty(activeTabPath()));
-  check("Edit button shows the code glyph in view mode", !!$("edit-toggle").querySelector('use[href="#nb-icon-code"]'),
+  check("Edit button shows the pencil glyph in view mode", !!$("edit-toggle").querySelector('use[href="#nb-icon-pencil"]'),
     "got: " + JSON.stringify($("edit-toggle").textContent));
 
   click("edit-toggle");
   await tick(10);
   check("edit mode entered (cm-host shown)", !cmIsHidden());
-  // The WYSIWYG toggle is persistent: it stays visible in source-edit
-  // mode so switching between the two edit surfaces never makes a button
-  // appear or vanish (and the top-bar order stays stable).
-  check("Edit mode: hybrid toggle stays visible", !$("hybrid-toggle").hidden);
-  // The Edit button stays visible in edit mode and keeps the same memo
-  // glyph; the .editing accent fill shows state. The [Preview] [Save]
-  // [Close] group in the edit bar takes over the affordance. Save starts
-  // hidden because the file is clean.
+  // The single edit button stays visible in edit mode and keeps the same
+  // pencil glyph; the .editing accent fill shows state. The [Preview]
+  // [Save] [Close] group in the edit bar takes over the affordance. Save
+  // starts hidden because the file is clean.
+  check("Edit mode: edit button stays visible", !$("edit-toggle").hidden);
   check("edit button gets .editing class while editing", $("edit-toggle").classList.contains("editing"));
-  check("Edit button keeps the code glyph in edit mode", !!$("edit-toggle").querySelector('use[href="#nb-icon-code"]'),
+  check("Edit button keeps the pencil glyph in edit mode", !!$("edit-toggle").querySelector('use[href="#nb-icon-pencil"]'),
     "got: " + JSON.stringify($("edit-toggle").textContent));
+  check("Exit label while editing",
+    $("edit-toggle").getAttribute("aria-label") === "Exit edit mode" &&
+    $("edit-toggle").getAttribute("aria-pressed") === "true",
+    $("edit-toggle").getAttribute("aria-label"));
   check("edit bar shown while editing", !$("edit-bar").hidden);
   check("Preview button visible in edit mode", !$("preview-btn").hidden);
   check("Close button visible in edit mode", !$("close-edit-btn").hidden);
@@ -8598,8 +8634,8 @@ function typeKey(target, text, key) {
   check("Close on clean file: back to viewer", cmIsHidden());
   check("Close on clean file: topbar editing class removed",
     !$("topbar").classList.contains("editing"));
-  check("Edit button keeps the memo glyph after exiting edit mode",
-    !!$("edit-toggle").querySelector('use[href="#nb-icon-code"]'),
+  check("Edit button keeps the pencil glyph after exiting edit mode",
+    !!$("edit-toggle").querySelector('use[href="#nb-icon-pencil"]'),
     "got: " + JSON.stringify($("edit-toggle").textContent));
   check("re-rendered new heading id", !!$("new-heading"));
   // Close on a dirty file should prompt; Cancel keeps the user in edit.
@@ -9271,63 +9307,71 @@ function typeKey(target, text, key) {
   check("edit bar: hidden after Close on dirty", $("edit-bar").hidden);
 
   console.log("== edit bar: vim-mode visibility ==");
-  // Change 2: VIM mode hides the edit toolbar in the CodeMirror SOURCE
-  // editor only; WYSIWYG (hybrid) always keeps it. show(ctx) records the
-  // context ("source" | "hybrid"), refresh() re-evaluates live off
-  // NB.app.getVimMode(), and hide() clears wantsVisible. The bar starts
-  // hidden (the edit-bar block above exited edit mode on dirty).
+  // The edit bar reads the active edit mode from NB.viewer.getEditMode():
+  // Source (Vim) hides it, Source (plain) and Hybrid keep it. Drive the
+  // real mode transitions (source-plain -> source-vim -> source-plain)
+  // and stub only the Hybrid context check, which must stay visible even
+  // when the mode is source-vim.
   {
     const bar = $("edit-bar");
     check("editbar vim: starts hidden after the edit-bar block", bar.hidden);
-    // Drive the vim flag through a stub so each case is deterministic;
-    // the real NB.app.getVimMode is restored for the public-API case (3f).
-    const realGetVimMode = window.NB.app.getVimMode;
-    let vimStub = false;
-    window.NB.app.getVimMode = () => vimStub;
+    check("editbar vim: mode is null before entering", window.NB.viewer.getEditMode() === null,
+      "mode=" + window.NB.viewer.getEditMode());
 
-    // 3a: vim OFF, source context -> visible.
+    // Enter source-plain -> the source bar is visible.
+    await window.NB.viewer.enterEditMode("source-plain");
+    await tick(10);
     window.NB.editbar.show("source");
-    check("editbar vim: source + vim OFF -> bar visible", bar.hidden === false,
-      "hidden=" + bar.hidden);
+    check("editbar vim: source-plain -> bar visible", bar.hidden === false,
+      "hidden=" + bar.hidden + " mode=" + window.NB.viewer.getEditMode());
+    check("editbar vim: source-plain -> body lacks .vim-enabled",
+      !window.document.body.classList.contains("vim-enabled"));
 
-    // 3b: vim ON, source context -> hidden.
-    vimStub = true;
+    // Switch in place to source-vim -> the bar hides, vim layers on.
+    window.NB.viewer.switchSourceVariant("source-vim");
+    await tick(10);
+    check("editbar vim: source-vim -> bar hidden", bar.hidden === true,
+      "hidden=" + bar.hidden + " mode=" + window.NB.viewer.getEditMode());
+    check("editbar vim: source-vim -> body has .vim-enabled",
+      window.document.body.classList.contains("vim-enabled"));
+
+    // Back in place to source-plain -> the bar re-shows, vim layers off.
+    window.NB.viewer.switchSourceVariant("source-plain");
+    await tick(10);
+    check("editbar vim: source-plain again -> bar visible", bar.hidden === false,
+      "hidden=" + bar.hidden);
+    check("editbar vim: source-plain again -> .vim-enabled removed",
+      !window.document.body.classList.contains("vim-enabled"));
+
+    // refresh() re-evaluates live from the viewer mode in the recorded
+    // source context.
+    const realGetMode = window.NB.viewer.getEditMode;
+    let modeStub = "source-vim";
+    window.NB.viewer.getEditMode = () => modeStub;
     window.NB.editbar.show("source");
-    check("editbar vim: source + vim ON -> bar hidden", bar.hidden === true,
-      "hidden=" + bar.hidden);
-
-    // 3c: vim ON, hybrid context -> visible (the key case: WYSIWYG keeps it).
-    window.NB.editbar.show("hybrid");
-    check("editbar vim: hybrid + vim ON -> bar visible", bar.hidden === false,
-      "hidden=" + bar.hidden);
-
-    // 3d: refresh() re-evaluates live in the recorded context.
-    window.NB.editbar.show("source");
-    check("editbar vim: refresh baseline (source, vim ON) -> hidden",
+    check("editbar vim: refresh baseline (source, source-vim) -> hidden",
       bar.hidden === true, "hidden=" + bar.hidden);
-    vimStub = false;
+    modeStub = "source-plain";
     window.NB.editbar.refresh();
-    check("editbar vim: source vim ON->OFF refresh() re-shows",
+    check("editbar vim: source-vim -> source-plain refresh() re-shows",
       bar.hidden === false, "hidden=" + bar.hidden);
-    vimStub = true;
+    modeStub = "source-vim";
     window.NB.editbar.refresh();
-    check("editbar vim: source vim OFF->ON refresh() hides",
+    check("editbar vim: source-plain -> source-vim refresh() hides",
       bar.hidden === true, "hidden=" + bar.hidden);
     window.NB.editbar.show("hybrid");
-    vimStub = false;
+    modeStub = "source-plain";
     window.NB.editbar.refresh();
-    check("editbar vim: hybrid stays visible across vim OFF refresh()",
+    check("editbar vim: hybrid stays visible across refresh() (plain)",
       bar.hidden === false, "hidden=" + bar.hidden);
-    vimStub = true;
+    modeStub = "source-vim";
     window.NB.editbar.refresh();
-    check("editbar vim: hybrid stays visible across vim ON refresh()",
+    check("editbar vim: hybrid stays visible across refresh() (source-vim)",
       bar.hidden === false, "hidden=" + bar.hidden);
+    window.NB.viewer.getEditMode = realGetMode;
 
-    // 3e: hide() hides the bar and closes the menus + emoji panel.
-    // The ▦ table menu and the ☰ list menu are distinct elements; both
-    // must close.
+    // hide() hides the bar and closes the menus + emoji panel.
     window.NB.editbar.show("source");
-    vimStub = false;
     const tableMenu = bar.querySelector(".eb-table-menu");
     const headingMenu = bar.querySelector(".eb-heading-menu");
     const moreMenu = bar.querySelector(".eb-more-menu");
@@ -9347,22 +9391,25 @@ function typeKey(target, text, key) {
     check("editbar vim: hide() closes the emoji panel",
       emojiPanel.hidden === true, "hidden=" + emojiPanel.hidden);
 
-    // 3f: the public setting refreshes the bar live while editing source.
-    window.NB.app.getVimMode = realGetVimMode;
-    window.NB.app.setVimMode(false);
+    // Public mode switch refreshes the bar live while editing source.
     window.NB.editbar.show("source");
-
-    check("editbar vim: source bar visible with setVimMode(false)",
+    check("editbar vim: source bar visible in source-plain",
       bar.hidden === false, "hidden=" + bar.hidden);
-    window.NB.app.setVimMode(true);
-    check("editbar vim: NB.app.setVimMode(true) hides the source bar live",
+    window.NB.viewer.switchSourceVariant("source-vim");
+    await tick(10);
+    check("editbar vim: switchSourceVariant(source-vim) hides the source bar live",
       bar.hidden === true, "hidden=" + bar.hidden);
-    // Leave the suite in the shipped default (vim off, bar hidden).
-    window.NB.app.setVimMode(false);
+    window.NB.viewer.switchSourceVariant("source-plain");
+    await tick(10);
+    check("editbar vim: switchSourceVariant(source-plain) re-shows the source bar live",
+      bar.hidden === false, "hidden=" + bar.hidden);
+    // Leave the suite in preview, bar hidden.
+    await window.NB.viewer.exitEditMode();
+    await tick(10);
     window.NB.editbar.hide();
-    check("editbar vim: restored to vim off + bar hidden",
-      window.NB.app.getVimMode() === false && bar.hidden === true,
-      "vim=" + window.NB.app.getVimMode() + " hidden=" + bar.hidden);
+    check("editbar vim: restored to preview + bar hidden",
+      window.NB.viewer.getEditMode() === null && bar.hidden === true,
+      "mode=" + window.NB.viewer.getEditMode() + " hidden=" + bar.hidden);
   }
 
   console.log("== scroll sync ==");
@@ -9399,13 +9446,16 @@ function typeKey(target, text, key) {
   click("close-edit-btn"); await tick(10);
 
   console.log("== hybrid (WYSIWYG) mode ==");
+  // Restore the shipped default before the hybrid block.
+  window.NB.app.setDefaultEditMode("hybrid");
+  await tick(10);
   // Hybrid mode: contentEditable on #viewer-content + edit bar, no CM6.
-  // Pre-condition: a file is open in preview mode, hybrid button visible.
+  // Pre-condition: a file is open in preview mode, edit button visible.
   {
-    const hb = $("hybrid-toggle");
+    const hb = $("edit-toggle");
     const vc = $("viewer-content");
     check("hybrid: NB.hybrid module exists", !!window.NB.hybrid);
-    check("hybrid: button visible when file open in preview", !hb.hidden);
+    check("hybrid: edit button visible when file open in preview", !hb.hidden);
     check("hybrid: not active initially", !window.NB.hybrid.isActive());
     check("hybrid: contenteditable not set initially", vc.getAttribute("contenteditable") === null);
 
@@ -9417,7 +9467,8 @@ function typeKey(target, text, key) {
     check("hybrid: .hybrid-editing class on viewer-content", vc.classList.contains("hybrid-editing"));
     check("hybrid: edit bar visible", !$("edit-bar").hidden);
     check("hybrid: topbar has .editing class", $("topbar").classList.contains("editing"));
-    check("hybrid: button has .active class", hb.classList.contains("active"));
+    check("hybrid: edit button has .editing class", hb.classList.contains("editing"));
+    check("hybrid: edit button is pressed", hb.getAttribute("aria-pressed") === "true");
     check("hybrid: Preview button hidden (CM6-only)", $("preview-btn").hidden);
     check("hybrid: Close button visible", !$("close-edit-btn").hidden);
 
@@ -11403,7 +11454,8 @@ function typeKey(target, text, key) {
     check("hybrid: .hybrid-editing class removed", !vc.classList.contains("hybrid-editing"));
     check("hybrid: edit bar hidden after exit", $("edit-bar").hidden);
     check("hybrid: topbar .editing removed", !$("topbar").classList.contains("editing"));
-    check("hybrid: button .active removed", !hb.classList.contains("active"));
+    check("hybrid: edit button .editing removed", !hb.classList.contains("editing"));
+    check("hybrid: edit button unpressed", hb.getAttribute("aria-pressed") === "false");
 
     // After exit, the file should re-render as normal preview.
     check("hybrid: viewer-content has rendered content after exit",
@@ -11413,20 +11465,24 @@ function typeKey(target, text, key) {
     // Clicking the WYSIWYG toggle while in CM6 source-edit mode must end
     // source edit and enter WYSIWYG (not stack the two surfaces); the
     // source-edit button must then start CM6 with hybrid torn down.
+    // With the default hybrid, one click enters hybrid; the three mode
+    // entries go through toggleEditMode (shortcuts/tab menu call it too).
     click("edit-toggle");
     await tick(20);
-    check("toggle: source edit entered", !cmIsHidden());
-    click("hybrid-toggle");
-    await tick(20);
-    check("toggle: hybrid from source edit -> CM6 host hidden", cmIsHidden());
-    check("toggle: hybrid from source edit -> hybrid active", window.NB.hybrid.isActive());
-    check("toggle: hybrid button .active after cross-mode enter", hb.classList.contains("active"));
-    click("edit-toggle");
+    check("toggle: default hybrid from preview enters hybrid", window.NB.hybrid.isActive());
+    await window.NB.viewer.toggleEditMode("source-plain");
     await tick(20);
     check("toggle: source edit from hybrid -> hybrid inactive", !window.NB.hybrid.isActive());
     check("toggle: source edit from hybrid -> CM6 host shown", !cmIsHidden());
-    window.NB.viewer.closeEdit();
+    await window.NB.viewer.toggleEditMode("hybrid");
     await tick(20);
+    check("toggle: hybrid from source edit -> CM6 host hidden", cmIsHidden());
+    check("toggle: hybrid from source edit -> hybrid active", window.NB.hybrid.isActive());
+    check("toggle: edit button .editing after cross-mode enter", hb.classList.contains("editing"));
+    await window.NB.viewer.toggleEditMode("hybrid");
+    await tick(20);
+    check("toggle: second click on the active mode exits hybrid", !window.NB.hybrid.isActive());
+    check("toggle: exited to preview with CM6 hidden", cmIsHidden());
 
     // --- hybrid wikilink round-trip ---
     // A [[Target]] rendered as <a data-wikilink> must come back out of
@@ -17230,7 +17286,7 @@ function typeKey(target, text, key) {
     {
       await window.NB.tabs.open("notes/a.md");
       await tick(20);
-      click("edit-toggle");
+      await window.NB.viewer.enterEditMode("source-plain");
       await tick(20);
       check("chords: source mode is not hybrid", !window.NB.hybrid.isActive());
       const cmBefore = cmGetValue();
@@ -23767,13 +23823,28 @@ function typeKey(target, text, key) {
       window.NB.auth.canWrite = () => false;
       check("layout editor AC1: a viewer cannot open the window",
         ly().open() === false && !ly().isOpen() && ly().entryReason() === "");
-      window.NB.hybrid.updateButtonVisibility();
+      window.NB.viewer.refreshTopbar();
+      check("layout editor AC1: canWrite false hides the top-bar edit button",
+        $("edit-toggle").hidden === true);
+      check("layout editor AC1: a viewer cannot enter a mode through the viewer",
+        await window.NB.viewer.enterEditMode("hybrid") === false &&
+        await window.NB.viewer.toggleEditMode("hybrid") === false);
+      // The edit-bar button is gated at hybrid entry/exit.
+      await window.NB.hybrid.exit(false);
+      await tick(20);
+      await window.NB.hybrid.enter();
+      await tick(20);
       check("layout editor AC1: canWrite false hides the edit-bar button",
         btn.hidden === true);
+      await window.NB.hybrid.exit(false);
+      await tick(20);
       window.NB.auth.canWrite = realCanWrite;
-      window.NB.hybrid.updateButtonVisibility();
+      await window.NB.hybrid.enter();
+      await tick(20);
+      window.NB.viewer.refreshTopbar();
       check("layout editor AC1: canWrite restored shows the button again",
-        btn.hidden === false && ly().entryReason() === "");
+        btn.hidden === false && ly().entryReason() === "" &&
+        $("edit-toggle").hidden === false);
 
       // Dialog containment spy.
       const realDialogOpen = window.NB.dialog.open;
@@ -31405,7 +31476,7 @@ function typeKey(target, text, key) {
   check("close last tab -> editor hidden", cmIsHidden());
   check("close last tab -> edit button loses .editing class", !$("edit-toggle").classList.contains("editing"));
   check("close last tab -> edit bar hidden", $("edit-bar").hidden);
-  check("close last tab -> WYSIWYG toggle hidden (empty state)", $("hybrid-toggle").hidden);
+  check("close last tab -> edit toggle hidden (empty state)", $("edit-toggle").hidden);
   check("close last tab -> no active", window.NB.tabs.getActive() === null && !activeTabPath());
 
   // A saved special tab whose module no longer registers (the retired
@@ -33703,21 +33774,23 @@ function typeKey(target, text, key) {
   await tick(10);
 
   console.log("== shortcuts ==");
-  // The non-vim app keymap (Settings -> Shortcuts). Defaults:
-  // Mod+S save, / openSearch, Mod+Shift+E toggleEdit, Mod+E toggleHybrid,
-  // Alt+H/L tabPrev/Next, Mod+Shift+T toggleTopbar, Mod+Shift+B
-  // toggleTabbar, Mod+comma openSettings.
-  // Active when VIM mode is off and no modal is up.
+  // The app keymap (Settings -> Shortcuts). 11 actions (edit-modes.md §6.3):
+  // save, openSearch, tabPrev, tabNext, toggleEdit (source-vim),
+  // toggleSourcePlain (unbound), toggleHybrid, windowCycle, toggleTopbar,
+  // toggleTabbar, openSettings.
   const sc = window.NB.shortcuts;
   const shortcutsList = $("settings-shortcuts-list");
   check("shortcuts: NB.shortcuts module loaded", !!sc);
-  check("shortcuts: 10 default actions",
-    sc.getActionOrder().length === 10 &&
+  check("shortcuts: 11 default actions in dispatch order",
+    sc.getActionOrder().length === 11 &&
+    sc.getActionOrder().join(",") ===
+      "save,openSearch,tabPrev,tabNext,toggleEdit,toggleSourcePlain,toggleHybrid,windowCycle,toggleTopbar,toggleTabbar,openSettings" &&
     sc.getDefaults().save === "Mod+S" &&
     sc.getDefaults().openSearch === "/" &&
     sc.getDefaults().tabPrev === "Alt+H" &&
     sc.getDefaults().tabNext === "Alt+L" &&
     sc.getDefaults().toggleEdit === "Mod+Shift+E" &&
+    sc.getDefaults().toggleSourcePlain === "" &&
     sc.getDefaults().toggleHybrid === "Mod+E" &&
     sc.getDefaults().windowCycle === "Mod+W" &&
     sc.getDefaults().toggleTopbar === "Mod+Shift+T" &&
@@ -33727,8 +33800,14 @@ function typeKey(target, text, key) {
   const labels = sc.getActionLabels();
   check("shortcuts: labels exist for all actions",
     labels.save && labels.openSearch && labels.tabPrev && labels.tabNext &&
-    labels.toggleEdit && labels.toggleHybrid && labels.windowCycle &&
-    labels.toggleTopbar && labels.toggleTabbar && labels.openSettings);
+    labels.toggleEdit && labels.toggleSourcePlain && labels.toggleHybrid &&
+    labels.windowCycle && labels.toggleTopbar && labels.toggleTabbar &&
+    labels.openSettings);
+  check("shortcuts: edit-mode labels renamed",
+    labels.toggleEdit === "Toggle source (Vim) mode" &&
+    labels.toggleSourcePlain === "Toggle source (plain) mode" &&
+    labels.toggleHybrid === "Toggle hybrid (WYSIWYG) mode",
+    JSON.stringify([labels.toggleEdit, labels.toggleSourcePlain, labels.toggleHybrid]));
 
   // Open the Shortcuts tab and verify the rendered rows.
   window.NB.settings.open();
@@ -33737,13 +33816,14 @@ function typeKey(target, text, key) {
   navBtns.find(b => b.dataset.tab === "shortcuts").click();
   await tick(20);
   let scRows = shortcutsList.querySelectorAll(".shortcut-row");
-  check("shortcuts: 10 rows rendered", scRows.length === 10, "got " + scRows.length);
+  check("shortcuts: 11 rows rendered", scRows.length === 11, "got " + scRows.length);
   const expFmt = {
     save: "Ctrl+S",
     openSearch: "/",
     tabPrev: "Alt+H",
     tabNext: "Alt+L",
     toggleEdit: "Ctrl+Shift+E",
+    toggleSourcePlain: "—",
     toggleHybrid: "Ctrl+E",
     windowCycle: "Ctrl+W",
     toggleTopbar: "Ctrl+Shift+T",
@@ -34011,28 +34091,22 @@ function typeKey(target, text, key) {
   window.NB.settings.close();
   await tick(10);
 
-  // --- VIM mode disables the non-vim shortcuts ---
-  // With vim on, the shell keymap (vimnav) owns the keyboard and
-  // the shortcuts module yields. The VIM keymap itself is NOT
-  // configurable here -- that's the whole point of the "VIM mode"
-  // separate toggle.
-  window.NB.app.setVimMode(true);
-  await tick(20);
-  // Sanity: vim mode is on.
-  check("shortcuts: vim mode on precondition: NB.vimnav.isEnabled()",
-    window.NB.vimnav && window.NB.vimnav.isEnabled() === true,
-    "isEnabled=" + (window.NB.vimnav && window.NB.vimnav.isEnabled()));
-  // Cross-module regression: Ctrl+/ with vim on should disable vim
-  // WITHOUT also triggering the non-vim openSearch. To exercise
-  // the double-fire path, rebind openSearch to Ctrl+/ first -- then
-  // without the stopImmediatePropagation fix, the shortcuts module
-  // would observe the now-off vim flag and fire its (rebound) Ctrl+/
-  // binding, opening search as a side effect of disabling vim.
-  // The shell keymap (and its Ctrl+/ escape hatch) is live only
-  // while editing, so enter edit mode first.
+  // --- Source (Vim) mode + Ctrl+/ switches to source-plain ---
+  // The shell keymap (vimnav) is enabled only while a source-vim session
+  // is active. Ctrl+/ switches that session in place to source-plain and
+  // must NOT also trigger the app's own openSearch binding (rebound to
+  // Ctrl+/ here to prove stopImmediatePropagation still prevents the
+  // double-fire).
+  if (!window.NB.tabs.getActive()) { await window.NB.tabs.open("notes/a.md"); await tick(20); }
   sc.setBinding("openSearch", "Ctrl+/");
   await tick(10);
-  if (cmIsHidden()) { click("edit-toggle"); await tick(20); }
+  await window.NB.viewer.enterEditMode("source-vim");
+  await tick(20);
+  check("shortcuts: source-vim precondition: vimnav enabled",
+    window.NB.vimnav && window.NB.vimnav.isEnabled() === true &&
+    window.NB.viewer.getEditMode() === "source-vim",
+    "isEnabled=" + (window.NB.vimnav && window.NB.vimnav.isEnabled()) +
+    " mode=" + window.NB.viewer.getEditMode());
   if (window.document.activeElement && window.document.activeElement !== window.document.body) {
     window.document.activeElement.blur();
   }
@@ -34040,19 +34114,25 @@ function typeKey(target, text, key) {
     key: "/", code: "Slash", ctrlKey: true, bubbles: true, cancelable: true,
   }));
   await tick(20);
-  check("shortcuts: vim on + Ctrl+/ -> vim disables AND search does NOT open",
+  check("shortcuts: source-vim + Ctrl+/ switches to source-plain in place",
+    window.NB.viewer.getEditMode() === "source-plain",
+    "mode=" + window.NB.viewer.getEditMode());
+  check("shortcuts: source-vim + Ctrl+/ disables vimnav AND search does NOT open",
     !window.NB.vimnav.isEnabled() &&
     window.document.activeElement !== spSearchInput(),
     "vimEnabled=" + window.NB.vimnav.isEnabled() +
     " active=" + (window.document.activeElement && window.document.activeElement.className));
-  // Restore for the next block (the big vim mode test that runs
-  // later in the suite enables vim via the settings toggle and
-  // expects the default off state at boot of that block).
+  // Clean up: leave edit mode and restore the binding.
   sc.resetBinding("openSearch");
   await tick(10);
-  if (!cmIsHidden()) { click("edit-toggle"); await tick(20); }
-  window.NB.app.setVimMode(false);
-  await tick(20);
+  if (!cmIsHidden()) {
+    window.confirm = () => true;
+    await window.NB.viewer.exitEditMode();
+    await tick(20);
+  }
+  check("shortcuts: Ctrl+/ cleanup returns to preview",
+    window.NB.viewer.getEditMode() === null && cmIsHidden(),
+    "mode=" + window.NB.viewer.getEditMode());
 
   // --- the app CLAIMS its configured chords (preventDefault) ---
   // Even when the handler doesn't fire (vim on, modal open), the
@@ -34087,24 +34167,24 @@ function typeKey(target, text, key) {
     check("shortcuts: claim -> Ctrl+, is preventDefaulted (regression)",
       e.defaultPrevented === true);
   }
-  // 3) With vim ON, a configured chord is STILL preventDefaulted
-  // (the handler doesn't fire, but the chord is claimed so the
-  // browser doesn't act on it).
-  window.NB.app.setVimMode(true);
+  // 3) With source-vim active, a configured chord is STILL preventDefaulted
+  // (shortcuts claims its chords in every edit mode; vimnav ignores them).
+  if (!window.NB.tabs.getActive()) { await window.NB.tabs.open("notes/a.md"); await tick(20); }
+  await window.NB.viewer.enterEditMode("source-vim");
   await tick(20);
   if (window.document.activeElement && window.document.activeElement !== window.document.body) {
     window.document.activeElement.blur();
   }
   {
     // Rebind openSettings to Ctrl+L (a chord the browser uses for
-    // "focus address bar"). The app claims it regardless of vim.
+    // "focus address bar"). The app claims it in source-vim too.
     sc.setBinding("openSettings", "Ctrl+L");
     await tick(10);
     const e = new window.KeyboardEvent("keydown", {
       key: "l", code: "KeyL", ctrlKey: true, bubbles: true, cancelable: true,
     });
     window.document.dispatchEvent(e);
-    check("shortcuts: claim -> Ctrl+L preventDefaulted even with vim on (browser wouldn't focus address bar)",
+    check("shortcuts: claim -> Ctrl+L preventDefaulted even in source-vim (browser wouldn't focus address bar)",
       e.defaultPrevented === true);
     // Restore.
     sc.resetBinding("openSettings");
@@ -34113,8 +34193,11 @@ function typeKey(target, text, key) {
   // 4) Modal open -> configured chord is still preventDefaulted
   // (the handler doesn't fire because the modal owns the keys,
   // but the app still claims the chord).
-  window.NB.app.setVimMode(false);
-  await tick(20);
+  if (!cmIsHidden()) {
+    window.confirm = () => true;
+    await window.NB.viewer.exitEditMode();
+    await tick(20);
+  }
   window.NB.settings.open();
   await tick(20);
   {
@@ -34162,6 +34245,116 @@ function typeKey(target, text, key) {
     window.document.dispatchEvent(e);
     check("shortcuts: claim -> unclaimed chord (Ctrl+L with no binding) NOT preventDefaulted",
       e.defaultPrevented === false);
+  }
+
+  console.log("== shortcuts: edit modes (AC6) ==");
+  {
+    const mode = () => window.NB.viewer.getEditMode();
+    const fire = (key, code, mods) => {
+      if (window.document.activeElement && window.document.activeElement !== window.document.body) {
+        window.document.activeElement.blur();
+      }
+      window.document.dispatchEvent(new window.KeyboardEvent("keydown",
+        Object.assign({ key, code, bubbles: true, cancelable: true }, mods || {})));
+    };
+    // Isolate on a fresh clean note.
+    window.NB.settings.close();
+    if (mode()) {
+      window.confirm = () => true;
+      await window.NB.viewer.exitEditMode();
+      await tick(15);
+    }
+    const tmpModePath = "notes/edit-modes.md";
+    FILES[tmpModePath] = "# Modes\n\nbody\n";
+    await window.NB.tabs.open(tmpModePath);
+    await tick(30);
+    if (window.NB.tabs.getActive() !== tmpModePath) {
+      await window.NB.tabs.activate(tmpModePath);
+      await tick(20);
+    }
+    const leave = async () => {
+      if (mode()) {
+        window.confirm = () => true;
+        await window.NB.viewer.exitEditMode();
+        await tick(15);
+      }
+    };
+    const enter = async (m) => {
+      await leave();
+      if (m) { await window.NB.viewer.enterEditMode(m); await tick(15); }
+    };
+
+    // --- Settings row for toggleSourcePlain: change + reset to em dash ---
+    window.NB.settings.open();
+    await tick(20);
+    Array.from(window.document.querySelectorAll(".settings-nav-item"))
+      .find((b) => b.dataset.tab === "shortcuts").click();
+    await tick(20);
+    let plainRow = shortcutsList.querySelector('.shortcut-row[data-action="toggleSourcePlain"]');
+    check("shortcuts AC6: toggleSourcePlain row rendered with an em dash",
+      !!plainRow && plainRow.querySelector(".shortcut-binding").textContent === "—" &&
+      plainRow.querySelector(".shortcut-reset").hidden,
+      plainRow ? plainRow.querySelector(".shortcut-binding").textContent : "missing");
+    plainRow.querySelector(".shortcut-change").click();
+    await tick(10);
+    fire("p", "KeyP", { ctrlKey: true, shiftKey: true });
+    await tick(20);
+    check("shortcuts AC6: binding plain captures and stores Mod+Shift+P",
+      sc.getBinding("toggleSourcePlain") === "Mod+Shift+P",
+      sc.getBinding("toggleSourcePlain"));
+    plainRow = shortcutsList.querySelector('.shortcut-row[data-action="toggleSourcePlain"]');
+    check("shortcuts AC6: changed plain row shows Ctrl+Shift+P and Reset",
+      plainRow.querySelector(".shortcut-binding").textContent === "Ctrl+Shift+P" &&
+      !plainRow.querySelector(".shortcut-reset").hidden,
+      plainRow.querySelector(".shortcut-binding").textContent);
+    plainRow.querySelector(".shortcut-reset").click();
+    await tick(20);
+    plainRow = shortcutsList.querySelector('.shortcut-row[data-action="toggleSourcePlain"]');
+    check("shortcuts AC6: Reset restores plain to an em dash",
+      sc.getBinding("toggleSourcePlain") === "" &&
+      plainRow.querySelector(".shortcut-binding").textContent === "—" &&
+      plainRow.querySelector(".shortcut-reset").hidden,
+      plainRow.querySelector(".shortcut-binding").textContent);
+    window.NB.settings.close();
+    await tick(10);
+
+    // Unbound plain chord does nothing.
+    await enter("hybrid");
+    fire("p", "KeyP", { ctrlKey: true, shiftKey: true });
+    await tick(20);
+    check("shortcuts AC6: unbound toggleSourcePlain does nothing",
+      mode() === "hybrid", "mode=" + mode());
+
+    // Bind it again for the dispatch matrix.
+    sc.setBinding("toggleSourcePlain", "Mod+Shift+P");
+    await tick(10);
+    const chords = {
+      toggleEdit: ["E", "KeyE", { ctrlKey: true, shiftKey: true }],
+      toggleHybrid: ["e", "KeyE", { ctrlKey: true }],
+      toggleSourcePlain: ["p", "KeyP", { ctrlKey: true, shiftKey: true }],
+    };
+    const targets = {
+      toggleEdit: "source-vim",
+      toggleHybrid: "hybrid",
+      toggleSourcePlain: "source-plain",
+    };
+    for (const from of [null, "hybrid", "source-vim", "source-plain"]) {
+      for (const action of Object.keys(chords)) {
+        await enter(from);
+        fire.apply(null, chords[action]);
+        await tick(30);
+        const want = (from === targets[action]) ? null : targets[action];
+        check("shortcuts AC6: " + action + " from " + (from || "preview") +
+          " -> " + (want || "preview"),
+          mode() === want, "got=" + mode());
+      }
+    }
+    await leave();
+    sc.resetBinding("toggleSourcePlain");
+    await tick(10);
+    await window.NB.tabs.close(tmpModePath, { force: true });
+    await tick(20);
+    delete FILES[tmpModePath];
   }
 
   console.log("== settings modal ==");
@@ -38161,9 +38354,14 @@ function typeKey(target, text, key) {
         top === 100, "top=" + top + " target=900");
       // User input stands the loop down too (§5.4 rule 1). The listener
       // keys off the event type, so a plain Event of that type is enough.
-      top = 0;
+      // Same-tab activate is a no-op now (AC14); switch away and back to
+      // start a fresh restore for notes/a.md. Report the stored offset as
+      // the current one so the switch does not overwrite it with 0.
+      top = 900;
       maxTop = 100;                    // still short: the target is unreachable
-      await V.activate("notes/a.md");
+      await T.open("notes/b.md");
+      await frames(1);
+      await T.open("notes/a.md");
       await frames(2);
       check("readpos: a fresh restore is pending again (precondition)",
         top === 100, "top=" + top);
@@ -38434,18 +38632,13 @@ function typeKey(target, text, key) {
   }
 
   console.log("== vim mode ==");
-  // The shell-level VIM keymap (`static/js/vimnav.js`) is opt-in via
-  // Settings → "VIM mode" (off by default). When enabled, the
-  // three layout panels — sidebar / editor / outline — act as VIM
-  // "windows" that you cycle through with Ctrl+W and navigate with
-  // HJKL. Pressing `i` (or `e`) in the editor window enters edit
-  // mode (focuses CodeMirror); Esc exits. The keymap yields when an
-  // input has focus, when a modal is up, or when CodeMirror has
-  // focus (only Esc is intercepted then).
-  //
-  // Activation toggle lives in the Settings modal. The keymap listener
-  // is attached on module load and gated by `enabled`, so tests need
-  // only flip the cfg (NB.app.setVimMode) and watch NB.vimnav.
+  // Vim is session state owned by the Source (Vim) edit mode
+  // (edit-modes.md §2.3): entering source-vim enables both the shell
+  // keymap (vimnav) and the editor's CM6 vim keymap; leaving it, or
+  // switching to source-plain, disables both. The three layout panels —
+  // sidebar / editor / outline — act as VIM "windows" cycled with Ctrl+W.
+  // The keymap yields when an input has focus, when a modal is up, or
+  // when CodeMirror has focus (only Esc is intercepted then).
   const pressKey = (key, opts = {}) => {
     // Derive a sensible e.code when the test didn't supply one. In
     // real browsers, "Alt+H" on macOS sets e.code to "KeyH" regardless
@@ -38473,12 +38666,24 @@ function typeKey(target, text, key) {
   // keys then). Enter edit mode and drop CM focus so the shell keymap
   // is live for the navigation tests below.
   const enterEditShell = async () => {
-    if (cmIsHidden()) { pressKey("e", { ctrlKey: true, shiftKey: true }); await tick(20); }
+    if (window.NB.viewer.getEditMode() !== "source-vim") {
+      if (window.NB.viewer.getEditMode()) {
+        window.confirm = () => true;
+        await window.NB.viewer.exitEditMode();
+        await tick(15);
+      }
+      await window.NB.viewer.enterEditMode("source-vim");
+      await tick(20);
+    }
     blurActive();
     await tick(10);
   };
   const exitEditShell = async () => {
-    if (!cmIsHidden()) { pressKey("e", { ctrlKey: true, shiftKey: true }); await tick(20); }
+    if (window.NB.viewer.getEditMode()) {
+      window.confirm = () => true;
+      await window.NB.viewer.exitEditMode();
+      await tick(20);
+    }
   };
 
   // Boot state: VIM is off by default.
@@ -38493,31 +38698,22 @@ function typeKey(target, text, key) {
   check("vim: when off, j is a no-op (no sidebar nav)",
     window.NB.sidebar.getVimCursor && window.NB.sidebar.getVimCursor() === beforeJ);
 
-  // Enable via settings. The toggle is live: clicking it writes
-  // vimMode=true to cfg + calls NB.vimnav.setEnabled (shell keymap) +
-  // NB.cmEditor.setVimMode (editor vim keymap) + persists to
-  // /api/config. No Apply/Save.
-  window.NB.settings.open();
-  await tick(20);
-  const vimToggle = $("settings-vim-toggle");
-  check("vim: settings toggle is in the General section", !!vimToggle);
-  check("vim: toggle starts unchecked", vimToggle.checked === false);
-  vimToggle.checked = true;
-  vimToggle.dispatchEvent(new window.Event("change", { bubbles: true }));
-  await tick(20);
-  check("vim: enabling toggle -> vimnav.isEnabled()", window.NB.vimnav.isEnabled() === true);
-  check("vim: enabling toggle -> body has .vim-enabled class",
+  // Entering Source (Vim) via its chord enables both Vim layers
+  // (vimnav + CM6 vim) and makes the three layout panels VIM windows.
+  // The old Settings VIM-mode checkbox is gone (edit-modes.md §6.2).
+  check("vim: Settings has no VIM mode toggle",
+    !$("settings-vim-toggle") && !!$("settings-default-edit-mode"));
+  pressKey("e", { ctrlKey: true, shiftKey: true });
+  await tick(30);
+  check("vim: Ctrl+Shift+E enters source-vim", !cmIsHidden() &&
+    window.NB.viewer.getEditMode() === "source-vim",
+    "mode=" + window.NB.viewer.getEditMode());
+  check("vim: entering source-vim -> vimnav.isEnabled()", window.NB.vimnav.isEnabled() === true);
+  check("vim: entering source-vim -> body has .vim-enabled class",
     window.document.body.classList.contains("vim-enabled"));
-  await tick(400);  // wait for debounced config POST
-  const vimPosts = fetchLog.filter(l => l.startsWith("POST /api/config"));
-  const lastVimPost = vimPosts[vimPosts.length - 1] || "";
-  check("vim: enabling -> config POST has vimMode:true",
-    /"vimMode":true/.test(lastVimPost), lastVimPost);
-  // Close the settings modal -- the keymap yields when it's open.
-  window.NB.settings.close();
-  await tick(10);
-  check("vim: settings closed -> overlay hidden",
-    $("settings-overlay").hidden === true);
+  check("vim: entering source-vim hides the edit bar", $("edit-bar").hidden);
+  check("vim: entering source-vim enables CM vim",
+    !!window.NB.cmEditor.view() && !!window.CM6.getCM(window.NB.cmEditor.view()));
 
   // --- autosave toggle (Settings -> General) --------------------------
   // Autosave (hybrid/WYSIWYG only) is on by default. The checkbox is
@@ -38616,8 +38812,8 @@ function typeKey(target, text, key) {
   window.NB.settings.close();
   await tick(10);
 
-  // Once enabled, the three layout panels are tagged .vim-window and
-  // have data-vim-window. Exactly one has .vim-active.
+  // While source-vim is active, the three layout panels are tagged
+  // .vim-window and have data-vim-window. Exactly one has .vim-active.
   const vimWindows = window.document.querySelectorAll(".vim-window");
   check("vim: 3 windows tagged", vimWindows.length === 3, "got " + vimWindows.length);
   const activeWin = () => window.document.querySelector(".vim-window.vim-active");
@@ -38681,31 +38877,43 @@ function typeKey(target, text, key) {
     activeWin() && activeWin().dataset.vimWindow === "sidebar",
     activeWin() && activeWin().dataset.vimWindow);
 
-  // Editor window: Ctrl+Shift+E toggles edit mode (focuses CodeMirror).
-  // Esc is VIM's insert->normal mode key and is owned by the
-  // CodeMirror vim keymap while the editor has focus -- it does NOT
-  // exit edit mode. (i / e used to enter edit mode; now reserved
-  // for VIM.)
-  // First go back to editor. Drop out of edit mode (the sidebar
-  // test above entered it) so this section starts in preview.
-  await exitEditShell();
+  // Still in source-vim: clicking a vim window gives it focus.
   $("editor-pane").dispatchEvent(new window.MouseEvent("mousedown", { bubbles: true }));
   await tick(10);
   check("vim: click editor-pane -> active = editor",
     activeWin() && activeWin().dataset.vimWindow === "editor",
     activeWin() && activeWin().dataset.vimWindow);
-  // We're NOT in edit mode yet -> cm-host should be hidden.
-  check("vim: editor not in edit mode initially", cmIsHidden());
-  // 'i' alone should NOT enter edit mode (it's a VIM insert-mode key,
-  // owned by CodeMirror when the editor is focused -- but in preview
-  // mode it should be a no-op for the shell).
+  check("vim: editor is in source-vim edit mode", !cmIsHidden());
+  // 'i' is reserved for CM6 vim; at the shell level it does not exit
+  // edit mode.
   pressKey("i");
   await tick(20);
-  check("vim: 'i' in preview does NOT enter edit mode (VIM key reserved)", cmIsHidden());
-  // Ctrl+Shift+E enters edit mode.
+  check("vim: 'i' keeps source-vim edit mode open (VIM key reserved)", !cmIsHidden());
+  // Exiting source-vim via Ctrl+Shift+E disables both Vim layers and
+  // removes the window tags (AC10).
   pressKey("e", { ctrlKey: true, shiftKey: true });
   await tick(20);
-  check("vim: Ctrl+Shift+E enters edit mode (cm-host shown)", !cmIsHidden());
+  check("vim: Ctrl+Shift+E exits source-vim", cmIsHidden());
+  check("vim: exit disables vimnav and clears .vim-enabled",
+    !window.NB.vimnav.isEnabled() &&
+    !window.document.body.classList.contains("vim-enabled"));
+  check("vim: exit removes the vim-window tags",
+    window.document.querySelectorAll(".vim-window").length === 0);
+  // Re-entering via Ctrl+Shift+E restores Source (Vim) + both Vim layers.
+  pressKey("e", { ctrlKey: true, shiftKey: true });
+  await tick(20);
+  check("vim: Ctrl+Shift+E re-enters source-vim", !cmIsHidden() &&
+    window.NB.viewer.getEditMode() === "source-vim");
+  check("vim: re-entry restores vimnav + .vim-enabled",
+    window.NB.vimnav.isEnabled() &&
+    window.document.body.classList.contains("vim-enabled"));
+  check("vim: re-entry tags the three vim windows",
+    window.document.querySelectorAll(".vim-window").length === 3);
+  // Give the shell an editor-window target for the Esc tests below.
+  if (activeWin() && activeWin().dataset.vimWindow !== "editor") {
+    $("editor-pane").dispatchEvent(new window.MouseEvent("mousedown", { bubbles: true }));
+    await tick(10);
+  }
   // While CM has focus, Esc is VIM's mode switch (insert -> normal),
   // NOT an exit-edit-mode signal. Press Esc and confirm we're still
   // in edit mode (cm-host still shown).
@@ -38811,14 +39019,18 @@ function typeKey(target, text, key) {
     window.NB.cmEditor.hasFocus(),
     "hasFocus=" + window.NB.cmEditor.hasFocus() +
     " activeElement=" + (window.document.activeElement && window.document.activeElement.tagName));
-  // Ctrl+Shift+E exits edit mode (toggle).
+  // Ctrl+Shift+E exits edit mode (toggle) and Vim off.
   pressKey("e", { ctrlKey: true, shiftKey: true });
   await tick(20);
   check("vim: Ctrl+Shift+E exits edit mode (toggle from edit)", cmIsHidden());
+  check("vim: exit turns Vim off", !window.NB.vimnav.isEnabled() &&
+    !window.document.body.classList.contains("vim-enabled"));
   // And back in.
   pressKey("e", { ctrlKey: true, shiftKey: true });
   await tick(20);
   check("vim: Ctrl+Shift+E re-enters edit mode (toggle)", !cmIsHidden());
+  check("vim: re-entry turns Vim back on", window.NB.vimnav.isEnabled() &&
+    window.NB.viewer.getEditMode() === "source-vim");
 
   // --- editor wrap (TODO: "vim mode should impl with wrap") ---
   // Long lines wrap instead of overflowing horizontally
@@ -38826,23 +39038,28 @@ function typeKey(target, text, key) {
   check("vim: editor wraps long lines (lineWrapping on)",
     !!window.NB.cmEditor.view() && window.NB.cmEditor.view().lineWrapping === true);
 
-  // --- VIM mode gates the editor vim too (TODO: "VIM mode" toggle
-  // should enable/disable vim mode completely) ---
+  // --- Source (plain) gates the editor vim too (AC4/AC10) ---
   // CM6.getCM(view) returns the CM5 adapter only when the vim plugin
-  // is active. We're in edit mode with vim on (enabled via the
-  // settings toggle above).
+  // is active. We're in source-vim, so it is on; switching in place to
+  // source-plain removes it and shows the edit bar; switching back
+  // restores it.
   const cmVimActive = () => {
     const v = window.NB.cmEditor.view();
     return !!(v && window.CM6.getCM(v));
   };
-  check("vim: VIM mode on -> CM vim plugin active", cmVimActive());
-  window.NB.app.setVimMode(false);
+  check("vim: source-vim -> CM vim plugin active", cmVimActive());
+  window.NB.viewer.switchSourceVariant("source-plain");
   await tick(20);
-  check("vim: setVimMode(false) -> CM vim plugin removed (vim fully off)",
-    !cmVimActive());
-  window.NB.app.setVimMode(true);
+  check("vim: switch to source-plain -> CM vim plugin removed", !cmVimActive());
+  check("vim: source-plain disables vimnav + clears .vim-enabled",
+    !window.NB.vimnav.isEnabled() &&
+    !window.document.body.classList.contains("vim-enabled"));
+  check("vim: source-plain shows the edit bar", !$("edit-bar").hidden);
+  window.NB.viewer.switchSourceVariant("source-vim");
   await tick(20);
-  check("vim: setVimMode(true) -> CM vim plugin restored", cmVimActive());
+  check("vim: switch back to source-vim -> CM vim plugin restored", cmVimActive());
+  check("vim: source-vim hides the edit bar and enables vimnav",
+    $("edit-bar").hidden && window.NB.vimnav.isEnabled());
 
   // --- visual-line cursor (TODO: "shift+v shouldn't move the cursor
   // to the last word") ---
@@ -39170,17 +39387,24 @@ function typeKey(target, text, key) {
   await tick(10);
   check("vim: Esc closes :help", helpEl && helpEl.hidden === true);
 
-  // Ctrl+/ is the escape hatch: it disables VIM mode entirely.
+  // Ctrl+/ switches the session in place to Source (plain) (E2).
   check("vim: Ctrl+/ pre-state: vimnav enabled", window.NB.vimnav.isEnabled() === true);
   pressKey("/", { ctrlKey: true });
   await tick(20);
+  check("vim: Ctrl+/ switches the mode to source-plain in place",
+    window.NB.viewer.getEditMode() === "source-plain" && !cmIsHidden(),
+    "mode=" + window.NB.viewer.getEditMode());
   check("vim: Ctrl+/ disables vimnav", window.NB.vimnav.isEnabled() === false);
   check("vim: Ctrl+/ removes .vim-enabled class",
     !window.document.body.classList.contains("vim-enabled"));
-  // Re-enable for the rest of the block.
-  window.NB.vimnav.setEnabled(true);
+  check("vim: Ctrl+/ reveals the source edit bar", !$("edit-bar").hidden);
+  // Re-enter source-vim in place; re-entry restores Vim (AC10).
+  window.NB.viewer.switchSourceVariant("source-vim");
   await tick(10);
-  check("vim: re-enabled via API", window.NB.vimnav.isEnabled() === true);
+  check("vim: re-entry to source-vim restores vimnav", window.NB.vimnav.isEnabled() === true &&
+    window.NB.viewer.getEditMode() === "source-vim");
+  check("vim: re-entry restores .vim-enabled class",
+    window.document.body.classList.contains("vim-enabled"));
 
   // Keymap yields when an input has focus: focus the search box, then
   // j should NOT move the sidebar cursor. (Otherwise typing 'j' in
@@ -39208,28 +39432,28 @@ function typeKey(target, text, key) {
   await tick(20);
   check("vim: Ctrl+S in editor -> no exception (save is called)", true);
 
-  // Editbar still works through the bridge. Enter edit mode by clicking
-  // the Edit button (not via VIM) and run bold on a selection. Drop
-  // out of edit mode first (the outline section left us in it).
+  // Editbar still works through the bridge. Source (plain) shows the edit
+  // bar and uses the plain CM6 keymap (no Vim); run bold on a selection.
   await exitEditShell();
   blurActive();
-  click("edit-toggle");
+  await window.NB.viewer.enterEditMode("source-plain");
   await tick(20);
+  check("vim: source-plain editbar test precondition",
+    window.NB.viewer.getEditMode() === "source-plain" &&
+    !cmIsHidden() && !$("edit-bar").hidden);
   cmSetValue("plain"); cmSetSel(0, 5);
   window.document.querySelector('#edit-bar .eb[data-act="bold"]')
     .dispatchEvent(new window.Event("click", { bubbles: true }));
   await tick(10);
   check("vim: editbar.bold() still works after vim-mode port", cmGetValue() === "**plain**",
     "got: " + cmGetValue());
-  // Esc inside CM is VIM's insert->normal mode key and does NOT
-  // exit edit mode. Press Esc and confirm we stay in edit mode.
   pressKey("Escape");
   await tick(20);
-  check("vim: Esc inside CM does NOT exit edit mode (VIM key)", !cmIsHidden());
-  // Ctrl+Shift+E exits edit mode.
-  pressKey("e", { ctrlKey: true, shiftKey: true });
+  check("vim: Esc in source-plain does NOT exit edit mode", !cmIsHidden());
+  window.confirm = () => true;
+  await window.NB.viewer.exitEditMode();
   await tick(20);
-  check("vim: Ctrl+Shift+E exits edit mode (after editbar test)", cmIsHidden());
+  check("vim: leaving source-plain exits edit mode", cmIsHidden());
 
   // T opens the search box (focuses the search input). The shell
   // keymap is live only while editing, so enter edit mode first.
@@ -39289,6 +39513,7 @@ function typeKey(target, text, key) {
   // The check: dispatching Ctrl+V (or Cmd+V) must NOT call preventDefault
   // on the event (defaultPrevented === false), and the active tab must
   // not change.
+  await enterEditShell();
   blurActive();
   const beforePaste = window.NB.tabs.getActive();
   const ev = new window.KeyboardEvent("keydown", {
@@ -39481,10 +39706,9 @@ function typeKey(target, text, key) {
       dirty === true, "dirty=" + dirty);
   }
 
-  // Disable VIM and close the settings modal.
-  window.NB.vimnav.setEnabled(false);
-  await tick(10);
-  check("vim: setEnabled(false) -> .vim-enabled removed",
+  // :q! went through forceCloseEdit, which clears both Vim layers too.
+  check("vim: :q! exit disables vimnav and clears .vim-enabled",
+    !window.NB.vimnav.isEnabled() &&
     !window.document.body.classList.contains("vim-enabled"));
   window.NB.settings.close();
   await tick(10);
@@ -52482,15 +52706,24 @@ function typeKey(target, text, key) {
     await tick(40);
 
     // --- WYSIWYG editing on the phone -------------------------------
+    // The phone has no top-bar edit button; Edit note in the note menu is
+    // the hybrid-only entry (AC11), even with a source default saved.
+    await window.NB.app.setDefaultEditMode("source-vim");
+    await tick(20);
     await window.NB.tabs.open("notes/a.md");
     await tick(80);
     const vc = $("viewer-content");
-    check("mobile edit: a note shows the top-bar edit pencil",
-      !$("hybrid-toggle").hidden);
-    $("hybrid-toggle").dispatchEvent(new window.Event("click", { bubbles: true }));
+    check("mobile edit: the phone top bar hides the edit button via CSS",
+      /#topbar #edit-toggle\s*\{[^}]*display:\s*none;/.test(read("static/css/style.css")));
+    $("mobile-more").dispatchEvent(new window.Event("click", { bubbles: true }));
+    await tick(20);
+    const editNoteItem = Array.from($("nb-menu").querySelectorAll("button"))
+      .find((b) => b.textContent.trim() === "Edit note");
+    check("mobile edit: note menu offers Edit note", !!editNoteItem);
+    editNoteItem.dispatchEvent(new window.Event("click", { bubbles: true }));
     await tick(120);
-    check("mobile edit: the pencil enters WYSIWYG mode",
-      vc.getAttribute("contenteditable") === "true");
+    check("mobile edit: Edit note enters hybrid with a source default",
+      vc.getAttribute("contenteditable") === "true" && window.NB.hybrid.isActive());
     check("mobile edit: the edit layer marks the body",
       window.document.body.classList.contains("edit-open"));
     check("mobile edit: the formatting bar is shown",
@@ -52509,7 +52742,10 @@ function typeKey(target, text, key) {
       !window.document.body.classList.contains("edit-open"));
     check("mobile edit: back stays on the same note",
       window.NB.tabs.getActive() === "notes/a.md", window.NB.tabs.getActive());
-    check("mobile edit: the pencil is ready again", !$("hybrid-toggle").hidden);
+    check("mobile edit: the phone edit button stays CSS-hidden after back",
+      /#topbar #edit-toggle\s*\{[^}]*display:\s*none;/.test(read("static/css/style.css")));
+    window.NB.app.setDefaultEditMode("hybrid");
+    await tick(20);
 
     // Home with no active note: the same button opens the settings sheet.
     window.NB.tabs.clearAll();
@@ -53048,9 +53284,9 @@ function typeKey(target, text, key) {
       !!fakeOverlay && $("viewer-content").contains(fakeOverlay));
     window.NB.settings.close();
     window.NB.auth.hideModal();
-    const origToggle = window.NB.viewer.toggleEdit;
+    const origToggle = window.NB.viewer.toggleEditMode;
     let toggleCalls = 0;
-    window.NB.viewer.toggleEdit = function () { toggleCalls++; };
+    window.NB.viewer.toggleEditMode = function () { toggleCalls++; };
     try {
       window.document.dispatchEvent(new window.KeyboardEvent("keydown", {
         key: "E", code: "KeyE", ctrlKey: true, shiftKey: true,
@@ -53058,7 +53294,7 @@ function typeKey(target, text, key) {
       }));
       await tick(20);
     } finally {
-      window.NB.viewer.toggleEdit = origToggle;
+      window.NB.viewer.toggleEditMode = origToggle;
     }
     check("shell scoping: a note .settings-overlay does not trip the modal guard",
       toggleCalls === 1, "toggleCalls=" + toggleCalls);
@@ -58604,6 +58840,1111 @@ function typeKey(target, text, key) {
     await window.NB.sidebar.refresh();
   }
 
+  console.log("== edit modes: acceptance criteria AC1-AC14 ==");
+  {
+    const V = window.NB.viewer;
+    const T = window.NB.tabs;
+    const SC = window.NB.shortcuts;
+    const originalConfirm = window.confirm;
+    const originalAlert = window.alert;
+    const defaultWas = window.NB.app.getDefaultEditMode();
+    const modeOf = () => V.getEditMode();
+    const cmVimOn = () => {
+      const v = window.NB.cmEditor.view();
+      return !!(v && window.CM6.getCM(v));
+    };
+    const tmpA = "notes/ac-edit-a.md";
+    const tmpB = "notes/ac-edit-b.md";
+    const putNote = (p, content) => { FILES[p] = content; MTIMES[p] = 1; };
+    const openP = async (p, content) => {
+      if (content !== undefined) putNote(p, content);
+      await T.open(p);
+      await tick(30);
+      if (T.getActive() !== p) { await T.activate(p); await tick(20); }
+    };
+    const closeP = async (p) => {
+      if (T.isOpen(p)) { await T.close(p, { force: true }); await tick(20); }
+    };
+    const hardExit = async () => {
+      if (window.NB.hybrid && window.NB.hybrid.isActive && window.NB.hybrid.isActive()) {
+        await window.NB.hybrid.exit(false);
+        await tick(20);
+      } else if (modeOf()) {
+        window.confirm = () => true;
+        await V.exitEditMode();
+        await tick(25);
+      }
+      window.confirm = originalConfirm;
+    };
+    const setUiMode = async (m) => {
+      window.document.documentElement.dataset.uiMode = m;
+      window.NB.mobile.refreshMode();
+      await tick(50);
+    };
+    window.NB.settings.close();
+    window.NB.menu.close();
+    await hardExit();
+
+    // ---------------- AC1: one button, one glyph, visibility ----------
+    console.log("-- AC1 --");
+    {
+      const idxHtml = read("templates/index.html");
+      const css = read("static/css/style.css");
+      const jsFiles = ["viewer.js", "hybrid.js", "app.js", "tabs.js", "mobile.js",
+        "shortcuts.js", "settings.js", "cm-bridge.js", "vimnav.js", "editbar.js"];
+      check("AC1: index has one #edit-toggle and no #hybrid-toggle",
+        (idxHtml.match(/id="edit-toggle"/g) || []).length === 1 &&
+        idxHtml.indexOf("hybrid-toggle") === -1);
+      check("AC1: index edit button ships hidden with the pencil glyph",
+        /id="edit-toggle"[^>]*aria-pressed="false"[^>]*hidden[^>]*>.*#nb-icon-pencil/.test(idxHtml) &&
+        idxHtml.indexOf('id="edit-toggle"') >= 0 &&
+        /<button[^>]*id="edit-toggle"[^>]*>[\s\S]{0,160}#nb-icon-pencil/.test(idxHtml));
+      check("AC1: CSS has no #hybrid-toggle rules and keeps #edit-toggle.editing",
+        css.indexOf("hybrid-toggle") === -1 &&
+        /#topbar #edit-toggle\.editing/.test(css));
+      const jsHits = jsFiles.filter((f) => read("static/js/" + f).indexOf("hybrid-toggle") !== -1);
+      check("AC1: JS has no #hybrid-toggle reference", jsHits.length === 0, jsHits.join(","));
+      const viewerSrc = read("static/js/viewer.js");
+      check("AC1: the viewer never rewrites the edit button innerHTML",
+        !/editBtn\.innerHTML/.test(viewerSrc) && !/setEditModeLabel/.test(viewerSrc));
+      const hybridSrc = read("static/js/hybrid.js");
+      check("AC1: hybrid no longer references edit-toggle or .active button writes",
+        hybridSrc.indexOf("edit-toggle") === -1 &&
+        !/hybridBtn\.classList/.test(hybridSrc));
+      const editBtn = $("edit-toggle");
+      closeP(tmpA);
+      await openP(tmpA, "# AC1\n\nbody\n");
+      await hardExit();
+      for (const [mode, title, label, aria] of [
+        ["hybrid", "WYSIWYG edit mode (Ctrl/Cmd+E)", "WYSIWYG edit mode", "Control+E Meta+E"],
+        ["source-vim", "Edit Markdown source (Vim) (Ctrl/Cmd+Shift+E)",
+          "Edit Markdown source (Vim)", "Control+Shift+E Meta+Shift+E"],
+        ["source-plain", "Edit Markdown source (plain)",
+          "Edit Markdown source (plain)", null],
+      ]) {
+        window.NB.app.setDefaultEditMode(mode);
+        await tick(15);
+        const use = editBtn.querySelector("use");
+        const href = use && (use.getAttribute("href") || use.getAttribute("xlink:href"));
+        check("AC1: default " + mode + " -> visible pencil + title/aria",
+          editBtn.hidden === false && href === "#nb-icon-pencil" &&
+          editBtn.title === title &&
+          editBtn.getAttribute("aria-label") === label &&
+          editBtn.getAttribute("aria-pressed") === "false",
+          href + " | " + editBtn.title + " | " + editBtn.getAttribute("aria-label"));
+        if (aria === null) {
+          check("AC1: unbound plain default omits aria-keyshortcuts",
+            editBtn.getAttribute("aria-keyshortcuts") === null);
+        } else {
+          check("AC1: " + mode + " aria-keyshortcuts carries the default binding",
+            editBtn.getAttribute("aria-keyshortcuts") === aria,
+            String(editBtn.getAttribute("aria-keyshortcuts")));
+        }
+      }
+      // Active state keeps the pencil and shows the Exit label.
+      window.NB.app.setDefaultEditMode("hybrid");
+      await tick(10);
+      await V.enterEditMode("source-vim");
+      await tick(20);
+      const activeUse = editBtn.querySelector("use");
+      check("AC1: active button keeps the pencil with Exit label + .editing",
+        (activeUse && activeUse.getAttribute("href")) === "#nb-icon-pencil" &&
+        editBtn.title === "Exit edit mode" &&
+        editBtn.getAttribute("aria-label") === "Exit edit mode" &&
+        editBtn.getAttribute("aria-pressed") === "true" &&
+        editBtn.classList.contains("editing") &&
+        $("topbar").classList.contains("editing"));
+      await hardExit();
+      // Viewer role hides the button.
+      const realCanWrite = window.NB.auth.canWrite;
+      window.NB.auth.canWrite = () => false;
+      V.refreshTopbar();
+      check("AC1: viewer role hides the edit button", editBtn.hidden === true);
+      window.NB.auth.canWrite = realCanWrite;
+      V.refreshTopbar();
+      check("AC1: writer role shows the edit button again", editBtn.hidden === false);
+    }
+
+    // ---------------- AC2: default enters, second click exits ----------
+    console.log("-- AC2 --");
+    {
+      await openP(tmpA, "# AC2\n\nbody\n");
+      await hardExit();
+      for (const mode of ["hybrid", "source-vim", "source-plain"]) {
+        window.NB.app.setDefaultEditMode(mode);
+        await tick(15);
+        click("edit-toggle");
+        await tick(35);
+        check("AC2: default " + mode + " click enters " + mode,
+          modeOf() === mode, "mode=" + modeOf());
+        click("edit-toggle");
+        await tick(35);
+        check("AC2: second click exits " + mode, modeOf() === null,
+          "mode=" + modeOf());
+      }
+      // Any active mode exits even when it differs from the default.
+      window.NB.app.setDefaultEditMode("hybrid");
+      await tick(10);
+      await V.enterEditMode("source-vim");
+      await tick(20);
+      click("edit-toggle");
+      await tick(30);
+      check("AC2: click exits an active non-default mode (source-vim with hybrid default)",
+        modeOf() === null, "mode=" + modeOf());
+      window.NB.app.setDefaultEditMode("source-vim");
+      await tick(10);
+      await V.enterEditMode("source-plain");
+      await tick(20);
+      click("edit-toggle");
+      await tick(30);
+      check("AC2: click exits an active non-default mode (source-plain with source-vim default)",
+        modeOf() === null, "mode=" + modeOf());
+      window.NB.app.setDefaultEditMode("hybrid");
+      await tick(10);
+    }
+
+    // ---------------- AC3: getEditMode predicate + guards -------------
+    console.log("-- AC3 --");
+    {
+      await openP(tmpA, "# AC3\n\nbody\n");
+      await hardExit();
+      check("AC3: preview getEditMode is null", modeOf() === null);
+      for (const m of ["hybrid", "source-vim", "source-plain"]) {
+        await V.enterEditMode(m);
+        await tick(20);
+        check("AC3: getEditMode returns " + m, modeOf() === m, "mode=" + modeOf());
+        await hardExit();
+      }
+      const hybridSrc = read("static/js/hybrid.js");
+      const viewerSrc = read("static/js/viewer.js");
+      check("AC3: #edit-toggle.editing is not read by any mode guard",
+        !/classList\.contains\(["']editing["']\)/.test(hybridSrc) &&
+        !/getElementById\(["']edit-toggle["']\)/.test(hybridSrc) &&
+        !/classList\.contains\(["']editing["']\)/.test(viewerSrc));
+      // Typing in hybrid emits viewer:dirty-changed and must not exit hybrid.
+      await V.enterEditMode("hybrid");
+      await tick(20);
+      let dirtyEvents = 0;
+      const onDirty = (e) => { if (e && e.path === tmpA) dirtyEvents++; };
+      window.NB.evt.on("viewer:dirty-changed", onDirty);
+      const pEl = $("viewer-content").querySelector("p") || $("viewer-content");
+      if (pEl) pEl.textContent = (pEl.textContent || "") + " typed";
+      $("viewer-content").dispatchEvent(new window.Event("input", { bubbles: true }));
+      await tick(180);
+      window.NB.evt.off("viewer:dirty-changed", onDirty);
+      check("AC3: hybrid typing emits viewer:dirty-changed without exiting hybrid",
+        dirtyEvents > 0 && window.NB.hybrid.isActive() && modeOf() === "hybrid",
+        "events=" + dirtyEvents + " active=" + window.NB.hybrid.isActive() +
+        " mode=" + modeOf());
+      await hardExit();
+      // Special tab: no edit mode, hidden button, every entry is a no-op.
+      await T.openSpecial("§graph");
+      await tick(30);
+      check("AC3: §graph active -> getEditMode null", modeOf() === null);
+      check("AC3: §graph active -> edit button hidden", $("edit-toggle").hidden === true);
+      let specialEnter = true;
+      for (const m of ["hybrid", "source-vim", "source-plain"]) {
+        if (await V.toggleEditMode(m)) specialEnter = false;
+        if (await V.enterEditMode(m)) specialEnter = false;
+      }
+      check("AC3: special tab refuses every edit entry and stays out of edit mode",
+        specialEnter && modeOf() === null);
+      click("edit-toggle");
+      await tick(20);
+      check("AC3: click on the hidden button with a special tab is a no-op",
+        modeOf() === null);
+      await T.close("§graph", { force: true });
+      await tick(25);
+    }
+
+    // ---------------- AC4: source-vim <-> source-plain in place --------
+    console.log("-- AC4 --");
+    {
+      await openP(tmpA, "# AC4\n\nbase\n");
+      await hardExit();
+      await V.enterEditMode("source-plain");
+      await tick(20);
+      const viewBefore = window.NB.cmEditor.view();
+      cmSetValue("base");
+      // Let the initial load settle out of the undo group, then create an
+      // undo step and place the selection so the in-place switch must
+      // preserve both.
+      await tick(600);
+      viewBefore.dispatch({ changes: { from: 4, insert: "-more" } });
+      cmSetSel(1, 4);
+      const valBefore = "base";
+      const selBefore = window.NB.cmEditor.getSelection();
+      await tick(10);
+      const editedVal = cmGetValue();
+      const postsBefore = fetchLog.filter((l) => l.startsWith("POST /api/file")).length;
+      check("AC4: source-plain precondition: bar visible, no vim",
+        $("edit-bar").hidden === false && !window.NB.vimnav.isEnabled() &&
+        !cmVimOn() && !window.document.body.classList.contains("vim-enabled"));
+      window.NB.viewer.switchSourceVariant("source-vim");
+      await tick(20);
+      check("AC4: in-place switch to source-vim keeps buffer, selection, view and undo",
+        modeOf() === "source-vim" &&
+        cmGetValue() === editedVal &&
+        window.NB.cmEditor.getSelection().from === selBefore.from &&
+        window.NB.cmEditor.getSelection().to === selBefore.to &&
+        window.NB.cmEditor.view() === viewBefore,
+        "mode=" + modeOf() + " val=" + JSON.stringify(cmGetValue()));
+      check("AC4: source-vim hides the bar, turns vim on, body class follows",
+        $("edit-bar").hidden === true && window.NB.vimnav.isEnabled() &&
+        cmVimOn() && window.document.body.classList.contains("vim-enabled"));
+      const undoOk = window.CM6.undo(viewBefore);
+      await tick(20);
+      check("AC4: undo history survives the in-place switch",
+        undoOk !== false && cmGetValue() === valBefore,
+        "got=" + JSON.stringify(cmGetValue()) + " want=" + JSON.stringify(valBefore));
+      check("AC4: switching variants writes nothing",
+        fetchLog.filter((l) => l.startsWith("POST /api/file")).length === postsBefore);
+      cmSetSel(1, 4);
+      const selAfterUndo = window.NB.cmEditor.getSelection();
+      window.NB.viewer.switchSourceVariant("source-plain");
+      await tick(20);
+      check("AC4: switch back re-shows the bar and turns vim off",
+        modeOf() === "source-plain" && $("edit-bar").hidden === false &&
+        !window.NB.vimnav.isEnabled() && !cmVimOn() &&
+        !window.document.body.classList.contains("vim-enabled") &&
+        cmGetValue() === valBefore &&
+        window.NB.cmEditor.getSelection().from === selAfterUndo.from);
+      check("AC4: source-plain -> source-vim through enterEditMode is in place",
+        await V.enterEditMode("source-vim") === true && modeOf() === "source-vim" &&
+        cmGetValue() === valBefore);
+      await hardExit();
+    }
+
+    // ---------------- AC5: hybrid <-> source transitions ---------------
+    console.log("-- AC5 --");
+    {
+      await openP(tmpA, "# AC5\n\nsaved\n");
+      await hardExit();
+      await V.enterEditMode("source-plain");
+      await tick(20);
+      cmSetValue("# AC5\n\ncarried\n");
+      await tick(20);
+      const res = await V.toggleEditMode("hybrid");
+      await tick(40);
+      check("AC5: source -> hybrid folds the dirty buffer with saved baseline",
+        res === true && modeOf() === "hybrid" && window.NB.hybrid.isActive() &&
+        window.NB.hybrid.isDirty() === true,
+        "res=" + res + " mode=" + modeOf() + " dirty=" + window.NB.hybrid.isDirty());
+      check("AC5: source -> hybrid carries the buffer into the DOM",
+        window.NB.hybrid.domToMarkdown().indexOf("carried") !== -1);
+      V.idleExit.arm();
+      check("AC5: dirty carried baseline does not arm auto-exit",
+        V.idleExit.isPending() === false);
+      V.idleExit.fire();
+      await tick(20);
+      check("AC5: auto-exit fire on dirty carried baseline stays in hybrid",
+        window.NB.hybrid.isActive() && modeOf() === "hybrid");
+      let extPrompted = 0;
+      window.confirm = () => { extPrompted++; return false; };
+      window.NB.evt.emit("file:external-change", {
+        path: tmpA,
+        data: { path: tmpA, content: "# AC5\n\nexternal\n", mtime: 77, size: 20 },
+      });
+      await tick(30);
+      check("AC5: external change on the carried dirty session prompts",
+        extPrompted === 1 && window.NB.hybrid.isActive() &&
+        window.NB.hybrid.isDirty() &&
+        window.NB.hybrid.domToMarkdown().indexOf("carried") !== -1,
+        "prompted=" + extPrompted);
+      window.confirm = originalConfirm;
+      await window.NB.hybrid.save();
+      await tick(30);
+      check("AC5: saving the carried hybrid buffer writes the carried bytes",
+        FILES[tmpA].indexOf("carried") !== -1, JSON.stringify(FILES[tmpA]));
+      await V.exitEditMode();
+      await tick(30);
+      check("AC5: exiting the saved hybrid session returns to preview",
+        modeOf() === null && !window.NB.hybrid.isActive());
+
+      // hybrid -> source with autosave off: Cancel stays with the buffer.
+      await closeP(tmpA);
+      await openP(tmpA, "# AC5\n\nbase\n");
+      const cfgObj = window.NB.app.getCfg();
+      const autosaveWas = cfgObj.autosave;
+      cfgObj.autosave = false;
+      await V.enterEditMode("hybrid");
+      await tick(20);
+      const vc = $("viewer-content");
+      vc.appendChild(window.document.createElement("p")).textContent = "H-DIRTY";
+      vc.dispatchEvent(new window.Event("input", { bubbles: true }));
+      await tick(180);
+      check("AC5: hybrid dirty precondition", window.NB.hybrid.isDirty() === true);
+      window.confirm = () => false;
+      const cancelled = await V.toggleEditMode("source-vim");
+      await tick(30);
+      check("AC5: hybrid -> source Cancel stays in hybrid with the buffer intact",
+        cancelled === false && window.NB.hybrid.isActive() && modeOf() === "hybrid" &&
+        window.NB.hybrid.domToMarkdown().indexOf("H-DIRTY") !== -1,
+        "res=" + cancelled + " mode=" + modeOf());
+      // Failed save stays.
+      const origSaveFile = window.NB.api.saveFile;
+      let alertCount = 0;
+      window.NB.api.saveFile = async () => { throw new Error("disk full"); };
+      window.alert = () => { alertCount++; };
+      window.confirm = () => true;
+      const failed = await V.toggleEditMode("source-vim");
+      await tick(30);
+      check("AC5: failed save on hybrid -> source stays in hybrid",
+        failed === false && window.NB.hybrid.isActive() && modeOf() === "hybrid" &&
+        alertCount >= 1, "res=" + failed + " alerts=" + alertCount);
+      window.NB.api.saveFile = origSaveFile;
+      window.alert = originalAlert;
+      window.confirm = () => true;
+      const switched = await V.toggleEditMode("source-vim");
+      await tick(50);
+      check("AC5: hybrid -> source OK saves then enters source on saved content",
+        switched === true && !window.NB.hybrid.isActive() &&
+        modeOf() === "source-vim" && FILES[tmpA].indexOf("H-DIRTY") !== -1 &&
+        cmGetValue() === FILES[tmpA],
+        "res=" + switched + " mode=" + modeOf());
+      cfgObj.autosave = autosaveWas;
+      window.confirm = originalConfirm;
+      await hardExit();
+    }
+
+    // ---------------- AC6 is covered in the shortcuts block -----------
+    // (defaults, labels, 11 rows, em dash, capture/reset, dispatch matrix)
+
+    // ---------------- AC7: config migration + retirement ---------------
+    console.log("-- AC7 --");
+    {
+      const bootHtml = '<!doctype html><html data-role="admin"><body data-theme="dark">' +
+        '<header id="topbar"><button id="brand" class="brand"><img class="brand-icon"></button>' +
+        '<button id="edit-toggle"></button><button id="activity-settings-btn"></button></header>' +
+        '<div id="layout"><nav id="activity-bar"></nav><aside id="side-panel"><div id="sidebar"></div></aside>' +
+        '<section id="editor-pane"><div id="tab-bar"></div><div id="viewer-scroll"><div id="viewer-content"></div></div>' +
+        '<div id="cm-host" hidden></div></section><aside id="aux-panel"></aside></div>' +
+        '<div id="explorer-top-resize"></div><link id="hljs-light"><link id="hljs-dark"></body></html>';
+      const freshApp = async (loadedCfg, opts) => {
+        const o = opts || {};
+        const bdom = new JSDOM(bootHtml, { url: "http://localhost/", runScripts: "outside-only" });
+        const bw = bdom.window;
+        bw.matchMedia = () => ({ matches: false, addEventListener() {},
+          removeEventListener() {}, addListener() {}, removeListener() {} });
+        const handlers = {};
+        const evt = {
+          on(ev, fn) { (handlers[ev] = handlers[ev] || []).push(fn); },
+          off() {},
+          emit(ev, ...a) { (handlers[ev] || []).forEach((f) => f(...a)); },
+        };
+        const saves = [];
+        let mobileOn = !!o.mobile;
+        const serverBlob = JSON.parse(JSON.stringify(loadedCfg));
+        const NB = {
+          evt,
+          workspaceId: o.workspace ? () => o.workspace : undefined,
+          api: {
+            getConfig: async () => JSON.parse(JSON.stringify(serverBlob)),
+            saveConfig: async (b) => { saves.push(JSON.parse(JSON.stringify(b))); return { ok: true }; },
+            getWorkspaceState: async () => ({ ok: true, rev: 0, state: {} }),
+            saveWorkspaceState: async () => ({ ok: true, rev: 1, state: {} }),
+          },
+          auth: { ready: async () => null, canWrite: () => true, isLocked: () => false },
+          sidebar: { refresh: async () => true, paintTree() {}, getTree: () => [],
+            setPinnedFolders() {}, setExplorerTop() {}, getExplorerTop: () => "pinned" },
+          tabs: { normaliseSessions: () => ({ sessions: [], activeSessionId: "main", migrated: false }),
+            restore: async () => {}, open: async () => true, activate: async () => true,
+            getActive: () => null, getOpen: () => [], isOpen: () => false,
+            isSpecial: () => false, snapshot: () => [], clearActive() {}, setTitle() {} },
+          viewer: { prefetch: async () => false, close() {}, showSessionEmpty() {},
+            getEditMode: () => null, refreshTopbar() {}, toggleEditMode: async () => false,
+            save: async () => {} },
+          activity: { getActive: (side) => side === "right" ? "outline" : "explorer",
+            isViewVisible: () => true, views: () => [], barItems: () => [],
+            setBarOrder() {}, setHidden() {}, adoptShellView() {}, activate() {},
+            openSearch() {}, visible: () => ["explorer", "search"] },
+          mobile: { isOn: () => mobileOn, resumePath: () => "", beginBoot() {}, endBoot() {} },
+          watcher: { arm() {}, disable() {}, noteOpened() {}, forget() {} },
+          sync: { start: async () => false },
+          tags: { set() {}, prune() {} },
+          bookmarks: { set() {} },
+          shortcuts: { install() {} },
+          settings: { open() {} },
+          mermaid: { reinit() {} },
+          blocks: { scheduleRelayout() {} },
+          cmEditor: { applyVimrc() {}, setValue() {}, getValue: () => "" },
+          hybrid: { isActive: () => false },
+          vimnav: { setEnabled() {} },
+        };
+        bw.NB = NB;
+        vm.runInContext(read("static/js/app.js"), bdom.getInternalVMContext());
+        bw.document.dispatchEvent(new bw.Event("DOMContentLoaded", { bubbles: true }));
+        await tick(120);
+        return {
+          w: bw, saves,
+          setMobile: (on) => { mobileOn = !!on; },
+          close: () => bdom.window.close(),
+        };
+      };
+      const rows = [
+        [{ vimMode: true }, "source-vim"],
+        [{ vimMode: false }, "hybrid"],
+        [{}, "hybrid"],
+        [{ defaultEditMode: "source-plain", vimMode: true }, "source-plain"],
+        [{ defaultEditMode: "bogus", vimMode: true }, "source-vim"],
+      ];
+      for (const [stored, want] of rows) {
+        const b = await freshApp(stored);
+        const cfgObj = b.w.NB.app.getCfg();
+        check("AC7: migration " + JSON.stringify(stored) + " -> " + want +
+          " and vimMode is deleted",
+          b.w.NB.app.getDefaultEditMode() === want &&
+          cfgObj.defaultEditMode === want &&
+          !Object.prototype.hasOwnProperty.call(cfgObj, "vimMode"),
+          "mode=" + b.w.NB.app.getDefaultEditMode() +
+          " vim=" + Object.prototype.hasOwnProperty.call(cfgObj, "vimMode"));
+        if (stored.vimMode === true && !stored.defaultEditMode) {
+          b.w.NB.app.setDefaultEditMode("bogus");
+          await tick(320);
+          cfgObj.defaultEditMode = "bogus";
+          check("AC7: invalid set is ignored and getter normalises a hand-edited value",
+            b.w.NB.app.getDefaultEditMode() === "hybrid" &&
+            b.saves.length === 0,
+            "mode=" + b.w.NB.app.getDefaultEditMode() + " saves=" + b.saves.length);
+        }
+        b.close();
+      }
+      {
+        const b = await freshApp({ vimMode: true, theme: "dark" }, { workspace: "ws1" });
+        b.w.NB.app.setDefaultEditMode("source-plain");
+        await tick(340);
+        const body = b.saves[b.saves.length - 1] || {};
+        check("AC7: desktop write naming defaultEditMode deletes legacy vimMode",
+          b.saves.length >= 1 &&
+          body.defaultEditMode === "source-plain" &&
+          !Object.prototype.hasOwnProperty.call(body, "vimMode"),
+          JSON.stringify({ mode: body.defaultEditMode, hasVim: "vimMode" in body,
+            keys: Object.keys(body).filter((k) => /vim|EditMode/.test(k)) }));
+        b.close();
+      }
+      {
+        const b = await freshApp({ vimMode: true, theme: "dark" });
+        b.setMobile(true);
+        b.w.NB.app.setTheme("light");
+        await tick(340);
+        const body = b.saves[b.saves.length - 1] || {};
+        check("AC7: phone keyed write not naming defaultEditMode leaves vimMode alone",
+          body.theme === "light" &&
+          Object.prototype.hasOwnProperty.call(body, "vimMode"),
+          JSON.stringify({ theme: body.theme, vim: body.vimMode }));
+        b.close();
+      }
+    }
+
+    // ---------------- AC8: Settings select + rows ----------------------
+    console.log("-- AC8 --");
+    {
+      const idxHtml = read("templates/index.html");
+      check("AC8: index has #settings-default-edit-mode with the three options",
+        /id="settings-default-edit-mode"/.test(idxHtml) &&
+        idxHtml.indexOf('<option value="hybrid">Hybrid (WYSIWYG)</option>') !== -1 &&
+        idxHtml.indexOf('<option value="source-vim">Source (Vim)</option>') !== -1 &&
+        idxHtml.indexOf('<option value="source-plain">Source (plain)</option>') !== -1);
+      check("AC8: index removed the VIM mode row and kept the VIM initial script",
+        idxHtml.indexOf("settings-vim-toggle") === -1 &&
+        idxHtml.indexOf("VIM mode") === -1 &&
+        idxHtml.indexOf('id="settings-vimrc"') !== -1);
+      await openP(tmpA, "# AC8\n\nbody\n");
+      await hardExit();
+      window.NB.settings.open();
+      await tick(20);
+      const sel = $("settings-default-edit-mode");
+      check("AC8: select exists with three options and reflects the current default",
+        !!sel && sel.options.length === 3 &&
+        Array.from(sel.options).map((o) => o.value).join(",") ===
+          "hybrid,source-vim,source-plain" &&
+        sel.value === window.NB.app.getDefaultEditMode(),
+        sel ? sel.value : "missing");
+      const postsBefore = fetchLog.filter((l) => l.startsWith("POST /api/config")).length;
+      sel.value = "source-vim";
+      sel.dispatchEvent(new window.Event("change", { bubbles: true }));
+      await tick(340);
+      const cfgPost = fetchLog.filter((l) => l.startsWith("POST /api/config")).slice(-1)[0] || "";
+      check("AC8: changing the select updates cfg and persists defaultEditMode",
+        window.NB.app.getDefaultEditMode() === "source-vim" &&
+        /"defaultEditMode":"source-vim"/.test(cfgPost) &&
+        !/"vimMode"/.test(cfgPost) &&
+        fetchLog.filter((l) => l.startsWith("POST /api/config")).length > postsBefore,
+        cfgPost.slice(0, 160));
+      check("AC8: the top-bar button title updates live for the new default",
+        $("edit-toggle").title === "Edit Markdown source (Vim) (Ctrl/Cmd+Shift+E)" &&
+        $("edit-toggle").getAttribute("aria-keyshortcuts") ===
+          "Control+Shift+E Meta+Shift+E");
+      window.NB.settings.close();
+      await tick(10);
+      window.NB.app.setDefaultEditMode("hybrid");
+      await tick(20);
+    }
+
+    // ---------------- AC9: tab Edit submenu + editTab ------------------
+    console.log("-- AC9 --");
+    {
+      await closeP(tmpA); await closeP(tmpB);
+      await openP(tmpA, "# AC9 A\n\nsaved A\n");
+      await openP(tmpB, "# AC9 B\n\nsaved B\n");
+      await hardExit();
+      window.NB.app.setDefaultEditMode("source-plain");
+      await tick(15);
+      const menuEl = $("nb-menu");
+      const editWrap = () => Array.from(menuEl.children).find((el) =>
+        el.tagName === "BUTTON" && el.classList.contains("submenu") &&
+        el.firstChild && el.firstChild.nodeType === 3 &&
+        el.firstChild.textContent === "Edit");
+      const flyRows = (wrap) => Array.from(
+        wrap.querySelector(":scope > .context-menu").querySelectorAll(":scope > button"));
+      const rowLabel = (btn) => Array.from(btn.childNodes)
+        .filter((n) => n.nodeType === 3).map((n) => n.textContent).join("");
+      await T.activate(tmpA);
+      await tick(20);
+      T.openTabMenu(tmpA, { x: 10, y: 10 });
+      await tick(20);
+      const wrap = editWrap();
+      check("AC9: Edit is the first Organize item on a file tab",
+        !!wrap && menuEl.children[0] === wrap &&
+        Array.from(menuEl.children).filter((c) => c.classList && c.classList.contains("submenu"))
+          .length >= 1);
+      const rows = wrap ? flyRows(wrap) : [];
+      check("AC9: Edit lists Hybrid, Source (Vim), Source (plain) in order",
+        rows.map(rowLabel).join("|") ===
+          "Hybrid (WYSIWYG)|Source (Vim)|Source (plain)",
+        rows.map(rowLabel).join("|"));
+      const rowKbd = (label) => {
+        const b = rows.find((r) => rowLabel(r) === label);
+        const k = b && b.querySelector(".context-menu-kbd");
+        return k ? k.textContent : "";
+      };
+      check("AC9: current default carries the Default marker only on its row",
+        rowKbd("Source (plain)") === "Default" &&
+        rowKbd("Hybrid (WYSIWYG)") === "" &&
+        rowKbd("Source (Vim)") === "",
+        rows.map((r) => rowLabel(r) + ":" + rowKbd(rowLabel(r))).join(" "));
+      window.NB.menu.close();
+      await tick(10);
+      window.NB.app.setDefaultEditMode("hybrid");
+      await tick(10);
+      T.openTabMenu(tmpA, { x: 10, y: 10 });
+      await tick(20);
+      const wrap2 = editWrap();
+      const rows2 = wrap2 ? flyRows(wrap2) : [];
+      const rowKbd2 = (label) => {
+        const b = rows2.find((r) => rowLabel(r) === label);
+        const k = b && b.querySelector(".context-menu-kbd");
+        return k ? k.textContent : "";
+      };
+      check("AC9: changing the default moves the Default marker",
+        rowKbd2("Hybrid (WYSIWYG)") === "Default" &&
+        rowKbd2("Source (plain)") === "");
+      window.NB.menu.close();
+      await tick(10);
+      // Read-only: parent disabled with the reason.
+      const realCanWrite = window.NB.auth.canWrite;
+      window.NB.auth.canWrite = () => false;
+      T.openTabMenu(tmpA, { x: 10, y: 10 });
+      await tick(20);
+      const roWrap = editWrap();
+      check("AC9: viewer sees a disabled Edit with the read-only title",
+        !!roWrap && roWrap.disabled === true &&
+        roWrap.title === "Read-only: notes can’t be edited." &&
+        roWrap.getAttribute("aria-disabled") === "true");
+      window.NB.menu.close();
+      await tick(10);
+      window.NB.auth.canWrite = realCanWrite;
+      window.NB.app.setDefaultEditMode("source-plain");
+      await tick(10);
+
+      // Non-active target activates first, then enters the requested mode.
+      await T.activate(tmpA);
+      await tick(20);
+      await hardExit();
+      await T.activate(tmpB);
+      await tick(20);
+      check("AC9: precondition active is the non-target tab", T.getActive() === tmpB);
+      const rAct = await T.editTab(tmpA, "source-plain");
+      await tick(40);
+      check("AC9: editTab on a non-active tab activates it then enters the mode",
+        rAct === true && T.getActive() === tmpA && V.getPath() === tmpA &&
+        modeOf() === "source-plain", "res=" + rAct + " active=" + T.getActive() +
+        " mode=" + modeOf());
+      await hardExit();
+
+      // Cancelled dirty-switch prompt aborts without entering on the old tab.
+      await T.activate(tmpA);
+      await tick(20);
+      await V.enterEditMode("source-plain");
+      await tick(20);
+      cmSetValue("# AC9 A\n\nDIRTY-ABORT\n");
+      await tick(10);
+      const origCommit = V.commitForTabSwitch;
+      V.commitForTabSwitch = async () => false;
+      let rAbort;
+      try {
+        rAbort = await T.editTab(tmpB, "hybrid");
+      } finally {
+        V.commitForTabSwitch = origCommit;
+      }
+      await tick(30);
+      check("AC9: cancelled switch aborts editTab and stays on the old tab/mode",
+        rAbort === false && T.getActive() === tmpA && modeOf() === "source-plain" &&
+        cmGetValue().indexOf("DIRTY-ABORT") !== -1,
+        "res=" + rAbort + " active=" + T.getActive() + " mode=" + modeOf());
+      await hardExit();
+
+      // Active tab: same mode no-op; another source mode switches in place.
+      await openP(tmpA, "# AC9 A\n\nsaved A\n");
+      await hardExit();
+      await V.enterEditMode("source-plain");
+      await tick(20);
+      cmSetValue("# AC9 A\n\nLIVE\n");
+      cmSetSel(1, 3);
+      const sel = window.NB.cmEditor.getSelection();
+      const rSame = await T.editTab(tmpA, "source-plain");
+      await tick(20);
+      check("AC9: editing the active tab in the same mode is a no-op (buffer kept)",
+        rSame === true && cmGetValue().indexOf("LIVE") !== -1 &&
+        window.NB.cmEditor.getSelection().from === sel.from &&
+        modeOf() === "source-plain");
+      const rSwitch = await T.editTab(tmpA, "source-vim");
+      await tick(20);
+      check("AC9: editTab on the active tab in another source mode switches in place",
+        rSwitch === true && modeOf() === "source-vim" &&
+        cmGetValue().indexOf("LIVE") !== -1 &&
+        window.NB.cmEditor.getSelection().from === sel.from);
+      await hardExit();
+
+      // Draft adoption: requested mode wins, draft content applied, draft cleared.
+      await openP(tmpA, "# AC9 A\n\nsaved A\n");
+      await openP(tmpB, "# AC9 B\n\nsaved B\n");
+      await hardExit();
+      await T.activate(tmpA);
+      await tick(20);
+      V.setDraft(tmpB, { content: "# AC9 B\n\nADOPTED-HYBRID\n", mode: "source-vim" });
+      await tick(10);
+      const rDraft = await T.editTab(tmpB, "hybrid");
+      await tick(60);
+      check("AC9: draft tab opens in the requested mode with the draft content",
+        rDraft === true && T.getActive() === tmpB && modeOf() === "hybrid" &&
+        window.NB.hybrid.isActive() && window.NB.hybrid.isDirty() &&
+        window.NB.hybrid.domToMarkdown().indexOf("ADOPTED-HYBRID") !== -1 &&
+        V.getDraft(tmpB) === null,
+        "res=" + rDraft + " mode=" + modeOf() +
+        " draft=" + JSON.stringify(V.getDraft(tmpB)));
+      await hardExit();
+      await T.activate(tmpA);
+      await tick(20);
+      V.setDraft(tmpB, { content: "# AC9 B\n\nADOPTED-SOURCE\n", mode: "hybrid" });
+      await tick(10);
+      const rDraft2 = await T.editTab(tmpB, "source-plain");
+      await tick(50);
+      check("AC9: a hybrid draft adopted into source-plain keeps its content and clears",
+        rDraft2 === true && T.getActive() === tmpB && modeOf() === "source-plain" &&
+        cmGetValue().indexOf("ADOPTED-SOURCE") !== -1 &&
+        V.getDraft(tmpB) === null,
+        "res=" + rDraft2 + " mode=" + modeOf() + " val=" + JSON.stringify(cmGetValue()));
+      await hardExit();
+    }
+
+    // ---------------- AC10: Vim lifecycle + non-stacking listeners -----
+    console.log("-- AC10 --");
+    {
+      // Listener non-stacking: repeated setEnabled(true) leaves one mousedown
+      // listener per vim window; setEnabled(false) removes it.
+      const winEls = [$("side-panel"), $("editor-pane"), $("aux-panel")];
+      const tracked = new Map(winEls.map((el) => [el, new Set()]));
+      const addFns = winEls.map((el) => el.addEventListener.bind(el));
+      const rmFns = winEls.map((el) => el.removeEventListener.bind(el));
+      winEls.forEach((el, i) => {
+        el.addEventListener = function (type, fn, opts) {
+          if (type === "mousedown") tracked.get(el).add(fn);
+          return addFns[i](type, fn, opts);
+        };
+        el.removeEventListener = function (type, fn, opts) {
+          if (type === "mousedown") tracked.get(el).delete(fn);
+          return rmFns[i](type, fn, opts);
+        };
+      });
+      window.NB.vimnav.setEnabled(true);
+      window.NB.vimnav.setEnabled(true);
+      window.NB.vimnav.setEnabled(true);
+      const oneEach = winEls.every((el) => tracked.get(el).size === 1);
+      window.NB.vimnav.setEnabled(false);
+      const noneLeft = winEls.every((el) => tracked.get(el).size === 0);
+      winEls.forEach((el, i) => {
+        el.addEventListener = addFns[i].bind ? addFns[i] : el.addEventListener;
+        el.removeEventListener = rmFns[i];
+      });
+      // Restore via prototype-bound methods captured above.
+      winEls.forEach((el, i) => {
+        delete el.addEventListener;
+        delete el.removeEventListener;
+      });
+      check("AC10: repeated vimnav enable does not stack mousedown listeners",
+        oneEach && noneLeft);
+
+      await openP(tmpA, "# AC10\n\nbody\n");
+      await openP(tmpB, "# AC10 B\n\nother\n");
+      await hardExit();
+      await T.activate(tmpA);
+      await tick(20);
+
+      // Enter/switch/exit through the mode API and Ctrl+/.
+      await V.enterEditMode("source-vim");
+      await tick(20);
+      check("AC10: source-vim turns on vimnav + CM vim + body class",
+        window.NB.vimnav.isEnabled() && cmVimOn() &&
+        window.document.body.classList.contains("vim-enabled"));
+      window.NB.viewer.switchSourceVariant("source-plain");
+      await tick(20);
+      check("AC10: source-plain turns off both Vim layers",
+        !window.NB.vimnav.isEnabled() && !cmVimOn() &&
+        !window.document.body.classList.contains("vim-enabled"));
+      window.NB.viewer.switchSourceVariant("source-vim");
+      await tick(20);
+      check("AC10: switching back restores both Vim layers",
+        window.NB.vimnav.isEnabled() && cmVimOn());
+      window.document.dispatchEvent(new window.KeyboardEvent("keydown", {
+        key: "/", code: "Slash", ctrlKey: true, bubbles: true, cancelable: true,
+      }));
+      await tick(20);
+      check("AC10: Ctrl+/ switches to source-plain in place and turns Vim off",
+        modeOf() === "source-plain" && !window.NB.vimnav.isEnabled() &&
+        !cmVimOn() && !window.document.body.classList.contains("vim-enabled"));
+      await V.enterEditMode("source-vim");
+      await tick(20);
+      check("AC10: re-entry into source-vim restores Vim",
+        window.NB.vimnav.isEnabled() && cmVimOn());
+      await V.exitEditMode();
+      await tick(25);
+      check("AC10: exitEditMode clears both layers and the body class",
+        modeOf() === null && !window.NB.vimnav.isEnabled() && !cmVimOn() &&
+        !window.document.body.classList.contains("vim-enabled"));
+
+      // closeEdit dirty: Cancel stays, OK exits and clears.
+      await V.enterEditMode("source-vim");
+      await tick(20);
+      cmSetValue("# AC10\n\nDIRTY-CLOSE\n");
+      await tick(10);
+      window.confirm = () => false;
+      const stayed = await V.closeEdit();
+      await tick(20);
+      check("AC10: closeEdit Cancel stays in source-vim with Vim on",
+        stayed === false && modeOf() === "source-vim" &&
+        window.NB.vimnav.isEnabled());
+      window.confirm = () => true;
+      const closed = await V.closeEdit();
+      await tick(25);
+      check("AC10: closeEdit OK exits and clears both Vim layers",
+        closed === true && modeOf() === null && !window.NB.vimnav.isEnabled() &&
+        !cmVimOn() && !window.document.body.classList.contains("vim-enabled"));
+      window.confirm = originalConfirm;
+
+      // forceCloseEdit clears both layers.
+      await V.enterEditMode("source-vim");
+      await tick(20);
+      cmSetValue("# AC10\n\nFORCE\n");
+      await tick(10);
+      const forced = V.forceCloseEdit();
+      await tick(25);
+      check("AC10: forceCloseEdit exits and clears both Vim layers",
+        forced === true && modeOf() === null && !window.NB.vimnav.isEnabled() &&
+        !cmVimOn() && !window.document.body.classList.contains("vim-enabled"));
+
+      // Tab switch clears both layers.
+      await openP(tmpA, "# AC10\n\nbody\n");
+      await hardExit();
+      await V.enterEditMode("source-vim");
+      await tick(20);
+      await T.activate(tmpB);
+      await tick(35);
+      check("AC10: tab switch leaves edit mode and turns Vim off",
+        modeOf() === null && !window.NB.vimnav.isEnabled() && !cmVimOn() &&
+        !window.document.body.classList.contains("vim-enabled"));
+
+      // Tab close clears both layers.
+      await T.activate(tmpA);
+      await tick(20);
+      await V.enterEditMode("source-vim");
+      await tick(20);
+      await T.close(tmpA, { force: true });
+      await tick(30);
+      check("AC10: closing the edited tab turns Vim off",
+        modeOf() === null && !window.NB.vimnav.isEnabled() && !cmVimOn() &&
+        !window.document.body.classList.contains("vim-enabled"));
+
+      // Reload clears both layers and returns to preview.
+      await openP(tmpA, "# AC10\n\nbody\n");
+      await hardExit();
+      await V.enterEditMode("source-vim");
+      await tick(20);
+      const reloaded = await V.reload();
+      await tick(30);
+      check("AC10: reload exits source-vim and clears both Vim layers",
+        reloaded === true && modeOf() === null &&
+        !window.NB.vimnav.isEnabled() && !cmVimOn() &&
+        !window.document.body.classList.contains("vim-enabled"));
+
+      // Special-tab activation clears the source session and Vim.
+      await V.enterEditMode("source-vim");
+      await tick(20);
+      await T.openSpecial("§graph");
+      await tick(30);
+      check("AC10: special-tab activation clears source + Vim layers",
+        modeOf() === null && !window.NB.vimnav.isEnabled() && !cmVimOn() &&
+        !window.document.body.classList.contains("vim-enabled"));
+      await T.close("§graph", { force: true });
+      await tick(25);
+
+      // Welcome / empty clears the session and Vim.
+      await openP(tmpA, "# AC10\n\nbody\n");
+      await hardExit();
+      await V.enterEditMode("source-vim");
+      await tick(20);
+      V.showWelcome();
+      await tick(25);
+      check("AC10: welcome clears source + Vim layers",
+        modeOf() === null && !window.NB.vimnav.isEnabled() && !cmVimOn() &&
+        !window.document.body.classList.contains("vim-enabled"));
+
+      // Auto-exit idle exit clears both layers.
+      await closeP(tmpA);
+      await openP(tmpA, "# AC10\n\nbody\n");
+      await hardExit();
+      await V.enterEditMode("source-vim");
+      await tick(20);
+      V.idleExit.arm();
+      const pendingBefore = V.idleExit.isPending();
+      V.idleExit.fire();
+      await tick(120);
+      check("AC10: auto-exit idle exit leaves edit mode and turns Vim off",
+        pendingBefore === true && modeOf() === null &&
+        !window.NB.vimnav.isEnabled() && !cmVimOn() &&
+        !window.document.body.classList.contains("vim-enabled"));
+
+      // Auth lock clears source + Vim layers (and resets the tab strip).
+      await hardExit();
+      await openP(tmpA, "# AC10\n\nbody\n");
+      await V.enterEditMode("source-vim");
+      await tick(20);
+      window.NB.evt.emit("auth:locked");
+      await tick(40);
+      check("AC10: auth lock clears source + Vim layers",
+        modeOf() === null && !window.NB.vimnav.isEnabled() && !cmVimOn() &&
+        !window.document.body.classList.contains("vim-enabled"));
+      await openP(tmpA, "# AC10\n\nbody\n");
+      await hardExit();
+    }
+
+    // ---------------- AC11: phone stays Hybrid-only -------------------
+    console.log("-- AC11 --");
+    {
+      const css = read("static/css/style.css");
+      check("AC11: phone CSS hides #topbar #edit-toggle",
+        /#topbar #edit-toggle\s*\{\s*display:\s*none;/.test(css));
+      await setUiMode("phone");
+      check("AC11: phone mode active", window.NB.mobile.isOn() === true);
+      window.NB.app.setDefaultEditMode("source-vim");
+      await tick(20);
+      await openP(tmpA, "# AC11\n\nphone\n");
+      await hardExit();
+      // No Edit ▸ in the phone row/tab menu.
+      T.openTabMenu(tmpA, { x: 10, y: 10 });
+      await tick(20);
+      const phoneMenuLabels = Array.from($("nb-menu").querySelectorAll("button"))
+        .map((b) => b.textContent.trim());
+      check("AC11: phone tab menu omits Edit ▸",
+        !phoneMenuLabels.some((t) => t.indexOf("Edit ▸") === 0 ||
+          t.indexOf("Edit") === 0 && t.indexOf("Edit note") !== 0));
+      window.NB.menu.close();
+      await tick(10);
+      // Edit note enters hybrid even with a source default.
+      $("mobile-more").dispatchEvent(new window.Event("click", { bubbles: true }));
+      await tick(20);
+      const editItem = Array.from($("nb-menu").querySelectorAll("button"))
+        .find((b) => b.textContent.trim() === "Edit note");
+      check("AC11: Edit note is offered in the phone note menu", !!editItem);
+      if (editItem) editItem.dispatchEvent(new window.Event("click", { bubbles: true }));
+      await tick(100);
+      check("AC11: Edit note enters hybrid with a source default saved",
+        window.NB.hybrid.isActive() && modeOf() === "hybrid" &&
+        !window.NB.vimnav.isEnabled());
+      // Back leaves hybrid and returns focus to #mobile-more.
+      window.dispatchEvent(new window.PopStateEvent("popstate",
+        { state: { nbFile: tmpA } }));
+      await tick(180);
+      check("AC11: phone back leaves edit mode (Vim remains off)",
+        modeOf() === null && !window.NB.hybrid.isActive() &&
+        !window.NB.vimnav.isEnabled());
+      check("AC11: phone edit exit returns focus to #mobile-more",
+        window.document.activeElement === $("mobile-more"),
+        "active=" + (window.document.activeElement && window.document.activeElement.id));
+      await hardExit();
+      await closeP(tmpA);
+      await setUiMode("desktop");
+      window.NB.app.setDefaultEditMode("hybrid");
+      await tick(15);
+    }
+
+    // ---------------- AC12: drafts record the full three-way mode ------
+    console.log("-- AC12 --");
+    {
+      await openP(tmpA, "# AC12\n\nsaved\n");
+      await hardExit();
+      for (const [inputMode, expected] of [
+        ["hybrid", "hybrid"], ["source-vim", "source-vim"],
+        ["source-plain", "source-plain"], ["source", "source-plain"],
+      ]) {
+        V.setDraft(tmpA, { content: "D-" + inputMode, mode: inputMode });
+        const d = V.getDraft(tmpA);
+        check("AC12: setDraft mode " + JSON.stringify(inputMode) + " stored as " + expected,
+          !!d && d.mode === expected, d ? d.mode : "none");
+        V.discardDraft();
+        await tick(15);
+      }
+      // Recover from the click wrapper re-enters the stored variant, undoable.
+      await closeP(tmpA);
+      await openP(tmpA, "# AC12\n\nsaved\n");
+      V.setDraft(tmpA, { content: "# AC12\n\nDRAFT-VIM\n", mode: "source-vim" });
+      await tick(20);
+      check("AC12: draft bar shows for the active note", $("draft-bar").hidden === false);
+      $("draft-recover").dispatchEvent(new window.Event("click", { bubbles: true }));
+      await tick(50);
+      check("AC12: Recover click re-enters the stored source-vim variant with draft content",
+        modeOf() === "source-vim" && cmGetValue().indexOf("DRAFT-VIM") !== -1 &&
+        V.getDraft(tmpA) === null && V.isDirty(tmpA) === true,
+        "mode=" + modeOf() + " draft=" + JSON.stringify(V.getDraft(tmpA)));
+      const cmView = window.NB.cmEditor.view();
+      if (cmView) window.CM6.undo(cmView);
+      await tick(20);
+      check("AC12: source Recover applies as one undoable transaction",
+        cmGetValue() === "# AC12\n\nsaved\n", JSON.stringify(cmGetValue()));
+      check("AC12: recoverDraft click listener wraps recoverDraft()",
+        /draftRecoverBtn\.addEventListener\("click", \(\) => recoverDraft\(\)\)/
+          .test(read("static/js/viewer.js")));
+      await hardExit();
+      // Recover hybrid draft.
+      await closeP(tmpA);
+      await openP(tmpA, "# AC12\n\nsaved\n");
+      V.setDraft(tmpA, { content: "# AC12\n\nDRAFT-HYBRID\n", mode: "hybrid" });
+      await tick(20);
+      $("draft-recover").dispatchEvent(new window.Event("click", { bubbles: true }));
+      await tick(70);
+      check("AC12: Recover re-enters hybrid and swaps in the draft",
+        modeOf() === "hybrid" && window.NB.hybrid.isActive() &&
+        window.NB.hybrid.isDirty() &&
+        window.NB.hybrid.domToMarkdown().indexOf("DRAFT-HYBRID") !== -1 &&
+        V.getDraft(tmpA) === null);
+      await hardExit();
+      // A dirty source tab switched away records its variant.
+      await closeP(tmpA); await closeP(tmpB);
+      await openP(tmpA, "# AC12\n\nsaved\n");
+      await openP(tmpB, "# AC12 B\n\nother\n");
+      await T.activate(tmpA);
+      await tick(20);
+      await hardExit();
+      await V.enterEditMode("source-vim");
+      await tick(20);
+      cmSetValue("# AC12\n\nSTASH-VIM\n");
+      await tick(10);
+      await T.activate(tmpB);
+      await tick(30);
+      const dv = V.getDraft(tmpA);
+      check("AC12: dirty source-vim tab switch stashes mode source-vim",
+        !!dv && dv.mode === "source-vim" && dv.content.indexOf("STASH-VIM") !== -1,
+        JSON.stringify(dv));
+      await T.activate(tmpA);
+      await tick(30);
+      await hardExit();
+      await V.enterEditMode("source-plain");
+      await tick(20);
+      cmSetValue("# AC12\n\nSTASH-PLAIN\n");
+      await tick(10);
+      window.confirm = () => true;
+      await T.activate(tmpB);
+      await tick(30);
+      const dp = V.getDraft(tmpA);
+      check("AC12: dirty source-plain tab switch stashes mode source-plain",
+        !!dp && dp.mode === "source-plain" && dp.content.indexOf("STASH-PLAIN") !== -1,
+        JSON.stringify(dp));
+      V.discardDraft();
+      await hardExit();
+    }
+
+    // ---------------- AC14: same-tab guard, role gate, wrapper -------
+    console.log("-- AC14 --");
+    {
+      await closeP(tmpA); await closeP(tmpB);
+      await openP(tmpA, "# AC14\n\nsaved\n");
+      await hardExit();
+      await V.enterEditMode("source-vim");
+      await tick(20);
+      cmSetValue("# AC14\n\nLIVE-BUFFER\n");
+      cmSetSel(2, 7);
+      const liveVal = cmGetValue();
+      const liveSel = window.NB.cmEditor.getSelection();
+      const r1 = await V.activate(tmpA);
+      await tick(20);
+      check("AC14: viewer.activate(active path) keeps the live source buffer + cursor",
+        r1 === true && modeOf() === "source-vim" &&
+        cmGetValue() === liveVal &&
+        window.NB.cmEditor.getSelection().from === liveSel.from &&
+        window.NB.cmEditor.getSelection().to === liveSel.to,
+        "mode=" + modeOf() + " val=" + JSON.stringify(cmGetValue()));
+      const r2 = await T.activate(tmpA);
+      await tick(25);
+      check("AC14: tabs.activate(active tab) keeps the live source buffer + cursor",
+        r2 === true && modeOf() === "source-vim" &&
+        cmGetValue() === liveVal &&
+        window.NB.cmEditor.getSelection().from === liveSel.from);
+      await hardExit();
+
+      // Viewer role: no mode entry, all three chords no-op.
+      const realCanWrite = window.NB.auth.canWrite;
+      window.NB.auth.canWrite = () => false;
+      SC.setBinding("toggleSourcePlain", "Mod+Shift+P");
+      await tick(20);
+      const roleResults = [];
+      for (const m of ["hybrid", "source-vim", "source-plain"]) {
+        roleResults.push(await V.toggleEditMode(m), await V.enterEditMode(m));
+      }
+      for (const ev of [
+        { key: "e", code: "KeyE", ctrlKey: true },
+        { key: "E", code: "KeyE", ctrlKey: true, shiftKey: true },
+        { key: "p", code: "KeyP", ctrlKey: true, shiftKey: true },
+      ]) {
+        window.document.dispatchEvent(new window.KeyboardEvent("keydown",
+          Object.assign({ bubbles: true, cancelable: true }, ev)));
+        await tick(25);
+        roleResults.push(modeOf());
+      }
+      V.refreshTopbar();
+      const editBtnHidden = $("edit-toggle").hidden;
+      check("AC14: viewer cannot enter any mode through the API, chords, or button",
+        roleResults.every((r) => r === false || r === null) &&
+        modeOf() === null && editBtnHidden === true,
+        JSON.stringify(roleResults) + " hidden=" + editBtnHidden);
+      window.NB.auth.canWrite = realCanWrite;
+      SC.resetBinding("toggleSourcePlain");
+      await tick(15);
+      V.refreshTopbar();
+      check("AC14: writer role restored", $("edit-toggle").hidden === false &&
+        modeOf() === null);
+    }
+
+    // Restore temp files + state.
+    await closeP(tmpA);
+    await closeP(tmpB);
+    delete FILES[tmpA]; delete FILES[tmpB];
+    delete MTIMES[tmpA]; delete MTIMES[tmpB];
+    window.NB.app.setDefaultEditMode(defaultWas);
+    await hardExit();
+    window.confirm = originalConfirm;
+    window.alert = originalAlert;
+  }
+
   {
     // Item 8: a lock suspends change detection outright -- the poller and the
     // focus catch-up both stop, so nothing keeps 401ing behind the modal. The
@@ -58634,6 +59975,18 @@ function typeKey(target, text, key) {
     check("watcher: a disabled watcher still answers focus with a tree check",
       treeFetches() > focusBefore, focusBefore + " -> " + treeFetches());
     window.NB.watcher.startPolling();
+  }
+
+  // AC1/AC3: no active note hides the button and every entry is a no-op.
+  {
+    window.NB.tabs.clearAll();
+    window.NB.viewer.refreshTopbar();
+    check("AC1/AC3: no active note hides #edit-toggle",
+      $("edit-toggle").hidden === true);
+    check("AC1/AC3: no active note -> getEditMode null and entries no-op",
+      window.NB.viewer.getEditMode() === null &&
+      (await window.NB.viewer.toggleEditMode("hybrid")) === false &&
+      (await window.NB.viewer.enterEditMode("hybrid")) === false);
   }
 
   console.log("\nRESULT: " + (fail === 0 ? "PASS" : "FAIL") + "  (" + pass + " ok, " + fail + " failed)");

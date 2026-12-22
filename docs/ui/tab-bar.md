@@ -391,7 +391,8 @@ without a confirm would be the most destructive control in the chrome.
 
 | Group | Item | Enabled when | Note |
 |---|---|---|---|
-| Organize | `Pin` / `Unpin` | always | Label flips on `pinned.has(path)` |
+| Organize | `Edit ▸` | a file tab, a writer, and no phone | Enters any of the three edit modes; submenu §5.5.4; omitted for special tabs, on phone, or disabled for a viewer (`edit-modes.md` §9) |
+| | `Pin` / `Unpin` | always | Label flips on `pinned.has(path)` |
 | | `Tag ▸` | a file tab, an admin role, and no phone | Never on a special tab; omitted when `NB.mobile.isOn()`; `disabled` with `title: "Read-only: tags can’t be changed."` for a viewer. Contents: §5.5.1 |
 | | `Move to session` ▸ | always | **Owned by [`sessions.md`](sessions.md).** Every other session by name, then `New session…`; disabled for a pinned tab and for a read-only role (`tabs.js:1399-1413`) |
 | | `Export…` | always | |
@@ -419,7 +420,7 @@ Rules:
   the tab's rect's bottom-left instead of the pointer.
 - The tab menu inherits the shared item geometry and, when controls.md step 11 lands, `role="menuitem"`
   on every row. This document does not fork the menu.
-- Fifteen items is long. It is the shipped set; trimming it is a product change, not a design one.
+- Sixteen items is long. It is the shipped set plus `Edit ▸`; trimming it is a product change, not a design one.
 
 ### 5.5.1 `Tag ▸`
 
@@ -512,6 +513,25 @@ One id, three marks — the shape differs per surface and each doc owns its own:
 - **In the Tabs row** it is the 8 px dot of [`tabs-view.md`](tabs-view.md) §4.1.
 
 All three paint `--tag-color`, so one id reaches every surface and nothing invents a value.
+
+### 5.5.4 `Edit ▸`
+
+Owned by [`edit-modes.md`](edit-modes.md) §9. One submenu, built by `tabMenuItems`, for a file tab
+only; omitted while `NB.mobile.isOn()`; disabled with `title: "Read-only: notes can’t be edited."`
+for a viewer.
+
+| Row | Copy | Marker |
+|---|---|---|
+| 1 | `Hybrid (WYSIWYG)` | `kbd: "Default"` when `defaultEditMode === "hybrid"` |
+| 2 | `Source (Vim)` | `kbd: "Default"` when `defaultEditMode === "source-vim"` |
+| 3 | `Source (plain)` | `kbd: "Default"` when `defaultEditMode === "source-plain"` |
+
+Each row calls `NB.tabs.editTab(path, mode)`: it awaits `activate(path)` and stops when it resolves
+`false`, verifies the target is active, then enters the mode. On the already-active tab it skips
+activation so a live buffer is never reset from stale cache content; picking the active mode is a
+no-op, picking another mode switches per `edit-modes.md` §3.1. A stashed draft is adopted into the
+requested mode. The `Default` marker uses the same `kbd` slot as `Current` in §5.5.1 and joins the
+row's accessible name.
 
 ### 5.6 Keyboard
 
@@ -951,6 +971,7 @@ Each is testable and names the file and the observable result. `style.css` is
 | **AC32** | A read-only role cannot change a tag | `static/js/tabs.js`, `static/js/tags.js` | With `NB.pageRole() !== "admin"` the `Tag ▸` item is `disabled` with `title: "Read-only: tags can’t be changed."`, and `assign`, `setColor` and `deleteTag` are refused, so nothing is applied and nothing is reverted by the next poll. `tests/dom/test_dom.js` |
 | **AC33** | A phone has no tag action | `static/js/tabs.js` | With `NB.mobile.isOn()` true, `tabMenuItems` contains no `Tag ▸` entry, so neither the strip's menu nor the Tabs-view row menu (the same list through `NB.tabs.openTabMenu`) can change a tag. `tests/dom/test_dom.js` |
 | **AC34** | The current tag is marked by name, not colour alone | `static/js/tabs.js` | The row for the tab's tag carries `kbd: "Current"`; its computed name is `finance Current` (`appendKbd`, `menu.js:269-275`) and the row is not `disabled`. `tests/dom/test_dom.js` |
+| **AC35** | `Edit ▸` opens the three modes on a file tab only, desktop and writer only | `static/js/tabs.js` | The submenu lists `Hybrid (WYSIWYG)`, `Source (Vim)`, `Source (plain)`; the row matching `defaultEditMode` carries `kbd: "Default"`; no `Edit ▸` on a special tab, on the phone, or for a viewer; a non-active target activates first and a cancelled switch enters nothing. `tests/dom/test_dom.js` (`edit-modes.md` AC9) |
 
 ---
 

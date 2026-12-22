@@ -103,8 +103,7 @@ pin never renders against an empty bookmark model.
 
 `app.js` registers a `DOMContentLoaded` listener (its `boot()` at
 `app.js`). `boot()` wires DOM handlers, applies the server
-config over `DEFAULTS`, refreshes the sidebar tree, enables the vim keymap
-if `cfg.vimMode` is set, normalises the workspace's sessions, restores the
+config over `DEFAULTS`, refreshes the sidebar tree, normalises the workspace's sessions, restores the
 active session's tabs (filtered to existing files) with the other sessions
 stored, and opens any deep link, then strips the URL with
 `history.replaceState` when the link opened (`app.js`). A file that is already
@@ -196,7 +195,7 @@ implemented today.
 | `activity.js` | 1371 | `NB.activity` | Two activity rails and their panels: registers ten views (Explorer, Sessions, Pinned, Bookmarks, Recent, Search, AI, Tabs, Tags, Outline), routes each activation to the view's side, and moves a view's host when its side changes. The Search view has a clear × inside the query field (hidden for an empty/whitespace query); match case, target, grouping, and sort live in the Advanced disclosure. `openSearch()` activates Search on its home side, expands that panel or phone drawer, and focuses the query. Boots each side into whichever `.side-panel-view` host the server rendered visible (`adoptShellView`). Exposes `barItems()`, `phoneBarItems()` and `railSlotLimit` so the desktop and phone order editors render from one model. |
 | `bookmarks.js` | 453 | `NB.bookmarks` | Bookmarks side-panel view: ordered list, star toggle, drag reorder, context menu, auto-prune, rename re-key. |
 | `tags.js` | new | `NB.tags` | Tab tags: the three shared maps (`tabTags`, `tagColors`, `tagCustom`), the twelve-colour palette and the per-tag custom colour, the caps, sanitise/set, boot prune, rename re-key, and the one painter `paint(el, spec)`. Persists through `NB.app.setTabTags`; loaded before `tabs.js`, which paints the mark. See [tab-tags.md](tab-tags.md) and [tag-colours.md](../ui/tag-colours.md). |
-| `shortcuts.js` | 411 | `NB.shortcuts` | Configurable non-vim keymap. Defaults include save `Mod+S`, openSearch `/`, tabPrev `Alt+H`, tabNext `Alt+L`, toggleEdit `Mod+Shift+E`, toggleHybrid `Mod+E`, windowCycle `Mod+W`, toggleTopbar `Mod+Shift+T`, openSettings `Mod+comma`. |
+| `shortcuts.js` | 411 | `NB.shortcuts` | Configurable keymap: save `Mod+S`, openSearch `/`, tabPrev `Alt+H`, tabNext `Alt+L`, toggleEdit (Source (Vim)) `Mod+Shift+E`, toggleSourcePlain `""` (unbound), toggleHybrid `Mod+E`, windowCycle `Mod+W`, toggleTopbar `Mod+Shift+T`, toggleTabbar `Mod+Shift+B`, openSettings `Mod+comma`. See [ui/edit-modes.md](../ui/edit-modes.md) §6.3. |
 | `mobile.js` | 1253 | `NB.mobile` | Phone shell: mode mirror, drawer, Home list, quick capture, the Settings page (appearance, wallpaper, activity-bar editor). |
 | `workspaces.js` | 1111 | `NB.workspaces` | Workspace picker (topbar chip and activity-bar glyph, one shared popover), the add/rename workspace dialog (`#workspace-dialog`), and the Settings → Workspaces list. Rows come from `GET /api/workspaces`; the active row is `aria-current="page"`. |
 | `app.js` | 1399 | `NB.app` | Bootstrap: `DEFAULTS` config schema, config load/merge, theme/font/wallpaper/topbar, pane resize/collapse, deep links, toast, debounced `persistConfig`, and the activity-bar mutations `setSidebarOrder` / `setSidebarHidden` / `moveSidebarView` / `toggleSidebarHidden` shared by both order editors. |
@@ -299,10 +298,11 @@ schema is `DEFAULTS` in `app.js`:
 | `siteTitle` | `"Notebook"` | |
 | `explorerTop` | `"pinned"` | Which section fills the Explorer view's top slot: `pinned` / `bookmarks` / `none` |
 | `explorerTopHeight` | *unset* | Pixels of the Explorer's top section after the splitter is dragged; unset means content height capped at 30 vh. Validated into the shell for first paint when present. |
-| `vimrc` | `""` | VIM initial script, plain string |
+| `vimrc` | `""` | VIM initial script, plain string; applies in `source-vim` |
 | `settingsModalWidth` | `"medium"` | compact / medium / wide |
 | `settingsModalHeight` | `"medium"` | compact / medium / wide |
-| `vimMode` | `false` | |
+| `defaultEditMode` | `"hybrid"` | `"hybrid"` \| `"source-vim"` \| `"source-plain"`; mode the single top-bar edit button opens (`../ui/edit-modes.md`) |
+| `vimMode` | — | **Legacy.** Read once to migrate into `defaultEditMode` (`true` → `source-vim`), deleted on load and retired on the next desktop write |
 | `autosave` | `true` | Hybrid mode only. When on, a tab switch saves silently; when off, a dirty switch stashes a recoverable draft. |
 | `autosaveDelay` | `5` | Seconds of idle before an autosave (1–300, clamped by `clampAutosaveDelay`). |
 | `shortcuts` | `{}` | Per-action chord overrides; missing keys fall back to `shortcuts.js` defaults |

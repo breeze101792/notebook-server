@@ -33,8 +33,9 @@ There is no second mode switch. A component phone rule lives inside this query.
 ## 2. Topbar
 
 52 px + top inset. Order: workspace chip, back, title, capture, more.
-`#brand`, the spacer, `#edit-toggle`, `#hybrid-toggle`, the right rail and `#aux-panel` and the desktop actions
-hide. Editing is entered from the note menu, so the bar spends its width on the title.
+`#brand`, the spacer, `#edit-toggle`, the right rail, `#aux-panel` and the desktop actions hide.
+Editing is entered from the note menu, so the bar spends its width on the title. The phone is
+Hybrid-only and ignores `defaultEditMode` ([`edit-modes.md`](edit-modes.md) §8).
 
 | Part | Value | Source |
 |---|---|---|
@@ -44,10 +45,10 @@ hide. Editing is entered from the note menu, so the bar spends its width on the 
 | Chip | secondary chip, 44 high, max 240 wide | `:8198-8208` |
 | Back | 44 × 44, disabled with no history | `:7011-7040` |
 | Title | flex 1, 600 16/1.25, ellipsis; names the open note | `:7055-7062` |
-| Hybrid | **not shown**; `Edit note` is the first item of the note menu (`mobile.js` `openMore`) | `mobile.js:786-800` |
+| Edit button | **hidden**; `Edit note` is the first item of the note menu (`mobile.js` `openMore`) and always enters Hybrid | `edit-modes.md` §8; `mobile.js:786-800` |
 | Capture | 44 × 44; hidden for a viewer | `:7048` |
 | More | 44 × 44; opens the note menu | `:7048-7053` |
-| Auth-locked | bar at 25 % opacity, pointer-events none; title/capture/more/hybrid hidden | `:7054-7062` |
+| Auth-locked | bar at 25 % opacity, pointer-events none; title/capture/more hidden | `:7054-7062` |
 
 Topbar-hidden is forced off on the phone: the bar is always visible.
 
@@ -234,7 +235,7 @@ All values map to the `--m-*` family or a foundation token. No new colour is int
   .activity-btn { height: var(--m-rail-h); min-width: var(--m-hit); font-size: var(--icon-xl); }
   .activity-icon { width: var(--icon-lg); height: var(--icon-lg); }
   #activity-more-btn { display: flex; }
-  #hybrid-toggle { display: none; }
+  #topbar #edit-toggle { display: none; }
   #side-panel { width: min(86vw, 340px); z-index: var(--z-drawer); }
   #mobile-scrim { background: var(--m-scrim); z-index: var(--z-scrim); }
   #capture-sheet, #mobile-settings, #mobile-views-sheet { z-index: var(--z-sheet); border-radius: var(--m-sheet-radius) var(--m-sheet-radius) 0 0; }
@@ -262,9 +263,9 @@ sheet radius 16; field 16 px.
 | E5 | `prefers-reduced-motion` twin for the drawer/sheet slide | Foundations §7.3 | none at rest |
 | E6 | Safe-area inset on the rail and sheets | Notched devices | none on a flat phone |
 | E7 | The rail is the first five views of the saved order plus More | Sessions had no phone door; the user's own order decides the slots; five funds the corner gutter | 5 + 1 controls |
-| E8 | `#hybrid-toggle` leaves the phone topbar | It was a third 44 px control between the title and capture; `Edit note` is already the first note-menu item, and the edit bar owns Done | −44 px of chrome, more title width |
+| E8 | The edit button leaves the phone topbar | It cost 44 px between the title and capture; `Edit note` is the only phone entry and always enters Hybrid | −44 px of chrome, more title width |
 | E9 | Home row glyphs are the desktop sprites, not emoji | One icon per view across the rail, Home and the More sheet; emoji metrics move with the platform font | emoji → 17 px sprite; no row height change |
-| E10 | Both edit buttons are hidden with `#topbar #edit-toggle, #topbar #hybrid-toggle` | The shipped `#topbar .icon-btn { display: grid }` outranked a bare id, so the source-editor `</>` was visible on a phone all along, against this spec | −1 stray control; no layout change |
+| E10 | The edit button is hidden with `#topbar #edit-toggle` | The shipped `#topbar .icon-btn { display: grid }` outranked a bare id, so the source-editor `</>` was visible on a phone all along, against this spec | −1 stray control; no layout change |
 | E11 | Settings becomes a full page (`inset: 0`, `100dvh`, radius 0, no grabber) instead of a bottom sheet | A 44 px tab strip plus the eight-row Rail panel need 510 px, and a content-sized sheet made the strip jump between segments | replaces a 72 dvh/560 sheet with the full viewport; capture and More keep 560 |
 
 ---

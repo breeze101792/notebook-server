@@ -58,7 +58,7 @@
   const autosaveDelayEl = document.getElementById("settings-autosave-delay");
   const autoExitToggleEl = document.getElementById("settings-auto-exit-toggle");
   const autoExitDelayEl = document.getElementById("settings-auto-exit-delay");
-  const vimToggleEl = document.getElementById("settings-vim-toggle");
+  const defaultEditModeEl = document.getElementById("settings-default-edit-mode");
   const vimrcEl     = document.getElementById("settings-vimrc");
   const vimrcSaveEl = document.getElementById("settings-vimrc-save");
   const vimrcStatus = document.getElementById("settings-vimrc-status");
@@ -261,7 +261,7 @@
     // Sync radios from the live cfg so opening the modal shows the
     // current state, not whatever the HTML defaults to.
     syncRadios();
-    syncVimToggle();
+    syncDefaultEditMode();
     syncAutosaveToggle();
     syncAutoExitToggle();
     syncVimrc();
@@ -343,9 +343,8 @@
    * current cfg.shortcuts on every keydown, so a freshly set
    * binding takes effect on the next press.
    *
-   * The VIM keymap is deliberately not in this list -- it's its own
-   * thing, configured under VIM mode and documented in the :help
-   * overlay. */
+   * The VIM keymap is deliberately not in this list -- it belongs to
+   * Source (Vim) mode and is documented in the :help overlay. */
   function buildShortcutRow(action) {
     const labels = NB.shortcuts.getActionLabels();
     const label = labels[action] || action;
@@ -811,11 +810,11 @@
     watchToggleBtn.disabled = false;
   }
 
-  /* Sync the VIM-mode checkbox from the live cfg. */
-  function syncVimToggle() {
-    if (!vimToggleEl) return;
-    if (NB.app && NB.app.getCfg) {
-      vimToggleEl.checked = !!NB.app.getCfg().vimMode;
+  /* Sync the default edit mode select from the live cfg. */
+  function syncDefaultEditMode() {
+    if (!defaultEditModeEl) return;
+    if (NB.app && NB.app.getDefaultEditMode) {
+      defaultEditModeEl.value = NB.app.getDefaultEditMode();
     }
   }
 
@@ -937,14 +936,13 @@
     spellcheckWordsStatusEl.hidden = false;
   }
 
-  /* VIM toggle: live, same model as the radios. The actual work
-   * (attaching the global keydown listener + tagging the three
-   * windows) is in NB.vimnav.setEnabled; we just flip the cfg +
-   * call it. */
-  if (vimToggleEl) {
-    vimToggleEl.addEventListener("change", () => {
-      const on = vimToggleEl.checked;
-      if (NB.app && NB.app.setVimMode) NB.app.setVimMode(on);
+  /* Default edit mode: live on change, like the radios. */
+  if (defaultEditModeEl) {
+    defaultEditModeEl.addEventListener("change", () => {
+      if (NB.app && NB.app.setDefaultEditMode) {
+        NB.app.setDefaultEditMode(defaultEditModeEl.value);
+      }
+      syncDefaultEditMode();
     });
   }
 
@@ -1034,6 +1032,7 @@
     if (isOpen()) syncSpellcheck();
   });
   NB.evt.on("config:changed", () => {
+    if (isOpen()) syncDefaultEditMode();
     if (isOpen()) syncSpellcheck();
     if (isOpen()) syncSpellcheckWords(false);
   });

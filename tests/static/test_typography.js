@@ -166,7 +166,6 @@ const ALLOWLIST = [
   { file: "static/css/style.css", selector: ".edit-chip", value: ".8rem", why: "token-value literal; tier-1 token swap pending", retires: "phase 1" },
 
   /* glyph or one-off em outside a prose container */
-  { file: "static/css/style.css", selector: "#edit-bar .eb-submenu-btn::after", value: ".8em", why: "glyph or one-off em outside a prose container", retires: "phase 2.6" },
   { file: "static/css/style.css", selector: "body > #nb-menu .submenu::after", value: ".8em", why: "glyph or one-off em outside a prose container", retires: "phase 2.6" },
   { file: "static/css/style.css", selector: ".hybrid-lang-pill", value: ".72em", why: "glyph or one-off em outside a prose container", retires: "phase 2.6" },
   { file: "static/css/style.css", selector: ".tab-special-icon", value: ".9em", why: "glyph or one-off em outside a prose container", retires: "phase 2.6" },
@@ -192,7 +191,6 @@ const ALLOWLIST = [
   { file: "static/css/style.css", selector: ".settings-vimrc-status", value: ".85rem", why: "off-scale role literal; role rounding pending", retires: "phase 2.1" },
   { file: "static/css/style.css", selector: ".settings-subheading", value: ".95rem", why: "off-scale role literal; role rounding pending", retires: "phase 2.1" },
   { file: "static/css/style.css", selector: "#edit-toggle", value: "1.1rem", why: "off-scale role literal; role rounding pending", retires: "phase 2.6" },
-  { file: "static/css/style.css", selector: "#hybrid-toggle", value: "1.1rem", why: "off-scale role literal; role rounding pending", retires: "phase 2.6" },
   { file: "static/css/style.css", selector: ".code-copy-btn", value: ".76rem", why: "off-scale role literal; role rounding pending", retires: "phase 2.6" },
   { file: "static/css/style.css", selector: ".mermaid-source, .wavedrom-source, .katex-source, .viz-source, .svg-source", value: ".85rem", why: "off-scale role literal; role rounding pending", retires: "phase 2.6" },
   { file: "static/css/style.css", selector: ".mlb-btn", value: "1.05rem", why: "off-scale role literal; role rounding pending", retires: "phase 2.2" },
@@ -292,7 +290,7 @@ const ALLOWLIST = [
   /* phone shell px ladder; mobile-shell.md owns it */
   { file: "static/css/style.css", selector: "@media (max-width: 720px) .graph-view-hint", value: "11px", why: "phone shell px ladder; mobile-shell.md owns it", retires: "phase 3" },
   { file: "static/css/style.css", selector: "@media (max-width: 520px) .graph-view-title", value: ".9rem", why: "phone shell px ladder; mobile-shell.md owns it", retires: "phase 3" },
-  { file: "static/css/style.css", selector: "@media (max-width: 860px), ((pointer: coarse) and (max-width: 1023px)) #back-btn, #mobile-capture, #mobile-more, #hybrid-toggle", value: "20px", why: "phone shell px ladder; mobile-shell.md owns it", retires: "phase 3" },
+  { file: "static/css/style.css", selector: "@media (max-width: 860px), ((pointer: coarse) and (max-width: 1023px)) #back-btn, #mobile-capture, #mobile-more", value: "20px", why: "phone shell px ladder; mobile-shell.md owns it", retires: "phase 3" },
   { file: "static/css/style.css", selector: "@media (max-width: 860px), ((pointer: coarse) and (max-width: 1023px)) #mobile-title", value: "16px", why: "phone shell px ladder; mobile-shell.md owns it", retires: "phase 3" },
   { file: "static/css/style.css", selector: "@media (max-width: 860px), ((pointer: coarse) and (max-width: 1023px)) #edit-bar .eb", value: "15px", why: "phone shell px ladder; mobile-shell.md owns it", retires: "phase 3" },
   { file: "static/css/style.css", selector: "@media (max-width: 860px), ((pointer: coarse) and (max-width: 1023px)) .activity-btn", value: "22px", why: "phone shell px ladder; mobile-shell.md owns it", retires: "phase 3" },

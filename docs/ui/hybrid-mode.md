@@ -10,7 +10,10 @@ ten boards: hybrid idle, block hover, block focused, grip and marker, list drag,
 chip and rectangle, code chip editing, dirty, external conflict, phone. Standalone, no
 network assets.
 
-**Normative source.** This document owns the UI affordances of the hybrid surface: entry
+**Amended by [`edit-modes.md`](edit-modes.md).** The single top-bar `#edit-toggle` button,
+`defaultEditMode`, the mode state machine, the edit shortcuts and Vim session gating are owned
+there; where this document still names `#hybrid-toggle`, the single button applies. This
+document owns the UI affordances of the hybrid surface: entry
 and exit, the editable page's focus and selection treatment, block-level chrome, the two
 overlay layers, the code-fence chip, save/dirty/conflict feedback, and the phone
 conversion of all of it. It reads [`foundations.md`](foundations.md) for every token,
@@ -37,26 +40,26 @@ Every claim about current code cites `file:line`.
 
 | Property | Value | Source |
 |---|---|---|
-| Element | `<button id="hybrid-toggle" class="icon-btn">` | `index.html:178` |
-| Glyph | `✎`, `font-size: 1.1rem`, `line-height: 1` | `index.html:178`; `style.css:2680-2684` |
-| Box | shared `#topbar button` face: `--bg-elev`, `1px --border`, `--radius-sm`, padding `2px 8px`; content `1.1rem` = 15.4 px, so ≈ 21 × 33 px | `style.css:192-201`, `:2680-2684` |
-| Name | `aria-label="WYSIWYG edit mode"`, `title="WYSIWYG edit mode (Ctrl/Cmd+E)"` | `index.html:316` |
-| Visible when | a note is open **and** the role can write | `hybrid.js:9056-9061` |
-| Hidden when | no note, empty state, viewer role | same |
-| Pointer | click toggles; on a phone the active control acts as Done | `hybrid.js:9035-9041` |
-| Keyboard | `Mod+E` (`Ctrl+E` outside macOS) | `shortcuts.js:59`; `hybrid.js:9345-9347` |
-| Refused when | the CM6 source editor is open (the chord is yielded to the editor) | `shortcuts.js` |
+| Element | `<button id="edit-toggle" class="icon-btn">` — one button for all three modes | [`edit-modes.md`](edit-modes.md) §4; `index.html` |
+| Glyph | `nb-icon-pencil` in every default mode and edit state; it never swaps glyphs | `edit-modes.md` §4.1 |
+| Box | 30 × 30 transparent icon button, glyph `--icon-md`, radius `--radius-sm` | `edit-modes.md` §4.1; `shell-frame.md` §2.4 |
+| Name | idle: `aria-label="WYSIWYG edit mode"`, `title="WYSIWYG edit mode (Ctrl/Cmd+E)"`; active: `aria-label` / `title` = `Exit edit mode` | `edit-modes.md` §4.1 |
+| Visible when | a note is open **and** the role can write | `edit-modes.md` §4.1 |
+| Hidden when | no note, empty state, special tab, viewer role, phone | same |
+| Pointer | click enters the default mode; when any mode is active, click exits it | `edit-modes.md` §4.1 |
+| Keyboard | `Mod+E` toggles Hybrid; `Mod+Shift+E` toggles Source (Vim); the bound Source (plain) chord toggles plain | `edit-modes.md` §7 |
+| Refused when | a modal is open; otherwise the three chords work from every edit mode | `edit-modes.md` §7 |
 
-The button is the desktop's entry control. It never enters a menu and never moves — except on a
-phone, where it has no slot: `#hybrid-toggle` is hidden by the phone query and **Edit note**, the note
-menu's first item, is the entry (`mobile.js` `openMore`; `mobile-shell.md` §2). The menu item calls the
-same `NB.hybrid.enter()` path, so nothing else about entry changes.
+The button is the desktop's single edit control. It never enters a menu and never moves — except on a
+phone, where it has no slot: `#edit-toggle` is hidden by the phone query and **Edit note**, the note
+menu's first item, is the only entry (`mobile.js` `openMore`; `mobile-shell.md` §2). It always calls
+`NB.hybrid.enter()`, so on the phone nothing about entry changes.
 
 ### 1.2 Active state
 
 | Signal | Value | Source |
 |---|---|---|
-| Button | `.active`: `background: var(--accent)`, `color: #fff` | `style.css:2685-2688` |
+| Button | `#edit-toggle.editing`: `background: var(--accent)`, `color: var(--text-on-accent)`, `aria-pressed="true"` | `edit-modes.md` §4.1; `style.css:3642-3647` |
 | Topbar | `.editing`: `--accent-soft` face, `--accent` bottom border | `style.css:2647-2651` |
 | Edit bar | shown in the `hybrid` context; the tab bar's 34 px row with 30 px controls — one row at 1920 / 1440 / 1280 (34 px), wrapping to 2 rows (65 px) at 1100 / 861; 44 px controls on a coarse pointer; Preview hidden, Save appears when dirty; overflow controls move into `⋯` only when the row is full (the Markdown source toggle is inline when it fits, otherwise a More row) | `hybrid.js:6964-6971`; `style.css:918-985`; `edit-bar-density.md` §4 |
 | Close | visible; text `✕` desktop, `Done` phone; `aria-label="Exit WYSIWYG mode"` | `hybrid.js:6972-6979` |
@@ -70,7 +73,7 @@ The active toggle has no `aria-pressed` today. That is exception **E2**.
 The accent fill is white-on-`--accent`: 2.61:1 in dark (`foundations.md` §3.6). Exception
 **E1** changes the label to `--text-on-accent`. The same selector pair leaves the active
 button's *hover* with the pale `--accent-soft` face and white text because
-`#topbar button:hover` (`(1,1,1)`) outranks `#hybrid-toggle.active` (`(1,1,0)`); exception
+`#topbar button:hover` (`(1,1,1)`) outranks `#edit-toggle.editing` (`(1,1,0)`); exception
 **E1c** keeps the accent face on hover.
 
 ### 1.3 Shell delta
@@ -94,17 +97,18 @@ block moves down by the bar plus 4 px of page padding: 38 px at 1920 / 1440 / 12
 |---|---|---|---|
 | Edit-bar **Close** / **Done** | saves if the serialized bytes differ | `Save them before exiting WYSIWYG mode?` OK = save then exit; Cancel = discard and exit | `hybrid.js` `onClose()` → `closeSession()` |
 | Save fails during that prompt | no exit | `alert("Save failed: …")`, editor stays | `hybrid.js` `closeSession()` |
-| Topbar `✎` (desktop) | saves when the bytes differ **if autosave is on** | none while autosave is on; the Close prompt when it is off | `hybrid.js` `toggle()` → `requestExit()` |
-| `Mod+E` | same as the topbar `✎` | same | `hybrid.js` `shortcut:toggleHybrid` |
-| `#edit-toggle` / `Mod+Shift+E` (source mode) | same as the topbar `✎` | same; a failed save keeps WYSIWYG open | `viewer.js` `toggleEdit()` → `NB.hybrid.requestExit()` |
+| Topbar `#edit-toggle` while a mode is active | saves when the bytes differ **if autosave is on** | autosave on: none. Off: `Save them before exiting WYSIWYG mode?` — OK saves then exits, **Cancel stays in WYSIWYG** (`exitForModeChange`) | `viewer.js` `toggleEditMode()` → `NB.hybrid.exitForModeChange()` |
+| `Mod+E` | same as the topbar button | same | `shortcuts.js` → `toggleEditMode("hybrid")` |
+| `Mod+Shift+E` / Source (plain) chord (switch to source) | same as the topbar button | same; a failed save or Cancel keeps WYSIWYG open | `viewer.js` `toggleEditMode()` → `NB.hybrid.exitForModeChange()` |
 | Edit-bar **Done** (phone) | saves when the bytes differ **if autosave is on** | the Close prompt when autosave is off | `hybrid.js` `onClose()` |
 | Tab close / tab switch | see §6.4 | — | `hybrid.js` `commitForTabSwitch()` |
 
-Exit removes `contenteditable`, `.hybrid-editing`, `.hybrid-active`, `.editing` and
-`.active`, hides the edit bar, restores Preview and re-activates the tab so the note
-renders from cache (`hybrid.js:7082-7129`). Focus is left on the now non-editable page
-element; nothing moves it. Exception **E5** returns it to `#hybrid-toggle` on desktop and to
-`#mobile-more` on the phone, the control that opened the mode.
+Exit removes `contenteditable`, `.hybrid-editing` and `.hybrid-active`, hides the edit bar,
+restores Preview and re-activates the tab so the note renders from cache
+(`hybrid.js:7082-7129`). The viewer clears the shared button's `.editing` / `aria-pressed` and
+the top-bar tint. Focus is left on the now non-editable page element; nothing moves it.
+Exception **E5** returns it to `#edit-toggle` on desktop and to `#mobile-more` on the phone,
+the control that opened the mode.
 
 No exit path discards unsaved bytes silently. The toggle paths write when autosave is on
 and ask when it is off (proposal **P1**, applied).
@@ -431,9 +435,11 @@ exiting WYSIWYG mode?` OK saves then exits; Cancel discards and exits (the shipp
 comment says "as before", `hybrid.js:7286-7289`). A failed save keeps the editor open with
 the buffer intact (`hybrid.js:7290-7295`).
 
-The desktop topbar toggle and `Mod+E` write instead of discarding: they exit through the
-same path, silently when autosave is on and with this prompt when it is off (**P1**,
-applied). The source-mode toggle (`#edit-toggle`, `Mod+Shift+E`) takes that path too.
+The desktop topbar button and the three mode chords use `exitForModeChange`: silent when
+autosave is on; with autosave off they prompt, and **Cancel stays in WYSIWYG with the buffer
+intact** (OK saves then exits). Switching to a source mode takes that path too
+([`edit-modes.md`](edit-modes.md) §2.2, §3.1). The edit-bar Close/Done prompt above is the
+separate discard-and-exit path.
 
 A clean session also exits without a click: `viewer.js` leaves edit mode after
 `cfg.autoExitEditDelay` minutes without input when `cfg.autoExitEdit` is on (Settings →
@@ -518,7 +524,7 @@ the state does not exist or paints nothing.
 | Element | Rest | Hover | Focus-visible | Active / on | Dirty | Hidden |
 |---|---|---|---|---|---|---|
 | Editable page | 2 px `wash` inset outline, `text` cursor | — | outline `--accent` | — | — | read mode: no outline, no contenteditable |
-| `#hybrid-toggle` | raised face, `1px --border`, primary glyph | `wash` face, `--accent` border | base `:where()` ring from controls §3.3 | `--accent` face, `--text-on-accent` label (E1) + ring | — | no note / viewer |
+| `#edit-toggle` | inactive: transparent icon button, `--text-muted` glyph | `wash` face, `--text-primary` glyph | base `:where()` ring from controls §3.3 | active: `--accent` face, `--text-on-accent` glyph (E1) + ring; `aria-pressed="true"` | — | no note / special tab / viewer / phone |
 | Edit-bar Close | transparent, muted, `✕` | `wash` face, `--text-primary` | base ring | — | `--accent` text and border + 9 px dot | read mode |
 | Edit-bar Save | hidden | — | base ring | — | visible; `💾` in `--accent` 600; hover accent fill + `--text-on-accent` (E1b) | clean |
 | List grip | not drawn | `wash` face, `--border` border, `--text-primary` | 2 px `--accent`, offset 1 | `--accent` face, `--text-on-accent` (E6), `grabbing` | — | pointer away, scroll, exit |
@@ -541,11 +547,11 @@ The mode switch is `@media (max-width: 860px), ((pointer: coarse) and (max-width
 
 | Element | Desktop | Phone | Source |
 |---|---|---|---|
-| `#hybrid-toggle` | ≈ 21 × 33 | 44 × 44, no border/fill at rest | `style.css:2680-2684`, `:7023-7046` |
-| Active toggle | accent fill | same; tap exits through the Close prompt | `hybrid.js:9035-9038` |
+| `#edit-toggle` | 30 × 30 icon button | hidden | `edit-modes.md` §4.1, §8 |
+| Active button | accent fill, `aria-pressed="true"` | hidden | `edit-modes.md` §4.1 |
 | Edit bar | 34 px one row at 1280+ (65 px at 2 rows below), 30 px controls (44 on a coarse pointer), wraps below 1280, Heading/More menus carry the width, Save hidden until dirty | 52 strip, never shrinks (`flex: 0 0 auto`), horizontal scroll, Save/Done sticky left, order −1, 6 px right shadow, primary filled | `style.css:918-985`, `:8807-8857` |
 | Flyout groups | present | hidden (Table, Examples, Emoji, List) | `style.css:7143-7146` |
-| Source edit entry | present | hidden (`#edit-toggle`, `#cm-host`) | `style.css:7019`, `:7087` |
+| Source edit entry | via the same `#edit-toggle` when its default is source, or a mode shortcut | hidden (`#cm-host`; the phone is Hybrid-only) | `edit-modes.md` §8; `style.css:7019`, `:7087` |
 | Rail, capture, more | present | hidden while `body.edit-open` | `style.css:7152-7154` |
 | Keyboard height | — | `#app` height is `100dvh − --m-kb` | `style.css:7155` |
 | Page | 16/40/48 | 16/20/`24 + inset`; prose 16 px / 1.65 | `style.css:7422-7444`, `:7156-7158` |
@@ -615,12 +621,12 @@ Edit in place; no sweep of untouched rules. Only the declarations shown change; 
 each rule stays. Source order:
 
 ```css
-/* style.css:2685 — active toggle; E1 + E1c */
-#hybrid-toggle.active {
+/* style.css:3642 — active edit button; E1 + E1c (selector owned by edit-modes.md §4.1) */
+#edit-toggle.editing {
   background: var(--accent);
   color: var(--text-on-accent);
 }
-#topbar #hybrid-toggle.active:hover {
+#topbar #edit-toggle.editing:hover {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--text-on-accent);
@@ -781,14 +787,14 @@ and E12 are visible; the rest are semantic or setting-only.
 
 | # | Change | Why | Cost |
 |---|---|---|---|
-| **E1** | `#hybrid-toggle.active` colour → `--text-on-accent` | White on the dark accent is 2.61:1; the token is 6.99:1 (`foundations.md` §3.6) | Dark label goes near-black on blue |
+| **E1** | `#edit-toggle.editing` colour → `--text-on-accent` | White on the dark accent is 2.61:1; the token is 6.99:1 (`foundations.md` §3.6) | Dark label goes near-black on blue |
 | **E1b** | `#edit-bar .eb-primary:hover` colour → `--text-on-accent` | Same 2.61:1 failure on the Save hover (`foundations.md` §3.6 lists `:1174`) | Dark only |
-| **E1c** | `#topbar #hybrid-toggle.active:hover` keeps the accent face | The shipped hover rule outranks `.active` and leaves white on the pale wash | Hovering the active button no longer washes out |
+| **E1c** | `#topbar #edit-toggle.editing:hover` keeps the accent face | The shipped hover rule outranks `.editing` and leaves white on the pale wash | Hovering the active button no longer washes out |
 | **E1d** | `#edit-bar .eb:active` colour → `--text-on-accent` | Same 2.61:1 failure while pressed (`foundations.md` §3.6 lists `:604`) | Dark only; the press is transient |
-| **E2** | `aria-pressed="true\|false"` on `#hybrid-toggle`, set on enter/exit | The toggle's state is visual only (`shell-frame.md` §9.3) | None |
+| **E2** | `aria-pressed="true\|false"` on `#edit-toggle`, set by the viewer | The toggle's state is visual only (`shell-frame.md` §9.3; `edit-modes.md` §4.1) | None |
 | **E3** | `aria-label="Note content editor"` on `#viewer-content` while active; removed on exit | The editable region has no accessible name | None |
-| **E4** | `aria-keyshortcuts="Control+E Meta+E"` on `#hybrid-toggle` | The chord is not announced | None |
-| **E5** | On the explicit Close/Done path, exit returns focus to `#hybrid-toggle` (not on a tab switch or tab close); the toggle's `aria-label` switches between "Enter WYSIWYG mode" and "Exit WYSIWYG mode" | Removing `contenteditable` strands focus on a non-editable div, and a pressed toggle still named for entry reads wrong | Keyboard users see the toggle's ring; the name matches the action |
+| **E4** | `aria-keyshortcuts` on `#edit-toggle` reflects the default mode's chord (`edit-modes.md` §4.1) | The chord is not announced | None |
+| **E5** | On the explicit Close/Done path, exit returns focus to `#edit-toggle` (not on a tab switch or tab close); the button's name switches between entry and `Exit edit mode` | Removing `contenteditable` strands focus on a non-editable div, and a pressed toggle still named for entry reads wrong | Keyboard users see the toggle's ring; the name matches the action |
 | **E6** | `.nb-list-grip:active` colour → `--text-on-accent` | A surface token used as a label; the label token is the correct name | Dark shifts 1a1b1f → 14151a |
 | **E7** | Coarse pointer: 44 × 44 hit box for the grip and table chip | 24 px misses the 44 px floor (`foundations.md` §10.4) | None; the hit box grows left and vertically |
 | **E8** | Conflict badge gets `role="img"` + `aria-label="Changed on disk"` | `↻` alone is announced as a glyph, and the meaning lives in `title` | None |
@@ -808,9 +814,9 @@ pressed.
 | C1 | Comment promises a block hover highlight; the rule only sets a radius | `style.css:2742-2755` | No hover highlight ships. Do not implement the comment. |
 | C2 | Phone surface says list grips are desktop-only; §4.7.2 and the code put them on touch | `hybrid-editing.md` phone surface vs §4.7.2; `list-edit.js:631-632` | Shipped wins: grips are present on the phone. Correct the architecture sentence. |
 | C3 | The active toggle's hover loses its fill by specificity | `style.css:202` vs `:2685-2688` | E1c. |
-| C4 | ~~Desktop topbar toggle and `Mod+E` discard unsaved work with no prompt, while Close prompts~~ | `hybrid.js` `toggle()` | Resolved by P1: both exit through `onClose`, which writes when autosave is on and asks when it is off. |
+| C4 | ~~Desktop topbar toggle and `Mod+E` discard unsaved work with no prompt, while Close prompts~~ | `hybrid.js` `toggle()` | Resolved: mode change and exit use `exitForModeChange` (autosave on saves; off prompts; Cancel stays). Close/Done keeps its discard-and-exit prompt (`edit-modes.md` §2.2). |
 | C5 | `.nb-te-open` rest border is `--border` (1.39:1 dark / 1.27:1 light), below the 3:1 control-boundary floor; the shipped docs require `--border-strong` | `style.css:825`; `controls.md` §2.4 | P5. The glyph carries the affordance today, so this is drift, not a blocker. |
-| C6 | `#hybrid-toggle` is ≈ 21 px tall on desktop, under the 24 px floor | `style.css:2680-2684`, `:192-201` | P6: grow to `--control-h-sm` with no visual box change beyond 3 px. |
+| C6 | ~~`#hybrid-toggle` is ≈ 21 px tall on desktop, under the 24 px floor~~ | resolved by the unified `#edit-toggle` 30 × 30 icon button (`edit-modes.md` §4.1) | Closed. |
 
 ---
 
@@ -820,7 +826,7 @@ Each is observable in the app or the mockup and names its file.
 
 | # | Criterion | File | Observable |
 |---|---|---|---|
-| **AC1** | The toggle is visible only for an open, writable note and reports its state | `hybrid.js`, `index.html` | `#hybrid-toggle.hidden` is true with no note or `role="viewer"`; after entry it has `aria-pressed="true"` and `.active` |
+| **AC1** | The edit button is visible only for an open, writable note and reports its state | `viewer.js`, `index.html` | `#edit-toggle.hidden` is true with no note or `role="viewer"`; after entry it has `aria-pressed="true"` and `.editing` (`edit-modes.md` AC1–AC2) |
 | **AC2** | Entry lands focus on the page and paints the region | `hybrid.js`, `style.css` | After enter, `document.activeElement` is `#viewer-content`, the outline is 2 px `--accent`, and the page top padding is 20 px |
 | **AC3** | Read/edit parity | `hybrid.js`, `style.css` | No prose size, block margin or block colour changes between modes; the layout delta is the appearance of the bar (34 px one row at 1280–1920, 65 px at 2 rows below; 30 px controls) plus the 4 px top padding, and the paint delta is the inset outline |
 | **AC4** | Block chrome is exactly four controls | `style.css`, `list-edit.js`, `table-edit.js` | A paragraph, heading, quote, image and rule show no hover outline, handle or menu; a list shows one grip, a table one chip, a fence one copy chip |
@@ -856,7 +862,7 @@ Tests that assert the shipped state today:
 | `tests/browser/test_hybrid_blocks_browser.js:326-347` | Ctrl+drag paints a rectangle and copies TSV without touching the note |
 | `tests/browser/test_block_edit_browser.js:141-160` | the language chip is an input in the band, commits on Enter and restores on Esc |
 
-Any change to `#hybrid-toggle.active` (E1), `.nb-list-grip:active` (E6) or the overlay
+Any change to `#edit-toggle.editing` (E1), `.nb-list-grip:active` (E6) or the overlay
 `outline-offset` will be caught by the browser suites only if they assert computed style;
 they currently assert presence and behaviour, so add one computed-colour check per
 exception.
@@ -871,7 +877,7 @@ exception.
 | **P3** | A hover wash on the hovered block | Makes the caret target obvious; the shipped comment claims it exists | Chrome over prose, flicker while moving the mouse, and the user likes the current quiet page |
 | **P4** | Align the overlay controls' `outline-offset` from `1px` to `var(--focus-offset)` | One ring idiom | A 1 px visual shift on two controls; risks clipping at the viewer edge |
 | **P5** | `.nb-te-open` rest border → `--border-strong` | The current `--border` is under the 3:1 control-boundary floor | The chip gains a visibly darker outline |
-| **P6** | Grow `#hybrid-toggle` to `--control-h-sm` (24 px) | Shipped ≈ 21 px misses the desktop floor | 3 px taller; the topbar action row shifts slightly |
+| **P6** | ~~Grow `#hybrid-toggle` to `--control-h-sm` (24 px)~~ | Resolved: the single `#edit-toggle` is a 30 × 30 icon button (`edit-modes.md` §4.1) | Closed |
 | **P7** | Replace `💾` and `✎` with sprite symbols | Foundations §9.3 replaces chrome glyphs; both are emoji today (`hybrid.js:46`, `index.html:178`) | A visible glyph swap; the user likes the current icons |
 | **P8** | Reserve the Save button's slot while clean | Save appears on the first keystroke and pushes Close right by its width | An empty 40 px slot in the bar at rest |
 | **P9** | A persistent save status ("Saved 12:04") in the edit bar | Autosave is invisible; the tab dot clearing is the only proof | New chrome text; competes with the toolbar |
@@ -884,7 +890,7 @@ exception.
 right-click menu's `Edit layout…` item and the hybrid-only edit-bar button. No in-page block
 handle is added.
 
-**P1 applied.** The desktop topbar `✎` and `Mod+E` no longer discard unsaved work: they exit
+**P1 applied, amended by [`edit-modes.md`](edit-modes.md) §2.2.** The desktop topbar `#edit-toggle` and the mode chords never discard unsaved work: they exit
 through `onClose`, which writes when autosave is on and asks when it is off.
 
 ---

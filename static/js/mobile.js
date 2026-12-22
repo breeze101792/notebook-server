@@ -309,7 +309,7 @@
     const el = kind === "capture" ? shell.captureBtn
       : kind === "views" ? shell.moreBtn
       : kind === "settings" ? (settingsOpener || shell.more)
-      : kind === "edit" ? (isOn() ? shell.more : document.getElementById("hybrid-toggle"))
+      : kind === "edit" ? shell.more
       : shell.title;
     if (el && !el.hidden) { try { el.focus({ preventScroll: true }); } catch (_) {} }
   }

@@ -61,7 +61,7 @@ repeated here. The reader floor stays 352 px on desktop.
 ```
 #topbar  46 px, padding 0 12, gap 12, --surface-panel, 1 px --border
 ┌──────────────────────────────────────────────────────────────────────────┐
-│ [mark Field Notes] │ [▦ Lab notebook ▾] │ [▤ Bench tests ▾]   ···  [✎] [✎] │
+│ [mark Field Notes] │ [▦ Lab notebook ▾] │ [▤ Bench tests ▾]   ···  [✎] │
 └──────────────────────────────────────────────────────────────────────────┘
   identity             context                                  actions
 ```
@@ -70,7 +70,7 @@ repeated here. The reader floor stays 352 px on desktop.
 |---|---|---|
 | Identity | `#brand` | Always present. Yields width first. Never moves. |
 | Context | `#workspace-bar` chip, `#session-bar` chip, one divider before each | Picker mounts only. Absent with no workspace, no session, or an unauthenticated visitor. |
-| Actions | `#hybrid-toggle`, `#edit-toggle` on desktop; `#back-btn`, `#mobile-title`, `#mobile-capture`, `#mobile-more` on phone | Right-aligned. Never shrink, never wrap, never enter a menu. The phone's edit entry is the note menu's `Edit note`, not a bar control. |
+| Actions | `#edit-toggle` on desktop; `#back-btn`, `#mobile-title`, `#mobile-capture`, `#mobile-more` on phone | Right-aligned. Never shrink, never wrap, never enter a menu. The single edit button opens the default edit mode ([`edit-modes.md`](edit-modes.md) §4). The phone's edit entry is the note menu's `Edit note`, not a bar control. |
 
 `.topbar-spacer` is the flexible gap between context and actions (`style.css:190`). It never
 holds a control.
@@ -143,23 +143,23 @@ Rules:
 |---|---|---|---|---|---|
 | 1 | `#back-btn` | **hidden** | shown | phone only | disabled with no history: `--text-muted` at `--opacity-disabled`, `cursor: default` |
 | 2 | `#mobile-title` | hidden | shown, flex 1 | phone | — |
-| 3 | `#hybrid-toggle` | shown | **hidden** | a note is open **and** the role can write (`hybrid.js:9060-9061`) | hidden otherwise and always on a phone; `aria-pressed` reflects the mode |
+| 3 | `#edit-toggle` | shown | **hidden** | a note is open **and** the role can write (`viewer.js`, `edit-modes.md` §4) | hidden otherwise and always on a phone; `.editing` + `aria-pressed` reflect any active edit mode |
 | 4 | `#mobile-capture` | hidden | shown | phone, role can write (`mobile.js:844-849`) | hidden for a viewer |
 | 5 | `#mobile-more` | hidden | shown | phone | — |
-| 6 | `#edit-toggle` | shown | hidden | role can write | hidden for a viewer |
 
 Desktop icon buttons are icon buttons (controls §2.2, md): 30 × 30, transparent, `--icon-md`
 glyph at `--text-muted`, hover `--accent-soft` face and `--text-primary` glyph, radius
-`--radius-sm`. Glyphs: `nb-icon-pencil` for WYSIWYG and `nb-icon-code` (`</>`) for source edit —
-two pencils side by side would be one control too many. They are **not** bordered boxes. Today `#topbar button` paints every one of them
-as a raised bordered button (`style.css:192-202`), which puts four boxes beside two chips; the
+`--radius-sm`. The single edit button always carries `nb-icon-pencil`, in every default and
+active state; only its tooltip, accessible name and `.editing` accent face change. It is
+**not** a bordered box. Today `#topbar button` paints every one of them
+as a raised bordered button (`style.css:192-202`), which puts boxes beside two chips; the
 target keeps that rule as the chips' face and overrides `.icon-btn` inside the topbar.
 
 `#back-btn` moves to phone-only. On desktop the tab strip and browser history already navigate,
 and a permanently disabled arrow is chrome with no job (`index.html:176`).
 
-`#edit-toggle` is hidden for a viewer, by the same `canWrite` gate `#hybrid-toggle` uses. Today
-it stays visible and clickable for a read-only role (`viewer.js:958-964` has no role guard).
+`#edit-toggle` is hidden for a viewer by the `canWrite` gate (`edit-modes.md` §4.1). `#hybrid-toggle`
+is removed; the one button, its glyphs, labels and state are owned by `edit-modes.md`.
 
 ### 2.5 Narrow desktop
 
@@ -172,7 +172,7 @@ The bar never overflows and never wraps. The order of loss is fixed:
 | 861–980 | The brand ellipsizes first (`flex-shrink: 4`), then the session chip (`3`), then the workspace chip (`2`). The two name spans reach 0 before their glyphs do; `.topbar-actions` is `flex: 0 0 auto`, so the actions never shrink. |
 | 861 (last desktop pixel) | Brand is at its 28 px floor. Both chips are glyph + caret (~52 px each). Actions keep 64 px. Total ≈ 270 px, so the bar still has slack. |
 
-Nothing moves into a `⋯` menu. The two chips *are* menus, and the action set is two icons; a
+Nothing moves into a `⋯` menu. The two chips *are* menus, and the action set is one icon; a
 third menu would add a layer to reach a control that is already visible at 861.
 
 ### 2.6 Topbar hidden
@@ -185,7 +185,7 @@ loses 46 px of chrome and gains it as reader height.
 | Brand, both chips, both actions | Not rendered. No substitute in the topbar. |
 | Workspace picker | Moves to the rail's first slot (`#workspace-rail-btn`, `workspaces.md` §4.2). CSS-only, correct on the first frame. |
 | Session picker | Not available. The Sessions rail icon is the second door to the same list (`topbar-session.md:52`). |
-| Edit entry | `#edit-toggle` and `#hybrid-toggle` are lost with the bar. `Mod+Shift+E` and `Mod+E` still work for a writer. |
+| Edit entry | `#edit-toggle` is lost with the bar. `Mod+E` (Hybrid), `Mod+Shift+E` (Source (Vim)), the bound Source (plain) chord and the tab `Edit ▸` menu still work for a writer. |
 | Recovery | **New:** a bottom-pinned rail action `#topbar-show-btn` appears only while the bar is hidden. `aria-label="Show top bar"`, `title="Show top bar (Ctrl/Cmd+Shift+T)"`, arrow keys reach it like any rail button. Clicking it clears `hideTopbar` and persists. |
 | Phone | The phone forces the bar visible and restores `--topbar-h`; `#topbar-show-btn` is hidden (`style.css:7015-7016`). |
 
@@ -207,8 +207,8 @@ control that hid itself.
 | 4 | `#mobile-capture` | 44 × 44 | writable role only |
 | 5 | `#mobile-more` | 44 × 44 | opens the note menu; its first item is `Edit note` |
 
-The pencil has no phone slot. It cost 44 px between the title and capture, and the note menu already
-carries the entry (`mobile-shell.md` §2), so the phone spends that width on the title.
+The single edit button has no phone slot. It is hidden by the phone query, and the note menu's
+`Edit note` is the phone's only edit entry, always Hybrid (`edit-modes.md` §8; `mobile-shell.md` §2).
 
 The chip leads. It keeps the same position it has on desktop, so the control does not move when
 the shell flips; back sits next to the title it acts on. `mobile-shell.md` §4.1 predates the
@@ -658,7 +658,7 @@ the editor for the same reason: its panel and rail are the last two children of 
 | outline active link | `aria-current="location"` | `Enter` | |
 | drawer (open) | `#side-panel[role="dialog"][aria-modal="true"]` | trap `Tab` | §6.2 |
 | scrim | `#mobile-scrim` no role, `hidden` when shut | — | pointer only |
-| topbar actions | icon buttons: `aria-label` + `title`; `aria-pressed` on `#hybrid-toggle` | native | |
+| topbar actions | icon buttons: `aria-label` + `title`; `#edit-toggle` also carries `aria-pressed`, `aria-keyshortcuts` and a state-dependent name (`edit-modes.md` §4.1) | native | |
 
 ### 7.3 Ring placement
 
@@ -768,17 +768,17 @@ a zero track.
 | `aria-valuenow` on every drag step; keyboard steps | `app.js:845-866` | separator contract |
 | Mount-failure row + Retry | `activity.js:189-194` | §4.7 |
 | Drawer `role` / `aria-modal` / trap / inert / return focus | `mobile.js:332-360`; `dialog.js` helper | §6.2 |
-| `aria-pressed` on `#hybrid-toggle` | `hybrid.js` | state is visual today |
+| One top-bar edit button: `#edit-toggle` owned by `viewer.js`, `#hybrid-toggle` removed | `edit-modes.md` §4; `viewer.js`, `hybrid.js` | one mode entry for all three modes |
 | Two-side bar/panel state, per-side persistence and re-homing | `activity.js`, `app.js` | [`secondary-sidebar.md`](secondary-sidebar.md) §10.2-§10.3 |
 | `#topbar-show-btn` click → `setHideTopbar(false)` + persist; visible only under `body.topbar-hidden` | `app.js:1281`; new listener | AC9 |
-| Viewer gate: hide `#edit-toggle`, and make `Mod+Shift+E` / `Mod+E` no-ops for a viewer | `viewer.js:958-964`; `shortcuts.js:58-59` | AC18 |
+| Viewer gate: hide `#edit-toggle`, refuse `toggleEditMode`/`enterEditMode` when `NB.auth.canWrite()` is false, and so make all three edit-mode shortcuts no-ops for a viewer | `edit-modes.md` §4.1, §7; `viewer.js` | AC18 |
 
 Tests that must change with the same commit, because they assert the current glyphs:
 
 | Test | Assertion | Why it changes |
 |---|---|---|
 | `tests/dom/test_dom.js:34563` | the brand title follows the `<img>` directly | the title moves into `.brand-text` |
-| `tests/dom/test_dom.js:7090`, `:7105`, `:7168` | `#edit-toggle` text is `📝` | the glyph becomes `nb-icon-code` |
+| `tests/dom/test_dom.js:7090`, `:7105`, `:7168` | `#edit-toggle` text is `📝` | the glyph becomes `nb-icon-pencil` in every default and edit state (`edit-modes.md` §4.1) |
 | `tests/dom/test_dom.js:20603` | the Explorer header's `.collapse-btn` toggles the top section | the node and class stay; only its markup standardizes, so no change is expected once the header stays per view |
 
 The per-view header and the session cap are preserved precisely because
@@ -818,8 +818,8 @@ gone (AC19).
 | **AC14** | The outline toggle reports its state | `index.html`, `app.js` | `#outline-toggle` has `aria-pressed`, which flips with the pane; its `aria-label` does not promise the wrong action. |
 | **AC15** | The phone drawer is modal | `mobile.js`, `style.css` | With the drawer open `#side-panel` has `role="dialog"` and `aria-modal="true"`; `Tab` from the last control lands on the first; the topbar, rail and editor are `inert`; closing returns focus to the opener. |
 | **AC16** | The phone rail has five view icons and More | `style.css`, `activity.js` | At 390 in the default order the bottom bar shows Explorer, Sessions, Pinned, Bookmarks, Recent files and More; AI is not a view button and graph/settings/logout have no slot (`mobile-more-sheet.md` §1). |
-| **AC17** | Every phone topbar target is 44 px | `style.css` | The workspace chip, back, capture and more each measure 44 × 44; the title takes the remainder and ellipsizes. Neither `#edit-toggle` nor `#hybrid-toggle` is shown on a phone. |
-| **AC18** | A viewer sees no write entry and no write shortcut | `viewer.js`, `app.js`, `mobile.js`, `shortcuts.js` | With `role="viewer"`, `#edit-toggle` and `#mobile-capture` are hidden, the note menu has no `Edit note`, and `Mod+Shift+E` / `Mod+E` do not enter an editor. |
+| **AC17** | Every phone topbar target is 44 px | `style.css` | The workspace chip, back, capture and more each measure 44 × 44; the title takes the remainder and ellipsizes. `#edit-toggle` is not shown on a phone. |
+| **AC18** | A viewer sees no write entry and no write shortcut | `viewer.js`, `app.js`, `mobile.js`, `shortcuts.js` | With `role="viewer"`, `#edit-toggle` and `#mobile-capture` are hidden, the note menu has no `Edit note`, the tab menu has no `Edit ▸`, and none of the three edit-mode shortcuts enters an editor. |
 | **AC19** | Every visible shell control draws the ring | `style.css` | Tabbing at 1280 and at 390 never lands on an unstyled control. At 1280 that includes brand, chips, rail, header actions, separator, outline links and the outline toggle; at 390 the outline controls are not rendered. |
 | **AC20** | No new colour literal; shell geometry is tokenised | `style.css` | The diff adds hex only inside the token blocks; heights, paddings, gaps, radii and widths read a token or one of the three named shell-local variables. The only bare numbers are the clamp ratios (`.6`, `.4`), `0`, and `100vw`. |
 | **AC21** | Reduced motion removes the new transitions | `style.css` | With reduce emulated, the drawer and the resize bar switch state instantly and completely. |

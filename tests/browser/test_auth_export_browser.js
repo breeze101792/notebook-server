@@ -743,36 +743,37 @@ async function main() {
       check("viewer POST /api/file is refused with 403", w.status === 403, "status=" + w.status);
     }
     {
-      // Drive the real UI save path: enter source edit, change the buffer,
-      // press Save. The role must not be able to persist, and the viewer
-      // must not mark the buffer clean or toast success.
+      // The viewer role cannot enter any edit mode (edit-modes.md AC14):
+      // the top-bar button is hidden, the viewer gate refuses every entry
+      // and all three edit chords are no-ops.
       await page.locator('#file-tree .tree-row[data-path="Welcome.md"]').click();
       await page.waitForSelector("#viewer-content h1", { timeout: 10000 });
-      await page.click("#edit-toggle");
-      await page.waitForFunction(
-        () => window.NB.cmEditor && NB.cmEditor.isReady && NB.cmEditor.isReady(),
-        null, { timeout: 15000 });
-      await page.evaluate(() => NB.cmEditor.setValue("# HACKED FROM UI\n"));
-      await page.waitForFunction(
-        () => NB.viewer.isDirty("Welcome.md"), null, { timeout: 5000 });
       const errBeforeSave = pageErrors.length;
-      await page.click("#save-btn");
-      await page.waitForTimeout(700);
-      const st = await page.evaluate(() => ({
-        dirty: NB.viewer.isDirty("Welcome.md"),
-        toast: document.querySelector(".toast.show")
-          ? document.querySelector(".toast.show").textContent : null,
+      check("viewer UI has the edit button hidden",
+        await page.evaluate(() => document.getElementById("edit-toggle").hidden === true));
+      await page.click("#edit-toggle").catch(() => {});
+      await page.waitForTimeout(200);
+      const viewerEdit = await page.evaluate(() => ({
+        mode: NB.viewer.getEditMode(),
+        cmHidden: document.getElementById("cm-host").hidden,
+        enter: null,
       }));
-      check("viewer UI save leaves the buffer dirty", st.dirty === true, JSON.stringify(st));
-      check("viewer UI save shows no success toast",
-        !st.toast || !/saved/i.test(st.toast), String(st.toast));
+      viewerEdit.enter = await page.evaluate(() =>
+        NB.viewer.enterEditMode("source-plain"));
+      await page.keyboard.press("Control+Shift+E");
+      await page.keyboard.press("Control+e");
+      await page.waitForTimeout(200);
+      check("viewer cannot enter any edit mode from the UI or chords",
+        viewerEdit.mode === null && viewerEdit.cmHidden === true &&
+        viewerEdit.enter === false &&
+        await page.evaluate(() => NB.viewer.getEditMode() === null),
+        JSON.stringify(viewerEdit));
       const afterDisk = fs.readFileSync(path.join(DATA, "Welcome.md"), "utf8");
-      check("viewer UI save did not change the file", afterDisk === beforeDisk);
-      check("viewer UI save raises no uncaught page error",
+      check("viewer UI cannot change the file", afterDisk === beforeDisk);
+      check("viewer edit refusal raises no uncaught page error",
         pageErrors.length === errBeforeSave,
         JSON.stringify(pageErrors.slice(errBeforeSave)));
     }
-    await page.evaluate(() => { try { NB.viewer.closeEdit(); } catch (_) {} });
 
     /* ---------------------------------------------------------------- */
     section("5. API tokens");

@@ -903,7 +903,7 @@
       if (NB.viewer && NB.viewer.showSessionEmpty) NB.viewer.showSessionEmpty();
       return true;
     }
-    await activate(activePath);
+    await activate(activePath, { restoreReadPos: true });
     return true;
   }
 
@@ -918,13 +918,13 @@
   // The path an in-flight activate() is loading. A remote apply keeps that tab:
   // dropping it would land the fetch on a path the strip no longer holds.
   let pendingActivation = null;
-  async function activate(path) {
-    if (!openSet.has(path)) return;
+  async function activate(path, opts) {
+    if (!openSet.has(path)) return false;
     const token = ++activateToken;
     const isStale = () => token !== activateToken;
     pendingActivation = path;
     try {
-      await activateBody(path, isStale);
+      return (await activateBody(path, isStale, opts)) === true;
     } finally {
       if (pendingActivation === path && activateToken === token) pendingActivation = null;
     }
@@ -932,13 +932,13 @@
 
   /* The body of activate(), split out so the wrapper clears the in-flight
    * marker on every exit path, including its own early returns. */
-  async function activateBody(path, isStale) {
+  async function activateBody(path, isStale, opts) {
     // A tab switch always exits edit mode (hybrid or plain editor). A
     // dirty file prompts to save; on Cancel, stay on the current tab in
     // edit mode. On OK, save then exit edit mode and proceed.
     if (path !== activePath && NB.viewer && NB.viewer.commitForTabSwitch) {
       const ok = await NB.viewer.commitForTabSwitch();
-      if (!ok || isStale()) return;
+      if (!ok || isStale()) return false;
     }
     // Special tabs don't go through viewer.activate; they own their
     // own content-area container. The viewer hides itself + welcome so
@@ -946,15 +946,19 @@
     // #edit-split. onActivate receives the id so the view can show /
     // refresh itself.
     if (isSpecial(path)) {
+      if (isStale()) return false;
       const spec = specialTabs.get(path);
+      // Record the special tab before showSpecial(): a hybrid exit started
+      // by showSpecial() checks the active tab before re-activating the note
+      // and must not unhide the reader over this special view.
+      activePath = path;
       // Tell the viewer to step aside (hide #viewer + #welcome + #cm-host).
       if (NB.viewer && NB.viewer.showSpecial) NB.viewer.showSpecial();
-      activePath = path;
       render();
       revealActiveTab();
       emitChanged();
       if (spec && spec.onActivate) { try { spec.onActivate(path); } catch (e) { console.error(e); } }
-      return;
+      return true;
     }
     // Switching FROM a special tab TO a file: the special tab's container
     // is still visible; showViewer (called below) restores #viewer. The
@@ -962,25 +966,28 @@
     // event or its own onActivate(false) -- simpler: each special view
     // listens for "file:open" to hide itself, so we just emit it below.
     try {
-      await NB.viewer.activate(path);
-      if (isStale()) return;   // a newer click took over mid-fetch
+      const activated = await NB.viewer.activate(path, opts);
+      if (isStale()) return false;   // a newer click took over mid-fetch
+      if (activated === false) return false;
       if (!openSet.has(path)) {
         NB.viewer.close(path);
-        if (ordered.length) activate(ordered[0]);
+        if (ordered.length) await activate(ordered[0]);
         else NB.viewer.showSessionEmpty();
-        return;
+        return false;
       }
       activePath = path;
       render();
       revealActiveTab();
       emitChanged();
+      return true;
     } catch (e) {
-      if (isStale()) return;
+      if (isStale()) return false;
       const idx = ordered.indexOf(path);
       dropTab(path);
       const next = pickNeighbor(idx);
       if (next) { await activate(next); }
       else { activePath = null; NB.viewer.showSessionEmpty(); render(); emitChanged(); }
+      return false;
     }
   }
 
@@ -1025,12 +1032,21 @@
     // leak onto whatever file opens next.
     const hybridEditing = (activePath === path && NB.hybrid &&
                             NB.hybrid.isActive && NB.hybrid.isActive());
+    const activeEditMode = (activePath === path && NB.viewer &&
+      NB.viewer.getEditMode) ? NB.viewer.getEditMode() : null;
+    const sourceEditing = !!(activeEditMode && activeEditMode !== "hybrid");
     // Confirm before discarding unsaved edits (skipped for force-close on
     // delete, and for special tabs which have no edit state).
     if (!opts.force && !isSpecial(path) &&
         (NB.viewer.isDirty(path) ||
          (hybridEditing && NB.hybrid.isDirty && NB.hybrid.isDirty()))) {
       if (!confirm('Close "' + baseName(path) + '"? Unsaved changes will be lost.')) return;
+    }
+    if (sourceEditing) {
+      // Discard-mode exit: the user already confirmed (or this is a force
+      // close). forceCloseEdit reverts the buffer, clears the source mode
+      // and disables both Vim layers before the cache entry is dropped.
+      if (NB.viewer.forceCloseEdit) NB.viewer.forceCloseEdit();
     }
     if (hybridEditing) {
       // Discard-mode exit. The user already confirmed (or this is a
@@ -1719,6 +1735,13 @@
   const TAG_CURRENT_LABEL = "Current";
   const TAG_NONE_TITLE = "This tab has no tag";
   const TAGS_READ_ONLY_TITLE = "Read-only: tags can’t be changed.";
+  const EDIT_READ_ONLY_TITLE = "Read-only: notes can’t be edited.";
+  const EDIT_DEFAULT_MARKER = "Default";
+  const EDIT_MODE_ROWS = [
+    { id: "hybrid", label: "Hybrid (WYSIWYG)" },
+    { id: "source-vim", label: "Source (Vim)" },
+    { id: "source-plain", label: "Source (plain)" },
+  ];
 
   /* The twelve palette ids as row labels: the id is the stored value and the
    * label is only its capitalised spelling. */
@@ -1877,11 +1900,31 @@
     return item;
   }
 
-  /* Categories, canonical order: Organize (Pin/Unpin, Tag, Move to session,
-   * Export…, file ops, bookmark) | View (Show in file sidebar) | Terminal
-   * (close variants, Delete). A tab creates no files, so there is no Open or
-   * Create group. `anchor` is the tab or row a tag action hangs its second
-   * menu step from. */
+  /* The Edit ▸ submenu (edit-modes.md §9): the three edit modes, with the
+   * default mode carrying the menu's marker slot. File tabs only; omitted on
+   * the phone; disabled for a viewer. */
+  function editMenuItems(path) {
+    const def = (NB.app && NB.app.getDefaultEditMode)
+      ? NB.app.getDefaultEditMode() : "hybrid";
+    const rows = EDIT_MODE_ROWS.map((row) => ({
+      label: row.label,
+      kbd: def === row.id ? EDIT_DEFAULT_MARKER : undefined,
+      handler: () => { NB.tabs.editTab(path, row.id); },
+    }));
+    const item = { label: "Edit", submenu: rows };
+    const canWrite = !!(NB.auth && NB.auth.canWrite && NB.auth.canWrite());
+    if (!canWrite) {
+      item.disabled = true;
+      item.title = EDIT_READ_ONLY_TITLE;
+    }
+    return item;
+  }
+
+  /* Categories, canonical order: Organize (Edit ▸, Pin/Unpin, Tag, Move to
+   * session, Export…, file ops, bookmark) | View (Show in file sidebar) |
+   * Terminal (close variants, Delete). A tab creates no files, so there is no
+   * Open or Create group. `anchor` is the tab or row a tag action hangs its
+   * second menu step from. */
   function tabMenuItems(path, anchor) {
     const i = ordered.indexOf(path);
     const others = ordered.filter(p => p !== path && !pinned.has(p));
@@ -1891,7 +1934,9 @@
       NB.sidebar.getBookmarks().includes(path));
     const moveItem = sessionMenuItems(path);
     const tagItem = tagMenuItems(path, anchor || tabNode(path));
+    const editItem = (!isSpecial(path) && !isPhone()) ? editMenuItems(path) : null;
     return [
+      ...(editItem ? [editItem] : []),
       { label: pinned.has(path) ? "Unpin" : "Pin", handler: () => togglePin(path) },
       ...(tagItem ? [tagItem] : []),
       ...(moveItem ? [moveItem] : []),
@@ -2245,6 +2290,34 @@
 
   function getActive() { return activePath; }
   function getOpen() { return ordered.slice(); }
+
+  /* Enter `mode` on `path` from the tab menu's Edit ▸ submenu
+   * (edit-modes.md §9). A non-active target is activated first; a cancelled
+   * dirty-switch prompt, a failed save or a stale activation enters nothing.
+   * Selecting the mode already active on the current tab is a no-op. */
+  async function editTab(path, mode) {
+    const viewer = NB.viewer;
+    if (!viewer) return false;
+    if (!path || isSpecial(path) || !openSet.has(path)) return false;
+    if (mode !== "hybrid" && mode !== "source-vim" && mode !== "source-plain") {
+      return false;
+    }
+    const canWrite = !!(NB.auth && NB.auth.canWrite && NB.auth.canWrite());
+    if (!canWrite) return false;
+    if (getActive() === path) {
+      const current = viewer.getEditMode ? viewer.getEditMode() : null;
+      if (current === mode) return true;
+      if (current) return await viewer.toggleEditMode(mode);
+      return await viewer.enterEditMode(mode);
+    }
+    const ok = await activate(path);
+    if (!ok || getActive() !== path) return false;
+    if (viewer.getPath && viewer.getPath() !== path) return false;
+    const stillActive = () => getActive() === path &&
+      (!viewer.getPath || viewer.getPath() === path);
+    if (!stillActive()) return false;
+    return await viewer.enterEditMode(mode);
+  }
   function isOpen(path) { return openSet.has(path); }
 
   // Cycle to the previous / next tab. No-op if there's only one
@@ -2296,7 +2369,7 @@
     messages: {
       sessionFull: SESSION_FULL_MESSAGE,
     },
-    open, close, activate, rename, restore, getActive, getOpen, isOpen, render,
+    open, close, activate, editTab, rename, restore, getActive, getOpen, isOpen, render,
     togglePin, isPinned, closeOthers, closeRight, closeLeft, prev, next, clearAll,
     /* True while the pointer is inside the tab bar and tab widths are pinned.
      * Exposed so the DOM harness can assert the freeze/release behavior. */

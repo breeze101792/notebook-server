@@ -206,10 +206,12 @@ a contrast failure.
 | Light | `--ok` `style.css:102` | `#2faa66` | `#16703f` | 2.97 → 6.13 on `--bg` |
 | Light | `--warn` `style.css:103` | `#c9831d` | `#8a5a0b` | 3.11 → 5.92 on `--bg` |
 
-Eight chrome rules paint `#fff` on an `--accent` fill. White on the dark accent
+Seven chrome rules paint `#fff` on an `--accent` fill. White on the dark accent
 `#7c9cff` measures 2.61:1; `--text-on-accent` is `#14151a` there and measures 6.99:1.
 These are visible failures today, not migration side-effects: they must be corrected
 in the same change, and the label colour then changes from white to `--text-on-accent`.
+`#hybrid-toggle.active` was removed by [`edit-modes.md`](edit-modes.md) §4.1; its single
+`#edit-toggle.editing` rule keeps the same fix.
 
 | Rule | Line | Surface |
 |---|---|---|
@@ -217,9 +219,8 @@ in the same change, and the label colour then changes from white to `--text-on-a
 | `#edit-bar .eb:active` | `:604` | Toolbar pressed |
 | `#edit-bar .eb-primary:hover` | `:1174` | Toolbar primary |
 | `.auth-submit` | `:2310` | Sign-in button |
-| `#edit-toggle.editing` | `:2655` | Topbar edit toggle |
+| `#edit-toggle.editing` | `:3642` | Single topbar edit button (`edit-modes.md` §4.1) |
 | `#preview-btn.editing` | `:2662` | Edit-bar preview |
-| `#hybrid-toggle.active` | `:2687` | Topbar WYSIWYG toggle |
 | `.ai-btn.ai-apply` | `:5421`, hover `:5424` | AI apply |
 
 The content rule `.search-highlight` (`:3778`) also paints white on accent. It is note

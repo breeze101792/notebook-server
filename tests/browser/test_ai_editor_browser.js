@@ -284,7 +284,7 @@ async function waitApp(page) {
 }
 
 async function openSourceEdit(page) {
-  await page.click("#edit-toggle");
+  await page.evaluate(() => window.NB.viewer.enterEditMode("source-plain"));
   await page.waitForFunction(
     () => window.CM6 && window.NB.cmEditor &&
       document.querySelector("#cm-host .cm-content") &&
@@ -371,7 +371,7 @@ async function main() {
 
     section("source editor");
     await openSourceEdit(page);
-    check("source editor: clicking #edit-toggle opens CodeMirror",
+    check("source editor: entering Source (plain) opens CodeMirror",
       await page.evaluate(() => {
         const el = document.querySelector("#cm-host .cm-content");
         return !!(el && el.isContentEditable);
@@ -471,15 +471,23 @@ async function main() {
     await page.waitForFunction(
       () => !document.getElementById("settings-overlay").hidden,
       null, { timeout: 8000 });
-    await page.check("#settings-vim-toggle");
-    check("vim mode: Settings toggle enables the live vim mode",
-      await page.evaluate(() => window.NB.app.getVimMode() === true));
+    check("vim mode: Settings has no VIM mode toggle and keeps the default edit mode select",
+      await page.evaluate(() => !document.getElementById("settings-vim-toggle") &&
+        !!document.getElementById("settings-default-edit-mode")));
     await page.click("#settings-close");
     await page.waitForFunction(
       () => document.getElementById("settings-overlay").hidden,
       null, { timeout: 8000 });
 
-    await openSourceEdit(page);
+    await page.evaluate(() => window.NB.viewer.enterEditMode("source-vim"));
+    await page.waitForFunction(
+      () => window.NB.viewer.getEditMode() === "source-vim" &&
+        !document.getElementById("cm-host").hidden,
+      null, { timeout: 15000 });
+    check("vim mode: Source (Vim) enables vimnav and hides the source edit bar",
+      await page.evaluate(() => window.NB.vimnav.isEnabled() === true &&
+        document.getElementById("edit-bar").hidden === true &&
+        window.NB.app.getCfg().vimMode === undefined));
     check("vim mode: the CodeMirror vim plugin is active",
       await page.evaluate(() => {
         const v = window.NB.cmEditor.view();
@@ -1064,9 +1072,9 @@ async function main() {
      * watcher-race variant, where file:external-change lands before
      * ai:applied. */
     section("ai apply in edit mode");
-    // The earlier VIM block left vim on; vim hides the source edit bar by
-    // design. Turn it off so this phase observes the bar itself.
-    await page.evaluate(() => window.NB.app.setVimMode(false));
+    // This phase observes the Source (plain) edit bar, so leave any edit
+    // session first; openSourceEdit enters source-plain below.
+    await page.evaluate(() => window.NB.viewer.exitEditMode());
     await page.evaluate((p) => window.NB.tabs.open(p), TARGET);
     await page.waitForFunction(
       (p) => window.NB.viewer.getPath() === p, TARGET, { timeout: 10000 });

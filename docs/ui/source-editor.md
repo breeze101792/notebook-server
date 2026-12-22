@@ -8,9 +8,12 @@ side by side: the CodeMirror surface close up, source-only, split, the bar state
 (clean / dirty / saving / saved), a save error, the draft bar, the Heading and More menus, 861, 720
 and 390. Standalone, no network assets.
 
-**Normative source.** This document owns the Markdown source editing surface: `#edit-toggle`,
-`#edit-bar`, `#edit-split`, `#cm-host`, `#draft-bar` and the edit-mode state of
-`#topbar` and `#tab-bar`. It **codifies the shipped look** and does not redesign it. It
+**Normative source.** This document owns the Markdown source editing surface: `#edit-bar`,
+`#edit-split`, `#cm-host`, `#draft-bar` and the edit-mode state of `#topbar` and `#tab-bar`.
+The single `#edit-toggle` button, the edit-mode state machine, `defaultEditMode`, the edit
+shortcuts, the tab `Edit ▸` menu and Vim session gating are owned by
+[`edit-modes.md`](edit-modes.md); where the two disagree, `edit-modes.md` wins. This document
+**codifies the shipped look** and does not redesign it. It
 reads [`foundations.md`](foundations.md) for tokens, [`controls.md`](controls.md) for the
 control contract, and [`shell-frame.md`](shell-frame.md) for the frame and the focus order.
 
@@ -58,20 +61,24 @@ narrower pane keeps a visible gutter. Prose, blocks and type are the reader's.
 
 | Route | Condition | Result | Source |
 |---|---|---|---|
-| `#edit-toggle` click | a file is open | `viewer.toggleEdit()` | `index.html:181`; `app.js:713`; `viewer.js:958-965` |
-| `Mod+Shift+E` | a file is open, no modal | same; rebindable in Settings | `shortcuts.js:58`, `:286`, `app.js:783` |
-| `:q` / `:q!` / `:wq` | vim on, editor focused | `closeEdit()` / `forceCloseEdit()` / save then close | `cm-bridge.js:176-195` |
-| `Close` | edit mode | `closeEdit()`, prompts when dirty | `viewer.js:1193`, `:939-952` |
+| `#edit-toggle` click | a file is open | If the default is a source mode, toggles that mode; if any mode is active, exits it. `viewer.toggleEditMode(getDefaultEditMode())` | `edit-modes.md` §4; `viewer.js` |
+| `Mod+Shift+E` | a file is open, no modal | Toggle **Source (Vim)**; rebindable in Settings | `edit-modes.md` §7; `shortcuts.js` |
+| Source (plain) shortcut | bound by the user, no modal | Toggle **Source (plain)**; unbound by default | `edit-modes.md` §6.3, §7 |
+| `Mod+E` | a file is open, no modal | Toggle **Hybrid** from any mode | `edit-modes.md` §7 |
+| `:q` / `:q!` / `:wq` | source-vim, editor focused | `closeEdit()` / `forceCloseEdit()` / save then close | `cm-bridge.js:176-195` |
+| `Close` | source-plain (bar visible) | `closeEdit()`, prompts when dirty | `viewer.js:1193`, `:939-952` |
+| `Ctrl+/` | source-vim | Switch this session in place to source-plain | `edit-modes.md` §2.3; `vimnav.js` |
 | `Ctrl/Cmd+B`, `Ctrl/Cmd+I` | editor focused | bold / italic | `cm-bridge.js:164-165` |
 | `Ctrl/Cmd+S` | edit mode | save | `shortcuts.js:50`; `viewer.js:1057-1075` |
 | `Esc` | editor focused | **does not exit.** Vim: insert → normal. Plain CM: collapse selection | `cm-bridge.js:157-166`, `:319-363`; `vimnav.js:160-170` |
 
 `Esc` is not an exit route and must not become one: it is the vim mode switch
-(`vimnav.js:373-376` says so in the shipped help). Exit is `Mod+Shift+E`, `Close`, `:q`, `:q!`
-or `:wq`.
+(`vimnav.js:373-376` says so in the shipped help). Exit is the top-bar button, the mode chord,
+`Close` (source-plain), `:q`, `:q!` or `:wq` (source-vim).
 
-Entering from hybrid mode first ends that session (`viewer.js:961-963`), because both
-surfaces write over the reader and would otherwise both be live.
+Switching between Hybrid and a source mode first ends the current session through its own
+save/prompt path (`edit-modes.md` §3.1); `source-vim` ↔ `source-plain` switches in place without
+a write. Both surfaces write over the reader, so only one is ever active.
 
 ### 1.3 What stays mounted
 
@@ -409,8 +416,8 @@ fix, the no-op scroll fix, and Escape ownership (`cm-bridge.js:57-374`).
 | Insert indicator | the block disappears and the bar cursor returns | CM vim |
 | Ex commands | `:w` save, `:q` close (prompt when dirty), `:q!` discard, `:wq` save + close | `cm-bridge.js:176-195` |
 | `:help` overlay | the shell's own overlay, not the editor's | `vimnav.js:360-430` |
-| Effect on the bar | **the bar hides itself** in source mode when vim is on | `editbar.js:985-1005` |
-| Effect on keys | the shell keymap yields to CM while it has focus; `Mod+Shift+E` and `Alt+H/L` still work | `vimnav.js:160-170`; `shortcuts.js:331-334` |
+| Effect on the bar | **the bar hides itself** in `source-vim` mode | `editbar.js`; `edit-modes.md` §2.3 |
+| Effect on keys | the shell keymap yields to CM while it has focus; the three edit-mode chords and `Alt+H/L` still work | `vimnav.js:160-170`; `shortcuts.js`; `edit-modes.md` §7 |
 
 The bar hiding under vim is shipped and intentional: vim users drive the editor from the
 keyboard and use `:w` / `:q` (`editbar.js:985-990`). It means a vim user has no visible
@@ -734,7 +741,7 @@ exceptions; the rest describe shipped behaviour.
 
 | # | Criterion | File | Observable |
 |---|---|---|---|
-| **AC1** | Entering edit mode shows the bar and the split; the split is two equal panes | `static/js/viewer.js` | After `#edit-toggle`, `#cm-host` is not `hidden`, `#edit-split` has `.split`, and the two panes are equal in the 704 px column (with the 34 px bar they are 25.5 px taller than under D-36) |
+| **AC1** | Entering a source mode shows the bar (except in `source-vim`) and the split; the split is two equal panes | `static/js/viewer.js` | With a source default, `#edit-toggle` opens the source mode: `#cm-host` is not `hidden`, `#edit-split` has `.split`, and the two panes are equal in the 704 px column (with the 34 px bar they are 25.5 px taller than under D-36). `edit-modes.md` AC2/AC4/AC10 cover the mode entry and Vim switch |
 | **AC2** | `Preview` toggles the right pane and keeps its pressed state | `index.html`, `viewer.js` | The viewer hides, `.split` is removed, and `#preview-btn` keeps its eye icon, `aria-label="Preview"` and `aria-pressed`; accent fill appears only when the pane is on |
 | **AC3** | The bar is one 34 px row at 1280 and wider, never scrolls horizontally, and wraps below | `static/css/style.css` | At 1280, 1440 and 1920 the bar is 1 row / 34 px equal to `#tab-bar`; at 1100 and 861 it is 2 rows / 65 px; `scrollWidth === clientWidth` at all five |
 | **AC4** | Every control in §2.1 exists once, in that order | `templates/index.html` | Inline controls and menu triggers in the order of §4.1 of `edit-bar-density.md`; five separators divide the groups on the single row and the action group is separated by `margin-left: auto`, not a rule; the Heading menu carries H1–H6 and the More menu the moved controls |
@@ -750,7 +757,7 @@ exceptions; the rest describe shipped behaviour.
 | **AC14** | The draft bar uses the shipped copy and never shows in edit mode | `viewer.js` | Switching tabs with a dirty buffer shows `Unsaved changes in "…" from before the switch.`; entering edit mode hides it; `Recover` reopens the editor dirty |
 | **AC15** | Exit from a dirty buffer prompts and honours Cancel | `viewer.js` | `Close` with a dirty buffer calls `confirm`; declining keeps `#cm-host` visible; accepting renders `savedContent` |
 | **AC16** | The phone has no source editor and shows the strip only for the WYSIWYG layer | `style.css` | At 390 `#cm-host` computes `display: none`; `#edit-bar` is `display: none` until `body.edit-open`; then it is 52 px with 44 px buttons and a sticky action group |
-| **AC17** | Vim hides the bar in source mode | `editbar.js` | With vim on and edit mode open, `#edit-bar.hidden` is true; turning vim off restores it without re-entering edit mode |
+| **AC17** | Vim hides the bar only in Source (Vim) | `editbar.js` | In `source-vim` `#edit-bar.hidden` is true; switching in place to `source-plain` (or `Ctrl+/`) restores it without re-entering edit mode; Hybrid always shows the bar (`edit-modes.md` AC4, AC10) |
 | **AC18** | The mockup is self-contained and shows every board in both themes | `docs/ui/source-editor-mockup.html` | Opening the file offline shows the CM surface, source-only, split, the state strip, error, draft bar, menus, 861, 720 and 390 with zero network requests |
 | **AC19** | Every inline bar control is the `md` target on a fine pointer and the touch target on a coarse one | `style.css`, `tests/browser/test_hybrid_browser.js`, `test_mobile_browser.js` | On a fine pointer every inline `#edit-bar .eb` (outside `.eb-menu`; menu rows stay 28 px) computes `height: 30px` and `border-radius: 6px`, in hybrid and in source mode; the bar is one 34 px row equal to `#tab-bar` at 1920 / 1440 / 1280 and 65 px (2 rows) at 1100 / 861; a coarse pointer at 1024 px and wider computes 44, and the phone strip computes 44 with 24 px separators; no control's box leaves the bar's box, and `#viewer-content`'s top is the bar's bottom |
 | **AC20** | An open popover never leaves the bar's inline box | `tests/browser/test_controls_browser.js` | At 1280 with the 704 px column, open `⋯`: the panel stays inside the bar and `elementFromPoint` at each row's centre returns that row. At 1100 the emoji panel's right edge is inside the pane |

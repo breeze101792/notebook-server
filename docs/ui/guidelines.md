@@ -182,6 +182,7 @@ Rules:
 | WYSIWYG mode | [`hybrid-mode.md`](hybrid-mode.md) | reader, content-blocks |
 | Misspelling underline, the prose menu's Spelling block, the Settings row | [`spellcheck.md`](spellcheck.md) | hybrid-mode, controls, settings-modal |
 | The hybrid Markdown debug pane | [`hybrid-markdown-debug-pane.md`](hybrid-markdown-debug-pane.md) | hybrid-mode, controls, foundations |
+| Edit modes: the single top-bar edit button, `defaultEditMode`, edit shortcuts, the tab `Edit ▸` submenu, Vim session gating | [`edit-modes.md`](edit-modes.md) | shell-frame, source-editor, hybrid-mode, settings-modal, tab-bar, mobile-shell |
 | Graph view | [`graph-view.md`](graph-view.md) | shell-frame |
 | Phone shell | [`mobile-shell.md`](mobile-shell.md) | shell-frame |
 | Welcome and app-level empties | [`welcome.md`](welcome.md) | shell-frame, reader |

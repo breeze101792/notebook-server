@@ -228,15 +228,21 @@ for the default it is the unresolved `DATA_DIR` string.
 
 | Key | Values | Effect |
 | --- | --- | --- |
-| `vimMode` | boolean | Enables the VIM keymap in the shell and in the editor (`app.js`) |
-| `vimrc` | string | User VIM initial script applied to the editor's vim plugin (`app.js`) |
-| `autosave` | boolean | Saves hybrid-mode edits after a typing pause; vim mode is unaffected. Off means a dirty tab switch stashes a recoverable draft instead of saving (`app.js`) |
+| `defaultEditMode` | `"hybrid"` \| `"source-vim"` \| `"source-plain"` | Mode the single top-bar edit button opens: hybrid WYSIWYG, Markdown source with Vim, or Markdown source without Vim. Default `"hybrid"`; any other value falls back by the migration rule below (`app.js`, `viewer.js`). Owned by [`../ui/edit-modes.md`](../ui/edit-modes.md) |
+| `vimMode` | — | **Legacy.** Read once: absent or invalid `defaultEditMode` maps `vimMode: true` to `"source-vim"`, otherwise `"hybrid"`. Deleted from the blob on load and retired from `config.json` by the next desktop write (`LEGACY_CONFIG_KEYS` / `LEGACY_RETIRING_KEYS`, `app.js`). Vim is now part of `source-vim`, not a separate setting |
+| `vimrc` | string | User VIM initial script applied to the editor's vim plugin in `source-vim` mode (`app.js`) |
+| `autosave` | boolean | Saves hybrid-mode edits after a typing pause; source modes are unaffected. Off means a dirty tab switch stashes a recoverable draft instead of saving (`app.js`) |
 | `autoExitEdit` | boolean | Leaves source or WYSIWYG edit mode after the idle delay when the note has no unsaved changes. Default `true` (`app.js`, `viewer.js`) |
 | `autoExitEditDelay` | integer | Idle minutes before auto-exit, clamped 1–120. Default `5` (`app.js`) |
 | `spellcheck` | boolean | The app's en_US spellcheck in hybrid mode: the misspelling underline and the right-click Spelling block. Off also keeps the browser's own spellcheck off on the editing surface, because the app owns the feature. Default `true`. Designed, not yet shipped: [`../architecture/spellcheck.md`](../architecture/spellcheck.md) |
 | `spellcheckWords` | array of strings | Personal words the user added from the Spelling block. Lower-cased, deduped, at most 64 characters each, capped at 1,000 (oldest dropped) on read and on write (`app.js`). Designed, not yet shipped |
 | `watchEnabled` | boolean | Starts the external-change watcher on boot. The Settings toggle writes it; `false` disables the polling fallback after config arrives (`app.js`, `settings.js`). Defaults to on. |
-| `shortcuts` | object | Per-action key bindings; missing actions fall back to `DEFAULTS` in `static/js/shortcuts.js` (`app.js`) |
+| `shortcuts` | object | Per-action key bindings; missing actions fall back to `DEFAULTS` in `static/js/shortcuts.js` (`app.js`). An empty string (`""`) is an unbound action; `toggleSourcePlain` defaults to `""` |
+
+`defaultEditMode` is normalised on every read: a valid id is kept; a missing or invalid value
+uses `vimMode: true` → `"source-vim"`, else `"hybrid"`. A stored `defaultEditMode` wins over
+`vimMode`. The phone ignores the key and always edits in hybrid mode
+([`../ui/edit-modes.md`](../ui/edit-modes.md) §5, §8).
 
 ### Search
 

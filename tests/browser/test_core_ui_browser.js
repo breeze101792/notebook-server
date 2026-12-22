@@ -693,9 +693,10 @@ async function main() {
     // return shows a Recover bar and applying it is undoable in CM.
     {
       const beforeDialogs = dialogSeen.length;
-      await page.click("#edit-toggle");
+      await page.evaluate(() => NB.viewer.enterEditMode("source-plain"));
       await page.waitForFunction(
-        () => !document.getElementById("cm-host").hidden, null, { timeout: 8000 });
+        () => !document.getElementById("cm-host").hidden &&
+          NB.viewer.getEditMode() === "source-plain", null, { timeout: 8000 });
       await page.evaluate(() => {
         NB.cmEditor.setValue(NB.cmEditor.getValue() + "\nDRAFT_TOKEN\n");
       });
@@ -725,12 +726,20 @@ async function main() {
       check("tabs: Ctrl+Z after Recover returns to the saved text",
         await page.evaluate(() =>
           !NB.cmEditor.getValue().includes("DRAFT_TOKEN") &&
-          NB.viewer.isDirty("notes/a.md")));
-      await page.keyboard.press("Control+Shift+z");
+          !NB.viewer.isDirty("notes/a.md")),
+        await page.evaluate(() => JSON.stringify({
+          value: NB.cmEditor.getValue(),
+          dirty: NB.viewer.isDirty("notes/a.md"),
+        })));
+      await page.keyboard.press("Control+y");
       await sleep(120);
-      check("tabs: Ctrl+Shift+Z puts the recovered draft back",
+      check("tabs: Ctrl+Y puts the recovered draft back",
         await page.evaluate(() =>
-          NB.cmEditor.getValue().includes("DRAFT_TOKEN")));
+          NB.cmEditor.getValue().includes("DRAFT_TOKEN")),
+        await page.evaluate(() => JSON.stringify({
+          value: NB.cmEditor.getValue(),
+          dirty: NB.viewer.isDirty("notes/a.md"),
+        })));
       await page.evaluate(() => NB.viewer.forceCloseEdit());
       await page.waitForFunction(
         () => document.getElementById("cm-host").hidden, null, { timeout: 8000 });
@@ -2311,8 +2320,9 @@ async function main() {
     await page.click('#tab-list .tab[data-path="notes/a.md"]');
     await page.waitForFunction(() => NB.tabs.getActive() === "notes/a.md",
       null, { timeout: 8000 });
-    await page.click("#edit-toggle");
-    await page.waitForFunction(() => !document.getElementById("cm-host").hidden,
+    await page.evaluate(() => NB.viewer.enterEditMode("source-plain"));
+    await page.waitForFunction(() => !document.getElementById("cm-host").hidden &&
+      NB.viewer.getEditMode() === "source-plain",
       null, { timeout: 8000 });
     await page.evaluate(() =>
       NB.cmEditor.setValue(NB.cmEditor.getValue() + "\nSESSION_DIRTY\n"));
@@ -3248,9 +3258,10 @@ async function main() {
       // The split preview is the reader's live surface: endEdit() keeps its
       // offset. A collapsed preview is not, so endEdit() restores the stored
       // one (§5.2, §6).
-      await page.click("#edit-toggle");
+      await page.evaluate(() => NB.viewer.enterEditMode("source-plain"));
       const editorUp = await waitFor(() => page.evaluate(() =>
-        !document.getElementById("cm-host").hidden), 8000);
+        !document.getElementById("cm-host").hidden &&
+        NB.viewer.getEditMode() === "source-plain"), 8000);
       check("AC9: source mode is up (precondition)", editorUp);
       const splitVisible = await page.evaluate(() =>
         document.getElementById("viewer").hidden === false);
@@ -3273,9 +3284,10 @@ async function main() {
 
       // Collapse the preview with its real control: #viewer is display:none,
       // so the reader is not the visible surface and the stored offset wins.
-      await page.click("#edit-toggle");
+      await page.evaluate(() => NB.viewer.enterEditMode("source-plain"));
       await waitFor(() => page.evaluate(() =>
-        !document.getElementById("cm-host").hidden), 8000);
+        !document.getElementById("cm-host").hidden &&
+        NB.viewer.getEditMode() === "source-plain"), 8000);
       await page.click("#preview-btn");
       const collapsed = await waitFor(() => page.evaluate(() =>
         document.getElementById("viewer").hidden === true), 4000);

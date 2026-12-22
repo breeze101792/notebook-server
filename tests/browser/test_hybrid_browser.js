@@ -371,7 +371,7 @@ async function runHybridMatrix(page, pageErrors) {
         await gotoNote(page, rel);
         await page.waitForSelector("#viewer-content", { timeout: MATRIX_TIMEOUT_MS });
         await page.waitForTimeout(MATRIX_INPUT_SETTLE_MS);
-        await page.click("#hybrid-toggle");
+        await page.click("#edit-toggle");
         await page.waitForFunction(() => document.getElementById("viewer-content")
           .getAttribute("contenteditable") === "true", null,
           { timeout: MATRIX_TIMEOUT_MS });
@@ -613,7 +613,7 @@ async function main() {
     await page.waitForSelector("#viewer-content h2", { timeout: 15000 });
 
     // --- no-op: enter hybrid, change nothing, exit -----------------
-    await page.click("#hybrid-toggle");
+    await page.click("#edit-toggle");
     await page.waitForFunction(
       () => document.getElementById("viewer-content")
         .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -624,7 +624,7 @@ async function main() {
       readNote(NOTE) === SOURCE, JSON.stringify(readNote(NOTE)));
 
     // --- no-op: clean Save then exit issues no write --------------------
-    await page.click("#hybrid-toggle");
+    await page.click("#edit-toggle");
     await page.waitForFunction(
       () => document.getElementById("viewer-content")
         .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -642,7 +642,7 @@ async function main() {
     // (--control-h-md) in a min-height: 34px line; one row at 1920 /
     // 1440 / 1280 with default panes and --font-scale: 1; two rows 65 px
     // at 1100 / 861. A coarse pointer above 1023 px keeps 44.
-    await page.click("#hybrid-toggle");
+    await page.click("#edit-toggle");
     await page.waitForFunction(
       () => document.getElementById("viewer-content")
         .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -668,6 +668,9 @@ async function main() {
     // --- AC1 in source mode: one bar, one size -------------------------
     // The change resizes the CM6 editor's toolbar identically (viewer.js
     // calls the same show()). Measured at the same 1280x800 window.
+    // The single top-bar button opens the configured default mode, so pick
+    // Source (plain) for this measurement.
+    await page.evaluate(() => window.NB.app.setDefaultEditMode("source-plain"));
     await page.click("#edit-toggle");
     await page.waitForFunction(
       () => document.getElementById("edit-toggle").classList.contains("editing") &&
@@ -704,6 +707,7 @@ async function main() {
     await page.waitForFunction(
       () => !document.getElementById("edit-toggle").classList.contains("editing"),
       null, { timeout: 8000 });
+    await page.evaluate(() => window.NB.app.setDefaultEditMode("hybrid"));
 
     // --- the wrap: rows and bar height per editor column ----------------
     /* How many rows the bar takes is a measurement, not a contract: it
@@ -715,7 +719,7 @@ async function main() {
      * desktop shell: the phone query starts at 860, and the debug toggle
      * is hidden below a 1140 window, so that column carries one control
      * fewer. */
-    await page.click("#hybrid-toggle");
+    await page.click("#edit-toggle");
     await page.waitForFunction(
       () => document.getElementById("viewer-content")
         .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -868,7 +872,7 @@ async function main() {
     };
     page.on("dialog", onDialog);
     const enterToggle = async () => {
-      await page.click("#hybrid-toggle");
+      await page.click("#edit-toggle");
       await page.waitForFunction(
         () => window.NB.hybrid.isActive(), null, { timeout: 8000 });
     };
@@ -899,7 +903,7 @@ async function main() {
       // Autosave on (the default): the exit writes, and asks nothing.
       dialogs.length = 0;
       await startToggleCase(" kept-a", true);
-      await page.click("#hybrid-toggle");
+      await page.click("#edit-toggle");
       await waitToggleExit();
       check("real browser toggle: autosave on saves the edit instead of dropping it",
         dialogs.length === 0 && /kept-a/.test(readToggle()),
@@ -914,34 +918,38 @@ async function main() {
         dialogs.length === 0 && /kept-b/.test(readToggle()),
         JSON.stringify({ dialogs, file: readToggle() }));
 
-      // The source-mode toggle takes the same exit path; it used to drop the
+      // The source-mode chord takes the same exit path; it used to drop the
       // WYSIWYG buffer too.
       dialogs.length = 0;
       await startToggleCase(" kept-g", true);
-      await page.click("#edit-toggle");
+      await page.keyboard.press("Control+Shift+E");
       await page.waitForFunction(
-        () => document.getElementById("edit-toggle").classList.contains("editing"),
+        () => document.getElementById("edit-toggle").classList.contains("editing") &&
+          window.NB.viewer.getEditMode() === "source-vim",
         null, { timeout: 8000 });
       const hybridAfterSource = await page.evaluate(() => window.NB.hybrid.isActive());
       check("real browser toggle: the source-mode switch saves the WYSIWYG edit",
         dialogs.length === 0 && !hybridAfterSource && /kept-g/.test(readToggle()),
         JSON.stringify({ dialogs, hybridAfterSource, file: readToggle() }));
 
-      // Autosave off: the toggle asks. Cancel still means discard.
+      // Autosave off: the toggle asks. Cancel stays in WYSIWYG with the
+      // buffer intact (exit-modes.md §2.2/§3.1); a mode change never
+      // discards edits.
       dialogs.length = 0;
       await startToggleCase(" kept-c", false);
-      await page.click("#hybrid-toggle");
-      await waitToggleExit();
-      check("real browser toggle: autosave off asks before dropping the edit",
+      await page.click("#edit-toggle");
+      await page.waitForTimeout(350);
+      const stayedAfterCancel = await page.evaluate(() => window.NB.hybrid.isActive());
+      check("real browser toggle: autosave off asks; Cancel stays in WYSIWYG",
         dialogs.length === 1 && /unsaved changes/.test(dialogs[0]) &&
-        readToggle() === TOGGLE_BASE,
-        JSON.stringify({ dialogs, file: readToggle() }));
+        stayedAfterCancel && readToggle() === TOGGLE_BASE,
+        JSON.stringify({ dialogs, stayed: stayedAfterCancel, file: readToggle() }));
 
       // Autosave off, prompt accepted: the edit reaches the file.
       dialogs.length = 0;
       await startToggleCase(" kept-d", false);
       acceptNext = true;
-      await page.click("#hybrid-toggle");
+      await page.click("#edit-toggle");
       await waitToggleExit();
       acceptNext = false;
       check("real browser toggle: accepting the prompt saves the edit",
@@ -951,7 +959,7 @@ async function main() {
       // A clean toggle stays a one-press flip: no prompt.
       dialogs.length = 0;
       await startToggleCase(null, true);
-      await page.click("#hybrid-toggle");
+      await page.click("#edit-toggle");
       await waitToggleExit();
       check("real browser toggle: a clean exit asks nothing",
         dialogs.length === 0 && readToggle() === TOGGLE_BASE,
@@ -969,8 +977,8 @@ async function main() {
           return window.__origSaveFile.apply(NB.api, args);
         };
       });
-      await page.click("#hybrid-toggle");
-      await page.click("#hybrid-toggle");
+      await page.click("#edit-toggle");
+      await page.click("#edit-toggle");
       await waitToggleExit();
       const saveCalls = await page.evaluate(() => window.__saveCalls);
       check("real browser toggle: a second press during the exit save writes once",
@@ -983,7 +991,7 @@ async function main() {
       await page.evaluate(() => {
         NB.api.saveFile = async () => { throw new Error("disk full"); };
       });
-      await page.click("#hybrid-toggle");
+      await page.click("#edit-toggle");
       await new Promise((r) => setTimeout(r, 800));
       const stillActive = await page.evaluate(() => window.NB.hybrid.isActive());
       check("real browser toggle: a failed exit save keeps the buffer and the editor",
@@ -1016,7 +1024,7 @@ async function main() {
       NB.app.setAutosave(true);
       NB.app.setAutosaveDelay(1);
     });
-    await page.click("#hybrid-toggle");
+    await page.click("#edit-toggle");
     await page.waitForFunction(() => NB.hybrid.isActive(), null, { timeout: 8000 });
     await new Promise((r) => setTimeout(r, 450));
     await caretInBlock(page, "#viewer-content p", 0);
@@ -1060,7 +1068,7 @@ async function main() {
       NB.app.setAutosave(true);
       NB.app.setAutosaveDelay(1);
     });
-    await page.click("#hybrid-toggle");
+    await page.click("#edit-toggle");
     await page.waitForFunction(() => NB.hybrid.isActive(), null, { timeout: 8000 });
     await new Promise((r) => setTimeout(r, 450));
     await caretInBlock(page, "#viewer-content p", 0);
@@ -1105,7 +1113,7 @@ async function main() {
       NB.app.setAutosave(true);
       NB.app.setAutosaveDelay(1);
     });
-    await page.click("#hybrid-toggle");
+    await page.click("#edit-toggle");
     await page.waitForFunction(() => NB.hybrid.isActive(), null, { timeout: 8000 });
     await new Promise((r) => setTimeout(r, 450));
     await caretInBlock(page, "#viewer-content li", 0);
@@ -1152,7 +1160,7 @@ async function main() {
     // real browser, so a caret placed there is redirected by the engine
     // -- a separate, pre-existing bug). This exercises native
     // contentEditable markup, which jsdom cannot produce.
-    await page.click("#hybrid-toggle");
+    await page.click("#edit-toggle");
     await page.waitForFunction(
       () => document.getElementById("viewer-content")
         .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -1173,7 +1181,7 @@ async function main() {
       !/<\/?[a-zA-Z][^>]*>/.test(afterType), JSON.stringify(afterType));
 
     // --- a second edit: headings keep their bytes ------------------
-    await page.click("#hybrid-toggle");
+    await page.click("#edit-toggle");
     await page.waitForFunction(
       () => document.getElementById("viewer-content")
         .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -1203,7 +1211,7 @@ async function main() {
     writeNote("notes/locality.md", LOCALITY);
     await gotoNote(page, "notes/locality.md");
     await page.waitForSelector("#viewer-content p", { timeout: 15000 });
-    await page.click("#hybrid-toggle");
+    await page.click("#edit-toggle");
     await page.waitForFunction(
       () => document.getElementById("viewer-content")
         .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -1233,7 +1241,7 @@ async function main() {
     writeNote("notes/emptyhead.md", "## Commands\n###\n### `   `\n\nbody\n");
     await gotoNote(page, "notes/emptyhead.md");
     await page.waitForSelector("#viewer-content h2", { timeout: 15000 });
-    await page.click("#hybrid-toggle");
+    await page.click("#edit-toggle");
     await page.waitForFunction(
       () => document.getElementById("viewer-content")
         .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -1265,7 +1273,7 @@ async function main() {
     writeNote("notes/listenter.md", "- item\n");
     await gotoNote(page, "notes/listenter.md");
     await page.waitForSelector("#viewer-content li", { timeout: 15000 });
-    await page.click("#hybrid-toggle");
+    await page.click("#edit-toggle");
     await page.waitForFunction(
       () => document.getElementById("viewer-content")
         .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -1290,7 +1298,7 @@ async function main() {
     writeNote("notes/listbutton.md", "above\n");
     await gotoNote(page, "notes/listbutton.md");
     await page.waitForSelector("#viewer-content p", { timeout: 15000 });
-    await page.click("#hybrid-toggle");
+    await page.click("#edit-toggle");
     await page.waitForFunction(
       () => document.getElementById("viewer-content")
         .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -1327,7 +1335,7 @@ async function main() {
     writeNote("notes/liststartenter.md", "- first\n- second\n");
     await gotoNote(page, "notes/liststartenter.md");
     await page.waitForSelector("#viewer-content li", { timeout: 15000 });
-    await page.click("#hybrid-toggle");
+    await page.click("#edit-toggle");
     await page.waitForFunction(
       () => document.getElementById("viewer-content")
         .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -1367,7 +1375,7 @@ async function main() {
     writeNote("notes/tasknextline.md", "above\n");
     await gotoNote(page, "notes/tasknextline.md");
     await page.waitForSelector("#viewer-content p", { timeout: 15000 });
-    await page.click("#hybrid-toggle");
+    await page.click("#edit-toggle");
     await page.waitForFunction(
       () => document.getElementById("viewer-content")
         .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -1395,7 +1403,7 @@ async function main() {
     writeNote("notes/emptyquote.md", "> quote\n\nbody\n");
     await gotoNote(page, "notes/emptyquote.md");
     await page.waitForSelector("#viewer-content blockquote", { timeout: 15000 });
-    await page.click("#hybrid-toggle");
+    await page.click("#edit-toggle");
     await page.waitForFunction(
       () => document.getElementById("viewer-content")
         .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -1423,7 +1431,7 @@ async function main() {
     writeNote("notes/struct.md", STRUCT);
     await gotoNote(page, "notes/struct.md");
     await page.waitForSelector("#viewer-content p", { timeout: 15000 });
-    await page.click("#hybrid-toggle");
+    await page.click("#edit-toggle");
     await page.waitForFunction(
       () => document.getElementById("viewer-content")
         .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -1468,7 +1476,7 @@ async function main() {
     writeNote("notes/headmerge.md", "## Title Middle End\n\nbody\n");
     await gotoNote(page, "notes/headmerge.md");
     await page.waitForSelector("#viewer-content h2", { timeout: 15000 });
-    await page.click("#hybrid-toggle");
+    await page.click("#edit-toggle");
     await page.waitForFunction(
       () => document.getElementById("viewer-content")
         .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -1514,7 +1522,7 @@ async function main() {
     writeNote("notes/entersplit.md", "alpha beta\n");
     await gotoNote(page, "notes/entersplit.md");
     await page.waitForSelector("#viewer-content p", { timeout: 15000 });
-    await page.click("#hybrid-toggle");
+    await page.click("#edit-toggle");
     await page.waitForFunction(
       () => document.getElementById("viewer-content")
         .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -1543,7 +1551,7 @@ async function main() {
     writeNote("notes/softenter.md", "soft line\n");
     await gotoNote(page, "notes/softenter.md");
     await page.waitForSelector("#viewer-content p", { timeout: 15000 });
-    await page.click("#hybrid-toggle");
+    await page.click("#edit-toggle");
     await page.waitForFunction(
       () => document.getElementById("viewer-content")
         .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -1574,7 +1582,7 @@ async function main() {
     writeNote("notes/shiftstruct.md", SHIFT_STRUCT);
     await gotoNote(page, "notes/shiftstruct.md");
     await page.waitForSelector("#viewer-content p", { timeout: 15000 });
-    await page.click("#hybrid-toggle");
+    await page.click("#edit-toggle");
     await page.waitForFunction(
       () => document.getElementById("viewer-content")
         .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -1612,7 +1620,7 @@ async function main() {
       writeNote(rel, src);
       await gotoNote(page, rel);
       await page.waitForSelector("#viewer-content > *", { timeout: 15000 });
-      await page.click("#hybrid-toggle");
+      await page.click("#edit-toggle");
       await page.waitForFunction(
         () => document.getElementById("viewer-content")
           .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -1833,7 +1841,7 @@ async function main() {
     // Playwright's "visible" heuristic treats as hidden.
     await page.waitForSelector("#viewer-content hr",
       { state: "attached", timeout: 15000 });
-    await page.click("#hybrid-toggle");
+    await page.click("#edit-toggle");
     await page.waitForFunction(
       () => document.getElementById("viewer-content")
         .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -1954,7 +1962,7 @@ async function main() {
       // next block's first line, which made the click look like it went
       // below. The lower side keeps a root caret after the rule.
       await page.evaluate(() => window.getSelection().removeAllRanges());
-      await page.click("#hybrid-toggle");
+      await page.click("#edit-toggle");
       await page.waitForFunction(
         () => document.getElementById("viewer-content")
           .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -2034,7 +2042,7 @@ async function main() {
       "alpha\n\n```js\nlet x=1;\n```\n\n---\n\nomega\n");
     await gotoNote(page, "notes/rule-fence.md");
     await page.waitForSelector("#viewer-content > hr", { timeout: 15000 });
-    await page.click("#hybrid-toggle");
+    await page.click("#edit-toggle");
     await page.waitForFunction(
       () => document.getElementById("viewer-content")
         .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -2067,7 +2075,7 @@ async function main() {
       writeNote("notes/rule-keys.md", md);
       await gotoNote(page, "notes/rule-keys.md");
       await page.waitForSelector("#viewer-content > hr", { state: "attached", timeout: 15000 });
-      await page.click("#hybrid-toggle");
+      await page.click("#edit-toggle");
       await page.waitForFunction(
         () => document.getElementById("viewer-content")
           .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -2368,7 +2376,7 @@ async function main() {
           document.querySelectorAll(".nb-rule").length)) === 0,
         "wrappers=" + (await page.evaluate(() =>
           document.querySelectorAll(".nb-rule").length)));
-      await page.click("#hybrid-toggle");
+      await page.click("#edit-toggle");
       await page.waitForFunction(() => window.NB.hybrid.isActive(), null, { timeout: 8000 });
       await page.waitForTimeout(250);
       check("T-RULE-01: entering hybrid wraps each top-level rule exactly once",
@@ -2377,7 +2385,9 @@ async function main() {
           document.querySelectorAll("#viewer-content > hr").length)) === 0,
         "rules=" + (await ruleCount()) + " inner=" + (await ruleInnerCount()));
       await leaveHybrid();
-      await page.click("#edit-toggle");
+      await page.evaluate(() => window.NB.viewer.enterEditMode("source-plain"));
+      await page.waitForFunction(
+        () => window.NB.viewer.getEditMode() === "source-plain", null, { timeout: 8000 });
       await page.waitForTimeout(200);
       check("T-RULE-01: source mode carries no rule wrapper",
         (await page.evaluate(() =>
@@ -2385,9 +2395,11 @@ async function main() {
         await page.evaluate(() => !window.NB.hybrid.isActive()),
         "wrappers=" + (await page.evaluate(() =>
           document.querySelectorAll(".nb-rule").length)));
-      await page.click("#edit-toggle");
+      await page.evaluate(() => window.NB.viewer.exitEditMode());
+      await page.waitForFunction(
+        () => window.NB.viewer.getEditMode() === null, null, { timeout: 8000 });
       await page.waitForTimeout(150);
-      await page.click("#hybrid-toggle");
+      await page.click("#edit-toggle");
       await page.waitForFunction(() => window.NB.hybrid.isActive(), null, { timeout: 8000 });
       await page.waitForTimeout(250);
       check("T-RULE-02: a second entry does not double-wrap the rule",
@@ -2409,7 +2421,7 @@ async function main() {
         writeNote(rel, md);
         await gotoNote(page, rel);
         await page.waitForSelector("#viewer-content hr", { state: "attached", timeout: 15000 });
-        await page.click("#hybrid-toggle");
+        await page.click("#edit-toggle");
         await page.waitForFunction(() => window.NB.hybrid.isActive(), null, { timeout: 8000 });
         await page.waitForTimeout(250);
         const wrapped = (await ruleCount()) === 1;
@@ -2429,7 +2441,7 @@ async function main() {
       writeNote(rel, md);
       await gotoNote(page, rel);
       await page.waitForSelector("#viewer-content hr", { state: "attached", timeout: 15000 });
-      await page.click("#hybrid-toggle");
+      await page.click("#edit-toggle");
       await page.waitForFunction(() => window.NB.hybrid.isActive(), null, { timeout: 8000 });
       await page.waitForSelector("#viewer-content > .nb-rule", { state: "attached", timeout: 8000 });
       await page.waitForTimeout(250);
@@ -2519,7 +2531,7 @@ async function main() {
       writeNote(scrolledNote, scrolledMd);
       await gotoNote(page, scrolledNote);
       await page.waitForSelector("#viewer-content hr", { state: "attached", timeout: 15000 });
-      await page.click("#hybrid-toggle");
+      await page.click("#edit-toggle");
       await page.waitForFunction(() => window.NB.hybrid.isActive(), null, { timeout: 8000 });
       await page.waitForSelector("#viewer-content > .nb-rule", { state: "attached", timeout: 8000 });
       await page.waitForTimeout(300);
@@ -2971,7 +2983,7 @@ async function main() {
       writeNote(toolbarNote, "one\n\ntwo\n");
       await gotoNote(page, toolbarNote);
       await page.waitForSelector("#viewer-content p", { timeout: 15000 });
-      await page.click("#hybrid-toggle");
+      await page.click("#edit-toggle");
       await page.waitForFunction(() => window.NB.hybrid.isActive(), null, { timeout: 8000 });
       await page.waitForTimeout(250);
       await caretInBlock(page, "#viewer-content > p", -1);
@@ -2990,7 +3002,7 @@ async function main() {
         readNote(toolbarNote) === "one\n\ntwo\n\n* * *\n\n",
         JSON.stringify(readNote(toolbarNote)));
       const toolbarBytes = readNote(toolbarNote);
-      await page.click("#hybrid-toggle");
+      await page.click("#edit-toggle");
       await page.waitForFunction(() => window.NB.hybrid.isActive(), null, { timeout: 8000 });
       await page.waitForTimeout(250);
       check("T-RULE-16: the saved rule re-enters hybrid wrapped exactly once",
@@ -3011,7 +3023,7 @@ async function main() {
       writeNote(pasteNote, pasteBase);
       await gotoNote(page, pasteNote);
       await page.waitForSelector("#viewer-content hr", { state: "attached", timeout: 15000 });
-      await page.click("#hybrid-toggle");
+      await page.click("#edit-toggle");
       await page.waitForFunction(() => window.NB.hybrid.isActive(), null, { timeout: 8000 });
       await page.waitForSelector("#viewer-content > .nb-rule", { state: "attached", timeout: 8000 });
       await page.waitForTimeout(250);
@@ -3038,7 +3050,7 @@ async function main() {
         readNote(pasteNote).indexOf("---\n\nomega\n") !== -1,
         JSON.stringify(readNote(pasteNote)));
       const pasteBytes = readNote(pasteNote);
-      await page.click("#hybrid-toggle");
+      await page.click("#edit-toggle");
       await page.waitForFunction(() => window.NB.hybrid.isActive(), null, { timeout: 8000 });
       await page.waitForTimeout(250);
       await page.click("#close-edit-btn");
@@ -3077,7 +3089,7 @@ async function main() {
         window.NB.app.setAutosave(true);
         window.NB.app.setAutosaveDelay(1);
       });
-      await page.click("#hybrid-toggle");
+      await page.click("#edit-toggle");
       await page.waitForFunction(() => window.NB.hybrid.isActive(), null, { timeout: 8000 });
       await page.waitForSelector("#viewer-content > .nb-rule", { state: "attached", timeout: 8000 });
       await page.waitForTimeout(450);
@@ -3124,7 +3136,7 @@ async function main() {
       check("T-RULE-17: the tab switch saved the edit as one rule",
         readNote(autoNote) === "alpha\n\n---\n\nomega More. Switched.\n",
         JSON.stringify(readNote(autoNote)));
-      await page.click("#hybrid-toggle");
+      await page.click("#edit-toggle");
       await page.waitForFunction(() => window.NB.hybrid.isActive(), null, { timeout: 8000 });
       await page.waitForSelector("#viewer-content > .nb-rule", { state: "attached", timeout: 8000 });
       check("T-RULE-17: coming back re-wraps the rule exactly once",
@@ -3137,7 +3149,7 @@ async function main() {
       writeNote(extNote, "alpha\n\n---\n\nomega\n");
       await gotoNote(page, extNote);
       await page.waitForSelector("#viewer-content hr", { state: "attached", timeout: 15000 });
-      await page.click("#hybrid-toggle");
+      await page.click("#edit-toggle");
       await page.waitForFunction(() => window.NB.hybrid.isActive(), null, { timeout: 8000 });
       await page.waitForSelector("#viewer-content > .nb-rule", { state: "attached", timeout: 8000 });
       await page.waitForTimeout(300);
@@ -3167,7 +3179,7 @@ async function main() {
       await gotoNote(page, draftNote);
       await page.waitForSelector("#viewer-content hr", { state: "attached", timeout: 15000 });
       await page.evaluate(() => window.NB.app.setAutosave(false));
-      await page.click("#hybrid-toggle");
+      await page.click("#edit-toggle");
       await page.waitForFunction(() => window.NB.hybrid.isActive(), null, { timeout: 8000 });
       await page.waitForSelector("#viewer-content > .nb-rule", { state: "attached", timeout: 8000 });
       await page.waitForTimeout(300);
@@ -3214,7 +3226,7 @@ async function main() {
     writeNote("notes/rule-heading.md", "first paragraph\n\n---\n");
     await gotoNote(page, "notes/rule-heading.md");
     await page.waitForSelector("#viewer-content > hr", { state: "attached", timeout: 15000 });
-    await page.click("#hybrid-toggle");
+    await page.click("#edit-toggle");
     await page.waitForFunction(
       () => document.getElementById("viewer-content")
         .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -3268,7 +3280,7 @@ async function main() {
       "| a1 | b1 | c1 |\n| a2 | b2 | c2 |\n\nafter\n");
     await gotoNote(page, "notes/table-nav.md");
     await page.waitForSelector("#viewer-content table", { timeout: 15000 });
-    await page.click("#hybrid-toggle");
+    await page.click("#edit-toggle");
     await page.waitForFunction(
       () => document.getElementById("viewer-content")
         .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -3384,7 +3396,7 @@ async function main() {
       // line ArrowDown goes to the cell's second line (same cell), not to
       // the next row. Only from the cell's LAST line does it cross. The
       // mutation below is deliberate and local to this fresh hybrid session.
-      await page.click("#hybrid-toggle");
+      await page.click("#edit-toggle");
       await page.waitForFunction(
         () => document.getElementById("viewer-content")
           .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -3437,9 +3449,9 @@ async function main() {
     writeNote("notes/newnote.md", "");
     await gotoNote(page, "notes/newnote.md");
     await page.waitForFunction(
-      () => { const b = document.getElementById("hybrid-toggle"); return b && !b.hidden; },
+      () => { const b = document.getElementById("edit-toggle"); return b && !b.hidden; },
       null, { timeout: 15000 });
-    await page.click("#hybrid-toggle");
+    await page.click("#edit-toggle");
     await page.waitForFunction(
       () => document.getElementById("viewer-content")
         .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -3498,7 +3510,7 @@ async function main() {
       check("real browser task: the rendered bullet is suppressed (list-style none)",
         renderState.listStyle === "none", JSON.stringify(renderState));
 
-      await page.click("#hybrid-toggle");
+      await page.click("#edit-toggle");
       await page.waitForFunction(
         () => document.getElementById("viewer-content")
           .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -3538,7 +3550,7 @@ async function main() {
 
       // Re-enter: the checkbox renders checked from the saved [x]; one
       // click unchecks it and one Save then exit must write [ ] back.
-      await page.click("#hybrid-toggle");
+      await page.click("#edit-toggle");
       await page.waitForFunction(
         () => document.getElementById("viewer-content")
           .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -3568,7 +3580,7 @@ async function main() {
       writeNote("notes/taskstartenter.md", "- [ ] first\n- [ ] second\n");
       await gotoNote(page, "notes/taskstartenter.md");
       await page.waitForSelector("#viewer-content li", { timeout: 15000 });
-      await page.click("#hybrid-toggle");
+      await page.click("#edit-toggle");
       await page.waitForFunction(
         () => document.getElementById("viewer-content")
           .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -3617,7 +3629,7 @@ async function main() {
       writeNote("notes/taskstartedge.md", "- [ ] first\n- [ ] second\n");
       await gotoNote(page, "notes/taskstartedge.md");
       await page.waitForSelector("#viewer-content li", { timeout: 15000 });
-      await page.click("#hybrid-toggle");
+      await page.click("#edit-toggle");
       await page.waitForFunction(
         () => document.getElementById("viewer-content")
           .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -3662,7 +3674,7 @@ async function main() {
       writeNote("notes/taskmidsplit.md", "- [ ] hello\n- [ ] second\n");
       await gotoNote(page, "notes/taskmidsplit.md");
       await page.waitForSelector("#viewer-content li", { timeout: 15000 });
-      await page.click("#hybrid-toggle");
+      await page.click("#edit-toggle");
       await page.waitForFunction(
         () => document.getElementById("viewer-content")
           .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -3695,7 +3707,7 @@ async function main() {
     writeNote("notes/taskbutton.md", "hello\n");
     await gotoNote(page, "notes/taskbutton.md");
     await page.waitForSelector("#viewer-content p", { timeout: 15000 });
-    await page.click("#hybrid-toggle");
+    await page.click("#edit-toggle");
     await page.waitForFunction(
       () => document.getElementById("viewer-content")
         .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -3746,7 +3758,7 @@ async function main() {
     writeNote("notes/reselect.md", "alpha\n\nbeta\n");
     await gotoNote(page, "notes/reselect.md");
     await page.waitForSelector("#viewer-content p", { timeout: 15000 });
-    await page.click("#hybrid-toggle");
+    await page.click("#edit-toggle");
     await page.waitForFunction(
       () => document.getElementById("viewer-content")
         .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -3810,7 +3822,7 @@ async function main() {
       "- plain a\n- [ ] task b\n- plain c\n\n1. one\n2. two\n");
     await gotoNote(page, "notes/togglegeom.md");
     await page.waitForSelector("#viewer-content li", { timeout: 15000 });
-    await page.click("#hybrid-toggle");
+    await page.click("#edit-toggle");
     await page.waitForFunction(
       () => document.getElementById("viewer-content")
         .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -3946,7 +3958,7 @@ async function main() {
     check("real browser task geom: saved task keeps its '- ' list marker",
       /- +\[ \] +task b/.test(geomBytes) && !/\n\[ \]/.test(geomBytes),
       JSON.stringify(geomBytes));
-    await page.click("#hybrid-toggle");
+    await page.click("#edit-toggle");
     await page.waitForFunction(
       () => document.getElementById("viewer-content")
         .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -3989,7 +4001,7 @@ async function main() {
       writeNote(file, src);
       await gotoNote(page, file);
       await page.waitForSelector("#viewer-content li, #viewer-content p", { timeout: 15000 });
-      await page.click("#hybrid-toggle");
+      await page.click("#edit-toggle");
       await page.waitForFunction(
         () => document.getElementById("viewer-content")
           .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -4474,7 +4486,7 @@ async function main() {
       "hello world prose\n\n| a | b |\n| - | - |\n| 1 | 2 |\n");
     await gotoNote(page, "notes/ctxmenu.md");
     await page.waitForSelector("#viewer-content p", { timeout: 15000 });
-    await page.click("#hybrid-toggle");
+    await page.click("#edit-toggle");
     await page.waitForFunction(
       () => document.getElementById("viewer-content")
         .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -4579,7 +4591,7 @@ async function main() {
         writeNote(rel, src);
         await gotoNote(page, rel);
         await page.waitForSelector("#viewer-content p", { timeout: 15000 });
-        await page.click("#hybrid-toggle");
+        await page.click("#edit-toggle");
         await page.waitForFunction(() => window.NB.hybrid.isActive(),
           null, { timeout: 8000 });
         await waitSpell();
@@ -5116,7 +5128,7 @@ async function main() {
         // A reload reads spellcheckWords from config.json.
         await gotoNote(page, file);
         await page.waitForSelector("#viewer-content p", { timeout: 15000 });
-        await page.click("#hybrid-toggle");
+        await page.click("#edit-toggle");
         await page.waitForFunction(() => window.NB.hybrid.isActive(),
           null, { timeout: 8000 });
         await waitSpell();
@@ -5152,7 +5164,7 @@ async function main() {
         await page.keyboard.press("Control+z");
         await page.waitForTimeout(150);
         await leaveSpell();
-        await page.click("#hybrid-toggle");
+        await page.click("#edit-toggle");
         await page.waitForFunction(() => window.NB.hybrid.isActive(),
           null, { timeout: 8000 });
         await waitSpell();
@@ -5193,7 +5205,7 @@ async function main() {
         writeNote(file, SRC);
         await gotoNote(page, file);
         await page.waitForSelector("#viewer-content p", { timeout: 15000 });
-        await page.click("#hybrid-toggle");
+        await page.click("#edit-toggle");
         await page.waitForFunction(() => window.NB.hybrid.isActive(),
           null, { timeout: 8000 });
         await page.waitForFunction(() => window.NB.spellcheck &&
@@ -5243,7 +5255,7 @@ async function main() {
         await leaveSpell();
         await gotoNote(page, file);
         await page.waitForSelector("#viewer-content p", { timeout: 15000 });
-        await page.click("#hybrid-toggle");
+        await page.click("#edit-toggle");
         await page.waitForFunction(() => window.NB.hybrid.isActive(),
           null, { timeout: 8000 });
         await waitSpell();
@@ -5266,7 +5278,7 @@ async function main() {
     writeNote("notes/chords.md", "click here\n\nsecond para\n");
     await gotoNote(page, "notes/chords.md");
     await page.waitForSelector("#viewer-content p", { timeout: 15000 });
-    await page.click("#hybrid-toggle");
+    await page.click("#edit-toggle");
     await page.waitForFunction(
       () => document.getElementById("viewer-content")
         .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -5341,7 +5353,7 @@ async function main() {
       () => !window.NB.hybrid.isActive(), null, { timeout: 8000 });
     await gotoNote(page, "notes/chordlist.md");
     await page.waitForSelector("#viewer-content p", { timeout: 15000 });
-    await page.click("#hybrid-toggle");
+    await page.click("#edit-toggle");
     await page.waitForFunction(
       () => document.getElementById("viewer-content")
         .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -5382,7 +5394,7 @@ async function main() {
       "- alpha\n- bravo\n- charlie\n\nMiddle paragraph.\n\n- one\n- two\n");
     await gotoNote(page, CLIPBOARD_NOTE);
     await page.waitForSelector("#viewer-content li", { timeout: 15000 });
-    await page.click("#hybrid-toggle");
+    await page.click("#edit-toggle");
     await page.waitForFunction(
       () => document.getElementById("viewer-content")
         .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -5416,7 +5428,7 @@ async function main() {
         "-   alpha\n-   charlie\n\nMiddle paragraph.\n\n- one\n- two\n",
       JSON.stringify(readNote(CLIPBOARD_NOTE)));
 
-    await page.click("#hybrid-toggle");
+    await page.click("#edit-toggle");
     await page.waitForFunction(
       () => document.getElementById("viewer-content")
         .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -5479,7 +5491,7 @@ async function main() {
     writeNote(CLIPBOARD_TASK, "- [ ] task one\n- [ ] task two\n");
     await gotoNote(page, CLIPBOARD_TASK);
     await page.waitForSelector("#viewer-content li", { timeout: 15000 });
-    await page.click("#hybrid-toggle");
+    await page.click("#edit-toggle");
     await page.waitForFunction(
       () => document.getElementById("viewer-content")
         .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -5521,7 +5533,7 @@ async function main() {
       writeNote("notes/cliptype.md", "- [ ] keep\n");
       await gotoNote(page, "notes/cliptype.md");
       await page.waitForSelector("#viewer-content li", { timeout: 15000 });
-      await page.click("#hybrid-toggle");
+      await page.click("#edit-toggle");
       await page.waitForFunction(
         () => document.getElementById("viewer-content")
           .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -5568,7 +5580,7 @@ async function main() {
       writeNote("notes/cliptaskinherit.md", "- [ ] keep\n");
       await gotoNote(page, "notes/cliptaskinherit.md");
       await page.waitForSelector("#viewer-content li", { timeout: 15000 });
-      await page.click("#hybrid-toggle");
+      await page.click("#edit-toggle");
       await page.waitForFunction(
         () => document.getElementById("viewer-content")
           .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -5635,7 +5647,7 @@ async function main() {
     writeNote("notes/markerdelete.md", "alpha\n\n## Beta\n\nomega\n");
     await gotoNote(page, "notes/markerdelete.md");
     await page.waitForSelector("#viewer-content h2", { timeout: 15000 });
-    await page.click("#hybrid-toggle");
+    await page.click("#edit-toggle");
     await page.waitForFunction(
       () => document.getElementById("viewer-content")
         .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -5662,7 +5674,7 @@ async function main() {
     writeNote("notes/markerbackspace.md", "alpha\n\n## Beta\n\nomega\n");
     await gotoNote(page, "notes/markerbackspace.md");
     await page.waitForSelector("#viewer-content h2", { timeout: 15000 });
-    await page.click("#hybrid-toggle");
+    await page.click("#edit-toggle");
     await page.waitForFunction(
       () => document.getElementById("viewer-content")
         .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -5745,7 +5757,7 @@ async function main() {
       return t ? t.textContent : "";
     });
     const enterHybrid = async () => {
-      await page.click("#hybrid-toggle");
+      await page.click("#edit-toggle");
       await waitEditable();
     };
 

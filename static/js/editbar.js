@@ -1148,19 +1148,19 @@
 
   /* --- visibility / wiring ---------------------------------------- */
 
-  /* VIM mode hides the toolbar in the VIM (CodeMirror) source editor only:
-   * vim users drive that editor from the keyboard and save/quit with
-   * :w / :q (see vimnav). Hybrid WYSIWYG mode always keeps the bar. The
-   * editing context is recorded from show("<source"|"hybrid">) so an
-   * in-place vim toggle (Settings) can refresh without the caller
-   * re-showing. */
+  /* Source (Vim) mode hides the toolbar in the CodeMirror source editor
+   * only: vim users drive that editor from the keyboard and save/quit with
+   * :w / :q (see vimnav). Source (plain) and Hybrid WYSIWYG keep the bar.
+   * The editing context is recorded from show("<source"|"hybrid">) and
+   * the vim state is read from the viewer's mode, so an in-place variant
+   * switch refreshes without the caller re-showing. */
   let wantsVisible = false;
   let context = "source";   // "source" (CM6) | "hybrid" (WYSIWYG)
-  function vimOn() {
-    return !!(NB.app && NB.app.getVimMode && NB.app.getVimMode());
-  }
   function refresh() {
-    bar.hidden = !wantsVisible || (context === "source" && vimOn());
+    const mode = (NB.viewer && NB.viewer.getEditMode)
+      ? NB.viewer.getEditMode() : null;
+    bar.hidden = !wantsVisible ||
+      (context === "source" && mode === "source-vim");
     if (bar.hidden) closeAllMenus();
     else reflowOverflow();
   }

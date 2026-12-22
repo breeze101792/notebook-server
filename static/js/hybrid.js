@@ -42,14 +42,12 @@
   const viewerScrollEl = document.getElementById("viewer-scroll");
   const editBar        = document.getElementById("edit-bar");
   const editSplit      = document.getElementById("edit-split");
-  const hybridBtn      = document.getElementById("hybrid-toggle");
   const saveBtn        = document.getElementById("save-btn");
   const closeEditBtn   = document.getElementById("close-edit-btn");
   const debugBtn       = document.getElementById("hybrid-debug-btn");
   const layoutBtn      = document.getElementById("layout-editor-btn");
   const debugPane      = document.getElementById("hybrid-debug-pane");
   const debugSource    = document.getElementById("hybrid-debug-source");
-  const topbar         = document.getElementById("topbar");
   // Hybrid mode replaces the text labels with icons so the two mode
   // actions read at a glance next to the formatting buttons.
   const HYBRID_SAVE_ICON = "nb-icon-save";
@@ -391,6 +389,11 @@
   // baseline, NOT the current DOM: undo/redo change the DOM but must not
   // move this until a write lands.
   let sessionSource = "";
+  // When hybrid is entered from a dirty source buffer, sessionSource holds
+  // that carried markdown (so the splice path aligns with the DOM) while the
+  // bytes on disk are the saved baseline. Non-null only for that case: the
+  // no-op check then compares against the disk bytes instead of sessionSource.
+  let diskBaseline = null;
   // The bytes of a save whose POST has not resolved yet: {path, content}
   // or null. The watcher can report our own write as an external change
   // while the request is in flight (the file changes before the promise
@@ -9618,20 +9621,20 @@
 
   /* --- public API ------------------------------------------------- */
 
-  async function enter(path) {
+  async function enter(path, opts) {
     if (active) return;
     // The CM6 source editor and the WYSIWYG surface must never be active
-    // together. The dirty-changed safety net at module load exits hybrid
-    // the moment both are open, which silently drops the WYSIWYG buffer
-    // the user just typed into. toggle() folds the source buffer first,
-    // but callers can enter directly (the phone's "Edit note" menu does),
-    // so the invariant is enforced here, once.
-    const editToggle = document.getElementById("edit-toggle");
-    if (editToggle && editToggle.classList.contains("editing")) {
+    // together. A direct caller can still find a source session open, so
+    // fold it first; viewer.enterEditMode passes the saved baseline itself.
+    const currentMode = (NB.viewer && NB.viewer.getEditMode)
+      ? NB.viewer.getEditMode() : null;
+    if (currentMode === "source-vim" || currentMode === "source-plain") {
       if (!NB.viewer.endEdit) return;
       NB.viewer.endEdit();
     }
-    const t = NB.viewer && NB.viewer.getPath ? null : null;
+    // Hybrid mode has no Vim layer.
+    if (NB.cmEditor && NB.cmEditor.setVimMode) NB.cmEditor.setVimMode(false);
+    if (NB.vimnav && NB.vimnav.setEnabled) NB.vimnav.setEnabled(false);
     // Get the current file's content from the viewer cache.
     activePath = path || (NB.viewer && NB.viewer.getPath ? NB.viewer.getPath() : null);
     if (!activePath) return;
@@ -9666,10 +9669,6 @@
     } catch (_) {}
     viewerContentEl.classList.add("hybrid-editing");
     viewerEl.classList.add("hybrid-active");
-    topbar.classList.add("editing");
-    hybridBtn.classList.add("active");
-    hybridBtn.setAttribute("aria-pressed", "true");
-    hybridBtn.setAttribute("aria-label", "Exit WYSIWYG mode");
     viewerContentEl.setAttribute("role", "textbox");
     viewerContentEl.setAttribute("aria-multiline", "true");
     viewerContentEl.setAttribute("aria-label", "Note content editor");
@@ -9740,10 +9739,47 @@
     // enter-time normalization above (list placeholders, flattened
     // theads) so it is the canonical form the save path would produce
     // for an untouched document.
-    rebaseSession((NB.viewer && NB.viewer.getContent)
-      ? (NB.viewer.getContent() || "") : "");
+    // A source-to-hybrid switch passes the saved bytes as the baseline
+    // while the DOM carries the folded CM6 buffer: dirty stays true and
+    // pendingMarkdown compares the DOM against the saved baseline. The
+    // splice path still aligns to the carried markdown (sessionSource), so
+    // the first save edits only changed blocks instead of canonicalizing
+    // the whole file.
+    const inheritedBaseline = (opts && typeof opts.baseline === "string")
+      ? opts.baseline : null;
+    const carriedSource = (opts && typeof opts.carriedSource === "string")
+      ? opts.carriedSource : null;
+    if (inheritedBaseline !== null) {
+      const fromBuffer = carriedSource !== null
+        ? carriedSource
+        : ((NB.viewer && NB.viewer.getContent)
+          ? (NB.viewer.getContent() || "") : "");
+      sessionSource = fromBuffer;
+      rebaseSegments(sessionSource);
+      sessionSerialized = domToMarkdown();
+      diskBaseline = inheritedBaseline;
+      refreshDebugPane(sessionSerialized);
+      if (NB.layoutEditor && NB.layoutEditor.syncEntry) {
+        NB.layoutEditor.syncEntry();
+      }
+    } else {
+      diskBaseline = null;
+      rebaseSession((NB.viewer && NB.viewer.getContent)
+        ? (NB.viewer.getContent() || "") : "");
+    }
     // Seed the undo history with the freshly rendered DOM.
     resetHistory();
+    if (inheritedBaseline !== null) {
+      // The caller only passes a baseline when the carried buffer differs
+      // from savedContent, so this session starts dirty with the saved bytes
+      // as its no-op baseline.
+      dirty = true;
+      editGeneration += 1;
+      if (saveBtn) saveBtn.hidden = false;
+      if (closeEditBtn) closeEditBtn.classList.add("unsaved");
+      NB.evt.emit("viewer:dirty-changed", { path: activePath, dirty: true });
+      armAutosave();
+    }
     // Bind the spelling session now the DOM is normalized. The phone keeps
     // its own long-press menu and the browser's spellcheck (D7), so the
     // app's checker is not started there.
@@ -9857,10 +9893,8 @@
     clearLevelBadge();
     viewerContentEl.classList.remove("hybrid-editing");
     viewerEl.classList.remove("hybrid-active");
-    topbar.classList.remove("editing");
-    hybridBtn.classList.remove("active");
-    hybridBtn.setAttribute("aria-pressed", "false");
-    hybridBtn.setAttribute("aria-label", "WYSIWYG edit mode");
+    if (NB.cmEditor && NB.cmEditor.setVimMode) NB.cmEditor.setVimMode(false);
+    if (NB.vimnav && NB.vimnav.setEnabled) NB.vimnav.setEnabled(false);
     viewerContentEl.removeAttribute("role");
     viewerContentEl.removeAttribute("aria-multiline");
     viewerContentEl.removeAttribute("aria-label");
@@ -9907,8 +9941,13 @@
       // cache already has the (possibly updated) content; either way,
       // the caller decides what the display shows next.
       const viewer = NB.viewer;
-      if (viewer.activate && NB.tabs && NB.tabs.isOpen(path)) {
-        await viewer.activate(path);
+      const activeTab = (NB.tabs && NB.tabs.getActive)
+        ? NB.tabs.getActive() : path;
+      if (viewer.activate && NB.tabs && NB.tabs.isOpen(path) &&
+          activeTab === path &&
+          !(viewer.isSpecialActive && viewer.isSpecialActive()) &&
+          (!viewer.getPath || viewer.getPath() === path)) {
+        await viewer.activate(path, { force: true });
       }
     }
     // A mismatch found on this path was logged there; the render above is
@@ -9933,6 +9972,7 @@
    * round-trips byte-for-byte also matches. Either way a real edit
    * changes the output and writes. */
   function isNoOpMarkdown(md) {
+    if (diskBaseline !== null) return md === diskBaseline;
     return md === sessionSerialized || md === sessionSource;
   }
 
@@ -10155,8 +10195,12 @@
    * that writes nothing still has to surface a divergence an autosave
    * wrote (AC18b/AC22), and the exit path reports one after its own
    * re-render. */
+  function diskBaselineBytes() {
+    return diskBaseline !== null ? diskBaseline : sessionSource;
+  }
+
   function verifySessionRender(onExit) {
-    return reconcileSavedRender(sessionSource, renderCheck.liveSignature(),
+    return reconcileSavedRender(diskBaselineBytes(), renderCheck.liveSignature(),
       editGeneration, onExit);
   }
 
@@ -10172,7 +10216,7 @@
   function settlePendingCheck(onExit) {
     if (!pendingVerify) return null;
     pendingVerify = false;
-    const result = renderCheck.verify(sessionSource,
+    const result = renderCheck.verify(diskBaselineBytes(),
       renderCheck.liveSignature());
     if (result.match) {
       if (!blockHashes) {
@@ -10198,6 +10242,7 @@
    * session bytes (a clean splice returns `source` exactly). */
   function rebaseSession(source) {
     sessionSource = source || "";
+    diskBaseline = null;
     rebaseSegments(sessionSource);
     sessionSerialized = domToMarkdown();
     // The pane shows the same bytes; passing them costs no second pass.
@@ -10255,6 +10300,7 @@
     // changed block on the next save and is written, not swallowed.
     sessionSource = md;
     sessionSerialized = md;
+    diskBaseline = null;
     sourceBlocks = writtenBlocks;
     blockHashes = writtenAlignment;
     rootAuxBaseline = writtenAux;
@@ -10418,17 +10464,69 @@
     return onClose(null, { silent: autosaveEnabled() });
   }
 
+  /* Exit for a mode change (top-bar button, mode chords, tab menu, source
+   * switch): resolves true only after the session has exited. A clean
+   * session exits at once; dirty saves when autosave is on; with autosave
+   * off one prompt asks to save, and Cancel (or a failed save) stays in
+   * WYSIWYG with the buffer intact. */
+  async function exitForModeChange() {
+    if (!active) return true;
+    if (exitInFlight) return false;
+    exitInFlight = true;
+    try {
+      await awaitPendingAutosave();
+      cancelRootTextWrap();
+      endNonKeyboardInputStream();
+      clearCompositionCommit();
+      wrapDictatedRootText();
+      settlePendingCheck(true);
+      let md;
+      try {
+        md = pendingMarkdown();
+      } catch (err) {
+        alert("Save failed: " + (err && err.message ? err.message : err));
+        return false;
+      }
+      if (md == null) {
+        verifySessionRender(true);
+        await exit(false);
+        return !active;
+      }
+      const ask = !autosaveEnabled();
+      let attempts = 0;
+      while (md != null && attempts < EXIT_SAVE_MAX_ATTEMPTS) {
+        if (ask && attempts === 0) {
+          const ok = confirm('You have unsaved changes in "' + activePath + '".\n\n' +
+            'Save them before exiting WYSIWYG mode?');
+          if (!ok) return false;   // Cancel stays in WYSIWYG
+        }
+        try {
+          await doSave(md, { onExit: true });
+        } catch (err) {
+          alert("Save failed: " + (err && err.message ? err.message : err));
+          return false;            // stay in the editor with the edits intact
+        }
+        attempts += 1;
+        try {
+          md = pendingMarkdown();
+        } catch (err) {
+          alert("Save failed: " + (err && err.message ? err.message : err));
+          return false;
+        }
+      }
+      if (md != null) return false;
+      await exit(false);
+      return !active;
+    } finally {
+      exitInFlight = false;
+    }
+  }
+
   async function toggle() {
     if (active) { await requestExit(); return; }
-    // Switching in from CM6 source-edit mode: leave it first so the
-    // contenteditable session starts from the rendered preview. endEdit
-    // (not closeEdit) folds the CM6 buffer into the viewer cache and
-    // renders it, so unsaved source edits carry into WYSIWYG instead of
-    // being discarded. It also clears the edit-toggle's .editing class,
-    // so the reverse guard below does not immediately exit the session
-    // we are about to start.
-    const editToggle = document.getElementById("edit-toggle");
-    if (editToggle && editToggle.classList.contains("editing")) {
+    const currentMode = (NB.viewer && NB.viewer.getEditMode)
+      ? NB.viewer.getEditMode() : null;
+    if (currentMode === "source-vim" || currentMode === "source-plain") {
       if (!NB.viewer.endEdit) return;
       NB.viewer.endEdit();
     }
@@ -12349,46 +12447,6 @@
     viewerContentEl.addEventListener("focusout", clearLevelBadge);
   }
 
-  /* --- top-bar button wiring ------------------------------------- */
-
-  if (hybridBtn) {
-    hybridBtn.addEventListener("click", () => {
-      toggle();
-    });
-  }
-
-  /* Keyboard shortcut: Mod+E toggles hybrid mode. */
-  NB.evt.on("shortcut:toggleHybrid", () => {
-    toggle();
-  });
-
-  /* Keep the hybrid button visible whenever a file is open, in preview
-   * or CM6 edit mode. It behaves as a toggle: the .active accent fill
-   * shows WYSIWYG mode is on, so it must not disappear at the moment it
-   * is toggled (and its position in the top bar stays stable when the
-   * user switches between source edit and WYSIWYG). Only the empty state
-   * (no active file) hides it. */
-  function updateButtonVisibility() {
-    if (!hybridBtn) return;
-    const path = NB.viewer && NB.viewer.getPath ? NB.viewer.getPath() : null;
-    // Default-deny until the auth status resolves: a viewer role can read
-    // but not write, so the edit entry must not appear at all.
-    const canWrite = !(NB.auth && NB.auth.canWrite) || NB.auth.canWrite();
-    hybridBtn.hidden = !path || !canWrite;
-    if (layoutBtn) layoutBtn.hidden = !active || !canWrite;
-  }
-
-  NB.evt.on("file:open", updateButtonVisibility);
-  NB.evt.on("viewer:dirty-changed", updateButtonVisibility);
-  // tabs:changed covers the close-last-tab path (viewer.clear() does not
-  // emit file:open), so the button disappears with the empty state.
-  NB.evt.on("tabs:changed", updateButtonVisibility);
-  // canWrite is default-deny until /api/auth answers; refresh when it does.
-  NB.evt.on("auth:status", updateButtonVisibility);
-  // Seed the initial state: a restored tab may already be active before
-  // this module wired its listeners.
-  updateButtonVisibility();
-
   /* The dictionary load settles asynchronously, and the switch can change
    * while the editor is open (locally or from another device). Both land
    * here: the attribute follows the state, and the paint follows at once. */
@@ -12402,15 +12460,16 @@
     if (NB.spellcheck) NB.spellcheck.refresh({ immediate: true });
   });
 
-  /* Safety net: if CM6 source-edit mode starts while hybrid is active
-   * (the viewer's toggleEdit tears hybrid down first, so this should not
-   * fire), exit hybrid. Two contenteditable/edit surfaces on the same
-   * node would fight over the DOM. */
+  /* Safety net: if a source edit mode is active while hybrid is active
+   * (the viewer tears hybrid down first, so this should not fire), exit
+   * hybrid. Two editable surfaces on the same node would fight over the
+   * DOM. Hybrid's own typing emits viewer:dirty-changed while the mode is
+   * "hybrid", so this guard never exits a live WYSIWYG session. */
   NB.evt.on("viewer:dirty-changed", () => {
-    // The edit-toggle gets .editing when CM6 edit mode starts.
-    if (active && document.getElementById("edit-toggle").classList.contains("editing")) {
-      exit(false);
-    }
+    if (!active) return;
+    const mode = (NB.viewer && NB.viewer.getEditMode)
+      ? NB.viewer.getEditMode() : null;
+    if (mode === "source-vim" || mode === "source-plain") exit(false);
   });
 
   /* A move/rename re-keys the live hybrid session so doSave() writes to
@@ -12444,7 +12503,7 @@
     // prompt for the user's own bytes can talk them into discarding the
     // edits they just made. Re-rendering would also reset the caret and
     // scroll for bytes that did not change.
-    if (fresh.content === sessionSource) return;
+    if (fresh.content === diskBaselineBytes()) return;
     if (writeInFlight && writeInFlight.path === path &&
         fresh.content === writeInFlight.content) return;
     if (dirty) {
@@ -12492,6 +12551,7 @@
     exit,
     toggle,
     requestExit,
+    exitForModeChange,
     save,
     isActive,
     isDirty,
@@ -12507,7 +12567,6 @@
     // a test can read a signature or force a mismatch; the save path calls
     // through this object, never a module-local binding.
     renderCheck,
-    updateButtonVisibility,
     commitForTabSwitch,
     recoverDraft,
     // The hybrid keyboard chord table (action -> display chord -> e.code).

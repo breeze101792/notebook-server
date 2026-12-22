@@ -182,7 +182,7 @@ POST /api/file/append  {"path": "Inbox.md", "content": "\n\n" + text.trim() + "\
 - **Hover-only rules:** hide `.tree-star`/`.tree-pin` on mobile (both actions live in the `…` menu — no dead UI) and reveal the code-block copy button: `.tree-star, .tree-pin { display: none; }`, `.copy-btn { opacity: 1; }` inside the phone arm. Before v1 they were hover-gated (`style.css` per research §3.2). No `:hover` rule remains load-bearing in the phone arm.
 - **44 px targets:** the phone arm raises `.activity-btn` (36 px today, `style.css`), drawer rows (27 px), and every `…`/sheet control to ≥44 px with padding (HIG; research §6).
 - **Capture sheet + `visualViewport`:** the sheet is bottom-anchored and listens to `window.visualViewport` `resize`/`scroll` to re-anchor above the open keyboard (iOS does not shrink the layout viewport; research §5/M4). Fallback: `resize` for Android. The field renders at ≥16 px so iOS does not zoom on focus (spec C2).
-- **`#edit-toggle` and `#hybrid-toggle` hidden** on mobile. The source editor stays desktop-only, and the phone enters WYSIWYG from the note menu's `Edit note` (§14.4).
+- **`#edit-toggle` hidden** on mobile. The source editor stays desktop-only, the phone ignores `defaultEditMode`, and the note menu's `Edit note` always enters Hybrid ([`../ui/edit-modes.md`](../ui/edit-modes.md) §8).
 - **`#brand` must not be the mobile title:** it is a reload button — click calls `NB.viewer.reload()` (`viewer.js`) — so a mis-tap would discard the reading position. The phone arm hides it; the title is `#mobile-title` (opens the drawer).
 - **`topbar-hidden` config class:** §3's two rules keep the topbar and back button alive on a phone even when the desktop preference is on (`app.js`, `style.css`).
 
@@ -253,11 +253,11 @@ Rollback overall: v1 is one module + one CSS section + four small JS hunks; no s
 
 Editing reuses hybrid mode; no second editor surface was added.
 
-**Entry.** `#hybrid-toggle` (✎) moves before the +/… controls and is unhidden in
-the phone arm. `hybrid.js:updateButtonVisibility` shows it only when a note is
-open and `NB.auth.canWrite()` is true (default-deny until `/api/auth` answers;
-`auth:status` re-runs it). The note `…` menu's first item, **Edit note**, enters
-the same mode, so the menu path works on iOS where the pencil is small.
+**Entry (superseded).** The phone arm has **no** top-bar edit button; `#edit-toggle` is
+hidden and the single `#edit-toggle`/`#hybrid-toggle` history is owned by
+[`../ui/edit-modes.md`](../ui/edit-modes.md) §4, §8. The note `…` menu's first item,
+**Edit note**, is the only entry; it always calls `NB.hybrid.enter()` for a writable
+role.
 
 **Layer.** Entering emits `hybrid:entered`; `mobile.js` turns it into
 `setLayer("edit")`, the same history entry the drawer uses. `body.edit-open`
@@ -421,11 +421,11 @@ and writes it into `.mhr-icon`; it takes an `nb-icon-*` id instead and builds
 search, file (Continue), bookmark, clock, explorer, settings. `.mhr-icon` becomes a 24 × 17 box
 (`--icon-lg`, `--fg-muted`); row height stays 56. No event, key or persistence changes.
 
-**The phone has no top-bar edit button.** `#hybrid-toggle { display: none; }` inside the phone query
-(`style.css`, phone block) hides it; `openMore()` already pushes `Edit note` as the first item when the
-role can write (`mobile.js:786-800`), so the entry exists with no new code. `focusOpener("edit")`
-(`mobile.js:252-258`) returns to `#hybrid-toggle`; on the phone it must return to `#mobile-more`. The
-edit bar's `Done` remains the exit (`architecture` §13). Desktop is untouched.
+**The phone has no top-bar edit button.** `#edit-toggle { display: none; }` inside the phone query
+(`style.css`, phone block) hides it; `openMore()` pushes `Edit note` as the first item when the
+role can write (`mobile.js:786-800`), and it always enters Hybrid regardless of the desktop
+default. `focusOpener("edit")` returns to `#mobile-more`. The edit bar's `Done` remains the exit
+(`edit-modes.md` §8).
 
 The two stale comments (§14.3) and `hybrid-mode.md`'s "the button is the only entry control" both
 carry the phone exception.
@@ -438,10 +438,10 @@ carry the phone exception.
 | `tests/dom/test_dom.js` | A bar order that pushes a view to position 6 moves it into `offRailViews()` and out of the rail |
 | `tests/dom/test_dom.js` | `app.js` boot with a saved `activeView: "sessions"` leaves the active view as Sessions on the phone (the `PHONE_HIDDEN_VIEWS` change) |
 | `tests/browser/test_mobile_browser.js` | At 390 × 844: six rail controls (five views + More), each ≥44 wide, a 12 px gutter each side, no horizontal overflow; tap Sessions → drawer with 44 px rows; tap a row → session switches and the drawer closes (same-note and empty-session cases included); tap More → sheet with Settings and Log out; back walks drawer → note |
-| `tests/dom/test_dom.js` | Home rows carry `<svg><use href="#nb-icon-…"/>` and no emoji text; `#hybrid-toggle` is not rendered on the phone; the note menu's first item is `Edit note` for a writer and absent for a viewer |
+| `tests/dom/test_dom.js` | Home rows carry `<svg><use href="#nb-icon-…"/>` and no emoji text; `#edit-toggle` is not rendered on the phone; the note menu's first item is `Edit note` for a writer and absent for a viewer |
 | `tests/dom/test_dom.js` | A drag on the grabber closes the sheet (stub the rect first: jsdom has no layout); a drag under the threshold leaves it open with `style.transform` cleared; `pointercancel` does the same |
 | `tests/browser/test_mobile_browser.js` | A touch drag from the grabber (`Input.dispatchTouchEvent` over a CDP session — `page.mouse` reports `pointerType: "mouse"` and proves nothing about `touch-action`) 200 px down closes the sheet and pops one history entry |
-| Desktop regression | At 1280 × 800: ten views, no `#activity-more-btn`, `railViews()` unfiltered, `#hybrid-toggle` shown for a writable note, Home rows untouched |
+| Desktop regression | At 1280 × 800: ten views, no `#activity-more-btn`, `railViews()` unfiltered, `#edit-toggle` shown for a writable note, Home rows untouched |
 
 ### 14.6 Wiring the spec did not spell out
 
@@ -452,7 +452,7 @@ Found while building; each is one line in the shipped code and none changes a co
 | `setLayer` and `closeLayerNow` call `updateHome()` | Nothing re-ran the back-button predicate when a layer opened on Home, so More left back disabled |
 | `dataset.drawerView` is written **after** `setLayer("drawer")` | Entering from another layer runs `hideLayerUi` first, which deletes the attribute |
 | `requestCloseLayer` pops history only when the current entry still carries `nbLayer` | An empty-session switch rewrites the entry to Home, so `history.back()` would land on a stale `?file=` |
-| `#topbar #edit-toggle, #topbar #hybrid-toggle { display: none; }` | `#topbar .icon-btn { display: grid }` outranked a bare id: the source-editor `</>` had been visible on a phone all along, against `mobile-shell.md` §2 |
+| `#topbar #edit-toggle { display: none; }` | `#topbar .icon-btn { display: grid }` outranked a bare id: the edit control was visible on a phone, against `mobile-shell.md` §2 |
 | `.side-panel-view[data-view="sessions"] .collapse-btn` and `.session-more { flex: 0 0 44px }` | The per-view selector outranked the shared phone header rule, and the flex basis clamped the `⋯` width |
 | `sheetHead()` factors the grabber + head + close out of `buildSettings()` | The More sheet needs the same three nodes; a copy would drift |
 | The group label is `var(--text-xs)` (≈11.5 px), not `12px` | The typography ratchet (`tests/static/test_typography.js`) counts literals; `.72rem` is the smallest existing role |

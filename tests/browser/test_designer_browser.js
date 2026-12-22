@@ -175,7 +175,7 @@ async function main() {
     await page.waitForSelector("#viewer-content .mermaid-container", { timeout: 15000 });
 
     // Enter hybrid through the real button.
-    await page.click("#hybrid-toggle");
+    await page.click("#edit-toggle");
     await page.waitForFunction(
       () => document.getElementById("viewer-content")
         .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -367,7 +367,7 @@ async function main() {
     writeNote(NOTE, SRC);
     await page.goto(BASE + "/?file=" + encodeURIComponent(NOTE));
     await page.waitForSelector("#viewer-content .mermaid-container", { timeout: 15000 });
-    await page.click("#hybrid-toggle");
+    await page.click("#edit-toggle");
     await page.waitForFunction(
       () => document.getElementById("viewer-content")
         .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -396,7 +396,7 @@ async function main() {
     writeNote(NOTE, SRC);
     await page.goto(BASE + "/?file=" + encodeURIComponent(NOTE));
     await page.waitForSelector("#viewer-content .mermaid-container", { timeout: 15000 });
-    await page.click("#hybrid-toggle");
+    await page.click("#edit-toggle");
     await page.waitForFunction(
       () => document.getElementById("viewer-content")
         .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -503,7 +503,7 @@ async function main() {
       writeNote(FLOW, FLOWSRC);
       await page.goto(BASE + "/?file=" + encodeURIComponent(FLOW));
       await page.waitForSelector("#viewer-content .mermaid-container", { timeout: 15000 });
-      await page.click("#hybrid-toggle");
+      await page.click("#edit-toggle");
       await page.waitForFunction(
         () => document.getElementById("viewer-content")
           .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -546,7 +546,7 @@ async function main() {
       writeNote(FLOW, FLOWSRC);
       await page.goto(BASE + "/?file=" + encodeURIComponent(FLOW));
       await page.waitForSelector("#viewer-content .mermaid-container", { timeout: 15000 });
-      await page.click("#hybrid-toggle");
+      await page.click("#edit-toggle");
       await page.waitForFunction(
         () => document.getElementById("viewer-content")
           .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -600,13 +600,13 @@ async function main() {
     // --- compact layout at 1280 / 1024 / 900 ----------------------
     // 900 keeps the desktop shell (phone mode starts at 860) while sitting
     // under the designer's 960px compact breakpoint. Widths at or below
-    // 860 hide #hybrid-toggle, the only entry to the designer.
+    // 860 hide #edit-toggle, the only entry to the designer.
     {
       for (const width of [1280, 1024, 900]) {
         await page.setViewportSize({ width: width, height: 900 });
         await page.goto(BASE + "/?file=" + encodeURIComponent(FLOW));
         await page.waitForSelector("#viewer-content .mermaid-container", { timeout: 15000 });
-        await page.click("#hybrid-toggle");
+        await page.click("#edit-toggle");
         await page.waitForFunction(
           () => document.getElementById("viewer-content")
             .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -651,7 +651,7 @@ async function main() {
         "  A->>B: Hello\n  B-->>A: Hi\n```\n");
       await page.goto(BASE + "/?file=" + encodeURIComponent(SEQ));
       await page.waitForSelector("#viewer-content .mermaid-container", { timeout: 15000 });
-      await page.click("#hybrid-toggle");
+      await page.click("#edit-toggle");
       await page.waitForFunction(
         () => document.getElementById("viewer-content")
           .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -742,7 +742,7 @@ async function main() {
     // check, which opens the designer through the hybrid menu.
     await page.goto(BASE + "/?file=" + encodeURIComponent(NOTE));
     await page.waitForSelector("#viewer-content .mermaid-container", { timeout: 15000 });
-    await page.click("#hybrid-toggle");
+    await page.click("#edit-toggle");
     await page.waitForFunction(
       () => document.getElementById("viewer-content")
         .getAttribute("contenteditable") === "true", null, { timeout: 8000 });

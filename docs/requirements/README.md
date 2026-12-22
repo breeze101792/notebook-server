@@ -84,8 +84,9 @@ linked documents for detail.
 
 **Editing**
 
-- Source editor: CodeMirror 6, with an optional Vim keybinding mode and a
-  configurable non-Vim keymap.
+- Source editor: CodeMirror 6, as Source (Vim) or Source (plain); one top-bar
+  edit button opens the configured default mode, with shortcuts for all three
+  modes and a per-mode tab menu ([edit modes](../ui/edit-modes.md)).
 - WYSIWYG "hybrid" mode: `contentEditable` on the rendered note, converted back
   to Markdown on save. See [hybrid editing](../architecture/hybrid-editing.md).
 - Preview-only table controls: hide rows/columns and sort one column without

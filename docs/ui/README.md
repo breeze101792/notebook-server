@@ -72,7 +72,9 @@ line. *Mockup* — the visual reference; the doc beside it is normative.
 | [`dialogs-mockup.html`](dialogs-mockup.html) | Mockup — **open this** | Fifteen boards from sign-in to export progress, plus the toast. |
 | [`lightboxes.md`](lightboxes.md) | Current spec — pre-implementation | The four full-screen viewers: open/close, controls, gestures, states, keyboard and phone. AC1–AC18. |
 | [`lightboxes-mockup.html`](lightboxes-mockup.html) | Mockup — **open this** | Every viewer at fit and zoom, states, focus and phone. |
-| [`source-editor.md`](source-editor.md) | Current spec — pre-implementation | Markdown source mode: edit bar, CodeMirror surface, split preview, save/dirty, draft bar, phone. AC1–AC18. |
+| [`edit-modes.md`](edit-modes.md) | Current spec — pre-implementation | One top-bar edit button, three modes (Hybrid, Source (Vim), Source (plain)), the `defaultEditMode` config key and `vimMode` migration, the three shortcuts, the tab `Edit ▸` submenu, Vim session gating, phone Hybrid-only, AC1–AC13. |
+| [`edit-modes-mockup.html`](edit-modes-mockup.html) | Mockup — **open this** | The single top-bar button in every default and state, the Settings General row, the tab `Edit ▸` submenu, the shortcut rows and the phone note menu, dark and light. |
+| [`source-editor.md`](source-editor.md) | Current spec — pre-implementation | Markdown source mode: edit bar, CodeMirror surface, split preview, save/dirty, draft bar, phone. Mode entry and Vim gating are amended by [`edit-modes.md`](edit-modes.md). AC1–AC18. |
 | [`source-editor-mockup.html`](source-editor-mockup.html) | Mockup — **open this** | Source-only, split, dirty, menus, draft bar, narrow and phone. |
 | [`hybrid-mode.md`](hybrid-mode.md) | Current spec — pre-implementation | WYSIWYG mode: page state, block chrome, grips, table/list overlays, code chip, save and conflict. AC1–AC19. |
 | [`hybrid-mode-mockup.html`](hybrid-mode-mockup.html) | Mockup — **open this** | Idle, hover, focus, drag, table/list overlay, code chip, dirty, conflict and phone. |

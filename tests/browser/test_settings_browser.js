@@ -438,7 +438,7 @@ async function interact(page, pageErrors, tab, c, action, opts) {
   }
 
   if (action === "click") {
-    const restore = ["settings-hide-topbar", "settings-hide-tabbar", "settings-vim-toggle",
+    const restore = ["settings-hide-topbar", "settings-hide-tabbar",
       "settings-autosave-toggle", "settings-auto-exit-toggle"];
     const keep = restore.indexOf(c.id) >= 0;
     const before = keep ? await page.locator(inputSel).isChecked() : null;

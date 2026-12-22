@@ -166,7 +166,7 @@ async function readAccentState(page) {
 async function readSwitchKnobs(page) {
   return page.evaluate(() => {
     const checked = document.getElementById("settings-autosave-toggle");
-    const off = document.getElementById("settings-vim-toggle");
+    const off = document.getElementById("settings-hide-topbar");
     const knob = (el) => el ? getComputedStyle(el, "::after").backgroundColor : "";
     return {
       open: !document.getElementById("settings-overlay").hidden,

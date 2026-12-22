@@ -990,7 +990,7 @@ async function main() {
         .dataset.nbMode || "");
     check("hybrid fixture renders in tall mode before editing",
       roundtripMode === "tall", "mode=" + roundtripMode);
-    await page.click("#hybrid-toggle");
+    await page.click("#edit-toggle");
     await page.waitForFunction(() => NB.hybrid.isActive(), null, { timeout: 8000 });
     await page.waitForTimeout(200);
     const diagBox = await box("#viewer-content .svg-container .nb-figure-viewport > svg");

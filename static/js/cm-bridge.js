@@ -32,11 +32,10 @@
   // to download + parse it. `loadPromise` memoizes the fetch.
   const VENDOR_SRC = "/static/vendor/codemirror.bundle.js";
   let loadPromise = null;
-  // The vim extension lives in a Compartment so Settings → "VIM mode"
-  // can turn ALL of vim (shell keymap AND the editor's vim) on/off at
-  // runtime. `vimOn` mirrors cfg.vimMode; ensureView() also seeds it
-  // from NB.app so a view created before any setVimMode() call still
-  // starts in the right state.
+  // The vim extension lives in a Compartment so the source-vim session
+  // (and its in-place switch to source-plain) can turn the editor's vim
+  // keymap on/off at runtime. Vim is session state, never a config flag:
+  // `vimOn` starts false and only setVimMode() changes it.
   let vimCompartment = null;
   let vimOn = false;
   // True when the file currently loaded in the buffer ended with a
@@ -152,9 +151,6 @@
     const cm = getCm();
     const host = document.getElementById("cm-host");
     if (!host) throw new Error("cm-bridge: #cm-host not in DOM");
-    // Seed the vim compartment from the live cfg (in case setVimMode
-    // hasn't been called yet this session).
-    vimOn = !!(NB.app && NB.app.getVimMode && NB.app.getVimMode());
     vimCompartment = new cm.Compartment();
     const startState = cm.EditorState.create({
       doc: "",
@@ -170,8 +166,7 @@
         // visually consistent.
         cm.EditorView.lineWrapping,
         cm.EditorView.contentAttributes.of({ "aria-label": "Markdown source" }),
-        // Vim keymap -- only when VIM mode is on (Settings → "VIM
-        // mode"). Off means the editor is a plain CM6 instance. The
+        // Vim keymap -- only while a source-vim session is active. The
         // Compartment lets setVimMode() flip this live.
         vimCompartment.of(vimOn ? cm.vim() : []),
         // Use the high-priority Prec.high for our
@@ -532,15 +527,19 @@
      *  one line past real vim. Keep the buffer vim-shaped (strip the one
      *  trailing newline) and re-append it in getValue, so the bytes
      *  written back to disk are unchanged. */
-    setValue(text) {
+    setValue(text, opts) {
       const v = ensureView();
       const s = String(text || "");
       trailingNewline = s.endsWith("\n");
       newlineOnly = s === "\n";
       const body = trailingNewline ? s.slice(0, -1) : s;
-      v.dispatch({
+      const spec = {
         changes: { from: 0, to: v.state.doc.length, insert: body },
-      });
+      };
+      // A non-joinable userEvent keeps the change in its own undo group, so
+      // Recover's saved→draft replace is undone in one step to the saved bytes.
+      if (opts && opts.userEvent) spec.userEvent = opts.userEvent;
+      v.dispatch(spec);
     },
     /** Return the current primary selection: { from, to, text }. */
     getSelection() {
@@ -584,13 +583,15 @@
     },
     /** Register a change handler. Called once per transaction. */
     onChange(fn) { onChangeHandlers.push(fn); },
-    /** Enable/disable the editor's vim keymap (Settings → "VIM mode").
-     *  When the view doesn't exist yet the flag is stored and applied
-     *  at creation; otherwise the vim Compartment is reconfigured live
-     *  (toggling vim on mid-edit drops the user into normal mode, off
+    /** Enable/disable the editor's vim keymap (source-vim session).
+     *  Idempotent and safe before the view exists: the flag is stored and
+     *  applied at creation; otherwise the vim Compartment is reconfigured
+     *  live (turning vim on mid-edit drops the user into normal mode, off
      *  restores the plain CM6 keymap). */
     setVimMode(on) {
-      vimOn = !!on;
+      const next = !!on;
+      if (next === vimOn) return;
+      vimOn = next;
       if (view && vimCompartment) {
         const cm = getCm();
         view.dispatch({

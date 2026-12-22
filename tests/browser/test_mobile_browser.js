@@ -283,9 +283,9 @@ async function main() {
         desktopRail.offRail === 0,
         "rail=" + desktopRail.railViews + " right=" + desktopRail.rightRailViews +
         " off=" + desktopRail.offRail);
-      check("desktop 1280: the edit controls are available for a writable note",
+      check("desktop 1280: the single edit control is available for a writable note",
         await page.evaluate(() =>
-          getComputedStyle(document.getElementById("hybrid-toggle")).display !== "none" &&
+          !document.getElementById("hybrid-toggle") &&
           getComputedStyle(document.getElementById("edit-toggle")).display !== "none"));
       check("desktop 1280: the top-bar session picker is visible",
         d.sessionBar !== "none" && d.sessionBtnW > 0,
@@ -1317,7 +1317,7 @@ async function main() {
       // --- WYSIWYG editing from the note menu -----------------------
       check(size.name + ": the top bar has no edit control",
         await page.evaluate(() =>
-          getComputedStyle(document.getElementById("hybrid-toggle")).display === "none" &&
+          !document.getElementById("hybrid-toggle") &&
           getComputedStyle(document.getElementById("edit-toggle")).display === "none"));
       await page.click("#mobile-more");
       await page.waitForSelector("#nb-menu:not([hidden])", { timeout: 5000 });

@@ -67,7 +67,7 @@ async function waitForServer(child) {
 }
 
 async function enterHybrid(page) {
-  await page.click("#hybrid-toggle");
+  await page.click("#edit-toggle");
   await page.waitForFunction(
     () => document.getElementById("viewer-content")
       .getAttribute("contenteditable") === "true", null, { timeout: 8000 });

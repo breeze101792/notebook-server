@@ -23,10 +23,10 @@
  * command; see onKeyDownClaimEsc. Otherwise (anywhere else in the
  * app), this module is the sole owner of the keymap.
  *
- * Activation: opt-in via Settings → "VIM mode" (off by default). The
- * same toggle also gates the editor's vim keymap (cm-bridge.js), so
- * vim can be enabled/disabled completely. When OFF, the global keymap
- * is inert and nothing changes.
+ * Activation: session state owned by Source (Vim) mode (edit-modes.md).
+ * The viewer enables this layer and cm-bridge's vim keymap together when
+ * a source-vim session starts and disables both on every exit; Source
+ * (plain) and Hybrid keep it off. When OFF, the global keymap is inert.
  *
  * Public surface: NB.vimnav = { isEnabled, setEnabled, getWindow,
  *   setWindow, isInEditable, openHelp, closeHelp }
@@ -157,12 +157,16 @@
     // --- global app-level bindings ---
     // Ctrl+Shift+E (toggleEdit), Ctrl+S (save), Alt+H/L (tabPrev/Next),
     // Ctrl+W (cycleWindow) are now in shortcuts.js and customizable.
-    // Only Ctrl+/ (disable vim) remains here — it's vim-specific.
+    // Only Ctrl+/ (switch to Source (plain)) remains here — it's vim-specific.
     if ((e.ctrlKey || e.metaKey) && e.key === "/") {
       e.preventDefault();
       e.stopImmediatePropagation();
       e.__vimnavHandled = true;
-      setEnabled(false);
+      if (NB.viewer && NB.viewer.switchSourceVariant) {
+        NB.viewer.switchSourceVariant("source-plain");
+      } else {
+        setEnabled(false);
+      }
       return;
     }
     if (cmHasFocus()) {
@@ -400,12 +404,12 @@
           <h3>App shell</h3>
           <table>
             <tr><th><kbd>Ctrl</kbd>+<kbd>W</kbd></th><td>Cycle window: left panel → editor → right panel</td></tr>
-            <tr><th><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd></th><td>Toggle edit mode (focus the editor / return to preview)</td></tr>
-            <tr><th><kbd>Ctrl</kbd>+<kbd>E</kbd></th><td>Toggle the WYSIWYG (hybrid) editor</td></tr>
+            <tr><th><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd></th><td>Toggle Source (Vim) mode</td></tr>
+            <tr><th><kbd>Ctrl</kbd>+<kbd>E</kbd></th><td>Switch to Hybrid (WYSIWYG) mode</td></tr>
             <tr><th><kbd>Alt</kbd>+<kbd>H</kbd> / <kbd>Alt</kbd>+<kbd>L</kbd></th><td>Previous / next tab (prompts to save if dirty in edit mode)</td></tr>
             <tr><th><kbd>Esc</kbd></th><td>Close this help, blur any input (in edit mode, Esc is VIM's insert → normal switch and stays in edit mode)</td></tr>
             <tr><th><kbd>?</kbd></th><td>Show this :help</td></tr>
-            <tr><th><kbd>Ctrl</kbd>+<kbd>/</kbd></th><td>Disable VIM mode for this session (escape hatch)</td></tr>
+            <tr><th><kbd>Ctrl</kbd>+<kbd>/</kbd></th><td>Switch this session to Source (plain) mode in place</td></tr>
             <tr><th><kbd>Ctrl</kbd>+<kbd>S</kbd></th><td>Save</td></tr>
           </table>
           <h3>Left panel (Explorer)</h3>
@@ -428,7 +432,7 @@
             <tr><th><kbd>j</kbd> / <kbd>k</kbd></th><td>Scroll one line down / up</td></tr>
             <tr><th><kbd>l</kbd> / <kbd>h</kbd></th><td>Scroll half-page down / up</td></tr>
             <tr><th><kbd>gg</kbd> / <kbd>G</kbd></th><td>Scroll to top / bottom</td></tr>
-            <tr><th><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd></th><td>Enter edit mode (full VIM via CodeMirror)</td></tr>
+            <tr><th><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd></th><td>Enter Source (Vim) mode (full VIM via CodeMirror)</td></tr>
             <tr><th><kbd>/</kbd></th><td>Open the Search panel and focus its input. <kbd>Enter</kbd> hands focus to the results list.</td></tr>
             <tr><th><kbd>t</kbd></th><td>New note</td></tr>
           </table>
@@ -447,6 +451,7 @@
             <tr><th><kbd>:wq</kbd></th><td>Save and exit edit mode</td></tr>
             <tr><th><kbd>/foo</kbd></th><td>Search within the note</td></tr>
             <tr><th><kbd>Mod-b</kbd> / <kbd>Mod-i</kbd></th><td>Bold / italic (work in normal + insert mode)</td></tr>
+            <tr><th><kbd>Ctrl</kbd>+<kbd>E</kbd></th><td>Switch to Hybrid (WYSIWYG) mode</td></tr>
           </table>
         </div>
         <div class="vimnav-help-footer">Press <kbd>Esc</kbd> or <kbd>?</kbd> to close.</div>
@@ -470,8 +475,15 @@
   }
 
   /* --- enable / disable ------------------------------------------- */
+  function onVimWindowMouseDown(e) {
+    if (!enabled) return;
+    const el = e.currentTarget;
+    if (!el || !el.dataset.vimWindow) return;
+    setActiveWindow(el.dataset.vimWindow);
+  }
   function setEnabled(on) {
-    enabled = !!on;
+    const next = !!on;
+    enabled = next;
     if (enabled) {
       document.body.classList.add("vim-enabled");
       // Tag the three positional windows so the css can show the focus ring:
@@ -485,11 +497,11 @@
           else if (el.id === "aux-panel") el.dataset.vimWindow = "outline";
         });
       setActiveWindow(activeWindow || "editor");
-      // Wire click handlers so clicking a window gives it focus.
+      // Wire click handlers so clicking a window gives it focus. Remove the
+      // shared handler first so repeated enable calls cannot stack listeners.
       document.querySelectorAll(".vim-window").forEach(el => {
-        el.addEventListener("mousedown", () => {
-          setActiveWindow(el.dataset.vimWindow);
-        });
+        el.removeEventListener("mousedown", onVimWindowMouseDown);
+        el.addEventListener("mousedown", onVimWindowMouseDown);
       });
       // Seed the sidebar cursor on the currently-open file.
       if (NB.tabs && NB.tabs.getActive && NB.sidebar && NB.sidebar.setVimCursor) {
@@ -499,6 +511,7 @@
     } else {
       document.body.classList.remove("vim-enabled");
       document.querySelectorAll(".vim-window").forEach(el => {
+        el.removeEventListener("mousedown", onVimWindowMouseDown);
         el.classList.remove("vim-active", "vim-window");
         delete el.dataset.vimWindow;
       });

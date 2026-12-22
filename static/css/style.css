@@ -3643,6 +3643,11 @@ body[data-theme="light"] :is(#viewer-content, #viewer-scroll) {
   background: var(--accent);
   color: var(--text-on-accent);
 }
+#topbar #edit-toggle.editing:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--text-on-accent);
+}
 /* The Preview button in the edit bar reflects whether the live preview
  * pane is currently shown. Color it when the preview is on so the user
  * can tell at a glance; default (un-colored) when the preview is off. */
@@ -3654,27 +3659,18 @@ body[data-theme="light"] :is(#viewer-content, #viewer-scroll) {
 /* ------------------------------------------------------------------ */
 /* Hybrid / WYSIWYG edit mode                                          */
 /* ------------------------------------------------------------------ */
-/* Source-edit toggle (top bar): the memo glyph, constant in both states.
- * The shared #topbar button rules are overridden by the .icon-btn chrome,
- * and #edit-toggle.editing still applies the accent fill while CM6 edit
- * mode is active. */
+/* The single top-bar edit button: the pencil glyph, constant in every
+ * default mode and edit state. The shared #topbar button rules are
+ * overridden by the .icon-btn chrome, and #edit-toggle.editing applies the
+ * accent fill while any edit mode is active. */
 #edit-toggle {
   font-size: 1.1rem;
   line-height: 1;
   padding: 2px 8px;
 }
-/* The ✎ button in the top bar toggles hybrid mode. It's only visible
- * when a file is open in preview mode (hidden during CM6 edit mode).
- * When active, it gets the accent fill like the Edit button does. */
-#hybrid-toggle {
-  font-size: 1.1rem;
-  line-height: 1;
-  padding: 2px 8px;
-}
-#hybrid-toggle.active {
-  background: var(--accent);
-  color: var(--text-on-accent);
-}
+/* #topbar .icon-btn sets display:grid, which outranks the UA [hidden]
+ * rule; without this the button stayed visible with no note/viewer/special. */
+#topbar #edit-toggle[hidden] { display: none; }
 
 /* When hybrid mode is on, #viewer-content becomes contentEditable. The
  * .hybrid-editing class adds a subtle focus outline so the user can see
@@ -9332,8 +9328,7 @@ body[data-theme="light"] #dw-designer-overlay {
   .topbar-actions { flex: 1 1 auto; gap: 4px; align-items: center; min-width: 0; }
   #topbar #back-btn,
   #topbar #mobile-capture,
-  #topbar #mobile-more,
-  #topbar #hybrid-toggle {
+  #topbar #mobile-more {
     background: none;
     border: 0;
     border-radius: 8px;
@@ -9341,8 +9336,7 @@ body[data-theme="light"] #dw-designer-overlay {
   }
   #back-btn,
   #mobile-capture,
-  #mobile-more,
-  #hybrid-toggle {
+  #mobile-more {
     width: var(--m-hit);
     height: var(--m-hit);
     flex: 0 0 var(--m-hit);
@@ -9374,23 +9368,19 @@ body[data-theme="light"] #dw-designer-overlay {
   }
   #mobile-capture { display: flex; }
   #mobile-more { display: flex; }
-  /* Neither edit button has a phone slot: `Edit note` is the note menu's
-   * first item and the edit bar owns Done. Two ids outrank the shipped
-   * #topbar .icon-btn display, which would otherwise show both. */
-  #topbar #edit-toggle,
-  #topbar #hybrid-toggle { display: none; }
+  /* The edit button has no phone slot: `Edit note` is the note menu's
+   * first item and the edit bar owns Done. The id outranks the shipped
+   * #topbar .icon-btn display, which would otherwise show it. */
+  #topbar #edit-toggle { display: none; }
   #mobile-capture[hidden] { display: none; }
-  #hybrid-toggle[hidden] { display: none; }
   #mobile-title:active,
   #mobile-capture:active,
   #mobile-more:active,
-  #hybrid-toggle:active,
   #back-btn:active { background: var(--accent-soft); }
   body.auth-locked #topbar { opacity: .25; pointer-events: none; }
   body.auth-locked #mobile-title,
   body.auth-locked #mobile-capture,
-  body.auth-locked #mobile-more,
-  body.auth-locked #hybrid-toggle { display: none; }
+  body.auth-locked #mobile-more { display: none; }
   body.auth-locked #mobile-home { display: none; }
   body.auth-locked #mobile-loading { display: none; }
 

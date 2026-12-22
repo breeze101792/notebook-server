@@ -107,7 +107,7 @@ async function main() {
       writeNote(src);
       await page.goto(BASE + "/?file=" + encodeURIComponent(NOTE));
       await page.waitForSelector("#viewer-content h1", { timeout: 15000 });
-      await page.click("#hybrid-toggle");
+      await page.click("#edit-toggle");
       await page.waitForFunction(
         () => document.getElementById("viewer-content")
           .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
@@ -292,7 +292,7 @@ async function main() {
     check("table view: hiding a row is class-based", hiddenRows >= 1, "hidden=" + hiddenRows);
     check("table view: view state never reaches the note", readNote() === TABLE,
       JSON.stringify(readNote()));
-    await page.click("#hybrid-toggle");
+    await page.click("#edit-toggle");
     await page.waitForFunction(
       () => document.getElementById("viewer-content")
         .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
