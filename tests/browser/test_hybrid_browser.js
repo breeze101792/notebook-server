@@ -5270,11 +5270,10 @@ async function main() {
         pageErrors.length === 0, pageErrors.join(" | "));
     }
 
-    // --- hybrid chord core: preventDefault + selection survives prompt ---
-    // AC13 is browser-only: jsdom does not blur on prompt() and cannot prove
-    // that Ctrl+K / Ctrl+\ call preventDefault (Ctrl+K would otherwise focus
-    // the address bar). This case drives the real prompt path and asserts the
-    // link lands on the ORIGINAL selection after the prompt closes.
+    // --- hybrid chord core: preventDefault + selection survives the dialog ---
+    // AC13 is browser-only: the dialog inerts the page and takes focus, so
+    // this case proves the link lands on the ORIGINAL selection after the
+    // dialog closes, and that Ctrl+K never triggers the browser's own action.
     writeNote("notes/chords.md", "click here\n\nsecond para\n");
     await gotoNote(page, "notes/chords.md");
     await page.waitForSelector("#viewer-content p", { timeout: 15000 });
@@ -5294,7 +5293,7 @@ async function main() {
     const lastKey = () => page.evaluate(
       () => window.__chordKeys[window.__chordKeys.length - 1] || null);
 
-    // Select "here" and answer the URL prompt.
+    // Select "here" and answer the link dialog.
     await page.evaluate(() => {
       const tn = document.querySelector("#viewer-content p").firstChild;
       const r = document.createRange();
@@ -5302,14 +5301,40 @@ async function main() {
       const s = window.getSelection();
       s.removeAllRanges(); s.addRange(r);
     });
-    let dialogSeen = null;
-    page.once("dialog", async (d) => {
-      dialogSeen = { type: d.type(), defaultValue: d.defaultValue() };
-      await d.accept("https://example.com");
-    });
+    let nativePromptSeen = false;
+    page.on("dialog", (d) => { nativePromptSeen = true; d.dismiss().catch(() => {}); });
     await page.keyboard.press("Control+k");
-    await page.waitForTimeout(200);
+    await page.waitForSelector("#link-dialog:not([hidden])", { timeout: 5000 });
     const kKey = await lastKey();
+    const dialogState = await page.evaluate(() => ({
+      title: document.getElementById("link-title").value,
+      url: document.getElementById("link-url").value,
+      focus: document.activeElement && document.activeElement.id,
+      heading: document.getElementById("link-dialog-title").textContent,
+    }));
+    check("real browser chords: Ctrl+K is defaultPrevented",
+      kKey && kKey.defaultPrevented === true, JSON.stringify(kKey));
+    check("real browser chords: the link dialog opens with the selection as Title",
+      dialogState.heading === "Add link" && dialogState.title === "here" &&
+      dialogState.url === "" && dialogState.focus === "link-url" &&
+      nativePromptSeen === false,
+      JSON.stringify(dialogState) + " prompt=" + nativePromptSeen);
+    // The scheme allowlist reports inline and leaves the dialog open.
+    await page.fill("#link-url", "javascript:alert(1)");
+    await page.click("#link-submit");
+    const refused = await page.evaluate(() => ({
+      error: document.getElementById("link-error").textContent,
+      open: !document.getElementById("link-dialog").hidden,
+      link: !!document.querySelector("#viewer-content p a"),
+    }));
+    check("real browser chords: a javascript: URL is refused inline",
+      refused.open && /javascript/i.test(refused.error) && !refused.link,
+      JSON.stringify(refused));
+    await page.fill("#link-url", "https://example.com");
+    await page.click("#link-submit");
+    await page.waitForFunction(
+      () => document.getElementById("link-dialog").hidden === true,
+      null, { timeout: 5000 });
     const linkState = await page.evaluate(() => {
       const a = document.querySelector("#viewer-content p a");
       return {
@@ -5319,11 +5344,6 @@ async function main() {
         selection: window.getSelection().toString(),
       };
     });
-    check("real browser chords: Ctrl+K is defaultPrevented",
-      kKey && kKey.defaultPrevented === true, JSON.stringify(kKey));
-    check("real browser chords: the URL prompt is prefilled with https://",
-      !!dialogSeen && dialogSeen.defaultValue === "https://",
-      JSON.stringify(dialogSeen));
     check("real browser chords: the link lands on the original selection",
       linkState.hasLink && linkState.href === "https://example.com" &&
       linkState.label === "here" && linkState.selection === "here",

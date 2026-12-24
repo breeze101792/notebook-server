@@ -1746,6 +1746,78 @@ shared with source mode, and this control is hybrid-only.
 (`hybrid.js:10181`); the pane is reached through its real button and real DOM
 ids. No test-only API is added.
 
+### 5.9 The link dialog mechanism
+
+The surface is [`../ui/link-dialog.md`](../ui/link-dialog.md); the note edit it
+drives is §4.16. This subsection is the mechanism `hybrid.js` owns, replacing
+the `window.prompt` call in `linkAction()` (`hybrid.js:7376-7462`).
+
+- **One entry.** `linkAction()` stays the only caller that opens the dialog;
+  `Mod+K`, the edit bar's `data-act="link"` button and the context menu's
+  Insert ▸ Link… all reach it. Source mode's `editbar.js` link is not touched.
+- **Target resolution.** The live selection inside `#viewer-content` is the
+  target. When it is collapsed or outside the editor and `savedToolbarRange`
+  (captured on the edit bar's mousedown/touchstart) is non-collapsed, that
+  range is the target — this is the phone tap path. The target anchor is
+  `linkAtRange(range)`; an anchor carrying `data-wikilink` is refused before
+  the dialog opens (editing it as a Markdown link would serialize
+  `[[https://…|label]]`). The dialog is opened with `fallbackFocus:
+  viewerContentEl` (`dialogs.md` §1.8).
+- **Phone shell Esc.** `mobile.js`'s capture-phase keydown returns while a
+  body dialog is open (`NB.dialog.isOpen()`), so `Esc` closes the dialog and
+  does not also `history.back()` into the edit session.
+- **Range pin.** A cloned range is kept while the dialog is open, because
+  `NB.dialog.open` inerts the page including `#viewer-content`. On close,
+  `NB.dialog.close` runs first (it clears `inert` synchronously; focusing inside
+  an inert subtree is a no-op), then `#viewer-content` is focused and the clone
+  re-added.
+- **Staleness.** A modal is asynchronous where the prompt was not: an external
+  change, `refreshFromContent`, or the save-path render check can rebuild
+  `#viewer-content` while the dialog is open. Before mutating, the caller
+  verifies `saved.startContainer.isConnected`,
+  `viewerContentEl.contains(saved.startContainer)`, and for an edit
+  `target.isConnected && viewerContentEl.contains(target)`. A failure closes
+  with no write and notifies `The note changed; the link wasn’t added.`.
+- **Write.** On submit the dialog calls `onValidate({ title, url })`;
+  `hybrid.js` runs `linkValidation` (`empty` / `malformed` / `scheme`) and
+  returns `{ ok: false, error, field }` so the dialog stays open with the
+  message. On `ok` the dialog closes, clears `NB.dialog`'s inert flags and
+  calls `onClose({ action, title, url })`; `hybrid.js` restores the range
+  first, then performs the DOM edit (`surroundContents` when the selection is
+  unchanged, otherwise a plain-text label node; `setAttribute("href")` for a
+  URL change; `unwrapElement` for Remove link). `action: "cancel"` restores
+  the range and returns.
+- **Staleness nodes.** A cloned `Range`'s boundaries move to the parent when a
+  boundary node is removed, so the caller keeps the original `startContainer`
+  and `endContainer` references and checks those (`isConnected` plus
+  `viewerContentEl.contains`) — checking the range alone would pass on a
+  clamped, collapsed boundary.
+- **Wrappable check.** `linkRangeWrappable` refuses a non-collapsed selection
+  whose ends sit in different `LINK_BLOCK_SELECTOR` containers (`li`, `td`,
+  `th`, blocks) before the dialog opens; two ends outside every container
+  compare equal and are left to the `surroundContents` backstop, which
+  notifies with the same message on failure.
+- **No-op and undo.** In edit mode `onClose` with an unchanged `(title, url)`
+  returns before touching the DOM: no `onContentChange()`, dirty stays false
+  and no snapshot is pushed. Any change calls `onContentChange()` once.
+- **Lifecycle.** The saved clone is cleared and the dialog closed in `exit()` /
+  deactivate, beside the `savedToolbarRange` and `savedEmojiRange` resets. The
+  dialog is opened with `onCloseRequest`, so the phone back gesture closes it
+  instead of exiting the edit session.
+
+**Rejected alternatives.**
+
+| Alternative | Why not |
+| --- | --- |
+| Keep `window.prompt` | Cannot show or edit the title, cannot report a bad URL without closing, has no unlink |
+| Anchored popover at the selection | New positioning and focus surface; the phone keyboard covers the selection; deferred in the shortcuts spec and now dropped |
+| Edit-bar panel (the emoji picker pattern) | Two fields do not fit the phone edit strip, and the panel sits far from the link being edited |
+| Validate the URL inside the dialog module | The allowlist lives with the link model in `hybrid.js`; a copy in the dialog would be the second allowlist |
+
+**Test seams.** The dialog is reached through its real ids and real DOM events;
+the `NB.linkDialog` contract is the `onApply` return value, so jsdom drives the
+whole flow without a prompt stub.
+
 ---
 
 ## 6. Open questions

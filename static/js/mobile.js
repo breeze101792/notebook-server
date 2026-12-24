@@ -2036,6 +2036,9 @@
     const menu = shell.menu;
     if (menu && !menu.hidden) return;   // menu.js owns Esc for its own menu
     if (document.querySelector("#edit-bar .eb-menu:not([hidden])")) return; // editbar menus own Esc
+    // A body dialog (link dialog, edit windows) closes itself on Esc; the
+    // capture handler must not also start a history back that exits the layer.
+    if (NB.dialog && NB.dialog.isOpen && NB.dialog.isOpen()) return;
     closeTopLayer();
   }
 

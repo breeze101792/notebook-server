@@ -7184,9 +7184,13 @@
     { action: "clear", display: "Mod+\\",      code: "Backslash" },
   ];
 
-  const LINK_URL_PROMPT = "Link URL:";
-  const LINK_URL_PREFILL = "https://";
   const LINK_LABEL_TEXT = "link text";
+  // One block container for the wrappable check: a selection whose ends sit
+  // in two of these (two list items, two cells) cannot be wrapped in one <a>.
+  const LINK_BLOCK_SELECTOR = "li, td, th, p, h1, h2, h3, h4, h5, h6, blockquote, pre";
+  const MSG_LINK_MALFORMED = "That link isn’t valid.";
+  const MSG_LINK_WIKILINK = "Edit wikilinks in source mode.";
+  const MSG_LINK_STALE = "The note changed; the link wasn’t added.";
   // A link is clickable and the renderer is un-sanitized, so the
   // destination is checked against an allowlist: http(s) and mailto:, a
   // relative/bare path, and "#frag" -- all of which resolve to an http(s)
@@ -7215,23 +7219,99 @@
     return ta.value;
   }
 
-  /* True when `url` is a safe link destination (see the allowlist comment
-   * above). `url` must be non-empty; the caller handles cancel/empty. */
-  function isSafeLinkUrl(url) {
-    if (!url) return false;
+  /* The allowlist check (see the comment above) with the reason kept
+   * separate so the dialog can say which failure it is: "empty" (handled by
+   * the dialog itself), "malformed" (whitespace, control characters, or an
+   * unparseable URL), or "scheme" (an explicit scheme outside the list). */
+  function linkValidation(url) {
+    if (!url) return { ok: false, reason: "empty" };
     const decoded = decodeHtmlEntities(url);
     // A space, newline, or control character can inject Markdown into the
     // note (turndown escapes only parentheses) and is never valid here.
-    if (/[\s\u0000-\u001f]/.test(decoded)) return false;
+    if (/[\s\u0000-\u001f]/.test(decoded)) return { ok: false, reason: "malformed" };
     // Strip the C0 controls a URL parser silently ignores, then resolve.
     const cleaned = decoded.replace(/[\u0000-\u001f]+/g, "");
     let resolved;
     try {
       resolved = new URL(cleaned, window.location.href);
     } catch (_) {
-      return false;
+      return { ok: false, reason: "malformed" };
     }
-    return ALLOWED_LINK_SCHEMES.indexOf(resolved.protocol) !== -1;
+    if (ALLOWED_LINK_SCHEMES.indexOf(resolved.protocol) === -1) {
+      return { ok: false, reason: "scheme" };
+    }
+    return { ok: true };
+  }
+
+  /* Boolean form for the paste sanitizer, which only needs accept/refuse. */
+  function isSafeLinkUrl(url) {
+    return linkValidation(url).ok;
+  }
+
+  function linkErrorText(reason) {
+    if (reason === "scheme") return MSG_LINK_SCHEME;
+    if (reason === "empty") {
+      return (NB.linkDialog && NB.linkDialog.messages)
+        ? NB.linkDialog.messages.emptyUrl : MSG_LINK_MALFORMED;
+    }
+    return MSG_LINK_MALFORMED;
+  }
+
+  /* One normalization rule shared with the dialog (NB.linkDialog.normalizeTitle),
+   * so an untouched Apply compares equal to its prefill. */
+  function normalizeLinkTitle(text) {
+    if (NB.linkDialog && NB.linkDialog.normalizeTitle) {
+      return NB.linkDialog.normalizeTitle(text);
+    }
+    return String(text == null ? "" : text).replace(/\s+/g, " ").trim();
+  }
+
+  /* True when both ends sit in the same inline block container. A range that
+   * crosses two list items or two table cells cannot be wrapped in one <a>;
+   * refuse it before the dialog opens (it used to fail in surroundContents). */
+  function linkRangeWrappable(range) {
+    const startEl = textParentEl(range.startContainer);
+    const endEl = textParentEl(range.endContainer);
+    if (!startEl || !endEl || !startEl.closest || !endEl.closest) return false;
+    return startEl.closest(LINK_BLOCK_SELECTOR) === endEl.closest(LINK_BLOCK_SELECTOR);
+  }
+
+  /* A cloned Range's boundaries move into the parent when a boundary node is
+   * removed, so `range.startContainer` alone cannot prove the selection
+   * survived a rebuild. The caller keeps the original nodes and checks them. */
+  function savedNodesUsable(nodes) {
+    return !!(nodes && nodes.start && nodes.end &&
+      nodes.start.isConnected && nodes.end.isConnected &&
+      viewerContentEl.contains(nodes.start) && viewerContentEl.contains(nodes.end));
+  }
+
+  function restoreLinkRange(range) {
+    viewerContentEl.focus({ preventScroll: true });
+    const sel = window.getSelection();
+    if (!sel || !range) return;
+    try {
+      sel.removeAllRanges();
+      sel.addRange(range);
+    } catch (_) {
+      // The nodes were replaced while the dialog was open; nothing to restore.
+    }
+  }
+
+  /* Unwrap an existing <a> to its text, re-anchoring the selection on the
+   * unwrapped content (the range must be cleared before the node detaches). */
+  function unwrapLink(existing) {
+    const sel = window.getSelection();
+    const parent = existing.parentNode;
+    if (!parent) return;
+    const first = existing.firstChild;
+    const last = existing.lastChild;
+    if (sel) sel.removeAllRanges();
+    unwrapElement(existing);
+    const r = document.createRange();
+    if (first && last) { r.setStartBefore(first); r.setEndAfter(last); }
+    else r.selectNodeContents(parent);
+    if (sel) { sel.removeAllRanges(); sel.addRange(r); }
+    onContentChange();
   }
 
   /* The <a> the selection targets: one containing either endpoint, or any
@@ -7288,23 +7368,41 @@
     }
   }
 
-  /* Link (Mod+K). DOM-based so create / href-update / unwrap are one
-   * deterministic path; execCommand("createLink") -- the edit bar's
-   * mechanism -- has no update or unwrap primitive and is absent in jsdom.
-   * Flow per docs/product/hybrid-shortcuts.md §12.3. */
+  /* Link (Mod+K / Add link / Insert Link). DOM-based so create / href-update
+   * / unwrap are one deterministic path; the title and destination come from
+   * the link dialog (link-dialog.md). The range is pinned while the dialog
+   * open, because NB.dialog inerts the note, and is restored after close
+   * before the edit lands (hybrid-editing.md §5.9). */
   function linkAction() {
+    if (!NB.linkDialog) return;
     const sel = window.getSelection();
-    if (!sel || !sel.rangeCount) return;
-    if (!viewerContentEl.contains(sel.anchorNode)) return;
-    const range = sel.getRangeAt(0);
+    let range = (sel && sel.rangeCount && viewerContentEl.contains(sel.anchorNode))
+      ? sel.getRangeAt(0) : null;
+    // A touch tap on the edit bar can collapse the live selection or drop
+    // focus out of the editor before the click runs; the range captured on
+    // touchstart is the user's selection then.
+    if ((!range || range.collapsed) && savedToolbarRange && !savedToolbarRange.collapsed) {
+      try {
+        const captured = savedToolbarRange.cloneRange();
+        if (viewerContentEl.contains(captured.startContainer) &&
+            viewerContentEl.contains(captured.endContainer)) {
+          sel.removeAllRanges();
+          sel.addRange(captured);
+          range = sel.getRangeAt(0);
+        }
+      } catch (_) { /* stale capture; the live range stands */ }
+    }
+    if (!range) return;
     const wasCollapsed = range.collapsed;
 
     // A link is inline text within one block: refuse a selection that
-    // crosses top-level blocks (the same rule as the inline toggles).
+    // crosses top-level blocks (the same rule as the inline toggles), or one
+    // whose ends are in different list items / table cells.
     if (!wasCollapsed) {
       const anchorTop = topLevelBlock(textParentEl(sel.anchorNode));
       const focusTop = topLevelBlock(textParentEl(sel.focusNode));
-      if (!anchorTop || !focusTop || anchorTop !== focusTop) {
+      if (!anchorTop || !focusTop || anchorTop !== focusTop ||
+          !linkRangeWrappable(range)) {
         notifyHybridMsg(MSG_INLINE_ONE_BLOCK);
         return;
       }
@@ -7314,72 +7412,94 @@
     // touches (not just the anchor endpoint), so a partial-coverage
     // selection updates/unwraps the link instead of nesting a new one.
     const existing = linkAtRange(range);
-    const prefill = existing && existing.getAttribute
-      ? (existing.getAttribute("href") || LINK_URL_PREFILL)
-      : LINK_URL_PREFILL;
+    // A wikilink renders as an <a>, but editing it as a Markdown link would
+    // serialize [[url|label]] and corrupt it (link-dialog.md §4.6).
+    if (existing && existing.hasAttribute && existing.hasAttribute("data-wikilink")) {
+      notifyHybridMsg(MSG_LINK_WIKILINK);
+      return;
+    }
 
-    // Pin the selection range before the prompt: a prompt blurs the
-    // contentEditable and the caret/selection would otherwise be lost
-    // (the same savedEmojiRange pattern the emoji picker uses). Focus
-    // before restoring the range, matching restoreCaret.
+    const selectedText = wasCollapsed ? "" : normalizeLinkTitle(range.toString());
+    const initialTitle = existing
+      ? normalizeLinkTitle(existing.textContent || "") : selectedText;
+    const initialUrl = existing ? (existing.getAttribute("href") || "") : "";
     const saved = range.cloneRange();
-    const url = prompt(LINK_URL_PROMPT, prefill);
-    viewerContentEl.focus({ preventScroll: true });
-    sel.removeAllRanges();
-    sel.addRange(saved);
+    const savedNodes = { start: range.startContainer, end: range.endContainer };
+
+    NB.linkDialog.open({
+      mode: existing ? "edit" : "add",
+      title: initialTitle,
+      url: initialUrl,
+      fallbackFocus: viewerContentEl,
+      onValidate: function (fields) {
+        const check = linkValidation(fields.url);
+        if (check.ok) return { ok: true };
+        return { ok: false, error: linkErrorText(check.reason), field: "url" };
+      },
+      onClose: function (decision) {
+        restoreLinkRange(saved);
+        if (!decision || decision.action === "cancel") return;
+        // The note can be re-rendered while the dialog is open; a detached
+        // selection or anchor must close with no write (hybrid-editing.md §5.9).
+        if (!savedNodesUsable(savedNodes) ||
+            (existing && (!existing.isConnected || !viewerContentEl.contains(existing)))) {
+          notifyHybridMsg(MSG_LINK_STALE);
+          return;
+        }
+        if (decision.action === "remove") {
+          if (existing) unwrapLink(existing);
+          return;
+        }
+        applyLinkDecision(decision, {
+          existing: existing,
+          saved: saved,
+          wasCollapsed: wasCollapsed,
+          initialTitle: initialTitle,
+          initialUrl: initialUrl,
+        });
+      },
+    });
+  }
+
+  /* Apply the dialog's decision against the restored selection. An edit that
+   * changes neither the title nor the destination is a no-op: no write, no
+   * undo snapshot, dirty stays false. */
+  function applyLinkDecision(decision, ctx) {
+    const title = normalizeLinkTitle(decision.title);
+    const url = decision.url;
+    const existing = ctx.existing;
 
     if (existing) {
-      if (url === null) return;                 // cancel -> no change
-      if (url === "") {                         // toggle off
-        // Clear the live range FIRST (it points into nodes about to be
-        // detached; both jsdom and real browsers misbehave otherwise),
-        // then re-anchor onto the unwrapped text -- mirrors toggleInline.
-        const parent = existing.parentNode;
-        if (!parent) return;
-        const first = existing.firstChild;
-        const last = existing.lastChild;
-        sel.removeAllRanges();
-        unwrapElement(existing);
-        const r = document.createRange();
-        if (first && last) { r.setStartBefore(first); r.setEndAfter(last); }
-        else r.selectNodeContents(parent);
-        sel.removeAllRanges();
-        sel.addRange(r);
-        onContentChange();
-        return;
-      }
-      if (!isSafeLinkUrl(url)) {
-        notifyHybridMsg(MSG_LINK_SCHEME);
-        return;
-      }
-      existing.setAttribute("href", url);       // update href, keep label
+      const titleChanged = title !== ctx.initialTitle;
+      const urlChanged = url !== ctx.initialUrl;
+      if (!titleChanged && !urlChanged) return;
+      if (urlChanged) existing.setAttribute("href", url);
+      if (titleChanged) existing.textContent = title;   // one plain-text label
       selectNodeContents(existing);
       onContentChange();
       return;
     }
 
-    if (url === null || url === "") return;     // cancel / empty -> no change
-    if (!isSafeLinkUrl(url)) {
-      notifyHybridMsg(MSG_LINK_SCHEME);
-      return;
-    }
-
+    const label = title || LINK_LABEL_TEXT;
     const a = document.createElement("a");
     a.setAttribute("href", url);
-    if (wasCollapsed) {
-      a.textContent = LINK_LABEL_TEXT;
-      saved.insertNode(a);
-    } else {
-      // A link is inline text within one inline run. surroundContents
-      // throws for a range that splits block content (two <li> or two
-      // <td>); the old extractContents fallback then pulled those blocks
-      // into the <a>, corrupting the structure. Refuse instead.
+    if (ctx.wasCollapsed) {
+      a.textContent = label;
+      ctx.saved.insertNode(a);
+    } else if (title && title === ctx.initialTitle) {
+      // The title is still the selection text: wrap it as it stands so
+      // inline formatting inside the link is kept.
       try {
-        saved.surroundContents(a);
+        ctx.saved.surroundContents(a);
       } catch (_) {
         notifyHybridMsg(MSG_INLINE_ONE_BLOCK);
         return;
       }
+    } else {
+      // A typed title is plain text and replaces the selection.
+      a.textContent = label;
+      ctx.saved.deleteContents();
+      ctx.saved.insertNode(a);
     }
     selectNodeContents(a);
     onContentChange();
@@ -9813,6 +9933,7 @@
 
   async function exit(save) {
     if (!active) return;
+    if (NB.linkDialog && NB.linkDialog.close) NB.linkDialog.close(true);
     // Close the pane before the first await: the surface is re-rendered as
     // preview near the end of this function, and a frame scheduled by the
     // last keystroke would otherwise serialize that preview into the pane.

@@ -182,73 +182,48 @@ chord must therefore match on `e.code` (`Digit7`, `Period`, `Backslash`,
 `Mod+K` must call `preventDefault()` so the browser's own Ctrl+K (focus the
 address bar) does not run. Verify in the real-browser harness, not only jsdom.
 
-## 5. Link flow (`Mod+K`)
+## 5. Link flow (`Mod+K`, Add link, Insert ▸ Link…)
 
-Entry is a prompt, matching the existing source-mode and edit-bar link action
-(`editbar.js` `link()`), so both modes behave identically and no new UI module is
-needed. The selection is pinned before the prompt (the existing
-`savedEmojiRange` pattern) because a prompt blurs the contentEditable.
+**Revision 3 (dialog).** Entry is the `#link-dialog` form, not `window.prompt`: it
+shows the link **Title** and **Link**, prefilled from the selection or the
+existing anchor, reports a bad URL inline without closing, and carries a
+**Remove link** button. The surface, copy, keyboard and acceptance criteria are
+[`../ui/link-dialog.md`](../ui/link-dialog.md); this section owns only what the
+link edit does to the note. §5.1-§5.6 below describe the shipped prompt path and
+are kept for history; where they disagree with this section, this section wins.
+Source mode's edit-bar link keeps its prompt (`editbar.js`) — unchanged.
 
 The URL is stored verbatim as the `href`. A scheme is not forced — `#heading`,
 `./note.md`, and `mailto:` are valid. The serializer emits `[label](url)` and
 escapes the destination as needed.
 
-### 5.1 Selection, not already a link
+| Target | Mode | Title prefill | URL prefill | On Apply |
+|---|---|---|---|---|
+| Selection, not a link | add | the selected text | empty | wrap with the title as the label (unchanged title keeps the selection's inline formatting; changed title is one plain-text node); `link text` when the title is empty; label selected |
+| Collapsed caret, not a link | add | empty | empty | insert `<a>link text</a>`, label selected |
+| Anchor touched by the caret or selection | edit | the anchor's label | the anchor's `href` | changed Title rewrites the label as plain text; changed URL updates `href`; unchanged pair is a no-op (close, no write, no snapshot) |
 
-1. Capture the selection range and its text (the label).
-2. Open the URL prompt prefilled with `https://`.
-3. Confirm with a non-empty URL → replace the selection with
-   `<a href="url">label</a>`; select the link text. One undo step.
-4. Confirm with an empty URL, or cancel → nothing changes.
-
-### 5.2 Collapsed caret, not in a link
-
-1. Open the URL prompt prefilled with `https://`.
-2. Confirm with a non-empty URL → insert `<a href="url">link text</a>` with the
-   label placeholder `link text` selected, so typing replaces the label.
-3. Empty URL or cancel → nothing changes.
-
-### 5.3 Caret or selection inside an existing link
-
-1. Open the URL prompt prefilled with the link's current `href`.
-2. Confirm a non-empty URL → update the `href` only; the label text is unchanged.
-   Keep the link text selected.
-3. Confirm **empty** → remove the link: unwrap the `<a>` to its text. This is the
-   toggle-off.
-4. Cancel → nothing changes.
-
-If the selection partially covers a link, the anchor is still the target and the
-same edit applies.
-
-### 5.4 Text that is already a URL
-
-If the selection's text is a single `http(s)://…`, `mailto:…`, or bare-domain
-token, prefill the prompt with that text. Confirming wraps it as
-`[text](text)` (label equals destination). Cancel leaves it as plain text.
-
-### 5.5 Paste-over-selection
-
-While the prompt is open, paste is native to the prompt's input. After the link
-is created the label is selected, so a paste replaces the **label**; it never
-rewrites the `href`. To change the destination, press `Mod+K` again. No custom
-paste handling is added.
-
-### 5.6 Link refusal and boundaries
-
-- Selection crossing top-level blocks → refused with the inline message (§4.3).
-- Caret/selection inside a code block or atomic plugin block → refused with the
-  code-block message (§4.3).
+- Empty URL on Apply → `Enter a link URL.`, dialog stays open. Empty URL no
+  longer unwraps; **Remove link** is the unwrap path (§5.3 item 3 is superseded).
+- The shipped scheme allowlist is unchanged. `javascript:`/`data:` show the
+  scheme message; a malformed URL shows `That link isn’t valid.`.
+- A resolved wikilink (`<a data-wikilink="1">`) is refused before the dialog
+  opens, with `Edit wikilinks in source mode.`.
+- The selection is pinned before the dialog opens and restored after it closes
+  (hybrid, below); the write lands on the original selection and every
+  successful change is one undo step.
+- Boundaries: a cross-block selection and a code/plugin block are refused before
+  the dialog opens with the existing messages (§4.3).
 - A link may cross no block boundary; it is inline text within one block. A
   blockquote/list/cell is one block for this rule, so a link inside a quoted or
   listed paragraph is fine.
 
 ### 5.7 Should-have (not MVP)
 
-Replace the prompt with a small anchored popover (URL field + Apply / Remove),
-reusing the `NB.menu` singleton or the edit-bar popover pattern. This removes the
-blocking prompt and the selection-blur workaround. It is deferred because the
-source-mode and edit-bar link paths already use a prompt, and adding the popover
-means a new UI surface plus focus/selection management in two modes.
+~~Replace the prompt with a small anchored popover…~~ **Superseded by
+[`../ui/link-dialog.md`](../ui/link-dialog.md)**: the link entry is the
+`#link-dialog` modal (title + link + Remove link), not a prompt and not an
+anchored popover. An anchored popover is no longer planned.
 
 ## 6. Config vs hardcoded: recommendation
 
@@ -335,25 +310,31 @@ preview mode and in source mode and assert no change.
 10. An inline chord with the caret inside a `<pre>` changes nothing and calls
     `notify` with the code-block message.
 
-**Link**
+**Link** (revision 3 — the dialog flow; the prompt-path wording is superseded by
+[`../ui/link-dialog.md`](../ui/link-dialog.md) §9)
 
-11. Selection + `Mod+K` + URL → an `<a href>` wrapping the selected text;
-    serializes to `[label](url)`.
-12. Collapsed caret + `Mod+K` + URL → `<a>link text</a>` with the placeholder
-    label selected; serializes to `[link text](url)`.
-13. Cancel or empty URL → no change, no undo snapshot.
-14. Caret inside an existing link + `Mod+K` + new URL → the `href` updates, the
-    label is unchanged.
-15. Caret inside an existing link + `Mod+K` + empty URL → the `<a>` unwraps to
-    its text (toggle-off).
-16. Selecting a URL as text + `Mod+K` → the prompt is prefilled with that text;
-    confirming yields `[text](text)`.
-17. `Mod+K` over a cross-block selection is refused with the inline message; the
-    `href` of any link the selection touches is unchanged.
-18. The selection survives the prompt: the link lands on the original selection,
-    not at the prompt's loss of focus.
+11. Selection + `Mod+K` → the dialog with Title = the selected text and Link
+    empty; Apply with a URL → an `<a href>` wrapping the selection; serializes
+    to `[label](url)`.
+12. Collapsed caret + `Mod+K` → Title empty; Apply with a URL → `<a>link text</a>`
+    with the placeholder label selected; serializes to `[link text](url)`.
+13. Cancel, Esc, `×` or backdrop → no change, no undo snapshot.
+14. Caret inside an existing link + `Mod+K` → the dialog prefilled with the
+    label and `href`; a new URL updates the `href`, the label is unchanged.
+15. Caret inside an existing link → **Remove link** unwraps the `<a>` to its
+    text; Apply with an empty URL is refused inline instead.
+16. The dialog accepts the selection as Title, and a changed Title rewrites the
+    label as plain text; an untouched Title keeps inline formatting inside the
+    link.
+17. `Mod+K` over a cross-block selection is refused with the inline message,
+    before the dialog opens; the `href` of any link the selection touches is
+    unchanged.
+18. The selection survives the dialog: the link lands on the original selection,
+    not at the dialog's focus change.
 19. `Mod+K` on a fresh link produces a single undo step; hybrid undo restores the
-    pre-link DOM.
+    pre-link DOM. Apply with nothing changed in edit mode writes nothing.
+19a. A caret in a resolved wikilink + `Mod+K` does not open the dialog and
+    notifies `Edit wikilinks in source mode.`
 
 **Block**
 
@@ -402,9 +383,9 @@ preview mode and in source mode and assert no change.
 
 The §9 open questions are closed; the calls below are binding for implementation.
 
-- D1. **Link entry: prompt (MVP).** Matches the existing source-mode and
-  edit-bar link action; adds no new UI surface. The anchored popover (§5.7) is
-  deferred to a follow-up.
+- D1. ~~**Link entry: prompt (MVP).**~~ **Superseded (revision 3):** hybrid
+  link entry is the `#link-dialog` modal (Title + Link + Remove link),
+  [`../ui/link-dialog.md`](../ui/link-dialog.md). Source mode keeps its prompt.
 - D2. **Headings keep `Mod+Alt+1…6` / `Mod+Alt+0`, matched on `e.code`.** The
   handler claims the keydown and calls `preventDefault`, so an AltGr-generated
   character is never inserted. Rejected `Mod+1…6` (browser tab keys) and
@@ -422,8 +403,9 @@ The §9 open questions are closed; the calls below are binding for implementatio
 ## 10. Non-hard-coded values
 
 The chord table is one named structure; the two new notify messages, the
-placeholder `link text`, the `https://` prompt prefill, and the URL matcher are
-named constants, not inline literals. No number is introduced by this spec.
+placeholder `link text`, the link dialog's copy, and the URL validator are named
+constants, not inline literals (the `https://` prompt prefill is retired with the
+prompt). No number is introduced by this spec.
 
 ## 11. Assumptions
 
@@ -468,26 +450,30 @@ hardcoded in `hybrid.js` behind one chord table (chord → action → code), out
 - **Multi-block drivers (D3).** `wrapBlock`/`toggleList`/`toggleTask`/
   `toggleQuote` are single-block; a multi-block selection is a silent no-op
   today. Deferred; §4.2's "every touched block" and AC22/23/24 do not apply.
-- **Link inline popover (§5.7); `Mod+/` cheatsheet (§7.3).**
+- **`Mod+/` cheatsheet (§7.3).** The link popover (§5.7) is superseded by the
+  link dialog ([`../ui/link-dialog.md`](../ui/link-dialog.md)).
 - **Source (CM6) parity** (D6).
 - **The inline `<pre>` refusal (§4.1) and the cross-cell table guard (finding 9)**
   are separate bug fixes, not part of this change.
 
 ### 12.3 Link flow (revised)
 
-Reuse the hybrid path that already exists (`execCommand("createLink")`), with a
-prompt for the URL. Pin the selection before the prompt.
+**Revision 3 supersedes the prompt:** entry is the `#link-dialog` modal
+([`../ui/link-dialog.md`](../ui/link-dialog.md)), owned by one `linkAction()`
+that serves `Mod+K`, the edit bar's Add link and the context menu's Insert ▸
+Link…. The DOM path (`create` / `href`-update / `unwrap`) is unchanged; the
+prompt is replaced by the two-field form. See §5 for the flow table. The scheme
+guard stands:
 
-- Selection + non-empty URL → link the selection.
-- Collapsed caret + non-empty URL → insert `link text` as the label, label
-  selected, so typing replaces it.
-- Caret/selection inside an existing link + non-empty URL → update the `href`
-  only; label unchanged. + **empty** URL → unwrap the `<a>` to its text.
-- Empty URL anywhere else, or cancel → no change, no undo snapshot.
-- Cross-block selection → refused with the existing inline message (§4.3).
 - **Scheme guard.** Reject `javascript:` and `data:` hrefs (a link is clickable
-  and the renderer is un-sanitized) — no change, notify the user. Allow `#`,
-  relative, `mailto:`, and `http(s)`. This is the one new safety rule.
+  and the renderer is un-sanitized) — no change, the message shows inline in the
+  dialog. Allow `#`, relative, `mailto:`, and `http(s)`. This is the one new
+  safety rule.
+- Cross-block selection → refused with the existing inline message (§4.3),
+  before the dialog opens.
+- The dialog's own behaviour, copy and acceptance criteria are the UI doc's;
+  the mechanism (range pin, staleness, no-op) is
+  [`../architecture/hybrid-editing.md`](../architecture/hybrid-editing.md) §5.9.
 
 ### 12.4 Discoverability (revised)
 
@@ -524,17 +510,21 @@ The §8 criteria reduce to these; the rest are deferred with their features.
    change, no dirty flag, no notify) — except `Mod+\`, which clears cell inline
    emphasis (existing `clearFormatting` behavior) and is documented as such, not
    as a no-op.
-7. Selection + `Mod+K` + URL → `<a href>` wrapping the selection; serializes to
-   `[label](url)`; one undo step.
-8. Collapsed caret + `Mod+K` + URL → `<a>link text</a>`, label selected;
-   serializes to `[link text](url)`.
-9. Cancel or empty URL (outside an existing link) → no change, no undo snapshot.
+7. Selection + `Mod+K` + Apply with a URL → `<a href>` wrapping the selection,
+   Title prefilled from it; serializes to `[label](url)`; one undo step.
+8. Collapsed caret + `Mod+K` + Apply with a URL → `<a>link text</a>`, label
+   selected; serializes to `[link text](url)`.
+9. Cancel, Esc, or Apply with an empty URL outside an existing link → no change,
+   no undo snapshot; the empty URL shows inline in the dialog.
 10. Caret in an existing link + `Mod+K` + new URL → href updates, label
-    unchanged; + empty URL → `<a>` unwraps to its text.
-11. `Mod+K` + a `javascript:` or `data:` URL → no change, notify.
+    unchanged; **Remove link** → `<a>` unwraps to its text. An untouched Apply
+    writes nothing.
+11. `Mod+K` + a `javascript:` or `data:` URL → no change, the scheme message
+    shows inline and the dialog stays open.
 12. Cross-block selection + `Mod+K` → refused with the existing inline message.
-13. `[browser]` The selection survives the prompt (the `savedEmojiRange` pin),
-    and `Mod+K` / `Mod+\` call `preventDefault`.
+13. `[browser]` The selection survives the dialog, the link lands on it,
+    `Mod+K` / `Mod+\` call `preventDefault`, and the phone back gesture closes
+    the dialog rather than the edit session.
 14. A no-op (refusal, protected block, cancel) pushes no undo snapshot and
     leaves `isDirty()` false.
 15. After each successful chord, save and assert the emitted Markdown is the

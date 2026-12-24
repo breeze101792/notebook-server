@@ -1,0 +1,892 @@
+<!doctype html>
+<html lang="en" class="theme-dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Link dialog — mockup</title>
+<style>
+
+:root,.theme-dark{
+  --bg:#1a1b1f;--bg-panel:#22232a;--bg-elev:#2a2b34;--fg:#e6e6ea;--fg-muted:#9799a4;
+  --accent:#7c9cff;--accent-soft:rgba(124,156,255,.18);--accent-fg:#14151a;
+  --border:#383a45;--border-strong:#7b8194;--surface-well:#14151a;
+  --surface-page:var(--bg);--surface-panel:var(--bg-panel);--surface-raised:var(--bg-elev);
+  --text-primary:var(--fg);--text-muted:var(--fg-muted);--text-on-accent:var(--accent-fg);
+  --danger:#ff6b6b;--danger-soft:rgba(255,107,107,.15);
+  --font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  --font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --text-xs:.72rem;--text-sm:.8rem;--text-ui:.86rem;--text-body:1rem;
+  --lh-normal:1.5;--lh-tight:1.2;--tracking-label:.08em;
+  --space-hair:2px;--space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-5:20px;--space-6:24px;
+  --radius-xs:4px;--radius-sm:6px;--radius-md:8px;--radius-lg:12px;--radius-pill:999px;--radius-circle:50%;
+  --stroke-2:2px;--stroke-3:3px;--control-h-sm:24px;--control-h-md:30px;--control-h-lg:36px;--control-h-touch:44px;--m-hit:44px;
+  --icon-sm:14px;--icon-md:16px;
+  --focus-ring:2px solid var(--accent);--focus-offset:2px;--focus-offset-inset:-2px;
+  --shadow-pop:0 6px 24px rgba(0,0,0,.35);--shadow-modal:0 20px 60px rgba(0,0,0,.5);
+  --overlay-scrim:rgba(0,0,0,.5);--z-popover:1000;
+}
+.theme-light{
+  --bg:#ffffff;--bg-panel:#f6f7f9;--bg-elev:#eceef2;--fg:#1f2330;--fg-muted:#5d6470;
+  --accent:#2f5fd0;--accent-soft:rgba(47,95,208,.12);--accent-fg:#ffffff;
+  --border:#d8dde4;--border-strong:#78828f;--surface-well:#f0f2f5;
+  --danger:#c0392b;--danger-soft:rgba(192,57,43,.12);
+  --shadow-pop:0 6px 24px rgba(0,0,0,.16);
+  --shadow-modal:0 20px 60px rgba(0,0,0,.22);
+}
+
+*{box-sizing:border-box}html{font-size:14px}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+body{margin:0;background:#0b0c10;color:var(--text-primary);font:400 .86rem/1.5 var(--font-ui);padding:28px}
+.page{max-width:1080px;margin:0 auto}
+.sec h2.settings-title{font-size:1.14rem;letter-spacing:.3px;text-transform:none;color:var(--text-primary);font-weight:600;margin:0}
+h1{font-size:24px;margin:0 0 6px}
+.lede{color:#9aa0ad;margin:0 0 22px;max-width:78ch}
+.sec{margin:0 0 32px}
+.sec > h2{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#8b90a0;margin:0 0 12px;font-weight:600}
+.gallery{display:flex;flex-wrap:wrap;gap:28px;align-items:flex-start}
+.cap{color:#8b90a0;font-size:12px;margin:10px 0 0;max-width:420px}
+.cap b{color:#b9bfcc;font-weight:600}
+code{font-family:var(--font-mono);font-size:.92em;color:#c3c9d6}
+kbd{font-family:var(--font-mono);font-size:11px;border:1px solid #3a3d48;border-radius:4px;padding:1px 5px;color:#c3c9d6}
+
+/* --- the overlay: .settings-overlay + .settings-modal.auth-modal -------
+   Frame numbers: dialogs.md §1 / §1.2–§1.6, link-dialog.md §2. Box
+   min(420px, 92vw), radius --radius-lg, --shadow-modal, header 14px 18px,
+   body 14px 18px 18px, row 8px 0, label 130px, field 36px (--control-h-lg),
+   button 30px (--control-h-md). Footer: .settings-form-actions inside the
+   .auth-form body — padding 6px 0, gap 8, right aligned, no separator, side
+   padding from the body's 18px (dialogs.md §1.5, style.css:2864-2868).    */
+.overlay{position:relative;display:inline-block}
+.stage{width:520px;min-height:330px;border:1px solid #2a2c35;border-radius:10px;background:
+  repeating-linear-gradient(45deg,#12131a 0 10px,#111219 10px 20px);position:relative;
+  display:flex;align-items:center;justify-content:center;padding:18px}
+.stage.phone{width:390px;min-height:520px;padding:15px}
+.backdrop{position:absolute;inset:0;background:var(--overlay-scrim);border-radius:9px}
+.dialog{position:relative;width:min(420px,92vw);max-height:92vh;background:var(--surface-panel);
+  border:1px solid var(--border);border-radius:var(--radius-lg);box-shadow:var(--shadow-modal);
+  display:flex;flex-direction:column;overflow:hidden}
+/* 390 × 92vw = 358.8 px (dialogs.md §9.1) — not a sheet. */
+.stage.phone .dialog{width:358.8px;max-width:358.8px;left:auto}
+.settings-header{display:flex;align-items:center;justify-content:space-between;flex-shrink:0;
+  padding:14px 18px;border-bottom:1px solid var(--border);cursor:move}
+.settings-header h2{margin:0;font-size:1.14rem;font-weight:600;letter-spacing:.3px}
+.settings-header-actions{display:flex;gap:2px;flex-shrink:0;margin-left:auto}
+.icon-btn{padding:4px 8px;border:0;border-radius:var(--radius-sm);background:transparent;
+  color:var(--text-muted);font:inherit;font-size:1.3rem;line-height:1;cursor:pointer}
+.icon-btn:hover{background:var(--accent-soft);color:var(--text-primary)}
+.icon-btn svg{display:block}
+/* link-dialog.md §7 / §7.1 L2: the ring every shipped surface uses, at 1px
+   offset because the dialog body pads by 18px. */
+.dialog :focus-visible{outline:var(--focus-ring);outline-offset:1px}
+.win-max{padding:4px 6px}
+.win-max[aria-pressed="true"]{color:var(--accent);background:var(--accent-soft)}
+.settings-body{display:flex;flex-direction:column;gap:0;padding:14px 18px 18px}
+.auth-help{margin:0;color:var(--text-muted);font-size:var(--text-sm);max-width:46ch}
+.settings-row{display:flex;align-items:center;gap:var(--space-3);padding:8px 0;min-width:0}
+.settings-label{flex:0 0 130px;font-size:var(--text-sm);color:var(--text-muted)}
+.settings-text-input{flex:1 1 auto;min-width:0;width:100%;height:var(--control-h-lg);
+  padding:var(--space-1) var(--space-2);background:var(--surface-well);color:var(--text-primary);
+  border:1px solid var(--border-strong);border-radius:var(--radius-sm);
+  font:inherit;font-size:var(--text-ui)}
+.settings-text-input::placeholder{color:var(--text-muted);opacity:1}
+.settings-text-input:focus,.settings-text-input.mock-focus{outline:none;border-color:var(--accent);
+  box-shadow:0 0 0 var(--stroke-3) var(--accent-soft)}
+/* dialogs.md §10.2 E2: the invalid field is --danger, with a --danger-soft halo on focus. */
+.settings-text-input[aria-invalid="true"]{border-color:var(--danger)}
+.settings-text-input[aria-invalid="true"]:focus,
+.settings-text-input[aria-invalid="true"].mock-focus{border-color:var(--danger);
+  box-shadow:0 0 0 var(--stroke-3) var(--danger-soft)}
+.auth-error{min-height:18px;margin:2px 0 4px;color:var(--danger);font-size:var(--text-sm)}
+/* dialogs.md §1.5 / link-dialog.md §2: the form dialogs' footer is
+   .settings-form-actions inside the .auth-form body — padding 6px 0, gap 8,
+   right aligned, no separator; the 18px side padding is the body's. The
+   12/18 bordered .settings-footer is a different class these forms do not use. */
+.settings-form-actions{display:flex;justify-content:flex-end;align-items:center;gap:var(--space-2);
+  padding:6px 0;flex-shrink:0}
+.settings-action{height:var(--control-h-md);padding:0 var(--space-3);border-radius:var(--radius-sm);
+  border:1px solid var(--border-strong);background:var(--surface-raised);
+  color:var(--text-primary);font:inherit;font-size:var(--text-ui);line-height:1;
+  cursor:pointer;white-space:nowrap}
+.settings-action:hover{background:var(--accent-soft);border-color:var(--accent)}
+.settings-action--primary{background:var(--accent);border-color:var(--accent);
+  color:var(--text-on-accent);font-weight:600}
+.settings-action--primary:hover{background:var(--accent);border-color:var(--accent);
+  box-shadow:0 0 0 var(--stroke-3) var(--accent-soft)}
+.settings-action[hidden]{display:none}
+
+/* --- the window chrome every .settings-modal gets (dialogs.md §1.3, §1.7) --- */
+/* The resize grip: one 18 px box, an L in --text-muted at .55. */
+.dialog::after{content:"";position:absolute;right:2px;bottom:2px;width:18px;height:18px;
+  border-right:2px solid var(--text-muted);border-bottom:2px solid var(--text-muted);
+  border-radius:0 0 10px 0;opacity:.55;pointer-events:none}
+.dialog.maximized{position:absolute;inset:0;width:auto;max-width:none;border-radius:0;
+  height:100%;z-index:3}
+.dialog.dragging{cursor:grabbing}
+
+/* --- the demo controls ------------------------------------------------ */
+.controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 18px}
+.controls button{height:32px;padding:0 12px;border-radius:6px;border:1px solid #343642;
+  background:#1d1e25;color:#d8dbe4;font:inherit;font-size:13px;cursor:pointer}
+.controls button:hover{border-color:#4b4f60;background:#242631}
+.hint{margin:14px 0 0;color:#8b90a0;font-size:12px;line-height:1.7;max-width:78ch}
+.hint b{color:#b9bfcc}
+</style>
+</head>
+<body>
+
+<!-- the maximize glyph NB.windows injects before the × (dialogs.md §1.3) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="win-max-glyph" viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/></symbol>
+</svg>
+
+<div class="page">
+  <h1>Link dialog — mockup</h1>
+  <p class="lede">One form for add and edit: the title the note shows, the destination it points at, the refusal
+  inline in <code>#link-error</code>, and Remove link in edit mode. The frame is the shared dialog frame
+  (<code>dialogs.md</code> §1); this board is illustrative and <code>docs/ui/link-dialog.md</code> is
+  normative. No token is added: every colour, radius and spacing below is a token from the sibling mockups.
+  The field ladder, focus halo, invalid border, focus ring and phone rules are the
+  <code>dialogs.md</code> §10.2 E1/E2/E3/E7 values, drawn as the <code>#link-dialog</code> block in §7;
+  the three exceptions are §7.1 L1–L3.</p>
+
+  <section class="sec">
+    <h2>1 · Live (dark)</h2>
+    <div class="controls">
+      <button id="btn-sel">Add link — selection</button>
+      <button id="btn-caret">Add link — collapsed caret</button>
+      <button id="btn-edit">Edit link</button>
+      <button id="btn-bad">Show a refused URL</button>
+    </div>
+    <div class="gallery">
+      <div class="overlay">
+        <div class="stage" id="stage-live">
+          <div class="backdrop"></div>
+          <div class="dialog" id="link-dialog" role="dialog" aria-modal="true"
+               aria-labelledby="link-dialog-title" aria-describedby="link-dialog-help" tabindex="-1">
+            <div class="settings-header">
+              <h2 id="link-dialog-title">Add link</h2>
+              <div class="settings-header-actions">
+                <button class="icon-btn win-max" type="button" title="Maximize" aria-label="Maximize" aria-pressed="false"><svg class="win-max-icon" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><use href="#win-max-glyph"/></svg></button>
+                <button class="icon-btn" id="link-dialog-close" type="button" title="Close" aria-label="Close">×</button>
+              </div>
+            </div>
+            <form class="settings-body auth-form" id="link-form" novalidate>
+              <p class="auth-help" id="link-dialog-help">The title is the text the note shows. The link is where it points.</p>
+              <div class="settings-row">
+                <label class="settings-label" for="link-title">Title</label>
+                <input id="link-title" class="settings-text-input" type="text" autocomplete="off"
+                       spellcheck="false" placeholder="link text" aria-describedby="link-error">
+              </div>
+              <div class="settings-row">
+                <label class="settings-label" for="link-url">Link</label>
+                <input id="link-url" class="settings-text-input" type="text" inputmode="url"
+                       autocomplete="off" spellcheck="false" placeholder="https://example.com"
+                       aria-describedby="link-error">
+              </div>
+              <div class="auth-error" id="link-error" role="alert"></div>
+              <div class="settings-form-actions">
+                <button class="settings-action" type="button" id="link-remove" hidden>Remove link</button>
+                <button class="settings-action" type="button" id="link-cancel">Cancel</button>
+                <button class="settings-action settings-action--primary" type="submit" id="link-submit">Add link</button>
+              </div>
+            </form>
+          </div>
+        </div>
+        <p class="cap" id="live-note"><b>Selection target.</b> Title is prefilled with the selected phrase
+        (<code>hybrid shortcuts</code>), Link is empty with the placeholder <code>https://example.com</code>,
+        focus lands in <code>#link-url</code> (<code>initialFocus</code>, §2.1), the footer is Cancel + Add
+        link (<code>#link-remove</code> is <code>hidden</code> in add mode). Box
+        <code>min(420px, 92vw)</code>; header 14/18; body 14/18/18; rows 8px 0; label 130 px; field 36 px;
+        buttons 30 px; error slot <code>min-height: 18px</code>.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <h2>2 · Add link (collapsed caret) and Edit link — dark</h2>
+    <div class="gallery">
+      <div class="overlay">
+        <div class="stage">
+          <div class="backdrop"></div>
+          <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="ac-title"
+               aria-describedby="ac-help" tabindex="-1">
+            <div class="settings-header">
+              <h2 id="ac-title">Add link</h2>
+              <div class="settings-header-actions">
+                <button class="icon-btn win-max" type="button" title="Maximize" aria-label="Maximize" aria-pressed="false"><svg class="win-max-icon" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><use href="#win-max-glyph"/></svg></button>
+                <button class="icon-btn" type="button" title="Close" aria-label="Close">×</button>
+              </div>
+            </div>
+            <form class="settings-body auth-form" novalidate>
+              <p class="auth-help" id="ac-help">The title is the text the note shows. The link is where it points.</p>
+              <div class="settings-row">
+                <label class="settings-label" for="ac-t">Title</label>
+                <input id="ac-t" class="settings-text-input" type="text" autocomplete="off"
+                       spellcheck="false" placeholder="link text" aria-describedby="ac-e">
+              </div>
+              <div class="settings-row">
+                <label class="settings-label" for="ac-u">Link</label>
+                <input id="ac-u" class="settings-text-input mock-focus" type="text" inputmode="url"
+                       autocomplete="off" spellcheck="false" placeholder="https://example.com"
+                       aria-describedby="ac-e">
+              </div>
+              <div class="auth-error" id="ac-e" role="alert"></div>
+              <div class="settings-form-actions">
+                <button class="settings-action" type="button">Cancel</button>
+                <button class="settings-action settings-action--primary" type="submit">Add link</button>
+              </div>
+            </form>
+          </div>
+        </div>
+        <p class="cap"><b>Collapsed caret.</b> Title is empty with the placeholder <code>link text</code>;
+        an empty Title on Apply writes <code>link text</code> as the label (§4.2). Link is empty and focused;
+        the placeholder is <code>https://example.com</code>. Two footer buttons; focus in the Link field.</p>
+      </div>
+
+      <div class="overlay">
+        <div class="stage">
+          <div class="backdrop"></div>
+          <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="ed-title"
+               aria-describedby="ed-help" tabindex="-1">
+            <div class="settings-header">
+              <h2 id="ed-title">Edit link</h2>
+              <div class="settings-header-actions">
+                <button class="icon-btn win-max" type="button" title="Maximize" aria-label="Maximize" aria-pressed="false"><svg class="win-max-icon" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><use href="#win-max-glyph"/></svg></button>
+                <button class="icon-btn" type="button" title="Close" aria-label="Close">×</button>
+              </div>
+            </div>
+            <form class="settings-body auth-form" novalidate>
+              <p class="auth-help" id="ed-help">The title is the text the note shows. The link is where it points.</p>
+              <div class="settings-row">
+                <label class="settings-label" for="ed-t">Title</label>
+                <input id="ed-t" class="settings-text-input" type="text" value="hybrid shortcuts"
+                       autocomplete="off" spellcheck="false" placeholder="link text" aria-describedby="ed-e">
+              </div>
+              <div class="settings-row">
+                <label class="settings-label" for="ed-u">Link</label>
+                <input id="ed-u" class="settings-text-input mock-focus" type="text"
+                       value="../product/hybrid-shortcuts.md" inputmode="url"
+                       autocomplete="off" spellcheck="false" placeholder="https://example.com"
+                       aria-describedby="ed-e">
+              </div>
+              <div class="auth-error" id="ed-e" role="alert"></div>
+              <div class="settings-form-actions">
+                <button class="settings-action" type="button">Remove link</button>
+                <button class="settings-action" type="button">Cancel</button>
+                <button class="settings-action settings-action--primary" type="submit">Save</button>
+              </div>
+            </form>
+          </div>
+        </div>
+        <p class="cap"><b>Edit mode.</b> Title and Link are prefilled from the existing anchor; the heading is
+        <code>Edit link</code> and the primary is <code>Save</code>. Footer buttons sit in
+        <code>.settings-form-actions</code> inside the form body — right aligned, <code>padding: 6px 0</code>,
+        gap 8, no separator, 18 px side padding from the body. Three buttons in DOM order:
+        <code>#link-remove</code> (secondary, leftmost so it is not adjacent to the primary) → Cancel → Save.
+        Three buttons in one footer, one of them primary, is the registered exception
+        <b>§7.1 L3</b> (<code>link-dialog.md</code>; <code>dialogs.md</code> §1.5); add mode keeps two.
+        An unchanged pair closes with no write.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <h2>3 · Refusals — #link-error, dark and light</h2>
+    <div class="gallery">
+      <div class="overlay">
+        <div class="stage">
+          <div class="backdrop"></div>
+          <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="r1d-title"
+               aria-describedby="r1d-help" tabindex="-1">
+            <div class="settings-header">
+              <h2 id="r1d-title">Add link</h2>
+              <div class="settings-header-actions">
+                <button class="icon-btn win-max" type="button" title="Maximize" aria-label="Maximize" aria-pressed="false"><svg class="win-max-icon" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><use href="#win-max-glyph"/></svg></button>
+                <button class="icon-btn" type="button" title="Close" aria-label="Close">×</button>
+              </div>
+            </div>
+            <form class="settings-body auth-form" novalidate>
+              <p class="auth-help" id="r1d-help">The title is the text the note shows. The link is where it points.</p>
+              <div class="settings-row">
+                <label class="settings-label" for="r1d-t">Title</label>
+                <input id="r1d-t" class="settings-text-input" type="text" value="hybrid shortcuts"
+                       autocomplete="off" spellcheck="false" placeholder="link text" aria-describedby="r1d-e">
+              </div>
+              <div class="settings-row">
+                <label class="settings-label" for="r1d-u">Link</label>
+                <input id="r1d-u" class="settings-text-input mock-focus" type="text" inputmode="url"
+                       autocomplete="off" spellcheck="false" placeholder="https://example.com"
+                       aria-describedby="r1d-e" aria-invalid="true">
+              </div>
+              <div class="auth-error" id="r1d-e" role="alert">Enter a link URL.</div>
+              <div class="settings-form-actions">
+                <button class="settings-action" type="button">Cancel</button>
+                <button class="settings-action settings-action--primary" type="submit">Add link</button>
+              </div>
+            </form>
+          </div>
+        </div>
+        <p class="cap"><b>Dark · empty URL.</b> <code>Enter a link URL.</code> — Link field,
+        <code>aria-invalid="true"</code>, focus stays there; --danger border with a --danger-soft halo.
+        The dialog stays open, no write (§4.5).</p>
+      </div>
+
+      <div class="theme-light" style="background:#fff;border-radius:10px;padding:0">
+        <div class="stage" style="background:#eef0f4;border-color:#d8dde4">
+          <div class="backdrop" style="background:rgba(20,22,30,.35)"></div>
+          <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="r1l-title"
+               aria-describedby="r1l-help" tabindex="-1">
+            <div class="settings-header">
+              <h2 id="r1l-title">Add link</h2>
+              <div class="settings-header-actions">
+                <button class="icon-btn win-max" type="button" title="Maximize" aria-label="Maximize" aria-pressed="false"><svg class="win-max-icon" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><use href="#win-max-glyph"/></svg></button>
+                <button class="icon-btn" type="button" title="Close" aria-label="Close">×</button>
+              </div>
+            </div>
+            <form class="settings-body auth-form" novalidate>
+              <p class="auth-help" id="r1l-help">The title is the text the note shows. The link is where it points.</p>
+              <div class="settings-row">
+                <label class="settings-label" for="r1l-t">Title</label>
+                <input id="r1l-t" class="settings-text-input" type="text" value="hybrid shortcuts"
+                       autocomplete="off" spellcheck="false" placeholder="link text" aria-describedby="r1l-e">
+              </div>
+              <div class="settings-row">
+                <label class="settings-label" for="r1l-u">Link</label>
+                <input id="r1l-u" class="settings-text-input mock-focus" type="text" inputmode="url"
+                       autocomplete="off" spellcheck="false" placeholder="https://example.com"
+                       aria-describedby="r1l-e" aria-invalid="true">
+              </div>
+              <div class="auth-error" id="r1l-e" role="alert">Enter a link URL.</div>
+              <div class="settings-form-actions">
+                <button class="settings-action" type="button">Cancel</button>
+                <button class="settings-action settings-action--primary" type="submit">Add link</button>
+              </div>
+            </form>
+          </div>
+        </div>
+        <p class="cap" style="padding:0 0 18px 0"><b>Light.</b> Same layout; the light palette's
+        <code>--danger</code> and <code>--danger-soft</code> carry the message and the invalid field.</p>
+      </div>
+    </div>
+
+    <div class="gallery" style="margin-top:28px">
+      <div class="overlay">
+        <div class="stage">
+          <div class="backdrop"></div>
+          <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="r2d-title"
+               aria-describedby="r2d-help" tabindex="-1">
+            <div class="settings-header">
+              <h2 id="r2d-title">Add link</h2>
+              <div class="settings-header-actions">
+                <button class="icon-btn win-max" type="button" title="Maximize" aria-label="Maximize" aria-pressed="false"><svg class="win-max-icon" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><use href="#win-max-glyph"/></svg></button>
+                <button class="icon-btn" type="button" title="Close" aria-label="Close">×</button>
+              </div>
+            </div>
+            <form class="settings-body auth-form" novalidate>
+              <p class="auth-help" id="r2d-help">The title is the text the note shows. The link is where it points.</p>
+              <div class="settings-row">
+                <label class="settings-label" for="r2d-t">Title</label>
+                <input id="r2d-t" class="settings-text-input" type="text" value="hybrid shortcuts"
+                       autocomplete="off" spellcheck="false" placeholder="link text" aria-describedby="r2d-e">
+              </div>
+              <div class="settings-row">
+                <label class="settings-label" for="r2d-u">Link</label>
+                <input id="r2d-u" class="settings-text-input mock-focus" type="text"
+                       value="https://example.com/my note" inputmode="url"
+                       autocomplete="off" spellcheck="false" placeholder="https://example.com"
+                       aria-describedby="r2d-e" aria-invalid="true">
+              </div>
+              <div class="auth-error" id="r2d-e" role="alert">That link isn’t valid.</div>
+              <div class="settings-form-actions">
+                <button class="settings-action" type="button">Cancel</button>
+                <button class="settings-action settings-action--primary" type="submit">Add link</button>
+              </div>
+            </form>
+          </div>
+        </div>
+        <p class="cap"><b>Dark · malformed URL.</b> <code>That link isn’t valid.</code> — the URL holds
+        whitespace, so it is not a usable link. Link field owns the message (§4.5).</p>
+      </div>
+
+      <div class="theme-light" style="background:#fff;border-radius:10px;padding:0">
+        <div class="stage" style="background:#eef0f4;border-color:#d8dde4">
+          <div class="backdrop" style="background:rgba(20,22,30,.35)"></div>
+          <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="r2l-title"
+               aria-describedby="r2l-help" tabindex="-1">
+            <div class="settings-header">
+              <h2 id="r2l-title">Add link</h2>
+              <div class="settings-header-actions">
+                <button class="icon-btn win-max" type="button" title="Maximize" aria-label="Maximize" aria-pressed="false"><svg class="win-max-icon" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><use href="#win-max-glyph"/></svg></button>
+                <button class="icon-btn" type="button" title="Close" aria-label="Close">×</button>
+              </div>
+            </div>
+            <form class="settings-body auth-form" novalidate>
+              <p class="auth-help" id="r2l-help">The title is the text the note shows. The link is where it points.</p>
+              <div class="settings-row">
+                <label class="settings-label" for="r2l-t">Title</label>
+                <input id="r2l-t" class="settings-text-input" type="text" value="hybrid shortcuts"
+                       autocomplete="off" spellcheck="false" placeholder="link text" aria-describedby="r2l-e">
+              </div>
+              <div class="settings-row">
+                <label class="settings-label" for="r2l-u">Link</label>
+                <input id="r2l-u" class="settings-text-input mock-focus" type="text"
+                       value="https://example.com/my note" inputmode="url"
+                       autocomplete="off" spellcheck="false" placeholder="https://example.com"
+                       aria-describedby="r2l-e" aria-invalid="true">
+              </div>
+              <div class="auth-error" id="r2l-e" role="alert">That link isn’t valid.</div>
+              <div class="settings-form-actions">
+                <button class="settings-action" type="button">Cancel</button>
+                <button class="settings-action settings-action--primary" type="submit">Add link</button>
+              </div>
+            </form>
+          </div>
+        </div>
+        <p class="cap" style="padding:0 0 18px 0"><b>Light.</b> Same board, light tokens.</p>
+      </div>
+    </div>
+
+    <div class="gallery" style="margin-top:28px">
+      <div class="overlay">
+        <div class="stage">
+          <div class="backdrop"></div>
+          <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="r3d-title"
+               aria-describedby="r3d-help" tabindex="-1">
+            <div class="settings-header">
+              <h2 id="r3d-title">Add link</h2>
+              <div class="settings-header-actions">
+                <button class="icon-btn win-max" type="button" title="Maximize" aria-label="Maximize" aria-pressed="false"><svg class="win-max-icon" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><use href="#win-max-glyph"/></svg></button>
+                <button class="icon-btn" type="button" title="Close" aria-label="Close">×</button>
+              </div>
+            </div>
+            <form class="settings-body auth-form" novalidate>
+              <p class="auth-help" id="r3d-help">The title is the text the note shows. The link is where it points.</p>
+              <div class="settings-row">
+                <label class="settings-label" for="r3d-t">Title</label>
+                <input id="r3d-t" class="settings-text-input" type="text" value="hybrid shortcuts"
+                       autocomplete="off" spellcheck="false" placeholder="link text" aria-describedby="r3d-e">
+              </div>
+              <div class="settings-row">
+                <label class="settings-label" for="r3d-u">Link</label>
+                <input id="r3d-u" class="settings-text-input mock-focus" type="text"
+                       value="javascript:alert(1)" inputmode="url"
+                       autocomplete="off" spellcheck="false" placeholder="https://example.com"
+                       aria-describedby="r3d-e" aria-invalid="true">
+              </div>
+              <div class="auth-error" id="r3d-e" role="alert">Links can't use javascript: or data: URLs</div>
+              <div class="settings-form-actions">
+                <button class="settings-action" type="button">Cancel</button>
+                <button class="settings-action settings-action--primary" type="submit">Add link</button>
+              </div>
+            </form>
+          </div>
+        </div>
+        <p class="cap"><b>Dark · disallowed scheme.</b> <code>Links can't use javascript: or data: URLs</code>
+        — the shipped <code>MSG_LINK_SCHEME</code>, kept verbatim (§4.5). Link field owns the message;
+        <code>http:</code>, <code>https:</code>, <code>mailto:</code>, a relative path and <code>#fragment</code>
+        stay valid (§4.4).</p>
+      </div>
+
+      <div class="theme-light" style="background:#fff;border-radius:10px;padding:0">
+        <div class="stage" style="background:#eef0f4;border-color:#d8dde4">
+          <div class="backdrop" style="background:rgba(20,22,30,.35)"></div>
+          <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="r3l-title"
+               aria-describedby="r3l-help" tabindex="-1">
+            <div class="settings-header">
+              <h2 id="r3l-title">Add link</h2>
+              <div class="settings-header-actions">
+                <button class="icon-btn win-max" type="button" title="Maximize" aria-label="Maximize" aria-pressed="false"><svg class="win-max-icon" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><use href="#win-max-glyph"/></svg></button>
+                <button class="icon-btn" type="button" title="Close" aria-label="Close">×</button>
+              </div>
+            </div>
+            <form class="settings-body auth-form" novalidate>
+              <p class="auth-help" id="r3l-help">The title is the text the note shows. The link is where it points.</p>
+              <div class="settings-row">
+                <label class="settings-label" for="r3l-t">Title</label>
+                <input id="r3l-t" class="settings-text-input" type="text" value="hybrid shortcuts"
+                       autocomplete="off" spellcheck="false" placeholder="link text" aria-describedby="r3l-e">
+              </div>
+              <div class="settings-row">
+                <label class="settings-label" for="r3l-u">Link</label>
+                <input id="r3l-u" class="settings-text-input mock-focus" type="text"
+                       value="javascript:alert(1)" inputmode="url"
+                       autocomplete="off" spellcheck="false" placeholder="https://example.com"
+                       aria-describedby="r3l-e" aria-invalid="true">
+              </div>
+              <div class="auth-error" id="r3l-e" role="alert">Links can't use javascript: or data: URLs</div>
+              <div class="settings-form-actions">
+                <button class="settings-action" type="button">Cancel</button>
+                <button class="settings-action settings-action--primary" type="submit">Add link</button>
+              </div>
+            </form>
+          </div>
+        </div>
+        <p class="cap" style="padding:0 0 18px 0"><b>Light.</b> Same board, light tokens.</p>
+      </div>
+    </div>
+
+    <div class="gallery" style="margin-top:28px">
+      <div class="overlay">
+        <div class="stage">
+          <div class="backdrop"></div>
+          <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="r4d-title"
+               aria-describedby="r4d-help" tabindex="-1">
+            <div class="settings-header">
+              <h2 id="r4d-title">Edit link</h2>
+              <div class="settings-header-actions">
+                <button class="icon-btn win-max" type="button" title="Maximize" aria-label="Maximize" aria-pressed="false"><svg class="win-max-icon" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><use href="#win-max-glyph"/></svg></button>
+                <button class="icon-btn" type="button" title="Close" aria-label="Close">×</button>
+              </div>
+            </div>
+            <form class="settings-body auth-form" novalidate>
+              <p class="auth-help" id="r4d-help">The title is the text the note shows. The link is where it points.</p>
+              <div class="settings-row">
+                <label class="settings-label" for="r4d-t">Title</label>
+                <input id="r4d-t" class="settings-text-input mock-focus" type="text" value=""
+                       autocomplete="off" spellcheck="false" placeholder="link text"
+                       aria-describedby="r4d-e" aria-invalid="true">
+              </div>
+              <div class="settings-row">
+                <label class="settings-label" for="r4d-u">Link</label>
+                <input id="r4d-u" class="settings-text-input" type="text"
+                       value="../product/hybrid-shortcuts.md" inputmode="url"
+                       autocomplete="off" spellcheck="false" placeholder="https://example.com"
+                       aria-describedby="r4d-e">
+              </div>
+              <div class="auth-error" id="r4d-e" role="alert">Give the link a title.</div>
+              <div class="settings-form-actions">
+                <button class="settings-action" type="button">Remove link</button>
+                <button class="settings-action" type="button">Cancel</button>
+                <button class="settings-action settings-action--primary" type="submit">Save</button>
+              </div>
+            </form>
+          </div>
+        </div>
+        <p class="cap"><b>Dark · edit-mode title refusal.</b> <code>Give the link a title.</code> — Title
+        field, cleared to whitespace, <code>aria-invalid="true"</code>, focus moves there; the URL is still
+        valid, so Link keeps its border. A Markdown link with no label would serialize <code>[](url)</code>,
+        so it is refused (§4.3, §4.5).</p>
+      </div>
+
+      <div class="theme-light" style="background:#fff;border-radius:10px;padding:0">
+        <div class="stage" style="background:#eef0f4;border-color:#d8dde4">
+          <div class="backdrop" style="background:rgba(20,22,30,.35)"></div>
+          <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="r4l-title"
+               aria-describedby="r4l-help" tabindex="-1">
+            <div class="settings-header">
+              <h2 id="r4l-title">Edit link</h2>
+              <div class="settings-header-actions">
+                <button class="icon-btn win-max" type="button" title="Maximize" aria-label="Maximize" aria-pressed="false"><svg class="win-max-icon" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><use href="#win-max-glyph"/></svg></button>
+                <button class="icon-btn" type="button" title="Close" aria-label="Close">×</button>
+              </div>
+            </div>
+            <form class="settings-body auth-form" novalidate>
+              <p class="auth-help" id="r4l-help">The title is the text the note shows. The link is where it points.</p>
+              <div class="settings-row">
+                <label class="settings-label" for="r4l-t">Title</label>
+                <input id="r4l-t" class="settings-text-input mock-focus" type="text" value=""
+                       autocomplete="off" spellcheck="false" placeholder="link text"
+                       aria-describedby="r4l-e" aria-invalid="true">
+              </div>
+              <div class="settings-row">
+                <label class="settings-label" for="r4l-u">Link</label>
+                <input id="r4l-u" class="settings-text-input" type="text"
+                       value="../product/hybrid-shortcuts.md" inputmode="url"
+                       autocomplete="off" spellcheck="false" placeholder="https://example.com"
+                       aria-describedby="r4l-e">
+              </div>
+              <div class="auth-error" id="r4l-e" role="alert">Give the link a title.</div>
+              <div class="settings-form-actions">
+                <button class="settings-action" type="button">Remove link</button>
+                <button class="settings-action" type="button">Cancel</button>
+                <button class="settings-action settings-action--primary" type="submit">Save</button>
+              </div>
+            </form>
+          </div>
+        </div>
+        <p class="cap" style="padding:0 0 18px 0"><b>Light.</b> Same board, light tokens; the three-button
+        footer is Remove link → Cancel → Save.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <h2>4 · Phone (390)</h2>
+    <div class="gallery">
+      <div class="overlay">
+        <div class="stage phone">
+          <div class="backdrop"></div>
+          <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="pa-title"
+               aria-describedby="pa-help" tabindex="-1">
+            <div class="settings-header">
+              <h2 id="pa-title">Add link</h2>
+              <div class="settings-header-actions">
+                <button class="icon-btn win-max" type="button" title="Maximize" aria-label="Maximize" aria-pressed="false"><svg class="win-max-icon" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><use href="#win-max-glyph"/></svg></button>
+                <button class="icon-btn" type="button" title="Close" aria-label="Close">×</button>
+              </div>
+            </div>
+            <form class="settings-body auth-form" novalidate>
+              <p class="auth-help" id="pa-help">The title is the text the note shows. The link is where it points.</p>
+              <div class="settings-row">
+                <label class="settings-label" for="pa-t">Title</label>
+                <input id="pa-t" class="settings-text-input" type="text" value="hybrid shortcuts"
+                       autocomplete="off" spellcheck="false" placeholder="link text"
+                       style="min-height:var(--control-h-touch);font-size:16px">
+              </div>
+              <div class="settings-row">
+                <label class="settings-label" for="pa-u">Link</label>
+                <input id="pa-u" class="settings-text-input mock-focus" type="text" inputmode="url"
+                       autocomplete="off" spellcheck="false" placeholder="https://example.com"
+                       style="min-height:var(--control-h-touch);font-size:16px">
+              </div>
+              <div class="auth-error" role="alert"></div>
+              <div class="settings-form-actions">
+                <button class="settings-action" type="button" style="min-height:var(--control-h-touch)">Cancel</button>
+                <button class="settings-action settings-action--primary" type="submit"
+                        style="min-height:var(--control-h-touch)">Add link</button>
+              </div>
+            </form>
+          </div>
+        </div>
+        <p class="cap"><b>Phone, add mode.</b> The same <code>.settings-modal.auth-modal</code>, not a sheet:
+        <code>min(420px, 92vw)</code> = <b>358.8 px</b> at a 390 viewport, a scrim strip each side. Fields and
+        buttons take the 44 px / 16 px phone rules (<b>§7.1 L1</b>, the <code>dialogs.md</code> §10.2 E7
+        values; §9.1); the header × stays its shipped 26 px. Keyboard-up overlap is the shared dialog gap
+        (§6).</p>
+      </div>
+
+      <div class="overlay">
+        <div class="stage phone">
+          <div class="backdrop"></div>
+          <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="pe-title"
+               aria-describedby="pe-help" tabindex="-1">
+            <div class="settings-header">
+              <h2 id="pe-title">Edit link</h2>
+              <div class="settings-header-actions">
+                <button class="icon-btn win-max" type="button" title="Maximize" aria-label="Maximize" aria-pressed="false"><svg class="win-max-icon" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><use href="#win-max-glyph"/></svg></button>
+                <button class="icon-btn" type="button" title="Close" aria-label="Close">×</button>
+              </div>
+            </div>
+            <form class="settings-body auth-form" novalidate>
+              <p class="auth-help" id="pe-help">The title is the text the note shows. The link is where it points.</p>
+              <div class="settings-row">
+                <label class="settings-label" for="pe-t">Title</label>
+                <input id="pe-t" class="settings-text-input" type="text" value="hybrid shortcuts"
+                       autocomplete="off" spellcheck="false" placeholder="link text"
+                       style="min-height:var(--control-h-touch);font-size:16px">
+              </div>
+              <div class="settings-row">
+                <label class="settings-label" for="pe-u">Link</label>
+                <input id="pe-u" class="settings-text-input mock-focus" type="text"
+                       value="../product/hybrid-shortcuts.md" inputmode="url"
+                       autocomplete="off" spellcheck="false" placeholder="https://example.com"
+                       style="min-height:var(--control-h-touch);font-size:16px">
+              </div>
+              <div class="auth-error" role="alert"></div>
+              <div class="settings-form-actions">
+                <button class="settings-action" type="button" style="min-height:var(--control-h-touch)">Remove link</button>
+                <button class="settings-action" type="button" style="min-height:var(--control-h-touch)">Cancel</button>
+                <button class="settings-action settings-action--primary" type="submit"
+                        style="min-height:var(--control-h-touch)">Save</button>
+              </div>
+            </form>
+          </div>
+        </div>
+        <p class="cap"><b>Phone, edit mode.</b> The three-button footer still fits at 358.8 px with 44 px
+        targets; no wrap, no second flow. The back gesture closes the dialog and leaves the edit session
+        running (§6, AC16).</p>
+      </div>
+    </div>
+  </section>
+
+  <p class="hint"><b>Notes.</b> The live board is a drawing, not the app: it fakes the write and runs the
+  documented validator (empty → malformed → scheme). It opens on the Link field
+  (<code>initialFocus</code>), clears a message only when the field that owns it is edited, and shows no
+  toast on success — the closing dialog is the feedback (§8). That chrome is what <code>NB.windows</code>
+  injects into every dialog: the header drags and the maximize control works here; the resize grip is drawn
+  but not wired. Geometry in every board: box <code>min(420px, 92vw)</code>, <code>--radius-lg</code>,
+  <code>--shadow-modal</code>; header 14px 18px; body 14px 18px 18px; row 8px 0; label
+  <code>flex: 0 0 130px</code>; field <code>--control-h-lg</code> 36 px at rest with a
+  <code>--border-strong</code> boundary; buttons <code>--control-h-md</code> 30 px; error slot
+  <code>min-height: 18px</code>; footer <code>.settings-form-actions</code> inside the form body —
+  <code>padding: 6px 0</code>, gap 8, <code>justify-content: flex-end</code>, no separator, 18 px side
+  padding from the body (§7 block, §7.1 L1–L3). The focus idiom is the §7 block: accent border plus a
+  <code>0 0 0 var(--stroke-3) var(--accent-soft)</code> halo, <code>--danger</code> border plus a
+  <code>--danger-soft</code> halo when invalid, and <code>var(--focus-ring)</code> at 1 px offset on
+  keyboard focus. The refusal boards carry <code>aria-invalid="true"</code> on the owning field and show
+  its focus state; both fields carry a static <code>aria-describedby="link-error"</code> (§5).
+  <kbd>Esc</kbd>, <kbd>×</kbd>, Cancel and a backdrop click close with no write; <kbd>Enter</kbd> in
+  either field submits.</p>
+</div>
+
+<script>
+(function () {
+  var dialog = document.getElementById("link-dialog");
+  var form = document.getElementById("link-form");
+  var titleInput = document.getElementById("link-title");
+  var urlInput = document.getElementById("link-url");
+  var errorEl = document.getElementById("link-error");
+  var removeBtn = document.getElementById("link-remove");
+  var cancelBtn = document.getElementById("link-cancel");
+  var submitBtn = document.getElementById("link-submit");
+  var heading = document.getElementById("link-dialog-title");
+  var closeBtn = document.getElementById("link-dialog-close");
+  var note = document.getElementById("live-note");
+  var stage = document.getElementById("stage-live");
+
+  /* link-dialog.md §4.1: the three prefill targets. */
+  var PRE = {
+    selection: { mode: "add", title: "hybrid shortcuts", url: "" },
+    caret:     { mode: "add", title: "", url: "" },
+    edit:      { mode: "edit", title: "hybrid shortcuts", url: "../product/hybrid-shortcuts.md" }
+  };
+  var MSG_SCHEME = "Links can't use javascript: or data: URLs";
+  var MSG_EMPTY = "Enter a link URL.";
+  var MSG_MALFORMED = "That link isn\u2019t valid.";
+  var MSG_TITLE = "Give the link a title.";
+
+  var mode = "add";
+  var owner = "";       /* "title" | "link" */
+  var preset = "selection";
+
+  function clearError() {
+    errorEl.textContent = "";
+    if (owner) {
+      (owner === "title" ? titleInput : urlInput).removeAttribute("aria-invalid");
+    }
+    owner = "";
+  }
+  function showError(which, message) {
+    clearError();
+    owner = which;
+    errorEl.textContent = message;
+    var field = which === "title" ? titleInput : urlInput;
+    field.setAttribute("aria-invalid", "true");
+    field.focus();
+  }
+  function open(name) {
+    preset = name;
+    var spec = PRE[name];
+    mode = spec.mode;
+    heading.textContent = mode === "edit" ? "Edit link" : "Add link";
+    submitBtn.textContent = mode === "edit" ? "Save" : "Add link";
+    removeBtn.hidden = mode !== "edit";
+    titleInput.value = spec.title;
+    urlInput.value = spec.url;
+    clearError();
+    urlInput.focus();  /* §2.1: initialFocus is #link-url */
+  }
+
+  /* The shipped allowlist, mirrored for the drawing (hybrid.js isSafeLinkUrl);
+   * the dialog itself owns no URL policy (§4.5). Relative paths resolve
+   * against the page's own origin, so on a file:// board they resolve
+   * against a stand-in http origin — the served app has one. */
+  var DEMO_BASE = window.location.protocol === "file:" ? "https://notebook.local/" : window.location.href;
+  function decodeEntities(s) {
+    var ta = document.createElement("textarea");
+    ta.innerHTML = s;
+    return ta.value;
+  }
+  function linkValidation(raw) {
+    var url = raw.trim();
+    if (!url) return { ok: false, reason: "empty" };
+    var decoded = decodeEntities(url);
+    if (/[\s\u0000-\u001f]/.test(decoded)) return { ok: false, reason: "malformed" };
+    var cleaned = decoded.replace(/[\u0000-\u001f]+/g, "");
+    var resolved;
+    try {
+      resolved = new URL(cleaned, DEMO_BASE);
+    } catch (_) {
+      return { ok: false, reason: "malformed" };
+    }
+    if (["http:", "https:", "mailto:"].indexOf(resolved.protocol) === -1) {
+      return { ok: false, reason: "scheme" };
+    }
+    return { ok: true };
+  }
+
+  form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var title = titleInput.value.replace(/\s+/g, " ").trim();
+    var urlResult = linkValidation(urlInput.value);
+    if (!urlResult.ok) {
+      showError("link", urlResult.reason === "empty" ? MSG_EMPTY
+        : urlResult.reason === "malformed" ? MSG_MALFORMED : MSG_SCHEME);
+      return;
+    }
+    if (mode === "edit" && !title) { showError("title", MSG_TITLE); return; }
+    var label = title || "link text";
+    note.innerHTML = "<b>Fake write.</b> " + (mode === "edit" ? "Edited" : "Added")
+      + " link \u201c" + label.replace(/&/g, "&amp;").replace(/</g, "&lt;")
+      + "\u201d \u2192 " + urlInput.value.trim().replace(/&/g, "&amp;").replace(/</g, "&lt;")
+      + ". The dialog closes; no toast (\u00a78).";
+    open(preset);
+  });
+
+  /* §4.5: editing the owning field clears the message; the other field does not. */
+  titleInput.addEventListener("input", function () { if (owner === "title") clearError(); });
+  urlInput.addEventListener("input", function () { if (owner === "link") clearError(); });
+
+  cancelBtn.addEventListener("click", function () { open(preset); });
+  closeBtn.addEventListener("click", function () { open(preset); });
+  removeBtn.addEventListener("click", function () {
+    note.innerHTML = "<b>Fake write.</b> Remove link unwraps the anchor to its text and closes; one undo step (\u00a74.3).";
+    open(preset);
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") { open(preset); }
+  });
+
+  document.getElementById("btn-sel").addEventListener("click", function () { open("selection"); });
+  document.getElementById("btn-caret").addEventListener("click", function () { open("caret"); });
+  document.getElementById("btn-edit").addEventListener("click", function () { open("edit"); });
+  document.getElementById("btn-bad").addEventListener("click", function () {
+    open("selection");
+    urlInput.value = "javascript:alert(1)";
+    if (form.requestSubmit) form.requestSubmit();
+    else form.dispatchEvent(new Event("submit", { cancelable: true }));
+  });
+
+  /* --- the window chrome the real dialog inherits (dialogs.md §1.7) ----- */
+  var max = dialog.querySelector(".win-max");
+  max.addEventListener("click", function (e) {
+    e.stopPropagation();
+    var on = !dialog.classList.contains("maximized");
+    dialog.classList.toggle("maximized", on);
+    max.setAttribute("aria-pressed", on ? "true" : "false");
+    max.title = max.getAttribute("aria-label") = on ? "Restore" : "Maximize";
+  });
+  (function () {
+    var h = dialog.querySelector(".settings-header");
+    var drag = null;
+    h.addEventListener("pointerdown", function (e) {
+      if (e.target.closest("button") || dialog.classList.contains("maximized")) return;
+      var r = dialog.getBoundingClientRect();
+      var sr = stage.getBoundingClientRect();
+      drag = { x: e.clientX, y: e.clientY, left: r.left - sr.left, top: r.top - sr.top,
+               w: r.width, h: r.height };
+      dialog.style.position = "absolute";
+      dialog.style.left = drag.left + "px";
+      dialog.style.top = drag.top + "px";
+      dialog.style.margin = "0";
+      dialog.classList.add("dragging");
+      h.setPointerCapture(e.pointerId);
+    });
+    h.addEventListener("pointermove", function (e) {
+      if (!drag) return;
+      var sr = stage.getBoundingClientRect();
+      var left = Math.min(Math.max(0, drag.left + e.clientX - drag.x), sr.width - drag.w);
+      var top = Math.min(Math.max(0, drag.top + e.clientY - drag.y), sr.height - drag.h);
+      dialog.style.left = left + "px";
+      dialog.style.top = top + "px";
+    });
+    function end() { drag = null; dialog.classList.remove("dragging"); }
+    h.addEventListener("pointerup", end);
+    h.addEventListener("pointercancel", end);
+  })();
+
+  open("selection");
+})();
+</script>
+</body>
+</html>

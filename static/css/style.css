@@ -12581,3 +12581,33 @@ details.ai-tool-trace .ai-tool-out { display: block; margin-top: 4px; }
   .session-card-tab { min-height: 44px; padding: 0 var(--space-2) 0 var(--space-3); }
   .sessions-page-clear { width: 44px; height: 44px; }
 }
+
+/* ---------- Link dialog (docs/ui/link-dialog.md §7) ---------- */
+/* The dialogs.md §10.2 E1/E2/E3/E7 values, scoped to this dialog's own id:
+ * those selectors name only the shipped overlay ids. */
+#link-dialog .settings-text-input { border-color: var(--border-strong); }
+#link-dialog .settings-text-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 var(--stroke-3) var(--accent-soft);
+}
+#link-dialog .settings-text-input[aria-invalid="true"] { border-color: var(--danger); }
+#link-dialog .settings-text-input[aria-invalid="true"]:focus {
+  box-shadow: 0 0 0 var(--stroke-3) var(--danger-soft);
+}
+#link-dialog .settings-modal :focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
+#link-dialog .settings-text-input {
+  height: var(--control-h-lg);
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--text-ui);
+}
+#link-dialog .settings-action {
+  height: var(--control-h-md);
+  padding: 0 var(--space-3);
+  font-size: var(--text-ui);
+  line-height: var(--lh-flat);
+}
+#link-dialog .auth-form { touch-action: auto; max-height: calc(92vh - 130px); overflow-y: auto; }
+@media (max-width: 860px), ((pointer: coarse) and (max-width: 1023px)) {
+  #link-dialog .settings-text-input { font-size: 16px; min-height: var(--control-h-touch); }
+  #link-dialog .settings-action { min-height: var(--control-h-touch); }
+}

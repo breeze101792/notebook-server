@@ -330,6 +330,12 @@ before hybrid (`foundations.md` §6.1; `style.css:923`).
 All three hide on scroll rather than tracking the rect, and re-show on the next pointer or
 focus interaction (`list-edit.js:576-577`; `table-edit.js:169-170`).
 
+The dialogs that open from hybrid are not these layers: they are body-level dialogs framed by
+[`dialogs.md`](dialogs.md) §1 — the link dialog ([`link-dialog.md`](link-dialog.md), opened from
+`Mod+K`, the edit bar's Add link and Insert ▸ Link…; hybrid owns only the range pin and restore,
+[`../architecture/hybrid-editing.md`](../architecture/hybrid-editing.md) §5.9) and the edit
+windows. They sit outside `#viewer-content` and the undo snapshots.
+
 ### 4.1 List drag chrome
 
 | Part | Value | Source |

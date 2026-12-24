@@ -978,6 +978,42 @@
     </div>
   </div>
 
+  <!-- Hybrid link dialog: Title and Link, plus Remove link in edit mode.
+       Body-level like #tag-dialog so NB.dialog's "inert every other body
+       child" rule contains it. docs/ui/link-dialog.md is the spec. -->
+  <div id="link-dialog" class="settings-overlay" hidden>
+    <div class="settings-modal auth-modal" role="dialog" aria-modal="true"
+         aria-labelledby="link-dialog-title" aria-describedby="link-dialog-help" tabindex="-1">
+      <div class="settings-header">
+        <h2 id="link-dialog-title">Add link</h2>
+        <div class="settings-header-actions">
+          <button id="link-dialog-close" class="icon-btn" type="button" title="Close" aria-label="Close">×</button>
+        </div>
+      </div>
+      <form class="settings-body auth-form" id="link-form" novalidate>
+        <p class="auth-help" id="link-dialog-help">The title is the text the note shows. The link is where it points.</p>
+        <div class="settings-row">
+          <label class="settings-label" for="link-title">Title</label>
+          <input id="link-title" class="settings-text-input" type="text"
+                 autocomplete="off" spellcheck="false" placeholder="link text"
+                 aria-describedby="link-error">
+        </div>
+        <div class="settings-row">
+          <label class="settings-label" for="link-url">Link</label>
+          <input id="link-url" class="settings-text-input" type="text" inputmode="url"
+                 autocomplete="off" spellcheck="false" placeholder="https://example.com"
+                 aria-describedby="link-error">
+        </div>
+        <div class="auth-error" id="link-error" role="alert"></div>
+        <div class="settings-form-actions">
+          <button class="settings-action" type="button" id="link-remove" hidden>Remove link</button>
+          <button class="settings-action" type="button" id="link-cancel">Cancel</button>
+          <button class="settings-action settings-action--primary" type="submit" id="link-submit">Add link</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Auth gate loads FIRST, before the heavy vendor bundles. api.js is a
        tiny fetch wrapper; auth.js checks /api/auth and shows the login
        modal immediately. Loading them here (right after the auth overlay
@@ -2477,6 +2513,7 @@
   <script src="/static/js/graph.js?v={{ asset_v }}" defer></script>
   <script src="/static/js/tags.js?v={{ asset_v }}" defer></script>
   <script src="/static/js/tag-dialog.js?v={{ asset_v }}" defer></script>
+  <script src="/static/js/link-dialog.js?v={{ asset_v }}" defer></script>
   <script src="/static/js/tabs.js?v={{ asset_v }}" defer></script>
   <script src="/static/js/windows.js?v={{ asset_v }}" defer></script>
   <script src="/static/js/settings.js?v={{ asset_v }}" defer></script>

@@ -177,6 +177,7 @@ Rules:
 | Diagram designer bodies | [`diagram-designers.md`](diagram-designers.md) | edit-window |
 | Settings content | [`settings-modal.md`](settings-modal.md) | edit-window (chrome) |
 | Auth, workspace, session, export | [`dialogs.md`](dialogs.md) | edit-window (chrome) |
+| Link dialog (hybrid link entry) | [`link-dialog.md`](link-dialog.md) | dialogs (frame), hybrid-mode |
 | Full-screen viewers | [`lightboxes.md`](lightboxes.md) | controls |
 | Source editor | [`source-editor.md`](source-editor.md) | shell-frame, reader |
 | WYSIWYG mode | [`hybrid-mode.md`](hybrid-mode.md) | reader, content-blocks |
@@ -234,7 +235,7 @@ recording the decision.
 | Search + Recent | Cursor row is a listbox option, wash + `--text-primary` without weight or bar | A transient keyboard cursor is not a selection |
 | Markdown edit bar | +1 px focus offset | The rows sit 2 px apart, so the shared 2 px outset ring reaches the gap and meets the row below |
 | Markdown edit bar, small text size | 33 px row against a 30.6 px tab bar at `--font-scale: 0.9` | The 30 px control + 1 px padding + 1 px seam is the floor; the ladder has no smaller rung that fits |
-| Auth / workspace / session / export | +1 px focus offset | The dialog body pads by 14–18 px; an outset 2 px ring would touch the seam |
+| Auth / workspace / session / export / link | +1 px focus offset | The dialog body pads by 14–18 px; an outset 2 px ring would touch the seam |
 | Edit-window bar | 44 px line; 32 px tools | Modal chrome |
 | List editor | 44 px bar tools and 44 px rows at ≤520 | Coarse-pointer floor; the table editor's precedent (`list-editor.md` E1, E2) |
 | Layout editor | 44 px bar tools and 44 px rows, grip hidden at ≤520 | Coarse-pointer floor; the list editor's precedent (`layout-editor.md` E1, E2) |

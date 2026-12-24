@@ -641,6 +641,43 @@ const html = `<!DOCTYPE html><html><head>
       </form>
     </div>
   </div>
+
+  <!-- Hybrid link dialog: Title and Link, plus Remove link in edit mode.
+       Body-level like #tag-dialog so NB.dialog's "inert every other body
+       child" rule contains it. docs/ui/link-dialog.md is the spec. -->
+  <div id="link-dialog" class="settings-overlay" hidden>
+    <div class="settings-modal auth-modal" role="dialog" aria-modal="true"
+         aria-labelledby="link-dialog-title" aria-describedby="link-dialog-help" tabindex="-1">
+      <div class="settings-header">
+        <h2 id="link-dialog-title">Add link</h2>
+        <div class="settings-header-actions">
+          <button id="link-dialog-close" class="icon-btn" type="button" title="Close" aria-label="Close">×</button>
+        </div>
+      </div>
+      <form class="settings-body auth-form" id="link-form" novalidate>
+        <p class="auth-help" id="link-dialog-help">The title is the text the note shows. The link is where it points.</p>
+        <div class="settings-row">
+          <label class="settings-label" for="link-title">Title</label>
+          <input id="link-title" class="settings-text-input" type="text"
+                 autocomplete="off" spellcheck="false" placeholder="link text"
+                 aria-describedby="link-error">
+        </div>
+        <div class="settings-row">
+          <label class="settings-label" for="link-url">Link</label>
+          <input id="link-url" class="settings-text-input" type="text" inputmode="url"
+                 autocomplete="off" spellcheck="false" placeholder="https://example.com"
+                 aria-describedby="link-error">
+        </div>
+        <div class="auth-error" id="link-error" role="alert"></div>
+        <div class="settings-form-actions">
+          <button class="settings-action" type="button" id="link-remove" hidden>Remove link</button>
+          <button class="settings-action" type="button" id="link-cancel">Cancel</button>
+          <button class="settings-action settings-action--primary" type="submit" id="link-submit">Add link</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div id="auth-overlay" class="settings-overlay" hidden>
     <div class="settings-modal auth-modal">
       <div class="settings-header">
@@ -3172,6 +3209,7 @@ evalIn(read("static/vendor/purify.min.js"));
 evalIn(read("static/js/graph.js"));
 evalIn(read("static/js/tags.js"));
 evalIn(read("static/js/tag-dialog.js"));
+evalIn(read("static/js/link-dialog.js"));
 evalIn(read("static/js/tabs.js"));
 evalIn(read("static/js/windows.js"));
 evalIn(read("static/js/settings.js"));
@@ -15750,6 +15788,22 @@ function typeKey(target, text, key) {
       const t = doc.querySelector(".toast");
       return t ? t.textContent : "";
     };
+    // The link dialog (docs/ui/link-dialog.md): open, prefilled, submit and
+    // close all run synchronously through its real DOM.
+    const linkOverlay = () => $("link-dialog");
+    const linkOpen = () => !!linkOverlay() && linkOverlay().hidden === false;
+    const linkError = () => ($("link-error") ? $("link-error").textContent : "");
+    const linkSubmit = (fields) => {
+      fields = fields || {};
+      if (fields.title !== undefined) $("link-title").value = fields.title;
+      if (fields.url !== undefined) $("link-url").value = fields.url;
+      const form = $("link-form");
+      if (form) form.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+    };
+    const linkClick = (id) => {
+      const btn = $("link-dialog").querySelector("#" + id);
+      if (btn) btn.dispatchEvent(new window.Event("click", { bubbles: true }));
+    };
 
     if (window.NB.hybrid.isActive()) await window.NB.hybrid.exit(false);
     FILES["notes/a.md"] = "# File A\n\nbase\n";
@@ -15776,14 +15830,14 @@ function typeKey(target, text, key) {
         .filter((attr) => idxHtml.indexOf(attr) === -1);
       check("chords: every chord-table display label is in templates/index.html",
         htmlMissing.length === 0, "missing=" + JSON.stringify(htmlMissing));
-      // F3: the link prompt strings are single-sourced constants (both
-      // sibling entry points now route through linkAction, so the literals
-      // exist only there).
+      // F3: the link entry opens the link dialog through linkAction; no
+      // prompt() call remains for links (the image prompt is untouched).
       const hybridSrc = read("static/js/hybrid.js");
-      check("chords: the link URL prompt literals are single-sourced (F3)",
+      check("chords: the link entry uses the link dialog, not a prompt (F3)",
         hybridSrc.indexOf('prompt("Link URL:"') === -1 &&
-        hybridSrc.indexOf("prompt(LINK_URL_PROMPT, prefill)") !== -1 &&
-        hybridSrc.indexOf("LINK_URL_PREFILL") !== -1);
+        hybridSrc.indexOf('prompt("Image URL:"') !== -1 &&
+        hybridSrc.indexOf("NB.linkDialog.open") !== -1 &&
+        hybridSrc.indexOf("linkValidation") !== -1);
     }
 
     // --- AC6/AC14: protected block is a silent no-op, doc stays clean ---
@@ -15812,10 +15866,9 @@ function typeKey(target, text, key) {
       r.setEnd(ul.children[1].firstChild, 2);
       const s = window.getSelection();
       s.removeAllRanges(); s.addRange(r);
-      promptValue = "https://example.com";
       press(ul, { ctrlKey: true, key: "k", code: "KeyK" });
       check("link F1: a selection across two list items is refused intact",
-        vc.innerHTML === before && !vc.querySelector("a") &&
+        !linkOpen() && vc.innerHTML === before && !vc.querySelector("a") &&
         /inside one block/.test(toastText()) && !window.NB.hybrid.isDirty(),
         "html=" + vc.innerHTML + " dirty=" + window.NB.hybrid.isDirty());
       // Same shape across two table cells.
@@ -15829,10 +15882,9 @@ function typeKey(target, text, key) {
       rt.setEnd(cells[1].firstChild, 2);
       const st = window.getSelection();
       st.removeAllRanges(); st.addRange(rt);
-      promptValue = "https://example.com";
       press(tbl, { ctrlKey: true, key: "k", code: "KeyK" });
       check("link F1: a selection across two table cells is refused intact",
-        vc.innerHTML === tbefore && !vc.querySelector("a") &&
+        !linkOpen() && vc.innerHTML === tbefore && !vc.querySelector("a") &&
         !window.NB.hybrid.isDirty(),
         "html=" + vc.innerHTML + " dirty=" + window.NB.hybrid.isDirty());
     }
@@ -16934,58 +16986,165 @@ function typeKey(target, text, key) {
       }
     }
 
-    // --- AC7/AC8: link create -------------------------------------------
+    // --- AC7/AC8: the link dialog: create from a selection ---------------
     {
-      promptValue = "https://example.com";
       vc.innerHTML = "<p>click here</p>";
       const lp = vc.firstElementChild;
       select(lp.firstChild, 6, 10);
       const ev = press(lp, { ctrlKey: true, key: "k", code: "KeyK" });
+      check("link: Mod+K opens the dialog and calls preventDefault",
+        ev.defaultPrevented && linkOpen(), "open=" + linkOpen());
+      check("link: the dialog prefills Title from the selection and focuses Link",
+        $("link-title").value === "here" && $("link-url").value === "" &&
+        doc.activeElement === $("link-url") &&
+        $("link-remove").hidden === true &&
+        $("link-dialog-title").textContent === "Add link" &&
+        $("link-submit").textContent === "Add link",
+        "title=" + JSON.stringify($("link-title").value) +
+        " focus=" + (doc.activeElement && doc.activeElement.id));
+      linkSubmit({ url: "https://example.com" });
       const la = lp.querySelector("a");
-      check("link: Mod+K wraps the selection and keeps it selected",
-        ev.defaultPrevented && la && la.getAttribute("href") === "https://example.com" &&
+      check("link: Apply wraps the selection and keeps it selected",
+        !linkOpen() && la && la.getAttribute("href") === "https://example.com" &&
         la.textContent === "here" && window.getSelection().toString() === "here",
-        "html=" + lp.innerHTML);
+        "html=" + lp.innerHTML + " sel=" + window.getSelection().toString());
       check("link: the wrapped link serializes to [label](url)",
         md().includes("[here](https://example.com)"), JSON.stringify(md()));
     }
 
-    // --- AC8: link from a collapsed caret -------------------------------
+    // --- AC4: collapsed caret -> placeholder label ------------------------
     {
-      promptValue = "https://x.test";
       vc.innerHTML = "<p>a</p>";
       const cp = vc.firstElementChild;
       caret(cp.firstChild, 1);
       const ev = press(cp, { ctrlKey: true, key: "k", code: "KeyK" });
+      check("link: a collapsed caret opens with an empty Title",
+        ev.defaultPrevented && linkOpen() && $("link-title").value === "" &&
+        $("link-url").value === "", "title=" + JSON.stringify($("link-title").value));
+      linkSubmit({ url: "https://x.test" });
       const ca = cp.querySelector("a");
       check("link: a collapsed caret inserts the placeholder label, selected",
-        ev.defaultPrevented && ca && ca.textContent === "link text" &&
+        !linkOpen() && ca && ca.textContent === "link text" &&
         ca.getAttribute("href") === "https://x.test" &&
         window.getSelection().toString() === "link text",
         "html=" + cp.innerHTML);
       check("link: the placeholder link serializes to [link text](url)",
         md().includes("[link text](https://x.test)"), JSON.stringify(md()));
 
-      // --- AC10: update href only, then unwrap --------------------------
-      promptValue = "https://new.test";
+      // --- AC9: an untouched Apply in edit mode is a no-op ---------------
+      caret(ca.firstChild, 3);
+      const beforeNoop = md();
+      press(cp, { ctrlKey: true, key: "k", code: "KeyK" });
+      check("link: edit mode prefills the label and href and shows Remove link",
+        linkOpen() && $("link-title").value === "link text" &&
+        $("link-url").value === "https://x.test" &&
+        $("link-remove").hidden === false &&
+        $("link-dialog-title").textContent === "Edit link" &&
+        $("link-submit").textContent === "Save",
+        "title=" + JSON.stringify($("link-title").value) +
+        " url=" + JSON.stringify($("link-url").value));
+      linkSubmit({});
+      check("link: Apply with nothing changed writes nothing",
+        !linkOpen() && ca.getAttribute("href") === "https://x.test" &&
+        ca.textContent === "link text" && md() === beforeNoop,
+        "md=" + JSON.stringify(md()));
+
+      // --- AC8: update href only, label unchanged ------------------------
       caret(ca.firstChild, 3);
       press(cp, { ctrlKey: true, key: "k", code: "KeyK" });
-      check("link: Mod+K inside an existing link updates only the href",
+      linkSubmit({ url: "https://new.test" });
+      check("link: edit mode updates only the href",
         ca.getAttribute("href") === "https://new.test" &&
         ca.textContent === "link text" &&
         window.getSelection().toString() === "link text",
         "html=" + cp.innerHTML);
 
-      promptValue = "";
+      // --- AC10: Remove link unwraps -------------------------------------
+      caret(ca.firstChild, 3);
       press(cp, { ctrlKey: true, key: "k", code: "KeyK" });
-      check("link: Mod+K with an empty URL unwraps the existing link",
-        cp.querySelector("a") === null && cp.textContent.indexOf("link text") !== -1,
+      linkClick("link-remove");
+      check("link: Remove link unwraps the anchor to its text",
+        !linkOpen() && cp.querySelector("a") === null &&
+        cp.textContent.indexOf("link text") !== -1,
         "html=" + cp.innerHTML);
     }
 
-    // --- F4: unwrap clears the range first and re-anchors on the text ----
+    // --- AC11: edit mode refuses an empty Title; empty URL refused too ----
     {
-      promptValue = "https://f4.test";
+      vc.innerHTML = '<p><a href="https://t.test">label</a></p>';
+      const tp = vc.firstElementChild;
+      const ta = tp.querySelector("a");
+      caret(ta.firstChild, 2);
+      press(tp, { ctrlKey: true, key: "k", code: "KeyK" });
+      linkSubmit({ title: "   ", url: "https://t.test" });
+      check("link: an emptied Title in edit mode is refused inline",
+        linkOpen() && linkError() === "Give the link a title." &&
+        $("link-title").getAttribute("aria-invalid") === "true",
+        "err=" + JSON.stringify(linkError()));
+      // Editing the owning field clears the message.
+      $("link-title").value = "label";
+      $("link-title").dispatchEvent(new window.Event("input", { bubbles: true }));
+      check("link: editing the owning field clears its error",
+        linkError() === "" && !$("link-title").hasAttribute("aria-invalid"),
+        "err=" + JSON.stringify(linkError()));
+      linkSubmit({ url: "" });
+      check("link: an empty URL is refused inline, not an unwrap",
+        linkOpen() && linkError() === "Enter a link URL." &&
+        $("link-url").getAttribute("aria-invalid") === "true" &&
+        !!tp.querySelector("a"),
+        "err=" + JSON.stringify(linkError()) + " html=" + tp.innerHTML);
+      const beforeCancel = md();
+      linkClick("link-cancel");
+      check("link: Cancel closes with no write",
+        !linkOpen() && ta.isConnected && md() === beforeCancel);
+    }
+
+    // --- AC5: a changed Title is plain text; untouched keeps formatting ---
+    {
+      vc.innerHTML = "<p>bold text</p>";
+      const bp = vc.firstElementChild;
+      select(bp.firstChild, 0, 4);
+      press(bp, { ctrlKey: true, key: "k", code: "KeyK" });
+      linkSubmit({ title: "x <b>y</b>", url: "https://b.test" });
+      const ba = bp.querySelector("a");
+      check("link: a typed Title is used literally as the label",
+        ba && ba.textContent === "x <b>y</b>" && ba.querySelector("b") === null &&
+        ba.getAttribute("href") === "https://b.test",
+        "html=" + bp.innerHTML);
+
+      // A selection wrapping a <strong> keeps its formatting when Title is
+      // the selection text (AC5 second half).
+      vc.innerHTML = "<p><strong>bold</strong> tail</p>";
+      const sp = vc.firstElementChild;
+      const r = doc.createRange();
+      r.setStartBefore(sp.firstChild);
+      r.setEndAfter(sp.firstChild);
+      const sel2 = window.getSelection();
+      sel2.removeAllRanges(); sel2.addRange(r);
+      press(sp, { ctrlKey: true, key: "k", code: "KeyK" });
+      check("link: the prefill is the selection text",
+        $("link-title").value === "bold", "title=" + JSON.stringify($("link-title").value));
+      linkSubmit({ url: "https://f.test" });
+      const fa = sp.querySelector("a");
+      check("link: an unchanged Title keeps inline formatting inside the link",
+        fa && fa.querySelector("strong") && fa.textContent === "bold",
+        "html=" + sp.innerHTML);
+
+      // Editing the Title of an existing formatted link flattens it.
+      const r3 = doc.createRange();
+      r3.selectNodeContents(fa);
+      const sel3 = window.getSelection();
+      sel3.removeAllRanges(); sel3.addRange(r3);
+      press(sp, { ctrlKey: true, key: "k", code: "KeyK" });
+      linkSubmit({ title: "plain", url: "https://f.test" });
+      const fa2 = sp.querySelector("a");
+      check("link: a changed Title flattens a formatted label to plain text",
+        fa2 && fa2.textContent === "plain" && !fa2.querySelector("strong"),
+        "html=" + sp.innerHTML);
+    }
+
+    // --- F4: unwrap re-anchors the selection on the unwrapped text -------
+    {
       vc.innerHTML = '<p>before <a href="https://f4.test">mid</a> after</p>';
       const f4p = vc.firstElementChild;
       const f4a = f4p.querySelector("a");
@@ -16993,8 +17152,8 @@ function typeKey(target, text, key) {
       rf.selectNodeContents(f4a);
       const sf = window.getSelection();
       sf.removeAllRanges(); sf.addRange(rf);
-      promptValue = "";
       press(f4p, { ctrlKey: true, key: "k", code: "KeyK" });
+      linkClick("link-remove");
       check("link F4: unwrap re-anchors the selection on the unwrapped text",
         !f4p.querySelector("a") && f4p.textContent === "before mid after" &&
         window.getSelection().toString() === "mid",
@@ -17002,9 +17161,8 @@ function typeKey(target, text, key) {
         " sel=" + JSON.stringify(window.getSelection().toString()));
     }
 
-    // --- F5: a selection that partially covers a link targets that link --
+    // --- F5: a selection that partially covers a link targets that link ---
     {
-      promptValue = "https://old.test";
       vc.innerHTML = '<p>xx <a href="https://old.test">link here</a> yy</p>';
       const f5p = vc.firstElementChild;
       const f5a = f5p.querySelector("a");
@@ -17014,16 +17172,19 @@ function typeKey(target, text, key) {
       r5.setEnd(f5a.firstChild, 4);
       const s5 = window.getSelection();
       s5.removeAllRanges(); s5.addRange(r5);
-      promptValue = "https://new.test";
       press(f5p, { ctrlKey: true, key: "k", code: "KeyK" });
-      check("link F5: a partial-coverage selection updates the existing link",
+      check("link F5: a partial-coverage selection opens edit mode on the link",
+        linkOpen() && $("link-remove").hidden === false &&
+        $("link-url").value === "https://old.test",
+        "open=" + linkOpen() + " url=" + $("link-url").value);
+      linkSubmit({ url: "https://new.test" });
+      check("link F5: the existing link's href is updated, label unchanged",
         f5p.querySelectorAll("a").length === 1 &&
         f5a.getAttribute("href") === "https://new.test" &&
         f5a.textContent === "link here",
         "html=" + f5p.innerHTML);
 
       // Fully covering the link: neither endpoint is inside it.
-      promptValue = "https://old2.test";
       vc.innerHTML = '<p>aa <a href="https://old2.test">mid</a> bb</p>';
       const g = vc.firstElementChild;
       const ga = g.querySelector("a");
@@ -17032,43 +17193,51 @@ function typeKey(target, text, key) {
       r6.setEnd(g.lastChild, 3);
       const s6 = window.getSelection();
       s6.removeAllRanges(); s6.addRange(r6);
-      promptValue = "https://new2.test";
       press(g, { ctrlKey: true, key: "k", code: "KeyK" });
+      linkSubmit({ title: "mid", url: "https://new2.test" });
       check("link F5: a fully-covering selection updates the link via intersectsNode",
         g.querySelectorAll("a").length === 1 &&
         ga.getAttribute("href") === "https://new2.test",
         "html=" + g.innerHTML);
     }
 
-    // --- AC9/AC11: cancel, empty, and dangerous schemes ------------------
+    // --- AC6/AC7/AC12: cancel, empty, and dangerous schemes --------------
     {
-      promptValue = null;
       vc.innerHTML = "<p>plain text</p>";
       const np = vc.firstElementChild;
       select(np.firstChild, 0, 5);
       press(np, { ctrlKey: true, key: "k", code: "KeyK" });
-      check("link: cancel leaves the selection unchanged",
-        !np.querySelector("a") && np.textContent === "plain text",
+      linkClick("link-cancel");
+      check("link: Cancel leaves the selection unchanged",
+        !linkOpen() && !np.querySelector("a") && np.textContent === "plain text",
         "html=" + np.innerHTML);
 
-      promptValue = "";
       select(np.firstChild, 0, 5);
       press(np, { ctrlKey: true, key: "k", code: "KeyK" });
-      check("link: an empty URL on a fresh selection changes nothing",
-        !np.querySelector("a"), "html=" + np.innerHTML);
+      linkSubmit({ url: "" });
+      check("link: an empty URL on a fresh selection shows the message, no link",
+        linkOpen() && linkError() === "Enter a link URL." && !np.querySelector("a"),
+        "err=" + JSON.stringify(linkError()) + " html=" + np.innerHTML);
+      linkClick("link-cancel");
 
-      promptValue = "javascript:alert(1)";
       select(np.firstChild, 0, 5);
       press(np, { ctrlKey: true, key: "k", code: "KeyK" });
-      check("link: a javascript: URL is refused with a notice",
-        !np.querySelector("a") && /javascript/i.test(toastText()),
-        "toast=" + JSON.stringify(toastText()));
-
-      promptValue = "data:text/html,<b>x</b>";
-      select(np.firstChild, 0, 5);
-      press(np, { ctrlKey: true, key: "k", code: "KeyK" });
-      check("link: a data: URL is refused",
-        !np.querySelector("a"), "html=" + np.innerHTML);
+      linkSubmit({ url: "javascript:alert(1)" });
+      check("link: a javascript: URL is refused inline in the dialog",
+        linkOpen() && /javascript/i.test(linkError()) && !np.querySelector("a"),
+        "err=" + JSON.stringify(linkError()));
+      linkSubmit({ url: "data:text/html,<b>x</b>" });
+      check("link: a data: URL is refused the same way",
+        linkOpen() && /javascript/i.test(linkError()) && !np.querySelector("a"),
+        "err=" + JSON.stringify(linkError()));
+      linkSubmit({ url: "not a url" });
+      check("link: a malformed URL reports the invalid-link message",
+        linkOpen() && linkError() === "That link isn\u2019t valid." && !np.querySelector("a"),
+        "err=" + JSON.stringify(linkError()));
+      linkClick("link-cancel");
+      check("link: refusals leave the note unchanged",
+        !linkOpen() && !np.querySelector("a") && np.textContent === "plain text",
+        "html=" + np.innerHTML);
     }
 
     // --- F2: the guard decodes entities and uses a scheme allowlist ------
@@ -17077,8 +17246,9 @@ function typeKey(target, text, key) {
         vc.innerHTML = "<p>dest</p>";
         const p = vc.firstElementChild;
         select(p.firstChild, 0, 4);
-        promptValue = url;
         press(p, { ctrlKey: true, key: "k", code: "KeyK" });
+        linkSubmit({ url: url });
+        if (linkOpen()) linkClick("link-cancel");
         return p;
       };
       const rejected = [
@@ -17105,23 +17275,22 @@ function typeKey(target, text, key) {
         refusedAllowed.length === 0, "refused=" + JSON.stringify(refusedAllowed));
 
       // A rejected URL must not change an existing link's href.
-      promptValue = "https://good.test";
       const gp = tryLink("https://good.test");
       const ga = gp.querySelector("a");
       const r = doc.createRange();
       r.selectNodeContents(ga);
       const s = window.getSelection();
       s.removeAllRanges(); s.addRange(r);
-      promptValue = "&#106;avascript:alert(1)";
       press(gp, { ctrlKey: true, key: "k", code: "KeyK" });
+      linkSubmit({ url: "&#106;avascript:alert(1)" });
       check("link F2: a rejected URL leaves an existing href unchanged",
-        ga.getAttribute("href") === "https://good.test",
-        "href=" + ga.getAttribute("href"));
+        linkOpen() && ga.getAttribute("href") === "https://good.test",
+        "href=" + ga.getAttribute("href") + " err=" + JSON.stringify(linkError()));
+      linkClick("link-cancel");
     }
 
-    // --- AC12: cross-block refusal --------------------------------------
+    // --- AC12/AC14: cross-block refusal, escaped cancel, wikilink refusal --
     {
-      promptValue = "https://ok.test";
       vc.innerHTML = "<p>one</p><p>two</p>";
       const [b1, b2] = vc.children;
       const r = doc.createRange();
@@ -17131,7 +17300,61 @@ function typeKey(target, text, key) {
       s.removeAllRanges(); s.addRange(r);
       press(b1, { ctrlKey: true, key: "k", code: "KeyK" });
       check("link: a cross-block selection is refused with the inline message",
-        !vc.querySelector("a") && /inside one block/.test(toastText()),
+        !linkOpen() && !vc.querySelector("a") && /inside one block/.test(toastText()),
+        "toast=" + JSON.stringify(toastText()) + " html=" + vc.innerHTML);
+
+      // Esc closes the dialog and stops there (hybrid stays active).
+      vc.innerHTML = "<p>escape me</p>";
+      const ep = vc.firstElementChild;
+      select(ep.firstChild, 0, 6);
+      press(ep, { ctrlKey: true, key: "k", code: "KeyK" });
+      const escEv = new window.KeyboardEvent("keydown",
+        { key: "Escape", bubbles: true, cancelable: true });
+      $("link-url").dispatchEvent(escEv);
+      const beforeEsc = md();
+      check("link: Esc closes the dialog without writing and stays in hybrid",
+        !linkOpen() && escEv.defaultPrevented && window.NB.hybrid.isActive() &&
+        !ep.querySelector("a") && md() === beforeEsc,
+        "open=" + linkOpen() + " active=" + window.NB.hybrid.isActive());
+
+      // A resolved wikilink is refused before the dialog opens (AC14).
+      vc.innerHTML = '<p><a href="b" data-wikilink="1">b</a></p>';
+      const wp = vc.firstElementChild;
+      const wa = wp.querySelector("a");
+      const wr = doc.createRange();
+      wr.selectNodeContents(wa);
+      const ws = window.getSelection();
+      ws.removeAllRanges(); ws.addRange(wr);
+      press(wp, { ctrlKey: true, key: "k", code: "KeyK" });
+      check("link: a wikilink anchor is refused before the dialog opens",
+        !linkOpen() && /wikilink/i.test(toastText()) &&
+        wp.innerHTML === '<a href="b" data-wikilink="1">b</a>',
+        "open=" + linkOpen() + " toast=" + JSON.stringify(toastText()) +
+        " html=" + wp.innerHTML);
+
+      // The phone back gesture (NB.dialog.requestClose) closes this dialog.
+      vc.innerHTML = "<p>back me</p>";
+      const kp = vc.firstElementChild;
+      select(kp.firstChild, 0, 4);
+      press(kp, { ctrlKey: true, key: "k", code: "KeyK" });
+      const closedByBack = window.NB.dialog.requestClose();
+      check("link: the back gesture closes the dialog, not the edit session",
+        linkOpen() === false && closedByBack === true &&
+        window.NB.hybrid.isActive() && !kp.querySelector("a"),
+        "closed=" + closedByBack + " active=" + window.NB.hybrid.isActive());
+    }
+
+    // --- AC17: a re-render while the dialog is open -> stale, no write ----
+    {
+      vc.innerHTML = "<p>stale target</p>";
+      const sp2 = vc.firstElementChild;
+      select(sp2.firstChild, 0, 5);
+      press(sp2, { ctrlKey: true, key: "k", code: "KeyK" });
+      // The note is rebuilt while the dialog is open (external change).
+      vc.innerHTML = "<p>stale target</p>";
+      linkSubmit({ url: "https://stale.test" });
+      check("link: a stale range closes with no write and notifies",
+        !linkOpen() && !vc.querySelector("a") && /note changed/i.test(toastText()),
         "toast=" + JSON.stringify(toastText()) + " html=" + vc.innerHTML);
     }
 
@@ -17148,8 +17371,8 @@ function typeKey(target, text, key) {
       vc.innerHTML = "<p>abc</p>";
       const q = vc.firstElementChild;
       select(q.firstChild, 0, 3);
-      promptValue = null;
       press(q, { ctrlKey: true, key: "k", code: "KeyK" });
+      linkClick("link-cancel");
       check("no-op: a cancelled link leaves isDirty() false",
         !window.NB.hybrid.isDirty() && !q.querySelector("a"),
         "dirty=" + window.NB.hybrid.isDirty());
@@ -17162,11 +17385,10 @@ function typeKey(target, text, key) {
         "dirty=" + window.NB.hybrid.isDirty());
     }
 
-    // --- F2b: the sibling link entry points are guarded too --------------
-    // The toolbar Link button (edit-bar case "link") and the hybrid
-    // context-menu Insert -> Link used to call execCommand("createLink")
-    // with the raw prompt value; both now route through linkAction(), so
-    // the same scheme allowlist applies. This block runs in the AC14 clean
+    // --- F2b: the sibling link entry points share the dialog guard --------
+    // The toolbar Link button (edit-bar case "link") and the context-menu
+    // Insert -> Link both route through linkAction(), so both open the link
+    // dialog with the same allowlist. This block runs in the AC14 clean
     // window, so a refusal must leave isDirty() false.
     {
       const linkBtn = doc.querySelector('#edit-bar .eb[data-act="link"]');
@@ -17195,22 +17417,26 @@ function typeKey(target, text, key) {
         vc.innerHTML = "<p>dest</p>";
         const p = vc.firstElementChild;
         selRange(p.firstChild, 0, 4);
-        promptValue = u;
         linkBtn.dispatchEvent(new window.Event("click", { bubbles: true }));
+        const openedByToolbar = linkOpen();
+        linkSubmit({ url: u });
         if (p.querySelector("a")) toolbarLeak.push(u);
+        if (openedByToolbar && linkOpen()) linkClick("link-cancel");
 
         vc.innerHTML = "<p>dest</p>";
         const q = vc.firstElementChild;
         selRange(q.firstChild, 0, 4);
         const linkItem = openInsertLink();
-        promptValue = u;
         linkItem.dispatchEvent(new window.Event("click", { bubbles: true }));
         await tick(5);
+        const openedByMenu = linkOpen();
+        linkSubmit({ url: u });
         if (q.querySelector("a")) menuLeak.push(u);
+        if (openedByMenu && linkOpen()) linkClick("link-cancel");
       }
-      check("link F2b: the toolbar Link button refuses dangerous URLs",
+      check("link F2b: the toolbar Link button opens the dialog and refuses dangerous URLs",
         toolbarLeak.length === 0, "leaked=" + JSON.stringify(toolbarLeak));
-      check("link F2b: the context-menu Insert -> Link refuses dangerous URLs",
+      check("link F2b: the context-menu Insert -> Link opens the dialog and refuses dangerous URLs",
         menuLeak.length === 0, "leaked=" + JSON.stringify(menuLeak));
       check("link F2b: refusals leave the document clean",
         !window.NB.hybrid.isDirty(), "dirty=" + window.NB.hybrid.isDirty());
@@ -17219,8 +17445,8 @@ function typeKey(target, text, key) {
       vc.innerHTML = "<p>dest</p>";
       const t1 = vc.firstElementChild;
       selRange(t1.firstChild, 0, 4);
-      promptValue = "https://ok.test";
       linkBtn.dispatchEvent(new window.Event("click", { bubbles: true }));
+      linkSubmit({ url: "https://ok.test" });
       const t1a = t1.querySelector("a");
       check("link F2b: the toolbar Link button creates [label](url)",
         !!t1a && t1a.getAttribute("href") === "https://ok.test" &&
@@ -17231,14 +17457,83 @@ function typeKey(target, text, key) {
       const t2 = vc.firstElementChild;
       selRange(t2.firstChild, 0, 4);
       const linkItem2 = openInsertLink();
-      promptValue = "https://ok.test";
       linkItem2.dispatchEvent(new window.Event("click", { bubbles: true }));
       await tick(5);
+      linkSubmit({ url: "https://ok.test" });
       const t2a = t2.querySelector("a");
       check("link F2b: the context-menu Insert -> Link creates [label](url)",
         !!t2a && t2a.getAttribute("href") === "https://ok.test" &&
         t2a.textContent === "dest",
         "html=" + t2.innerHTML);
+    }
+
+    // --- AC15: the phone tap path keeps the captured selection ------------
+    {
+      vc.innerHTML = "<p>touch link</p>";
+      const tp = vc.firstElementChild;
+      const linkBtn2 = doc.querySelector('#edit-bar .eb[data-act="link"]');
+      select(tp.firstChild, 0, 5);
+      // touchstart captures the range; the tap then collapses the live one.
+      $("edit-bar").dispatchEvent(new window.Event("touchstart", { bubbles: true }));
+      caret(tp.firstChild, 0);
+      linkBtn2.dispatchEvent(new window.Event("click", { bubbles: true }));
+      check("link: a tap that collapses the selection keeps the captured Title",
+        linkOpen() && $("link-title").value === "touch",
+        "open=" + linkOpen() + " title=" + JSON.stringify($("link-title").value));
+      linkClick("link-cancel");
+      check("link: the tap cancel leaves the paragraph untouched",
+        !linkOpen() && !tp.querySelector("a") && tp.textContent === "touch link");
+    }
+
+    // --- AC12: the close button and the backdrop close with no write ------
+    {
+      vc.innerHTML = "<p>close paths</p>";
+      const xp = vc.firstElementChild;
+      select(xp.firstChild, 0, 6);
+      press(xp, { ctrlKey: true, key: "k", code: "KeyK" });
+      linkClick("link-dialog-close");
+      check("link: the header close button closes with no write",
+        !linkOpen() && !xp.querySelector("a") && xp.textContent === "close paths");
+      press(xp, { ctrlKey: true, key: "k", code: "KeyK" });
+      $("link-dialog").dispatchEvent(new window.Event("click", { bubbles: true }));
+      check("link: a backdrop click closes with no write",
+        !linkOpen() && !xp.querySelector("a") && xp.textContent === "close paths");
+    }
+
+    // --- AC18: a fresh link is one undo step ------------------------------
+    {
+      vc.innerHTML = "<p>undo link</p>";
+      window.NB.hybrid.onContentChange();
+      window.NB.hybrid.flushPendingSnapshot();
+      const und = vc.firstElementChild;
+      select(und.firstChild, 0, 4);
+      press(und, { ctrlKey: true, key: "k", code: "KeyK" });
+      linkSubmit({ url: "https://u.test" });
+      const madeLink = !!vc.querySelector("p a");
+      vc.dispatchEvent(new window.KeyboardEvent("keydown",
+        { key: "z", ctrlKey: true, bubbles: true, cancelable: true }));
+      const afterUndo = vc.querySelector("p");
+      check("link: a fresh link is one undo step",
+        madeLink && !!afterUndo && !afterUndo.querySelector("a") &&
+        afterUndo.textContent === "undo link",
+        "made=" + madeLink + " html=" + vc.innerHTML);
+    }
+
+    // --- exit() closes the dialog silently (no range restore, no write) ---
+    {
+      vc.innerHTML = "<p>exit me</p>";
+      const ep2 = vc.firstElementChild;
+      select(ep2.firstChild, 0, 4);
+      press(ep2, { ctrlKey: true, key: "k", code: "KeyK" });
+      await window.NB.hybrid.exit(false);
+      check("link: exit() closes the link dialog without applying",
+        !linkOpen() && !window.NB.hybrid.isActive(),
+        "open=" + linkOpen() + " active=" + window.NB.hybrid.isActive());
+      window.NB.viewer.close("notes/a.md");
+      await window.NB.tabs.open("notes/a.md");
+      await tick(20);
+      await window.NB.hybrid.enter();
+      await tick(20);
     }
 
     // --- AC15: an untouched sibling block keeps its bytes ----------------
@@ -17274,11 +17569,10 @@ function typeKey(target, text, key) {
       check("chords: a list chord is ignored in preview mode",
         !evList.defaultPrevented && !vc.querySelector("ul"),
         "prevented=" + evList.defaultPrevented + " html=" + vc.innerHTML);
-      promptValue = "https://e.test";
       select(pp.firstChild, 0, 4);
       const evLink = press(pp, { ctrlKey: true, key: "k", code: "KeyK" });
       check("chords: Mod+K is ignored in preview mode",
-        !evLink.defaultPrevented && !pp.querySelector("a"),
+        !evLink.defaultPrevented && !linkOpen() && !pp.querySelector("a"),
         "prevented=" + evLink.defaultPrevented);
     }
 

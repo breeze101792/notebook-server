@@ -1,9 +1,10 @@
 # Dialogs — the shared frame, auth, workspaces, sessions and export
 
 Status: Current spec — pre-implementation (codifies the shipped dialogs).
-Scope: `#auth-overlay`, `#workspace-dialog`, `#session-dialog`, `#export-overlay`, `#tag-dialog`, the
-shared `.settings-overlay > .settings-modal` frame they all use, the `.auth-error` slot,
-the toast, and the four `window.confirm` prompts that stand where a dialog would.
+Scope: `#auth-overlay`, `#workspace-dialog`, `#session-dialog`, `#export-overlay`, `#tag-dialog`,
+`#link-dialog` (body owned by [`link-dialog.md`](link-dialog.md); registered here in §1, §7 and
+§8), the shared `.settings-overlay > .settings-modal` frame they all use, the `.auth-error`
+slot, the toast, and the four `window.confirm` prompts that stand where a dialog would.
 Out of scope: Settings (`#settings-overlay`), the lightboxes, the edit windows
 ([`edit-window.md`](edit-window.md)), the shell ([`shell-frame.md`](shell-frame.md)), the
 workspace picker and session picker popovers (their mounts are `shell-frame.md` §2.3;
@@ -48,7 +49,7 @@ about current code cites `file:line`.
 ## 1. Shared frame
 
 Every dialog is one component: a scrim, a floating box, a header, a body slot and a footer.
-Five surfaces fill it. Nothing about the frame is per-dialog except the width, the body's
+Six surfaces fill it. Nothing about the frame is per-dialog except the width, the body's
 internal layout, and the four booleans in §1.10.
 
 ### 1.1 DOM order
@@ -63,6 +64,7 @@ body
 ├── #workspace-dialog        .settings-overlay   (rendered only when boot.workspace_id)
 ├── #session-dialog          .settings-overlay   (rendered only when boot.workspace_id)
 ├── #tag-dialog              .settings-overlay   (always: tags exist without a workspace id)
+├── #link-dialog             .settings-overlay   (body: link-dialog.md)
 ├── #settings-overlay        .settings-overlay   (out of scope)
 ├── #export-overlay          .settings-overlay
 └── … edit windows, lightboxes
@@ -145,7 +147,14 @@ line under the last one.
 | Order | secondary actions left, commit action right | `index.html:656-659`, `:689-692`, `:1308-1312` |
 
 A dialog footer holds two or three buttons and never a link, a field, or a status line. The
-only footer with three is Export, and all three are secondary (§5.1).
+footers with three are Export, where all three are secondary (§5.1), and the link dialog in
+edit mode (`Remove link`, `Cancel`, `Save` — [`link-dialog.md`](link-dialog.md) §7.1 L3).
+
+The four form dialogs (auth, workspace, session, tag) and the link dialog put their
+buttons in `.settings-form-actions` **inside** the `.auth-form` body: `padding: 6px 0`, no
+separator (`style.css:2864-2868`). The 12/18 bordered rule in the table above is
+`.settings-footer` (`style.css:3230-3238`), which those forms do not use; the table is the
+shipped `.settings-footer` value and the form class is what a form dialog actually renders.
 
 ### 1.6 Width rules
 
@@ -155,6 +164,7 @@ only footer with three is Export, and all three are secondary (§5.1).
 | Workspace | same `.auth-modal` | same | `index.html:627` |
 | Session | same `.auth-modal` | same | `index.html:671` |
 | Tag | same `.auth-modal` | same | `tag-dialog.md` §2 |
+| Link | same `.auth-modal` | same | `link-dialog.md` §2 |
 | Export | `min(520px, 92vw)` | `auto`, capped `92vh` | `.export-modal`, `:5755-5759` |
 | Settings (chrome owned by `edit-window.md`; out of this scope) | `min(--settings-modal-width, 96vw)` default `75vw` | `min(--settings-modal-height, 92vh)` default `85vh` | `:1824-1825` |
 
@@ -213,6 +223,7 @@ re-establishes Settings' containment on **every** close path (`workspaces.js:609
 | Workspace | `#ws-name` | `visibleTrigger()` | `workspaces.js:594-599` |
 | Session | `#session-name` | the opener passed in (the `+`, the row's `⋯`, or the tab strip) | `sessions.js:858-861`, `:1017-1020` |
 | Tag | `#tag-name` | the `+`, the row's `Rename…` opener, or the note's tab (the menu item is hidden before the dialog opens) | `tag-dialog.md` §2.1 |
+| Link | `#link-url` | `#viewer-content` (the context-menu item is hidden before the dialog opens) | `link-dialog.md` §2.1 |
 | Export | none → the dialog container | `#activity-bar .activity-btn[data-view="explorer"]` | `export.js:50-51`, `:369-373` |
 
 Export focusing its container is deliberate and tested: `Shift+Tab` from it must wrap to the
@@ -224,7 +235,7 @@ One slot, one element, one shape, in all four dialogs:
 
 | Property | Value | Source |
 |---|---|---|
-| Element | `<div class="auth-error" role="alert">` — `#auth-error`, `#ws-error`, `#session-error`, `#tag-error`, `#export-error` | `index.html:613`, `:654`, `:687`, `:1305` |
+| Element | `<div class="auth-error" role="alert">` — `#auth-error`, `#ws-error`, `#session-error`, `#tag-error`, `#link-error`, `#export-error` | `index.html:613`, `:654`, `:687`, `:1305` |
 | Type | `--danger`, `.89rem` | `:2315-2320` |
 | Reserved height | `min-height: 18px` so the footer does not jump when a message appears | `:2318` |
 | Margin | `2px 0 4px` | `:2319` |
@@ -242,6 +253,7 @@ prefix except the fallback wording in §3.4.
 | Workspace | yes, `stopPropagation()` so one press does not also close Settings | yes | yes | yes |
 | Session | yes, `stopPropagation()` | yes | yes | yes |
 | Tag | yes, `stopPropagation()` | yes | yes | yes |
+| Link | yes, `stopPropagation()` | yes | yes | yes |
 | Export | yes, on `document` (no stopPropagation needed: nothing sits underneath) | yes | yes | yes |
 
 Sources: `workspaces.js:1080-1094`, `sessions.js:1024-1035`, `export.js:1076-1083`,
@@ -262,6 +274,7 @@ and `×` cannot leave a request without a surface to report into.
 | Workspace | `<form aria-busy="true">`, submit disabled, label `Adding…` / `Saving…` |
 | Session | `<form aria-busy="true">`, submit disabled, label `Creating…` / `Saving…` |
 | Tag | **nothing.** No request: the model call is synchronous |
+| Link | **nothing.** The write is a synchronous DOM edit |
 | Export | **nothing.** No busy state, no progress, no disabled control |
 
 Sources: `auth.js:124-137`; `workspaces.js:642-647`; `sessions.js:895-903`;
@@ -799,6 +812,7 @@ Rows are dialogs; columns are conditions. `—` means the state does not exist.
 | **Workspace** | form `aria-busy`, submit disabled, `Adding…` / `Saving…` | field `aria-invalid` + danger border + danger-soft halo; focus moves there | one line; field marked; dialog stays open | closes; picker reopens with the new row focused, or Settings stays; rename focuses the row's Rename | path wraps in the Will-open chip (`overflow-wrap: anywhere`); the input scrolls horizontally | 420 px | 358.8 px; label column stays 130 px, so the field is ~180 px wide |
 | **Session** | form `aria-busy`, submit disabled, `Creating…` / `Saving…` | field `aria-invalid` + focus; E2 adds the danger border | one line; dialog stays open | closes; focus lands on the new/renamed row | 40-char cap; the field scrolls, the row ellipsizes | 420 px; label 92 px | 358.8 px; label 92 px |
 | **Export** | **nothing** (§12 P2) | — | `#export-error` unhidden with the thrown message | HTML: a download starts. PDF: the print dialog opens | the Note chip breaks anywhere; option rows overflow at XL (E7 wraps) | 520 px | 358.8 px; sections scroll if taller than 92vh |
+| **Link** | **nothing** (synchronous DOM edit) | field `aria-invalid` + danger border + focus; message inline, dialog stays open | — (no server) | closes; the link in the note is the feedback | the field scrolls horizontally; a long title wraps in the note | 420 px | 358.8 px; fields and buttons 44 px / 16 px type (`link-dialog.md` §7) |
 
 Every message is `--danger` on `--surface-panel`. The panel sits between the page and raised
 pairs measured in [`foundations.md`](foundations.md) §3.4 (dark 6.20 / 5.07, light 5.44 /
@@ -816,6 +830,7 @@ pairs measured in [`foundations.md`](foundations.md) §3.4 (dark 6.20 / 5.07, li
 | Workspace | `… aria-labelledby="ws-dialog-title" aria-describedby="ws-dialog-help" tabindex="-1"` | `:627-628` |
 | Session | `… aria-labelledby="session-dialog-title" aria-describedby="session-dialog-help" tabindex="-1"` | `:671-672` |
 | Export | `… aria-labelledby="export-title" tabindex="-1"` — no description | `:1240` |
+| Link | `… aria-labelledby="link-dialog-title" aria-describedby="link-dialog-help" tabindex="-1"` | `link-dialog.md` §5 |
 
 The description points at the help paragraph, which is the dialog's first sentence. Auth is the
 one that omits it; §10.2 E5 adds it.
