@@ -296,7 +296,9 @@ class TestIndexAndSeed(BaseTest):
 
     def test_site_icon_files_and_client_allowlist(self):
         # Every mapped icon file exists and is a standalone, script-free SVG
-        # with the shared 64-unit viewBox and no id/width/height.
+        # with the shared 64-unit viewBox, no id/width/height, no external
+        # reference (href/xlink:href/url()), and no hairline stroke in the
+        # site-icon set (site-icon.md AC2).
         for icon in nb._SITE_ICONS:
             url = nb._SITE_ICON_URLS[icon]
             path = os.path.join(ROOT, url.lstrip("/"))
@@ -306,9 +308,30 @@ class TestIndexAndSeed(BaseTest):
             self.assertEqual(root.attrib.get("viewBox"), "0 0 64 64", path)
             self.assertNotIn("width", root.attrib, path)
             self.assertNotIn("height", root.attrib, path)
+            with open(path, encoding="utf-8") as fh:
+                raw = fh.read()
+            self.assertNotIn("href", raw, path)
+            self.assertNotIn("url(", raw, path)
+            site_set = url.startswith("/static/icons/site/")
             for node in root.iter():
                 self.assertNotEqual(node.tag.split("}")[-1], "script", path)
                 self.assertNotIn("id", node.attrib, path)
+                for name, value in node.attrib.items():
+                    self.assertNotEqual(name.split("}")[-1], "href", path)
+                    self.assertNotIn("url(", value, path)
+                stroke_width = node.attrib.get("stroke-width")
+                if site_set and stroke_width is not None:
+                    self.assertGreaterEqual(float(stroke_width), 1.2, path)
+        # All twenty-five site SVGs are precached and the cache version is the
+        # bumped one (site-icon.md AC11).
+        with open(os.path.join(ROOT, "static/sw.js")) as fh:
+            sw = fh.read()
+        self.assertIn('const CACHE = "notebook-v53";', sw)
+        precache = re.search(r"const PRECACHE = \[(.*?)\];", sw, re.S)
+        self.assertIsNotNone(precache)
+        for url in nb._SITE_ICON_URLS.values():
+            if url.startswith("/static/icons/site/"):
+                self.assertIn('"%s"' % url, precache.group(1))
         # The client allowlist and URL map must equal the server's.
         with open(os.path.join(ROOT, "static/js/app.js")) as fh:
             js = fh.read()

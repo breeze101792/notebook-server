@@ -2444,12 +2444,12 @@ body[data-theme="light"] .mobile-accent-dot[data-swatch="pink"] { background: #b
 }
 
 /* Settings -> site-icon tiles (site-icon.md §5.3). Tiles share the full
- * control width; auto-fit wraps them to fewer columns in a narrow or
+ * control width; auto-fill wraps them to fewer columns in a narrow or
  * compact modal. */
 #settings-overlay { --stg-si-tile-min: 88px; --stg-si-tile-h: 64px; }
 #settings-overlay .settings-control.site-icon-options {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(var(--stg-si-tile-min), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(var(--stg-si-tile-min), 100%), 1fr));
   gap: var(--space-2);
 }
 #settings-overlay .site-icon-tile {

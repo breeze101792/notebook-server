@@ -736,6 +736,18 @@ const html = `<!DOCTYPE html><html><head>
                 <label class="site-icon-tile"><input type="radio" name="siteIcon" value="star" aria-label="Star"><img class="site-icon-art" src="/static/icons/site/star.svg" alt="" aria-hidden="true"><span class="site-icon-name">Star</span><span class="site-icon-check" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.5 3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></label>
                 <label class="site-icon-tile"><input type="radio" name="siteIcon" value="flame" aria-label="Flame"><img class="site-icon-art" src="/static/icons/site/flame.svg" alt="" aria-hidden="true"><span class="site-icon-name">Flame</span><span class="site-icon-check" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.5 3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></label>
                 <label class="site-icon-tile"><input type="radio" name="siteIcon" value="rocket" aria-label="Rocket"><img class="site-icon-art" src="/static/icons/site/rocket.svg" alt="" aria-hidden="true"><span class="site-icon-name">Rocket</span><span class="site-icon-check" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.5 3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></label>
+                <label class="site-icon-tile"><input type="radio" name="siteIcon" value="flask" aria-label="Flask"><img class="site-icon-art" src="/static/icons/site/flask.svg" alt="" aria-hidden="true"><span class="site-icon-name">Flask</span><span class="site-icon-check" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.5 3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></label>
+                <label class="site-icon-tile"><input type="radio" name="siteIcon" value="test-tubes" aria-label="Test Tubes"><img class="site-icon-art" src="/static/icons/site/test-tubes.svg" alt="" aria-hidden="true"><span class="site-icon-name">Test Tubes</span><span class="site-icon-check" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.5 3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></label>
+                <label class="site-icon-tile"><input type="radio" name="siteIcon" value="microscope" aria-label="Microscope"><img class="site-icon-art" src="/static/icons/site/microscope.svg" alt="" aria-hidden="true"><span class="site-icon-name">Microscope</span><span class="site-icon-check" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.5 3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></label>
+                <label class="site-icon-tile"><input type="radio" name="siteIcon" value="atom" aria-label="Atom"><img class="site-icon-art" src="/static/icons/site/atom.svg" alt="" aria-hidden="true"><span class="site-icon-name">Atom</span><span class="site-icon-check" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.5 3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></label>
+                <label class="site-icon-tile"><input type="radio" name="siteIcon" value="dna" aria-label="DNA"><img class="site-icon-art" src="/static/icons/site/dna.svg" alt="" aria-hidden="true"><span class="site-icon-name">DNA</span><span class="site-icon-check" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.5 3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></label>
+                <label class="site-icon-tile"><input type="radio" name="siteIcon" value="petri-dish" aria-label="Petri Dish"><img class="site-icon-art" src="/static/icons/site/petri-dish.svg" alt="" aria-hidden="true"><span class="site-icon-name">Petri Dish</span><span class="site-icon-check" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.5 3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></label>
+                <label class="site-icon-tile"><input type="radio" name="siteIcon" value="chip" aria-label="Chip"><img class="site-icon-art" src="/static/icons/site/chip.svg" alt="" aria-hidden="true"><span class="site-icon-name">Chip</span><span class="site-icon-check" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.5 3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></label>
+                <label class="site-icon-tile"><input type="radio" name="siteIcon" value="terminal" aria-label="Terminal"><img class="site-icon-art" src="/static/icons/site/terminal.svg" alt="" aria-hidden="true"><span class="site-icon-name">Terminal</span><span class="site-icon-check" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.5 3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></label>
+                <label class="site-icon-tile"><input type="radio" name="siteIcon" value="telescope" aria-label="Telescope"><img class="site-icon-art" src="/static/icons/site/telescope.svg" alt="" aria-hidden="true"><span class="site-icon-name">Telescope</span><span class="site-icon-check" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.5 3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></label>
+                <label class="site-icon-tile"><input type="radio" name="siteIcon" value="mountains" aria-label="Mountains"><img class="site-icon-art" src="/static/icons/site/mountains.svg" alt="" aria-hidden="true"><span class="site-icon-name">Mountains</span><span class="site-icon-check" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.5 3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></label>
+                <label class="site-icon-tile"><input type="radio" name="siteIcon" value="sigma" aria-label="Sigma"><img class="site-icon-art" src="/static/icons/site/sigma.svg" alt="" aria-hidden="true"><span class="site-icon-name">Sigma</span><span class="site-icon-check" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.5 3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></label>
+                <label class="site-icon-tile"><input type="radio" name="siteIcon" value="music" aria-label="Music"><img class="site-icon-art" src="/static/icons/site/music.svg" alt="" aria-hidden="true"><span class="site-icon-name">Music</span><span class="site-icon-check" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.5 3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></label>
               </div>
             </div>
             <h3>File watching</h3>
@@ -35673,11 +35685,36 @@ function typeKey(target, text, key) {
   siteTitleInput.dispatchEvent(new window.Event("input", { bubbles: true }));
   await tick(20);
 
-  // Site icon picker: 14 radios, default checked, live apply and cfg.
+  // Site icon picker: 26 flat radios inside the one radiogroup, default
+  // checked, live apply and cfg (site-icon.md AC1, AC9, AC16).
   const siteIconRadiosAll = Array.from(
     window.document.querySelectorAll('input[name="siteIcon"]'));
-  check("site icon: 14 options in the picker", siteIconRadiosAll.length === 14,
+  check("site icon: 26 options in the picker", siteIconRadiosAll.length === 26,
     "count=" + siteIconRadiosAll.length);
+  const siteIconRow = $("settings-site-icon-row");
+  const siteIconGroup = siteIconRow.querySelector(
+    ".site-icon-options[role=radiogroup]");
+  check("site icon: 26 radios sit directly in the radiogroup, no fieldset",
+    !!siteIconGroup &&
+    siteIconGroup.querySelectorAll('input[name="siteIcon"]').length === 26 &&
+    siteIconRadiosAll.every((r) => r.closest(".site-icon-options") === siteIconGroup) &&
+    siteIconRow.querySelectorAll("fieldset, legend").length === 0,
+    "group=" + !!siteIconGroup +
+    " fieldsets=" + siteIconRow.querySelectorAll("fieldset, legend").length);
+  const missingIconLabels = siteIconRadiosAll.filter((r) =>
+    !r.getAttribute("value") || !(r.getAttribute("aria-label") || "").trim());
+  check("site icon: every radio has value and aria-label",
+    missingIconLabels.length === 0,
+    "missing=" + missingIconLabels.length);
+  const appIconIdsBlock = /const SITE_ICON_IDS = \[([\s\S]*?)\];/
+    .exec(read("static/js/app.js"));
+  const appIconIds = appIconIdsBlock
+    ? (appIconIdsBlock[1].match(/"([^"]+)"/g) || []).map((s) => s.slice(1, -1))
+    : [];
+  const domIconIds = siteIconRadiosAll.map((r) => r.value);
+  check("site icon: DOM order equals app.js SITE_ICON_IDS",
+    appIconIds.length === 26 && domIconIds.join(",") === appIconIds.join(","),
+    "dom=" + domIconIds.join(",") + " app=" + appIconIds.join(","));
   const defaultIconRadio = window.document.querySelector(
     'input[name="siteIcon"][value="notebook"]');
   check("site icon: notebook is checked by default",

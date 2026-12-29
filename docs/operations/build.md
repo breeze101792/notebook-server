@@ -45,7 +45,7 @@ triggers a reinstall; touching it without changing its contents does not.
 ## Vendoring model
 
 The runtime frontend loads everything as plain `<script defer>` tags from
-`static/`. There is no bundler for the app code (the 45 `static/js/` modules)
+`static/`. There is no bundler for the app code (the 57 `static/js/` modules)
 and no CDN: every third-party library is committed under `static/vendor/`.
 
 Most vendor files are direct, byte-for-byte copies of an upstream distribution
@@ -159,19 +159,20 @@ its own `<style>` element at runtime — so there is no `visimer.css`.
 registering `/static/sw.js` would limit the worker to `/static/` and break
 offline shell loading.
 
-**`CACHE` version.** `const CACHE = "notebook-v49"`. Bumping this string makes
+**`CACHE` version.** `const CACHE = "notebook-v53"` (the site-icon grouping change bumps it from
+`v52`). Bumping this string makes
 every installed worker re-run `install` (re-precache the current assets) and
 `activate` (delete every cache whose name is not the current `CACHE`). Bump it
 whenever a precached asset changes or a file is added to `PRECACHE`. Without a
 bump, an installed browser keeps serving assets from its old cache.
 
-**`PRECACHE`.** A hand-written list of **80 entries**: the app shell (`/`),
-`manifest.json`, `favicon.svg`, the thirteen site-icon SVGs under
+**`PRECACHE`.** A hand-written list of **95 entries**: the app shell (`/`),
+`manifest.json`, `favicon.svg`, the twenty-five site-icon SVGs under
 `icons/site/`, the three precached v4 icons
 (`apple-touch-icon-v4.png`, `icon-192-v4.png`, `icon-512-v4.png` — the 1024 is
 manifest-only), the two stylesheets, the five vendor libs needed to boot
 (`marked`, `highlight`, `purify`, `turndown`, `turndown-plugin-gfm`), and all
-45 `static/js/` modules. The heavy on-demand renderer bundles (Mermaid,
+57 `static/js/` modules. The heavy on-demand renderer bundles (Mermaid,
 Graphviz/Viz, CodeMirror, WaveDrom, Visimer, KaTeX — roughly 6.8 MB) are
 deliberately excluded; precaching them at install would slow the first load.
 They are fetched on first use and cached on the way through like any other

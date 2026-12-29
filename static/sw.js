@@ -104,7 +104,8 @@
 /* Bumped v51 -> v52: list categories join the precedence load before
  * viewer.js, so installed workers must refresh list-categories.js, viewer.js,
  * hybrid.js, export.js, list-editor.js, index.html and style.css. */
-const CACHE = "notebook-v52";
+/* Bumped v52 -> v53: the site icon picker is grouped and adds twelve site-icon SVGs, so installed workers must refresh index.html, settings.js, app.js, style.css and the icon files. */
+const CACHE = "notebook-v53";
 // Only the assets needed to boot are precached. The heavy on-demand
 // renderer bundles (mermaid, graphviz, CodeMirror, KaTeX, WaveDrom) are
 // deliberately NOT listed: precaching 6.8MB at install would make the
@@ -128,6 +129,18 @@ const PRECACHE = [
   "/static/icons/site/star.svg",
   "/static/icons/site/flame.svg",
   "/static/icons/site/rocket.svg",
+  "/static/icons/site/flask.svg",
+  "/static/icons/site/test-tubes.svg",
+  "/static/icons/site/microscope.svg",
+  "/static/icons/site/atom.svg",
+  "/static/icons/site/dna.svg",
+  "/static/icons/site/petri-dish.svg",
+  "/static/icons/site/chip.svg",
+  "/static/icons/site/terminal.svg",
+  "/static/icons/site/telescope.svg",
+  "/static/icons/site/mountains.svg",
+  "/static/icons/site/sigma.svg",
+  "/static/icons/site/music.svg",
   "/static/icons/icon-192-v4.png",
   "/static/icons/icon-512-v4.png",
   "/static/icons/apple-touch-icon-v4.png",

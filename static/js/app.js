@@ -27,7 +27,8 @@
   // app.py; the default reads the brand mark from static/favicon.svg.
   const SITE_ICON_IDS = ["notebook", "open-book", "books", "library", "journal",
     "notebook-pen", "tome", "compass", "moon", "sun", "leaf", "star", "flame",
-    "rocket"];
+    "rocket", "flask", "test-tubes", "microscope", "atom", "dna", "petri-dish",
+    "chip", "terminal", "telescope", "mountains", "sigma", "music"];
   const SITE_ICON_URLS = {
     notebook: "/static/favicon.svg",
     "open-book": "/static/icons/site/open-book.svg",
@@ -43,6 +44,18 @@
     star: "/static/icons/site/star.svg",
     flame: "/static/icons/site/flame.svg",
     rocket: "/static/icons/site/rocket.svg",
+    flask: "/static/icons/site/flask.svg",
+    "test-tubes": "/static/icons/site/test-tubes.svg",
+    microscope: "/static/icons/site/microscope.svg",
+    atom: "/static/icons/site/atom.svg",
+    dna: "/static/icons/site/dna.svg",
+    "petri-dish": "/static/icons/site/petri-dish.svg",
+    chip: "/static/icons/site/chip.svg",
+    terminal: "/static/icons/site/terminal.svg",
+    telescope: "/static/icons/site/telescope.svg",
+    mountains: "/static/icons/site/mountains.svg",
+    sigma: "/static/icons/site/sigma.svg",
+    music: "/static/icons/site/music.svg",
   };
   // Persisted graph renderer mode. "3d" is the default.
   const GRAPH_MODE_2D = "2d";

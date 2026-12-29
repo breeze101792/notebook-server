@@ -470,7 +470,7 @@ The General `Default edit mode` row and the removal of the old `VIM mode` switch
 |---|---|---|---|
 | 1 | `h3` | `Site` | — |
 | 2 | Row: label `Site title` + text input | placeholder `Notebook` | `maxlength="60"`, `spellcheck="false"`; live, debounced → `siteTitle` |
-| 2a | Column row: label `Site icon` + 14 icon radio tiles | `Notebook`, `Open Book`, `Books`, `Library`, `Journal`, `Notebook & Pen`, `Tome`, `Compass`, `Moon`, `Sun`, `Leaf`, `Star`, `Flame`, `Rocket` | live on radio change → `siteIcon`; owned by [`site-icon.md`](site-icon.md) §5 |
+| 2a | Column row: label `Site icon` + 26 icon radio tiles in one flat grid, in order: `Notebook`, `Open Book`, `Books`, `Library`, `Journal`, `Notebook & Pen`, `Tome`, `Compass`, `Moon`, `Sun`, `Leaf`, `Star`, `Flame`, `Rocket`, `Flask`, `Test Tubes`, `Microscope`, `Atom`, `DNA`, `Petri Dish`, `Chip`, `Terminal`, `Telescope`, `Mountains`, `Sigma`, `Music` | one `role="radiogroup"` named `Site icon`; no group headings/fieldsets; live on radio change → `siteIcon`; owned by [`site-icon.md`](site-icon.md) §5 |
 | 3 | `h3` | `File watching` | — |
 | 4 | Help paragraph | "Get notified when files in your notebook are changed by another program (vim, a sync tool, a different browser tab, etc.). Detection runs by default using a 5-second poll. Click *Enable* below to upgrade to the native folder observer, which is push-based and uses no network -- the browser will ask for permission to read your notebook folder." | `em` on "Enable" |
 | 5 | Row: label `Status` + value | `Watching <folder>` / `Polling (5s)` / `Watching off` | 8 px dot before the word; dot and text both `--ok` when on, `--warn` when off; `Unavailable` when `NB.watcher` is absent and the button is disabled |

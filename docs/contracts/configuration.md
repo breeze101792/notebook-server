@@ -170,7 +170,7 @@ into the page shell for first paint.
 | `wallpaperScroll` | `scroll`, `fixed` | Pattern scrolls with content, or stays fixed in the viewport (`app.py`) |
 | `hideTopbar` | boolean | Hides the top bar; body gets `.topbar-hidden` (`app.js`) |
 | `siteTitle` | string | Browser tab title and top-bar brand; defaults to `"Notebook"` (`app.js`) |
-| `siteIcon` | `notebook`, `open-book`, `books`, `library`, `journal`, `notebook-pen`, `tome`, `compass`, `moon`, `sun`, `leaf`, `star`, `flame`, `rocket` | Browser-tab favicon and top-bar brand mark; defaults to `"notebook"` (`static/favicon.svg`); unknown values fall back to `notebook`. The manifest and apple-touch icons stay v4 (`app.py`, `app.js`; [`ui/site-icon.md`](../ui/site-icon.md)) |
+| `siteIcon` | `notebook`, `open-book`, `books`, `library`, `journal`, `notebook-pen`, `tome`, `compass`, `moon`, `sun`, `leaf`, `star`, `flame`, `rocket`, `flask`, `test-tubes`, `microscope`, `atom`, `dna`, `petri-dish`, `chip`, `terminal`, `telescope`, `mountains`, `sigma`, `music` | Browser-tab favicon and top-bar brand mark; defaults to `"notebook"` (`static/favicon.svg`); unknown values fall back to `notebook`. The Settings picker shows these 26 options in one flat grid. The manifest and apple-touch icons stay v4 (`app.py`, `app.js`; [`ui/site-icon.md`](../ui/site-icon.md)) |
 | `graphParticles` | boolean | Ambient particle drift in the graph view (`app.js`) |
 | `settingsModalWidth` | `compact`, `medium`, `wide` | Sets `--settings-modal-width` (`app.js`) |
 | `settingsModalHeight` | `compact`, `medium`, `wide` | Sets the settings modal height (`app.js`) |

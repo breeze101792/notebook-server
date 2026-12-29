@@ -23,6 +23,11 @@
  * modal and pushed the header off-screen. The invariant catches any
  * control that reintroduces it.
  *
+ * The auth-off phase also drives the flat site-icon picker (site-icon.md
+ * AC7/AC9/AC17): arrow keys move to the next radio in DOM order
+ * (rocket -> flask), picking Flask applies it to the brand and favicon,
+ * siteIcon persists to config.json, and a reload paints Flask again.
+ *
  * Each server uses a fresh temp notebook/config; nothing is mocked and the
  * live server on :5000 is never touched.
  *
@@ -678,6 +683,143 @@ async function scanAllTabs(page, pageErrors, opts) {
     pageErrors.length === 0, pageErrors.join(" | "));
 }
 
+// The flat site-icon picker (site-icon.md AC7, AC9, AC17): arrow keys move
+// to the next radio in DOM order, picking a tile applies to brand + tab,
+// persists to config, and survives a reload.
+async function verifySiteIconPicker(page, pageErrors) {
+  console.log("\n== " + phase + ": flat site-icon picker ==");
+  const errorsBefore = pageErrors.length;
+  const open = await page.evaluate(() =>
+    !document.getElementById("settings-overlay").hidden);
+  if (!open) {
+    await page.click("#activity-settings-btn");
+    await waitFor(async () => page.evaluate(() =>
+      !document.getElementById("settings-overlay").hidden), 5000);
+  }
+  await page.click('.settings-nav-item[data-tab="general"]');
+  await waitFor(() => page.evaluate(() => {
+    const sec = document.querySelector('.settings-section[data-section="general"]');
+    return !!sec && !sec.hidden;
+  }), 5000);
+  await settleSection(page, "general");
+
+  const picker = await page.evaluate(() => {
+    const row = document.getElementById("settings-site-icon-row");
+    const group = row.querySelector(".site-icon-options[role=radiogroup]");
+    const radios = Array.from(row.querySelectorAll('input[name="siteIcon"]'));
+    return {
+      groupPresent: !!group,
+      count: radios.length,
+      nested: group
+        ? radios.every((r) => r.closest(".site-icon-options") === group)
+        : false,
+      chrome: row.querySelectorAll("fieldset, legend").length,
+      missingLabels: radios.filter((r) =>
+        !r.getAttribute("value") ||
+        !(r.getAttribute("aria-label") || "").trim()).length,
+    };
+  });
+  check(phase + ": site icon picker is 26 flat radios in one radiogroup",
+    picker.groupPresent && picker.count === 26 && picker.nested &&
+    picker.chrome === 0 && picker.missingLabels === 0,
+    JSON.stringify(picker));
+
+  // Focus Rocket and arrow right: native radio grouping by name moves to
+  // the next radio in DOM order (flask).
+  await page.evaluate(() => {
+    const rocket = document.querySelector('input[name="siteIcon"][value="rocket"]');
+    if (rocket) rocket.focus();
+  });
+  await page.keyboard.press("ArrowRight");
+  const arrowed = await page.evaluate(() => {
+    const active = document.activeElement;
+    const checked = document.querySelector('input[name="siteIcon"]:checked');
+    return {
+      active: active && active.value ? active.value : "",
+      checked: checked ? checked.value : "",
+    };
+  });
+  check(phase + ": ArrowRight moves to the next DOM radio (rocket -> flask)",
+    arrowed.active === "flask" && arrowed.checked === "flask",
+    JSON.stringify(arrowed));
+
+  // ArrowRight selected Flask without a click. Go back to Notebook by click,
+  // then click Flask so the click-to-select path itself is exercised.
+  const clickTile = (value) => page.locator(
+    "#settings-site-icon-row label.site-icon-tile").filter({
+      has: page.locator(`input[value="${value}"]`),
+    }).click({ timeout: 5000 });
+  await clickTile("notebook");
+  await sleep(120);
+  const reset = await page.evaluate(() => {
+    const checked = document.querySelector('input[name="siteIcon"]:checked');
+    return {
+      cfg: window.NB.app.getCfg().siteIcon,
+      checked: checked ? checked.value : "",
+    };
+  });
+  check(phase + ": clicking Notebook selects it after the arrow move",
+    reset.cfg === "notebook" && reset.checked === "notebook",
+    JSON.stringify(reset));
+  await clickTile("flask");
+  await sleep(120);
+  const applied = await page.evaluate(() => {
+    const brandIcon = document.querySelector("#brand .brand-icon");
+    const favicon = document.getElementById("site-favicon");
+    return {
+      brand: brandIcon ? brandIcon.getAttribute("src") : null,
+      favicon: favicon ? favicon.getAttribute("href") : null,
+      png: !!document.getElementById("site-favicon-png"),
+      cfg: window.NB.app.getCfg().siteIcon,
+      checked: (document.querySelector('input[name="siteIcon"]:checked') || {}).value || "",
+    };
+  });
+  check(phase + ": picking Flask applies to brand + favicon",
+    applied.brand === "/static/icons/site/flask.svg" &&
+    applied.favicon === "/static/icons/site/flask.svg" &&
+    applied.png === true && applied.cfg === "flask" &&
+    applied.checked === "flask",
+    JSON.stringify(applied));
+
+  // The 250 ms debounced whole-blob write persists siteIcon.
+  const configPath = path.join(CONFIG, "config.json");
+  const persisted = await waitFor(() => {
+    try {
+      const c = JSON.parse(fs.readFileSync(configPath, "utf8"));
+      return c.siteIcon === "flask";
+    } catch (_) { return false; }
+  }, 5000, 80);
+  check(phase + ": siteIcon=flask persisted to config.json", persisted,
+    persisted ? "" : fs.readFileSync(configPath, "utf8"));
+
+  // Reload: the server paints Flask first and boot keeps it.
+  await page.reload({ waitUntil: "domcontentloaded" });
+  const booted = await waitFor(() => page.evaluate(() =>
+    window.NB && NB.app && NB.tabs &&
+    document.querySelectorAll("#file-tree .tree-row").length > 0), 20000, 120);
+  const reloaded = await page.evaluate(() => {
+    const brandIcon = document.querySelector("#brand .brand-icon");
+    const favicon = document.getElementById("site-favicon");
+    return {
+      dataSiteIcon: document.documentElement.dataset.siteIcon || "",
+      brand: brandIcon ? brandIcon.getAttribute("src") : null,
+      favicon: favicon ? favicon.getAttribute("href") : null,
+      cfg: window.NB.app.getCfg().siteIcon,
+      png: !!document.getElementById("site-favicon-png"),
+    };
+  });
+  check(phase + ": reload keeps Flask in first paint and boot config",
+    booted && reloaded.dataSiteIcon === "flask" &&
+    reloaded.brand === "/static/icons/site/flask.svg" &&
+    reloaded.favicon === "/static/icons/site/flask.svg" &&
+    reloaded.cfg === "flask" && reloaded.png === true,
+    JSON.stringify({ booted, reloaded }));
+
+  check(phase + ": no pageerror during the site icon flow",
+    pageErrors.length === errorsBefore,
+    pageErrors.slice(errorsBefore).join(" | "));
+}
+
 function startServer(port, dataDir, configDir) {
   const child = spawn(PY, ["app.py", "--host", "127.0.0.1", "--port", String(port)], {
     cwd: PROJ,
@@ -776,6 +918,7 @@ async function main() {
     await page.waitForSelector("#viewer-content h1", { timeout: 15000 });
     await page.bringToFront();
     await scanAllTabs(page, pageErrors, { admin: false, state });
+    await verifySiteIconPicker(page, pageErrors);
     await ctx.close();
 
     // ---------------------------------------------------------------

@@ -1437,7 +1437,9 @@ _MIN_EXPLORER_TOP_HEIGHT = 56
 _MAX_EXPLORER_TOP_HEIGHT = 2000
 _SITE_ICONS = ("notebook", "open-book", "books", "library", "journal",
                "notebook-pen", "tome", "compass", "moon", "sun", "leaf",
-               "star", "flame", "rocket")
+               "star", "flame", "rocket", "flask", "test-tubes", "microscope",
+               "atom", "dna", "petri-dish", "chip", "terminal", "telescope",
+               "mountains", "sigma", "music")
 _SITE_ICON_URLS = {
     "notebook": "/static/favicon.svg",
     **{icon: "/static/icons/site/%s.svg" % icon
