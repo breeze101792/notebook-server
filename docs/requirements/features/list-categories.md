@@ -148,6 +148,7 @@ section-scoped export.
 | Backspace at start of a category title | Demotes to a normal list item in place; does not lift the item out of the list; one undo restores. |
 | Merge from the row before/after a category | Refused (no content moves into the category). |
 | Edit-bar Task/paragraph on a category | Refused; the category stays a bullet-list item without a checkbox. |
+| Enter on a category row | Never splits the title. In a list that contains task items (checkboxes), it inserts a new empty task item (with checkbox) below the category; in a plain bullet list it inserts a plain item below. The category stays intact. |
 | Typing after the title span | Deferred reconcile demotes the category to a normal item with the typed text. |
 | List editor F2 on category | Title only; empty/invalid demotes to a normal item with that text; one history step. |
 | List editor category picker | Requires one target row (not locked; at most one selection root; wrapper `ul`); disabled with reason otherwise. |
@@ -173,7 +174,7 @@ Verifiers: `dom` = `tests/dom/test_dom.js`; `syntax` =
 | **AC5** | Typing or pasting `**-- Title --**` as an item's whole content in hybrid (ignoring/removing the ZWS placeholder) creates the category DOM with caret at the title end, and saves `**-- Title --**` unescaped; copied category rows paste back as categories. | hybrid, dom |
 | **AC6** | Editing a category title in hybrid updates the row; extra own content, empty or invalid title demotes to a normal item and restores the caret; final trim on save keeps I10 equal; undo restores. | hybrid |
 | **AC7** | View, live preview, hybrid, saved-render comparison and export produce the same category DOM with fixed attribute order; I10 passes after typing, promotion, demotion and list-editor changes. | dom, hybrid |
-| **AC8** | Category rows are merge barriers, refuse Task/paragraph conversion and are demoted (not lifted) by Backspace at the title start; Enter/split/indent/move/paste/delete never corrupt a category. | hybrid |
+| **AC8** | Category rows are merge barriers, refuse Task/paragraph conversion and are demoted (not lifted) by Backspace at the title start; Enter inserts a new task item below when the list contains task items (plain item in a plain list) without splitting the title; indent/move/paste/delete never corrupt a category. | hybrid |
 | **AC9** | Exported HTML/PDF carry self-contained neutral category styling, including section-scoped export. | export |
 | **AC10** | List editor shows category rows as headers (no checkbox/ordinal, neutral mark, title weight 600 at the standard text edge), treats them as non-tasks for counts/mark-done/done-to-bottom, and F2 edits the title via the category branch (demoting on empty/invalid). | list, dom |
 | **AC11** | The Category picker converts the single target row to a category (valid title), renames an existing category, refuses invalid/empty titles with the documented copy, and Remove category converts it to a normal item with the same text; disabled with the documented reasons for locked focus, multi-root selection or an `ol` row. | list, dom |

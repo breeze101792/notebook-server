@@ -178,7 +178,7 @@ category.
 | Backspace at the start of a category title / marker strip (`blockMarkerStripTarget`, `stripBlockMarker`, `stripListItemToParagraph`) | Never lift a category out of the list (that would move the span into a `<p>`). Instead demote it to a normal list item in place (one undo step); a second Backspace follows normal item behavior. `stripListItemToParagraph` also refuses a category row by other paths. |
 | Edit-bar list-type (`setListItemType`, `listItemToParagraph`) | On a category row, Task and paragraph/list-removal conversions are refused (no-op); Bullet/Number keep the category. Category rows never gain a checkbox. |
 | Typing/paste adding content after the title span | Deferred reconcile demotes. |
-| Enter / split (`insertEmptyListItemAbove`, native split) | New sibling items are ordinary items, no attributes; the category stays above them. |
+| Enter / split (`insertEmptyListItemAbove`, native split) | Enter on a category row never splits the title: it inserts a new empty sibling **below** the category. If any sibling item in the containing `ul` is a task (has a checkbox), the new item is a task item (`insertEmptyTaskItem`); otherwise it is a plain bullet item. The category stays intact above it. |
 | Indent/outdent/move/paste/delete | Categories are normal rows for structure; nothing to recompute (no tint). Deleting a category row deletes its nested children as any row delete does; its following sibling items are **not** deleted (they join the preceding section or become uncategorised). |
 | Empty-item placeholder | A category row is never empty (invalid/empty demotes). New empty items keep the existing ZWS placeholder, which the whole-content check ignores and removes on promotion. |
 

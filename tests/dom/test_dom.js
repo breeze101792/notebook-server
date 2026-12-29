@@ -61506,6 +61506,62 @@ function typeKey(target, text, key) {
       delete FILES[LC_PATH];
     }
 
+    // Enter on a category row inserts a sibling below, never splits it.
+    {
+      const vc = await lcEnter("- [ ] **-- Bug --**\n- [ ] item\n");
+      const ul = vc.querySelector("ul");
+      const cat = ul.children[0];
+      const span = cat.querySelector(":scope > span");
+      const r = window.document.createRange();
+      r.setStart(span.firstChild, span.firstChild.nodeValue.length);
+      r.collapse(true);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(r);
+      vc.dispatchEvent(new window.KeyboardEvent("keydown",
+        { key: "Enter", bubbles: true, cancelable: true }));
+      await tick(20);
+      const next = ul.children[1];
+      const nextCb = next && next.querySelector(':scope > input[type="checkbox"]');
+      check("list categories §3.1: Enter on a category row in a task list adds a task item below",
+        ul.children.length === 3 &&
+        cat.hasAttribute("data-nb-category") &&
+        span.textContent === "Bug" &&
+        next !== null && next !== cat &&
+        nextCb !== null && next.classList.contains("task-list-item") &&
+        next.textContent.replace(/\u200B/g, "").trim() === "" &&
+        ul.children[2].textContent.includes("item"),
+        "ul=" + ul.outerHTML);
+      await lcLeave();
+    }
+    {
+      const vc = await lcEnter("- **-- Bug --**\n- item\n");
+      const ul = vc.querySelector("ul");
+      const cat = ul.children[0];
+      const span = cat.querySelector(":scope > span");
+      const r = window.document.createRange();
+      r.setStart(span.firstChild, span.firstChild.nodeValue.length);
+      r.collapse(true);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(r);
+      vc.dispatchEvent(new window.KeyboardEvent("keydown",
+        { key: "Enter", bubbles: true, cancelable: true }));
+      await tick(20);
+      const next = ul.children[1];
+      check("list categories §3.1: Enter on a category row in a plain list adds a plain item below",
+        ul.children.length === 3 &&
+        cat.hasAttribute("data-nb-category") &&
+        span.textContent === "Bug" &&
+        next !== null && next.tagName === "LI" &&
+        !next.hasAttribute("data-nb-category") &&
+        !next.querySelector('input[type="checkbox"]') &&
+        next.textContent.replace(/\u200B/g, "").trim() === "" &&
+        ul.children[2].textContent.includes("item"),
+        "ul=" + ul.outerHTML);
+      await lcLeave();
+    }
+
     // Export standalone CSS carries the neutral category rules.
     {
       const exportSrc = read("static/js/export.js");

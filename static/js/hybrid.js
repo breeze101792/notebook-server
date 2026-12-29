@@ -3854,6 +3854,18 @@
     return blank;
   }
 
+  /* Insert a blank plain item BELOW `li` with the caret at its content
+   * start (list-categories.md §3.1). */
+  function insertEmptyListItemBelow(li) {
+    if (!li || !li.parentElement) return null;
+    const blank = document.createElement("li");
+    li.after(blank);
+    ensureListMarker(blank);
+    setSelectionToRange(listItemCaretRange(blank, false));
+    viewerContentEl.focus({ preventScroll: true });
+    return blank;
+  }
+
   /* Insert a blank TASK item beside `li`. At the content start the blank
    * opens ABOVE and the caret stays at the start of the original item's
    * text (after its checkbox); below, the caret lands in the new item. */
@@ -8316,6 +8328,23 @@
           repairNativeTaskSplit(li, li.nextElementSibling);
           return;
         }
+      }
+    }
+    // Enter on a category row never splits its title: insert a new empty
+    // sibling BELOW it, a task item when any sibling in the list is a task
+    // (list-categories.md §3.1).
+    if (e.key === "Enter" && !e.shiftKey && !e.altKey && !e.ctrlKey &&
+        !e.metaKey && !e.isComposing) {
+      const li = blockEl.closest("li");
+      if (isCategoryRow(li)) {
+        const list = li.parentElement;
+        const hasTask = !!(list && Array.from(list.children).some(
+          (sib) => sib !== li && taskCheckboxOf(sib)));
+        e.preventDefault();
+        if (hasTask) insertEmptyTaskItem(li, false);
+        else insertEmptyListItemBelow(li);
+        onContentChange();
+        return;
       }
     }
     // Enter at the START of a non-empty plain list item opens an EMPTY
