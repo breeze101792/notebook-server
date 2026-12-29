@@ -152,6 +152,11 @@ const BODY = [
   "- [ ] todo SYN-TASK-UNCHECKED",
   "- [x] done SYN-TASK-CHECKED",
   "",
+  "List category follows SYN-CATEGORY-LEAD.",
+  "",
+  "- **-- Bug SYN-CATEGORY --**",
+  "- section item SYN-CATEGORY-ITEM",
+  "",
   "Two-paragraph item follows SYN-LI-2P-LEAD.",
   "",
   "- one SYN-LI-2P1",
@@ -1258,6 +1263,67 @@ async function main() {
       }
       check(syn.id + ": element rendered", true, null, syn.id);
       compareSpec(syn, entry);
+    }
+
+    /* ---- list categories (docs/ui/list-categories.md §1) ------------- */
+    console.log("\n== list categories ==");
+    {
+      const cat = await page.evaluate(() => {
+        const li = Array.from(document.querySelectorAll("#viewer-content li"))
+          .find((el) => el.hasAttribute("data-nb-category") &&
+            /SYN-CATEGORY/.test(el.textContent));
+        if (!li) return null;
+        const span = li.querySelector(":scope > span.nb-list-category-title");
+        const item = Array.from(li.parentElement.children)
+          .find((el) => el !== li && /SYN-CATEGORY-ITEM/.test(el.textContent));
+        const cs = getComputedStyle(li);
+        const ss = span ? getComputedStyle(span) : null;
+        return {
+          hasAttr: li.hasAttribute("data-nb-category"),
+          marker: span && span.getAttribute("data-nb-list-category"),
+          text: span && span.textContent,
+          hasBox: !!li.querySelector("input"),
+          titleWeight: ss && ss.fontWeight,
+          titleColor: ss && ss.color,
+          titleDisplay: ss && ss.display,
+          titleBorderLeft: ss && ss.borderLeftWidth + " " + ss.borderLeftColor,
+          titleBg: ss && ss.backgroundColor,
+          titleShadow: ss && ss.boxShadow,
+          rowListStyle: cs.listStyleType,
+          rowMargin: cs.marginTop + " " + cs.marginBottom,
+          itemAttr: !!item && item.getAttributeNames().length,
+          itemColor: item && getComputedStyle(item).color,
+          forced: Array.from(document.styleSheets).some((sheet) => {
+            try {
+              return Array.from(sheet.cssRules).some((r) =>
+                r.conditionText && /forced-colors/.test(r.conditionText) &&
+                /nb-list-category-title/.test(r.cssText));
+            } catch (_) { return false; }
+          }),
+        };
+      });
+      check("list categories: the fixture renders a category row", !!cat,
+        cat ? JSON.stringify(cat) : "not found", "list categories");
+      if (cat) {
+        check("list categories: DOM shape has the marker, title span and no checkbox",
+          cat.hasAttr && cat.marker === "1" && cat.text === "Bug SYN-CATEGORY" &&
+          !cat.hasBox, JSON.stringify(cat), "list categories");
+        check("list categories: neutral band tokens and weight 650",
+          cat.titleWeight === "650" && cat.titleDisplay === "flex" &&
+          cat.titleColor === "rgb(230, 230, 234)" &&
+          cat.titleBorderLeft === "3px rgb(123, 129, 148)" &&
+          cat.titleBg === CODE_BG &&
+          /inset/.test(cat.titleShadow) && cat.titleShadow.indexOf(BORDER) !== -1,
+          JSON.stringify(cat), "list categories");
+        check("list categories: row has no bullet and the documented margins",
+          cat.rowListStyle === "none" &&
+          cat.rowMargin === "8px 4px", JSON.stringify(cat), "list categories");
+        check("list categories: section item is untouched and no colour is added",
+          cat.itemAttr === 0 && cat.itemColor === "rgb(230, 230, 234)",
+          JSON.stringify(cat), "list categories");
+        check("list categories: forced-colors block present",
+          cat.forced, JSON.stringify(cat), "list categories");
+      }
     }
 
     /* ---- SNAPSHOT layer --------------------------------------------- */

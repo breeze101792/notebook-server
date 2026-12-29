@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spelling review — reference mockup</title>
+<style>
+/* ==================================================================
+   Foundations. Every value is a literal; mirrors docs/ui/foundations.md.
+   Dark is the root theme; html[data-theme="light"] overrides it.
+   The chrome numbers are docs/ui/edit-window.md: header 65, bar 57,
+   footer 69, box min(1320px, 96vw) x min(85vh, 92vh). The body rules
+   are docs/ui/spelling-review.md §3, §10.
+   ================================================================== */
+:root {
+  --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --text-xs: .72rem; --text-sm: .8rem; --text-ui: .86rem; --text-ui-lg: .93rem;
+  --text-body: 1rem; --text-lg: 1.15rem;
+  --fw-regular: 400; --fw-medium: 500; --fw-semibold: 600; --fw-heading: 650;
+  --lh-tight: 1.2; --lh-snug: 1.35; --lh-normal: 1.5; --tracking-label: .08em;
+
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
+  --space-5: 20px; --space-6: 24px; --space-7: 32px; --space-8: 48px;
+
+  --radius-xs: 4px; --radius-sm: 6px; --radius-md: 8px; --radius-lg: 12px;
+  --radius-pill: 999px; --radius-circle: 50%;
+  --stroke-1: 1px; --stroke-2: 2px; --stroke-3: 3px;
+
+  --control-h-md: 30px; --control-h-touch: 44px;
+
+  --opacity-disabled: .45;
+  --focus-offset: 2px; --focus-offset-inset: -2px;
+
+  /* Dark palette */
+  --bg-elev: #2a2b34;
+  --surface-page: #1a1b1f;
+  --surface-panel: #22232a;
+  --surface-raised: var(--bg-elev);
+  --surface-well: #14151a;
+  --text-primary: #e6e6ea;
+  --text-muted: #9799a4;
+  --text-on-accent: #14151a;
+  --accent: #7c9cff;
+  --accent-soft: rgba(124, 156, 255, .18);
+  --border: #383a45;
+  --border-strong: #7b8194;
+  --danger: #ff6b6b;
+  --warn: #f3b454;
+  --focus-ring: 2px solid #7c9cff;
+  --shadow-modal: 0 20px 60px rgba(0, 0, 0, .5);
+
+  /* Mockup page chrome, not app tokens. */
+  --doc-canvas: #0f1014;
+  --doc-pad: 32px;
+}
+
+html[data-theme="light"] {
+  --bg-elev: #eceef2;
+  --surface-page: #ffffff;
+  --surface-panel: #f6f7f9;
+  --surface-raised: var(--bg-elev);
+  --surface-well: #f0f2f5;
+  --text-primary: #1f2330;
+  --text-muted: #5d6470;
+  --text-on-accent: #ffffff;
+  --accent: #2f5fd0;
+  --accent-soft: rgba(47, 95, 208, .12);
+  --border: #d8dde4;
+  --border-strong: #78828f;
+  --danger: #c0392b;
+  --warn: #8a5a0b;
+  --focus-ring: 2px solid #2f5fd0;
+  --shadow-modal: 0 20px 60px rgba(0, 0, 0, .22);
+  --doc-canvas: #eef1f5;
+}
+
+/* ==================================================================
+   Mockup page
+   ================================================================== */
+* { box-sizing: border-box; }
+html { font-size: 14px; }
+body {
+  margin: 0;
+  background: var(--doc-canvas);
+  color: var(--text-primary);
+  font: var(--text-body)/var(--lh-normal) var(--font-ui);
+}
+.page { max-width: 1400px; margin: 0 auto; padding: var(--doc-pad); }
+.page-head { padding: var(--space-5) 0 var(--space-7); }
+.eyebrow {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-xs);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.page-head h1 { margin: 0 0 var(--space-3); font-size: 28px; line-height: var(--lh-tight); font-weight: var(--fw-heading); }
+.page-head h1 code { font-size: .8em; }
+.page-head .lede { margin: 0; max-width: 86ch; color: var(--text-muted); font-size: var(--text-ui-lg); line-height: 1.65; }
+code, .lede code, .callout code, .doc-meta code {
+  font-family: var(--font-mono); font-size: .9em;
+  background: var(--surface-raised); border: 1px solid var(--border);
+  border-radius: var(--radius-xs); padding: 1px 4px;
+}
+.doc-tools { display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-4); flex-wrap: wrap; }
+.doc-btn {
+  height: var(--control-h-md); padding: 0 var(--space-3);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+  background: var(--surface-raised); color: var(--text-primary);
+  font: var(--fw-medium) var(--text-ui)/1 var(--font-ui); cursor: pointer;
+}
+.doc-btn:hover { background: var(--accent-soft); border-color: var(--accent); }
+.doc-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.doc-meta { font-size: var(--text-sm); color: var(--text-muted); }
+
+.sec { margin: 0 0 var(--space-8); }
+.sec > h2 { margin: 0 0 var(--space-2); font-size: 20px; line-height: var(--lh-tight); font-weight: var(--fw-semibold); }
+.sec > .lede { margin: 0 0 var(--space-4); max-width: 96ch; color: var(--text-muted); font-size: var(--text-ui); line-height: 1.65; }
+
+.board {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-page);
+  overflow: hidden;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .22);
+}
+html[data-theme="light"] .board { box-shadow: 0 8px 24px rgba(0, 0, 0, .06); }
+.board-head {
+  display: flex; align-items: center; gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-panel);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-sm); color: var(--text-muted);
+}
+.board-head .dot { width: 6px; height: 6px; border-radius: var(--radius-circle); background: var(--accent); }
+.board-head .name { color: var(--text-primary); font-weight: var(--fw-medium); }
+.board-head .grow { flex: 1 1 auto; }
+.board-scroll { overflow-x: auto; }
+.board-body { padding: var(--space-6); }
+.callout { margin: var(--space-3) 0 0; max-width: 96ch; font-size: var(--text-sm); line-height: var(--lh-snug); color: var(--text-muted); }
+.callout b { color: var(--text-primary); font-weight: var(--fw-semibold); }
+
+/* ==================================================================
+   The edit window — chrome from edit-window.md, body from
+   spelling-review.md.
+   ================================================================== */
+.win {
+  display: flex; flex-direction: column;
+  background: var(--surface-panel); color: var(--text-primary);
+  border: 1px solid var(--border); border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-modal); overflow: hidden;
+}
+.win--a { width: 960px; height: 380px; }
+.win--b { width: 960px; height: 500px; }
+.win--c { width: 960px; height: 430px; }
+.win--d { width: 960px; height: 250px; }
+.win--e { width: 691px; height: 420px; }
+.win--e .win-foot { flex-wrap: wrap; row-gap: 6px; }
+.win--e .win-foot > [role="status"] { flex: 1 1 100%; margin: 0; text-align: left; white-space: normal; }
+
+.win-head {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 18px; min-height: 65px;
+  border-bottom: 1px solid var(--border); flex: 0 0 auto;
+}
+.win-heading { display: flex; align-items: baseline; gap: 10px; flex: 1 1 auto; min-width: 0; overflow: hidden; }
+.win-title { margin: 0; font-size: var(--text-lg); font-weight: var(--fw-semibold); letter-spacing: .3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.win-hacts { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+.win-icon {
+  width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 6px; background: transparent; color: var(--text-muted);
+  font: inherit; font-size: 1.35rem; line-height: 1; cursor: pointer;
+}
+.win-icon:hover { background: var(--accent-soft); color: var(--text-primary); }
+.win-icon:disabled, .win-icon[disabled] { opacity: var(--opacity-disabled); cursor: not-allowed; }
+.win-icon svg { display: block; }
+
+.win-bar {
+  display: flex; align-items: center; gap: 8px; flex: 0 0 auto;
+  padding: 6px 18px; min-height: 57px;
+  background: var(--surface-raised); border-bottom: 1px solid var(--border);
+}
+.win-history { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+.win-history .win-icon { color: var(--text-primary); }
+.seam { width: 1px; height: 24px; background: var(--border); }
+.win-actions { flex: 1 1 auto; min-width: 0; }
+
+.win-body { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden; padding: 0; }
+
+.win-foot {
+  display: flex; justify-content: flex-end; align-items: center; gap: 8px; flex: 0 0 auto;
+  padding: 12px 18px; min-height: 69px;
+  border-top: 1px solid var(--border); background: var(--surface-panel);
+}
+.win-status {
+  flex: 0 1 auto; min-width: 0; margin-right: auto;
+  font-size: .82rem; line-height: 1.3; color: var(--text-muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.win-hint { font-size: .78rem; color: var(--text-muted); margin-right: 8px; }
+.win-btn {
+  height: 44px; padding: 0 16px; border-radius: 6px;
+  border: 1px solid var(--border-strong); background: var(--surface-raised);
+  color: var(--text-primary); font: var(--text-ui)/1 var(--font-ui); cursor: pointer; white-space: nowrap;
+}
+.win-btn:hover { background: var(--accent-soft); border-color: var(--accent); }
+.win-btn--primary { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); font-weight: var(--fw-semibold); }
+.win-btn--primary:hover { background: var(--accent); border-color: var(--accent); }
+.win-btn[disabled] { opacity: var(--opacity-disabled); cursor: not-allowed; }
+.win-icon:focus-visible, .win-btn:focus-visible, .win-cell-btn:focus-visible,
+.spelling-review-chip:focus-visible, .spelling-review-check:focus-visible {
+  outline: var(--focus-ring); outline-offset: 1px;
+}
+.spelling-review-chip.focus, .spelling-review-check.focus, .win-btn.focus, .win-cell-btn.focus {
+  outline: var(--focus-ring); outline-offset: var(--focus-offset-inset);
+}
+
+/* --- body: notice strip + scrolling table (spelling-review.md §3, §6.1) --- */
+.spelling-review-notice {
+  flex: 0 0 auto; display: flex; gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg-elev); border-bottom: 1px solid var(--border);
+}
+.spelling-review-notice .glyph { flex: 0 0 auto; color: var(--warn); }
+.spelling-review-notice p { margin: 0; }
+.spelling-review-notice p:first-of-type { font-size: var(--text-ui); color: var(--text-primary); }
+.spelling-review-notice p + p { font-size: var(--text-sm); color: var(--text-muted); }
+.spelling-review-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 18px 18px; }
+.spelling-review-empty { margin: 0; padding: 40px 0; text-align: center; font-size: var(--text-sm); color: var(--text-muted); }
+
+.spelling-review-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.spelling-review-table thead th {
+  position: sticky; top: 0; z-index: 1;
+  background: var(--surface-panel); padding: 10px 8px 10px 0;
+  border-bottom: 1px solid var(--border); text-align: left;
+  font-size: var(--text-xs); font-weight: var(--fw-semibold);
+  letter-spacing: var(--tracking-label); color: var(--text-muted);
+}
+.spelling-review-table th.col-check, .spelling-review-table td.col-check { width: 34px; }
+.spelling-review-table td.col-check { cursor: pointer; }
+.spelling-review-table th.col-word { width: 22%; min-width: 110px; }
+.spelling-review-table th.col-actions { width: 196px; }
+@media (max-width: 560px) { .spelling-review-table th.col-actions { width: 112px; } }
+.spelling-review-row td { padding: 10px 8px 10px 0; vertical-align: top; border-bottom: 1px solid var(--border); }
+.spelling-review-row:last-child td { border-bottom: 0; }
+.spelling-review-word { display: block; font-size: var(--text-body); font-weight: var(--fw-semibold); line-height: var(--lh-snug); overflow-wrap: anywhere; }
+.spelling-review-count { display: block; margin-top: 2px; font-size: var(--text-sm); color: var(--text-muted); }
+.spelling-review-check { width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--accent); cursor: pointer; }
+.spelling-review-check:disabled { cursor: not-allowed; }
+.spelling-review-act { display: flex; gap: var(--space-1); white-space: nowrap; }
+.win--e .spelling-review-act { flex-direction: column; align-items: flex-start; white-space: normal; }
+.win-cell-btn {
+  height: var(--control-h-md); padding: 0 var(--space-2); border: 0; border-radius: var(--radius-sm);
+  background: transparent; color: var(--text-muted); font: var(--text-ui)/1 var(--font-ui);
+  cursor: pointer; white-space: nowrap;
+}
+.win-cell-btn:hover { background: var(--accent-soft); color: var(--text-primary); }
+.win-cell-btn[disabled] { opacity: var(--opacity-disabled); cursor: not-allowed; }
+.spelling-review-candidates { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.spelling-review-chip {
+  height: var(--control-h-md); padding: 0 var(--space-3);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-pill);
+  background: var(--surface-raised); color: var(--text-primary);
+  font: var(--text-ui)/1 var(--font-ui); cursor: pointer; white-space: nowrap;
+}
+.spelling-review-chip:hover { background: var(--accent-soft); border-color: var(--accent); }
+.spelling-review-chip.is-chosen { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: var(--fw-medium); }
+.spelling-review-chip[disabled] { opacity: var(--opacity-disabled); cursor: not-allowed; }
+.spelling-review-none { font-size: var(--text-sm); color: var(--text-muted); }
+.stale .spelling-review-row { opacity: .58; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* --- menu example --- */
+.menu-demo { display: flex; gap: var(--space-7); align-items: flex-start; flex-wrap: wrap; }
+.context-menu {
+  width: 248px; padding: var(--space-1);
+  background: var(--surface-raised); border: 1px solid var(--border);
+  border-radius: var(--radius-md); box-shadow: 0 8px 24px rgba(0, 0, 0, .3);
+}
+.context-menu button {
+  display: block; width: 100%; text-align: left;
+  padding: 7px 10px; border: 0; border-radius: 5px; background: transparent;
+  color: var(--text-primary); font: var(--text-ui)/1.35 var(--font-ui); cursor: default;
+}
+.context-menu button:hover { background: var(--accent-soft); }
+.context-menu button.focus { outline: var(--focus-ring); outline-offset: -2px; }
+.context-menu button.disabled { color: var(--text-muted); }
+.context-menu hr { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
+.context-menu kbd { float: right; margin-left: 16px; font: inherit; font-size: .74rem; color: var(--text-muted); }
+.menu-notes { flex: 1 1 360px; max-width: 62ch; }
+.menu-notes p { margin: 0 0 var(--space-3); font-size: var(--text-sm); line-height: 1.65; color: var(--text-muted); }
+.menu-notes p b { color: var(--text-primary); font-weight: var(--fw-semibold); }
+.menu-notes ol { margin: 0 0 var(--space-3); padding-left: 18px; font-size: var(--text-sm); line-height: 1.65; color: var(--text-muted); }
+.menu-notes li b { color: var(--text-primary); }
+.menu-notes .tag {
+  display: inline-block; margin-left: 6px; padding: 0 6px;
+  border: 1px solid var(--border); border-radius: var(--radius-pill);
+  font-size: 10px; color: var(--text-muted); background: var(--surface-panel);
+}
+
+/* --- anatomy ruler --- */
+.ruler { margin: var(--space-2) 0 0; font-family: var(--font-mono); font-size: 10px; color: var(--text-muted); }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="win-max-glyph" viewBox="0 0 16 16"><path d="M6 2H2v4M10 2h4v4M6 14H2v-4M10 14h4v-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></symbol>
+  <symbol id="nb-icon-undo" viewBox="0 0 16 16"><path d="M4 6h5a4 4 0 0 1 4 4v2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M6.4 3.6 4 6l2.4 2.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="nb-icon-redo" viewBox="0 0 16 16"><path d="M12 6H7a4 4 0 0 0-4 4v2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M9.6 3.6 12 6l-2.4 2.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="nb-icon-warn" viewBox="0 0 16 16"><path d="M8 2 14.5 13.5H1.5z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8 6.5v3.2M8 11.6v.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+</svg>
+
+<main class="page">
+
+  <header class="page-head">
+    <p class="eyebrow">docs/ui/spelling-review.md — reference mockup</p>
+    <h1>Spelling review — the <code>Review spelling…</code> edit window</h1>
+    <p class="lede">
+      The sixth edit window: the shared chrome of <code>edit-window.md</code> (header 65, bar 57
+      with the history pair, footer 69 with status, hint, Cancel, Apply) around a staged
+      four-column table — check · word · actions · candidates — for every unique misspelled
+      spelling in the note. Nothing reaches the note until Apply; a candidate click picks a
+      correction and checks its row; in-window Undo/Redo step the staged choices. Toggle the
+      theme to check both palettes.
+    </p>
+    <div class="doc-tools">
+      <button id="theme-btn" class="doc-btn" type="button" aria-pressed="false">Light theme</button>
+      <span class="doc-meta">Six boards + the entry menu. No network assets, no web font. Markup is complete with scripting off; the only script is the theme switch. Board 1 carries the contracted ids.</span>
+    </div>
+  </header>
+
+  <!-- ============================================================
+       1 · Open
+       ============================================================ -->
+  <section class="sec">
+    <h2>1 · Open — the table, nothing checked</h2>
+    <p class="lede">
+      Header 65 (title, no badge, maximize before close), bar 57 (Undo/Redo dead, actions slot
+      empty), body, footer 69 (status counts, <code>Esc cancels</code>, Cancel, Apply). One row per
+      unique misspelled spelling in document order. Row 1 carries initial focus on its checkbox;
+      its first candidate is the default choice (<code>aria-pressed="true"</code>). Row 2 has no
+      candidate: <code>No suggestions</code>, both row actions live, checkbox disabled.
+    </p>
+    <div class="board">
+      <div class="board-head"><span class="dot"></span><span class="name">Spelling review — open</span><span class="grow"></span><span>960 wide · 1280 viewport</span></div>
+      <div class="board-body board-scroll">
+        <div class="win win--a" role="dialog" aria-modal="true" aria-labelledby="sr-title-1" tabindex="-1">
+          <div class="win-head">
+            <div class="win-heading"><h2 class="win-title" id="sr-title-1">Spelling review</h2></div>
+            <div class="win-hacts">
+              <button class="win-icon" type="button" aria-label="Maximize" title="Maximize"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true"><use href="#win-max-glyph"/></svg></button>
+              <button class="win-icon" type="button" aria-label="Close" title="Close">×</button>
+            </div>
+          </div>
+          <div class="win-bar">
+            <div class="win-history" role="group" aria-label="History">
+              <button class="win-icon" type="button" aria-label="Undo (Ctrl+Z)" disabled><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true"><use href="#nb-icon-undo"/></svg></button>
+              <button class="win-icon" type="button" aria-label="Redo (Ctrl+Shift+Z or Ctrl+Y)" disabled><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true"><use href="#nb-icon-redo"/></svg></button>
+              <span class="seam" aria-hidden="true"></span>
+            </div>
+            <div class="win-actions"></div>
+          </div>
+          <div class="win-body">
+            <div class="spelling-review-scroll">
+              <table class="spelling-review-table" id="spelling-review-table">
+                <thead>
+                  <tr>
+                    <th scope="col" class="col-check"><input class="spelling-review-check" type="checkbox" id="spelling-review-check-all" aria-label="Select all words"></th>
+                    <th scope="col" class="col-word">Word</th>
+                    <th scope="col" class="col-actions">Actions</th>
+                    <th scope="col">Candidates</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr class="spelling-review-row">
+                    <td class="col-check"><input class="spelling-review-check focus" type="checkbox" aria-label="Select recieve"></td>
+                    <td>
+                      <span class="spelling-review-word">recieve</span>
+                      <span class="spelling-review-count"><span class="sr-only">3 occurrences</span><span aria-hidden="true">3×</span></span>
+                    </td>
+                    <td>
+                      <div class="spelling-review-act">
+                        <button class="win-cell-btn" type="button" aria-label="Add recieve to dictionary">Add to dictionary</button>
+                        <button class="win-cell-btn" type="button" aria-label="Ignore recieve for this session">Ignore</button>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="spelling-review-candidates" role="group" aria-label="Candidates for recieve">
+                        <button class="spelling-review-chip" type="button" aria-pressed="true" aria-label="Replace recieve with receive">receive</button>
+                        <button class="spelling-review-chip" type="button" aria-pressed="false" aria-label="Replace recieve with relieve">relieve</button>
+                        <button class="spelling-review-chip" type="button" aria-pressed="false" aria-label="Replace recieve with relive">relive</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr class="spelling-review-row">
+                    <td class="col-check"><input class="spelling-review-check" type="checkbox" aria-label="Select firmwar-live" disabled></td>
+                    <td>
+                      <span class="spelling-review-word">firmwar-live</span>
+                      <span class="spelling-review-count"><span class="sr-only">1 occurrence</span><span aria-hidden="true">1×</span></span>
+                    </td>
+                    <td>
+                      <div class="spelling-review-act">
+                        <button class="win-cell-btn" type="button" aria-label="Add firmwar-live to dictionary">Add to dictionary</button>
+                        <button class="win-cell-btn" type="button" aria-label="Ignore firmwar-live for this session">Ignore</button>
+                      </div>
+                    </td>
+                    <td><span class="spelling-review-none">No suggestions</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="win-foot">
+            <span class="win-status" id="spelling-review-status" role="status" aria-live="polite" aria-atomic="true">2 words · 1 with no suggestions</span>
+            <span class="win-hint" aria-hidden="true">Esc cancels</span>
+            <button class="win-btn" type="button" id="spelling-review-cancel">Cancel</button>
+            <button class="win-btn win-btn--primary" type="button" id="spelling-review-apply">Apply</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="callout"><b>Geometry.</b> check 34 px · word 22 % (min 110) · actions 196 px ·
+    candidates rest · cell pad 8 8 8 0 · word <code>--text-body</code> 600 · count
+    <code>--text-sm</code> muted · ghost row buttons 30 · chip 30 pill · inset focus ring inside
+    the scroller.</p>
+  </section>
+
+  <!-- ============================================================
+       2 · Staged choices
+       ============================================================ -->
+  <section class="sec">
+    <h2>2 · Staged choices — a candidate picked, rows checked</h2>
+    <p class="lede">
+      <code>relieve</code> was clicked on row 1: it is the row's chosen candidate
+      (<code>aria-pressed="true"</code>) and the row is checked. Row 2 was checked by its box
+      (default choice: its only candidate). Nothing has been written to the note. Undo is live;
+      Apply writes <code>relieve</code> ×3 and <code>Zephyr's</code> ×2 as one note undo step, then
+      closes and hands the caret back. The head checkbox is checked when every candidate row is
+      checked; with only one of them checked it is <code>indeterminate</code>.
+    </p>
+    <div class="board">
+      <div class="board-head"><span class="dot"></span><span class="name">Spelling review — staged choices</span><span class="grow"></span><span>960 wide · 1280 viewport</span></div>
+      <div class="board-body board-scroll">
+        <div class="win win--b" role="dialog" aria-modal="true" aria-labelledby="sr-title-2" tabindex="-1">
+          <div class="win-head">
+            <div class="win-heading"><h2 class="win-title" id="sr-title-2">Spelling review</h2></div>
+            <div class="win-hacts">
+              <button class="win-icon" type="button" aria-label="Maximize" title="Maximize"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true"><use href="#win-max-glyph"/></svg></button>
+              <button class="win-icon" type="button" aria-label="Close" title="Close">×</button>
+            </div>
+          </div>
+          <div class="win-bar">
+            <div class="win-history" role="group" aria-label="History">
+              <button class="win-icon" type="button" aria-label="Undo (Ctrl+Z)"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true"><use href="#nb-icon-undo"/></svg></button>
+              <button class="win-icon" type="button" aria-label="Redo (Ctrl+Shift+Z or Ctrl+Y)" disabled><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true"><use href="#nb-icon-redo"/></svg></button>
+              <span class="seam" aria-hidden="true"></span>
+            </div>
+            <div class="win-actions"></div>
+          </div>
+          <div class="win-body">
+            <div class="spelling-review-scroll">
+              <table class="spelling-review-table">
+                <thead>
+                  <tr>
+                    <th scope="col" class="col-check"><input class="spelling-review-check" type="checkbox" aria-label="Select all words"></th>
+                    <th scope="col" class="col-word">Word</th>
+                    <th scope="col" class="col-actions">Actions</th>
+                    <th scope="col">Candidates</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr class="spelling-review-row">
+                    <td class="col-check"><input class="spelling-review-check" type="checkbox" aria-label="Select recieve" checked></td>
+                    <td>
+                      <span class="spelling-review-word">recieve</span>
+                      <span class="spelling-review-count"><span class="sr-only">3 occurrences</span><span aria-hidden="true">3×</span></span>
+                    </td>
+                    <td>
+                      <div class="spelling-review-act">
+                        <button class="win-cell-btn" type="button" aria-label="Add recieve to dictionary">Add to dictionary</button>
+                        <button class="win-cell-btn" type="button" aria-label="Ignore recieve for this session">Ignore</button>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="spelling-review-candidates" role="group" aria-label="Candidates for recieve">
+                        <button class="spelling-review-chip" type="button" aria-pressed="false" aria-label="Replace recieve with receive">receive</button>
+                        <button class="spelling-review-chip is-chosen focus" type="button" aria-pressed="true" aria-label="Replace recieve with relieve">relieve</button>
+                        <button class="spelling-review-chip" type="button" aria-pressed="false" aria-label="Replace recieve with relive">relive</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr class="spelling-review-row">
+                    <td class="col-check"><input class="spelling-review-check" type="checkbox" aria-label="Select Zephyr" checked></td>
+                    <td>
+                      <span class="spelling-review-word">Zephyr</span>
+                      <span class="spelling-review-count"><span class="sr-only">2 occurrences</span><span aria-hidden="true">2×</span></span>
+                    </td>
+                    <td>
+                      <div class="spelling-review-act">
+                        <button class="win-cell-btn" type="button" aria-label="Add Zephyr to dictionary">Add to dictionary</button>
+                        <button class="win-cell-btn" type="button" aria-label="Ignore Zephyr for this session">Ignore</button>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="spelling-review-candidates" role="group" aria-label="Candidates for Zephyr">
+                        <button class="spelling-review-chip" type="button" aria-pressed="true" aria-label="Replace Zephyr with Zephyr's">Zephyr's</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr class="spelling-review-row">
+                    <td class="col-check"><input class="spelling-review-check" type="checkbox" aria-label="Select firmwar-live" disabled></td>
+                    <td>
+                      <span class="spelling-review-word">firmwar-live</span>
+                      <span class="spelling-review-count"><span class="sr-only">1 occurrence</span><span aria-hidden="true">1×</span></span>
+                    </td>
+                    <td>
+                      <div class="spelling-review-act">
+                        <button class="win-cell-btn" type="button" aria-label="Add firmwar-live to dictionary">Add to dictionary</button>
+                        <button class="win-cell-btn" type="button" aria-label="Ignore firmwar-live for this session">Ignore</button>
+                      </div>
+                    </td>
+                    <td><span class="spelling-review-none">No suggestions</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="win-foot">
+            <span class="win-status" role="status" aria-live="polite" aria-atomic="true">3 words · 2 checked · 1 with no suggestions</span>
+            <span class="win-hint" aria-hidden="true">Esc cancels</span>
+            <button class="win-btn" type="button">Cancel</button>
+            <button class="win-btn win-btn--primary" type="button">Apply</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================
+       3 · Stale
+       ============================================================ -->
+  <section class="sec">
+    <h2>3 · Stale — the read-only state</h2>
+    <p class="lede">
+      A note rebuild, a hybrid exit, a lost spellcheck state or a remote switch-off makes the
+      window stale: notice strip under the bar, table read-only, history dead, status sentence,
+      Apply visible and disabled, focus on Cancel. Nothing is written; only Cancel/close leaves
+      the state.
+    </p>
+    <div class="board">
+      <div class="board-head"><span class="dot"></span><span class="name">Spelling review — stale</span><span class="grow"></span><span>960 wide · 1280 viewport</span></div>
+      <div class="board-body board-scroll">
+        <div class="win win--c stale" role="dialog" aria-modal="true" aria-labelledby="sr-title-3" tabindex="-1">
+          <div class="win-head">
+            <div class="win-heading"><h2 class="win-title" id="sr-title-3">Spelling review</h2></div>
+            <div class="win-hacts">
+              <button class="win-icon" type="button" aria-label="Maximize" title="Maximize"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true"><use href="#win-max-glyph"/></svg></button>
+              <button class="win-icon" type="button" aria-label="Close" title="Close">×</button>
+            </div>
+          </div>
+          <div class="win-bar">
+            <div class="win-history" role="group" aria-label="History">
+              <button class="win-icon" type="button" aria-label="Undo (Ctrl+Z)" disabled><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true"><use href="#nb-icon-undo"/></svg></button>
+              <button class="win-icon" type="button" aria-label="Redo (Ctrl+Shift+Z or Ctrl+Y)" disabled><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true"><use href="#nb-icon-redo"/></svg></button>
+              <span class="seam" aria-hidden="true"></span>
+            </div>
+            <div class="win-actions"></div>
+          </div>
+          <div class="win-body">
+            <div class="spelling-review-notice" id="spelling-review-notice">
+              <span class="glyph" aria-hidden="true"><svg viewBox="0 0 16 16" width="16" height="16"><use href="#nb-icon-warn"/></svg></span>
+              <div>
+                <p>This note changed outside the window.</p>
+                <p>Nothing was applied. Cancel closes the window.</p>
+              </div>
+            </div>
+            <div class="spelling-review-scroll">
+              <table class="spelling-review-table" aria-readonly="true">
+                <thead>
+                  <tr>
+                    <th scope="col" class="col-check"><input class="spelling-review-check" type="checkbox" aria-label="Select all words" disabled></th>
+                    <th scope="col" class="col-word">Word</th>
+                    <th scope="col" class="col-actions">Actions</th>
+                    <th scope="col">Candidates</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr class="spelling-review-row">
+                    <td class="col-check"><input class="spelling-review-check" type="checkbox" aria-label="Select recieve" disabled></td>
+                    <td>
+                      <span class="spelling-review-word">recieve</span>
+                      <span class="spelling-review-count"><span class="sr-only">3 occurrences</span><span aria-hidden="true">3×</span></span>
+                    </td>
+                    <td>
+                      <div class="spelling-review-act">
+                        <button class="win-cell-btn" type="button" disabled>Add to dictionary</button>
+                        <button class="win-cell-btn" type="button" disabled>Ignore</button>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="spelling-review-candidates">
+                        <button class="spelling-review-chip" type="button" disabled>receive</button>
+                        <button class="spelling-review-chip" type="button" disabled>relieve</button>
+                      </div>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="win-foot">
+            <span class="win-status" role="status" aria-live="polite" aria-atomic="true">This note changed outside the window. Nothing was applied.</span>
+            <span class="win-hint" aria-hidden="true">Esc cancels</span>
+            <button class="win-btn focus" type="button">Cancel</button>
+            <button class="win-btn win-btn--primary" type="button" disabled>Apply</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================
+       4 · Empty
+       ============================================================ -->
+  <section class="sec">
+    <h2>4 · Empty body — nothing to fix</h2>
+    <p class="lede">
+      The table is hidden and <code>No misspellings found.</code> shows centred. Apply is still
+      enabled and closes as a no-op (nothing written, no undo step); initial focus is Cancel.
+    </p>
+    <div class="board">
+      <div class="board-head"><span class="dot"></span><span class="name">Spelling review — empty</span><span class="grow"></span><span>960 wide · 1280 viewport</span></div>
+      <div class="board-body board-scroll">
+        <div class="win win--d" role="dialog" aria-modal="true" aria-labelledby="sr-title-4" tabindex="-1">
+          <div class="win-head">
+            <div class="win-heading"><h2 class="win-title" id="sr-title-4">Spelling review</h2></div>
+            <div class="win-hacts">
+              <button class="win-icon" type="button" aria-label="Maximize" title="Maximize"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true"><use href="#win-max-glyph"/></svg></button>
+              <button class="win-icon" type="button" aria-label="Close" title="Close">×</button>
+            </div>
+          </div>
+          <div class="win-bar">
+            <div class="win-history" role="group" aria-label="History">
+              <button class="win-icon" type="button" aria-label="Undo (Ctrl+Z)" disabled><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true"><use href="#nb-icon-undo"/></svg></button>
+              <button class="win-icon" type="button" aria-label="Redo (Ctrl+Shift+Z or Ctrl+Y)" disabled><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true"><use href="#nb-icon-redo"/></svg></button>
+              <span class="seam" aria-hidden="true"></span>
+            </div>
+            <div class="win-actions"></div>
+          </div>
+          <div class="win-body">
+            <div class="spelling-review-scroll">
+              <p class="spelling-review-empty" id="spelling-review-empty">No misspellings found.</p>
+            </div>
+          </div>
+          <div class="win-foot">
+            <span class="win-status" role="status" aria-live="polite" aria-atomic="true">0 words</span>
+            <span class="win-hint" aria-hidden="true">Esc cancels</span>
+            <button class="win-btn focus" type="button">Cancel</button>
+            <button class="win-btn win-btn--primary" type="button">Apply</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================
+       5 · Footer wrap at 720
+       ============================================================ -->
+  <section class="sec">
+    <h2>5 · 720 viewport — the footer wraps, the actions cell stacks</h2>
+    <p class="lede">
+      The table family's 520 rule and the 720 footer wrap are the shared edit-window behaviour
+      (<code>edit-window.md</code> §4.7, §9). Below 560 px the Actions cell stacks its two ghost
+      buttons; the candidate chips wrap inside their column.
+    </p>
+    <div class="board">
+      <div class="board-head"><span class="dot"></span><span class="name">Spelling review — 691 wide</span><span class="grow"></span><span>720 viewport</span></div>
+      <div class="board-body board-scroll">
+        <div class="win win--e" role="dialog" aria-modal="true" aria-labelledby="sr-title-5" tabindex="-1">
+          <div class="win-head">
+            <div class="win-heading"><h2 class="win-title" id="sr-title-5">Spelling review</h2></div>
+            <div class="win-hacts">
+              <button class="win-icon" type="button" aria-label="Maximize" title="Maximize"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true"><use href="#win-max-glyph"/></svg></button>
+              <button class="win-icon" type="button" aria-label="Close" title="Close">×</button>
+            </div>
+          </div>
+          <div class="win-bar">
+            <div class="win-history" role="group" aria-label="History">
+              <button class="win-icon" type="button" aria-label="Undo (Ctrl+Z)" disabled><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true"><use href="#nb-icon-undo"/></svg></button>
+              <button class="win-icon" type="button" aria-label="Redo (Ctrl+Shift+Z or Ctrl+Y)" disabled><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true"><use href="#nb-icon-redo"/></svg></button>
+              <span class="seam" aria-hidden="true"></span>
+            </div>
+            <div class="win-actions"></div>
+          </div>
+          <div class="win-body">
+            <div class="spelling-review-scroll">
+              <table class="spelling-review-table">
+                <thead>
+                  <tr>
+                    <th scope="col" class="col-check"><input class="spelling-review-check" type="checkbox" aria-label="Select all words"></th>
+                    <th scope="col" class="col-word">Word</th>
+                    <th scope="col" class="col-actions">Actions</th>
+                    <th scope="col">Candidates</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr class="spelling-review-row">
+                    <td class="col-check"><input class="spelling-review-check focus" type="checkbox" aria-label="Select recieve"></td>
+                    <td>
+                      <span class="spelling-review-word">recieve</span>
+                      <span class="spelling-review-count"><span class="sr-only">3 occurrences</span><span aria-hidden="true">3×</span></span>
+                    </td>
+                    <td>
+                      <div class="spelling-review-act">
+                        <button class="win-cell-btn" type="button" aria-label="Add recieve to dictionary">Add to dictionary</button>
+                        <button class="win-cell-btn" type="button" aria-label="Ignore recieve for this session">Ignore</button>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="spelling-review-candidates" role="group" aria-label="Candidates for recieve">
+                        <button class="spelling-review-chip" type="button" aria-pressed="true" aria-label="Replace recieve with receive">receive</button>
+                        <button class="spelling-review-chip" type="button" aria-pressed="false" aria-label="Replace recieve with relieve">relieve</button>
+                      </div>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="win-foot">
+            <span class="win-status" role="status" aria-live="polite" aria-atomic="true">1 word</span>
+            <span class="win-hint" aria-hidden="true">Esc cancels</span>
+            <button class="win-btn" type="button">Cancel</button>
+            <button class="win-btn win-btn--primary" type="button">Apply</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================
+       6 · Entry menu
+       ============================================================ -->
+  <section class="sec">
+    <h2>6 · Entry — always at the top of the hybrid menu</h2>
+    <p class="lede">
+      The real hybrid right-click menu, in order from <code>buildItems</code>. <code>Review
+      spelling…</code> shows on <b>every</b> hybrid menu while the app owns spelling and the
+      dictionary is ready: the last item of the Spelling block when the pointer is on a
+      misspelled word, and the first item of the menu on every other target.
+    </p>
+    <div class="board">
+      <div class="board-head"><span class="dot"></span><span class="name">#nb-menu — Note actions, on a misspelled word / on any other target</span><span class="grow"></span><span>280 wide each</span></div>
+      <div class="board-body">
+        <div class="menu-demo">
+          <div class="context-menu" role="menu" aria-label="Note actions — misspelled word">
+            <button type="button">receive</button>
+            <button type="button">relieve</button>
+            <button type="button">relive</button>
+            <hr>
+            <button type="button">Add to dictionary</button>
+            <button type="button">Ignore</button>
+            <hr>
+            <button type="button" class="focus">Review spelling…</button>
+            <hr>
+            <button type="button">Copy</button>
+            <button type="button">Paste</button>
+            <button type="button">Paste without formatting</button>
+            <hr>
+            <button type="button">Inline ▸</button>
+            <button type="button">Heading ▸</button>
+            <button type="button">List ▸</button>
+            <button type="button">Edit layout…</button>
+            <button type="button">Insert ▸</button>
+            <hr>
+            <button type="button">History ▸</button>
+            <button type="button">Save<kbd>Ctrl+S</kbd></button>
+          </div>
+          <div class="context-menu" role="menu" aria-label="Note actions — correct word">
+            <button type="button" class="focus">Review spelling…</button>
+            <hr>
+            <button type="button">Copy</button>
+            <button type="button">Paste</button>
+            <button type="button">Paste without formatting</button>
+            <hr>
+            <button type="button">Inline ▸</button>
+            <button type="button">Heading ▸</button>
+            <button type="button">List ▸</button>
+            <button type="button">Edit layout…</button>
+            <button type="button">Insert ▸</button>
+            <hr>
+            <button type="button">History ▸</button>
+            <button type="button">Save<kbd>Ctrl+S</kbd></button>
+          </div>
+          <div class="menu-notes">
+            <p><b>Left: on a misspelled word.</b> The Spelling block leads (suggestions,
+              <code>Add to dictionary</code>, <code>Ignore</code>), then <b><code>Review
+              spelling…</code></b>, then <code>Copy</code> and the rest.</p>
+            <p><b>Right: any other target</b> (correct word, whitespace, a table cell, a code
+              block). No Spelling block; <code>Review spelling…</code> is the first item, then a
+              separator and <code>Copy</code>.</p>
+            <p><b>Absent</b> while the dictionary loads or has failed, with the spellcheck switch
+              off, on the phone, and in preview or source mode.</p>
+            <p><b>Conditional items not shown:</b> <code>Edit list…</code> (inside a list),
+              <code>Edit table…</code> (inside a table), and on a code or plugin block a separator
+              with <code>Design diagram…</code> and <code>Edit source</code> between
+              <code>Edit layout…</code> and <code>Insert</code>.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<script>
+  (function () {
+    var btn = document.getElementById("theme-btn");
+    var root = document.documentElement;
+    btn.addEventListener("click", function () {
+      var light = root.getAttribute("data-theme") === "light";
+      root.setAttribute("data-theme", light ? "dark" : "light");
+      btn.textContent = light ? "Light theme" : "Dark theme";
+      btn.setAttribute("aria-pressed", light ? "false" : "true");
+    });
+  })();
+</script>
+</body>
+</html>

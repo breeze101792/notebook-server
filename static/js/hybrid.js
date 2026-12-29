@@ -403,6 +403,9 @@
   // True while an exit save is running, so a second exit request cannot
   // serialize and POST the same bytes again or open a second prompt.
   let exitInFlight = false;
+  // True while a serializer-failure discard is running its awaits, so a
+  // second request cannot prompt again or tear down a changed session.
+  let discardInFlight = false;
   // The serialization of the DOM as it was at enter() time (and after
   // each successful write). The no-op comparison targets this rather
   // than sessionSource's raw bytes so a clean save on a file the
@@ -602,6 +605,23 @@
       filter: (node) => isAuthoredRawElement(node),
       replacement: (content, node) => stashRawHtml(node),
     });
+    // List category: the title span writes back as the standard bold
+    // `**-- Title --**` run. Escape the inline punctuation that would
+    // otherwise split the bold run, so a reload reconstructs one text node
+    // and the category still matches.
+    turndownSvc.addRule("list-category", {
+      filter: (node) => node.nodeName === "SPAN" &&
+        node.getAttribute("data-nb-list-category") === "1",
+      replacement: (content, node) => {
+        // Escape ASCII punctuation so emphasis and autolinks inside the
+        // title cannot split the bold run; `<`/`>` stay for the existing
+        // entity pass (`&lt;x&gt;`), and marked unescapes the rest back to
+        // the same text node on reload.
+        const title = (node.textContent || "")
+          .replace(/[!-/:-;=?-@\[-`{-~]/g, "\\$&");
+        return "**-- " + title + " --**";
+      },
+    });
     // An EMPTY heading ("##" with no text yet) is handled in
     // domToMarkdown, not here: turndown's isBlank() check runs before any
     // added rule, so the fix must happen on the clone. See that method.
@@ -629,6 +649,7 @@
    * excluded so each keeps its own rule. */
   function isAuthoredRawElement(node) {
     if (node.nodeType !== Node.ELEMENT_NODE || !node.tagName) return false;
+    if (node.hasAttribute("data-nb-list-category")) return false;
     if (!node.hasAttribute(AUTHORED_ATTR)) return false;
     if (node.hasAttribute(RAW_HTML_ATTR)) return false;
     if (node.hasAttribute("data-wikilink-raw") ||
@@ -1082,6 +1103,7 @@
     // edited checklist matches the way it is normally typed -- the mismatch
     // the owner saw when editing one item rewrote its siblings.
     md = normalizeTaskListSpacing(md);
+    md = normalizeCategoryListSpacing(md);
     // Turndown's escape list only escapes a heading marker when a SPACE
     // follows ("^#{1,6} "), so a paragraph whose text STARTS with "##x"
     // or "#no-space" would be read back as an ATX heading. Escape a
@@ -1154,6 +1176,31 @@
       lines[i] = line.replace(
         /^(\s*(?:>[ \t]*)*)([-*+]|\d+[.)])[ \t]+(\[[ xX]\])[ \t]+/,
         "$1$2 $3 ");
+    }
+    return lines.join("\n");
+  }
+
+  /* Collapse a category line's bullet padding to a single space:
+   * "-   **-- Bug --**" -> "- **-- Bug --**" (the canonical source form in
+   * docs/requirements/features/list-categories.md). Only a bullet line
+   * whose whole content is the bold category run is touched; plain items
+   * and ordered markers keep turndown's canonical padding. Fenced code is
+   * skipped. */
+  function normalizeCategoryListSpacing(md) {
+    const lines = md.split("\n");
+    let fence = null;
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const fm = /^\s*(?:>[ \t]*)*(`{3,}|~{3,})/.exec(line);
+      if (fm) {
+        if (!fence) fence = fm[1];
+        else if (fm[1][0] === fence[0] && fm[1].length >= fence.length) fence = null;
+        continue;
+      }
+      if (fence) continue;
+      lines[i] = line.replace(
+        /^(\s*(?:>[ \t]*)*)([-*+])[ \t]+(\*\*--(?:(?!--)(?!\*\*).)*--\*\*)[ \t]*$/,
+        "$1$2 $3");
     }
     return lines.join("\n");
   }
@@ -1413,6 +1460,7 @@
    * (spliceSave returns null) the whole DOM is regenerated, preserving
    * the pre-step-4 behavior exactly. */
   function domToMarkdown() {
+    finalizeListCategories();
     const spliced = spliceSave();
     return spliced != null ? spliced : wholeDomMarkdown();
   }
@@ -1582,6 +1630,9 @@
    * while it is still empty; one the user typed into is content. */
   function chromeNodeKind(node) {
     if (!node || node.nodeType !== Node.ELEMENT_NODE) return null;
+    // A category title span is content the serializer owns through its own
+    // rule; it is never authored-raw HTML and is never unwrapped as chrome.
+    if (node.hasAttribute && node.hasAttribute("data-nb-list-category")) return null;
     if (node.matches && node.matches(CHROME_NODE_SELECTOR)) return CHROME_REMOVE;
     if (node.matches && node.matches(RULE_FILL_SELECTOR)) return CHROME_REMOVE;
     if (node.matches && node.matches(RULE_END_SELECTOR)) return CHROME_REMOVE;
@@ -2946,8 +2997,12 @@
    * an engine span pasted or typed later is never marked and is unwrapped
    * instead (Q9). Renderer containers are excluded: they own their fenced
    * source and serialize through the blocks registry. */
-  function markRawHtmlBlocks(root) {
+  /* Mark the top-level raw-HTML blocks on `root`. Exported so the viewer
+   * and exporter can run the same provenance before the list-category pass
+   * (so frozen raw HTML stays frozen) and strip the marker afterwards. */
+  function markRawBlockProvenance(root) {
     const scope = root || viewerContentEl;
+    if (!scope || !scope.children) return;
     Array.from(scope.children).forEach((el) => {
       if (el.hasAttribute(RAW_HTML_ATTR)) return;
       if (el.getAttribute("contenteditable") === "false") return;
@@ -2960,7 +3015,13 @@
         el.setAttribute(RAW_HTML_ATTR, "1");
       }
     });
+  }
+
+  function markRawHtmlBlocks(root) {
+    const scope = root || viewerContentEl;
+    markRawBlockProvenance(scope);
     scope.querySelectorAll("*").forEach((el) => {
+      if (el.hasAttribute("data-nb-list-category")) return;
       if (el.hasAttribute(AUTHORED_ATTR)) return;
       if (el.closest("[" + RAW_HTML_ATTR + "]")) return;
       if (PLUGIN_CONTAINER_SELECTOR && el.closest(PLUGIN_CONTAINER_SELECTOR)) return;
@@ -3002,6 +3063,7 @@
     if (NB.viewer && NB.viewer.stripTaskItemSpaces) {
       NB.viewer.stripTaskItemSpaces(viewerContentEl);
     }
+    if (NB.listCategories) NB.listCategories.apply(viewerContentEl);
     if (NB.resetHeadingIds) NB.resetHeadingIds(viewerContentEl);
     if (NB.dedupeRawIds) NB.dedupeRawIds(viewerContentEl);
     viewerContentEl.querySelectorAll("h1,h2,h3,h4,h5,h6").forEach((h) => {
@@ -3064,6 +3126,7 @@
     if (NB.viewer && NB.viewer.stripTaskItemSpaces) {
       NB.viewer.stripTaskItemSpaces(root);
     }
+    if (NB.listCategories) NB.listCategories.apply(root);
     // renderMarkdown's own order below: the checkbox, placeholder, and
     // line-box passes precede the thead flatten.
     enableCheckboxes(root);
@@ -3463,6 +3526,9 @@
    * on (the <li>, or the <p> after a toggle-off), or null. */
   function setListItemType(li, kind) {
     if (!li) return null;
+    // A category row keeps its marker: Task and paragraph/list-removal
+    // conversions are refused, and Bullet/Number leave the category as is.
+    if (isCategoryRow(li)) return null;
     const list = li.parentNode;
     if (!list || !/^(UL|OL)$/.test(list.tagName)) return null;
     const cb = taskCheckboxOf(li);
@@ -3668,6 +3734,7 @@
 
   function listItemToParagraph(li) {
     if (!li) return null;
+    if (isCategoryRow(li)) return null;
     const list = li.closest("ul,ol");
     if (!list) return null;
     // The item's position in the list decides the trailing half's numbers
@@ -4290,6 +4357,14 @@
     return p ? p.querySelector(':scope > input[type="checkbox"]') : null;
   }
 
+  /* A category row is a structural section title (list-categories.md §3.1):
+   * it never merges with a neighbour, never lifts out of the list on
+   * Backspace, and refuses Task/paragraph conversion. */
+  function isCategoryRow(node) {
+    return !!(node && node.nodeType === Node.ELEMENT_NODE &&
+      node.tagName === "LI" && node.hasAttribute("data-nb-category"));
+  }
+
   /* True when the collapsed caret sits in the item's OWN content -- not
    * inside a nested list, even though the nested list's `<li>` is still
    * a descendant of the outer item. */
@@ -4580,11 +4655,14 @@
     if (!li || !viewerContentEl.contains(li)) return null;
     if (key === "Backspace" && !caretAtListItemStart(li, range)) return null;
     if (key === "Delete" && !caretAtListItemContentEnd(li, range)) return null;
+    // A category row is a merge barrier: the key is claimed as a no-op so
+    // the engine never pulls content across the section boundary.
+    if (isCategoryRow(li)) return { li };
     if (taskCheckboxOf(li)) return { li };
     const neighbour = key === "Backspace" ? li.previousElementSibling :
       li.nextElementSibling;
     if (neighbour && neighbour.tagName === "LI" &&
-        taskCheckboxOf(neighbour)) return { li };
+        (taskCheckboxOf(neighbour) || isCategoryRow(neighbour))) return { li };
     return null;
   }
 
@@ -4597,9 +4675,13 @@
    * the target's own content. The caret stays at the join. */
   function mergeTaskItemAtEdge(li, key) {
     if (!li || !li.parentElement) return false;
+    // A category row and any merge across it are no-ops: claim the key so
+    // the engine's native merge cannot move content into or out of it.
+    if (isCategoryRow(li)) return true;
     const list = li.closest("ul,ol");
     const target = key === "Backspace" ? li.previousElementSibling :
       li.nextElementSibling;
+    if (target && isCategoryRow(target)) return true;
     if (key === "Backspace" && target && target.tagName === "LI") {
       return joinListItemInto(li, target, list);
     }
@@ -4611,6 +4693,7 @@
       // neighbour, not the block above the whole outer list.
       const parentItem = list && list.parentElement &&
         list.parentElement.tagName === "LI" ? list.parentElement : null;
+      if (parentItem && isCategoryRow(parentItem)) return true;
       if (parentItem) return joinListItemInto(li, parentItem, list);
       // First item of a top-level list: join into the preceding top-level
       // block's caret host. With none, leave the native behavior intact.
@@ -4626,6 +4709,7 @@
    * and leave the caret at the join point. `list` is the source's list;
    * it is removed once no items remain. */
   function joinListItemInto(source, target, list) {
+    if (isCategoryRow(source) || isCategoryRow(target)) return true;
     const join = target.tagName === "LI"
       ? listItemOwnContentEndRange(target)
       : (() => {
@@ -4747,6 +4831,7 @@
     if (!items.length) return null;
     if (items.length > 1) return { target, list, refuse: true };
     const li = items[0];
+    if (isCategoryRow(li)) return { target, list, refuse: true };
     if (listItemBlockChildren(li).length) return { target, list, refuse: true };
     return { target, list, li };
   }
@@ -5309,6 +5394,64 @@
     normalizeEngineSpans();
     if (applyBlockRules()) return;
     applyInlineRules();
+  }
+
+  /* The own-content category title span of `li`, if any. */
+  function categoryTitleSpanOf(li) {
+    if (!li) return null;
+    for (const child of li.children) {
+      if (child.tagName === "SPAN" &&
+          child.getAttribute("data-nb-list-category") === "1") return child;
+      if (child.tagName === "P") {
+        for (const inner of child.children) {
+          if (inner.tagName === "SPAN" &&
+              inner.getAttribute("data-nb-list-category") === "1") return inner;
+        }
+      }
+    }
+    return null;
+  }
+
+  /* Deferred post-input pass for list categories: promote a typed/pasted
+   * source form to a category (caret at the title end), else reconcile the
+   * caret's category row (demoting on extra content or invalid/empty title).
+   * Runs in the same setTimeout(0) path as the inline rules, never
+   * synchronously inside `input`. */
+  function applyCategoryRulesAtCaret() {
+    if (!active || !NB.listCategories) return false;
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount) return false;
+    let node = sel.getRangeAt(0).startContainer;
+    if (node.nodeType === Node.TEXT_NODE) node = node.parentElement;
+    if (!node || !viewerContentEl.contains(node) || !node.closest) return false;
+    if (insideProtectedBlock(node)) return false;
+    const li = node.closest("li");
+    if (!li || !viewerContentEl.contains(li)) return false;
+    if (NB.listCategories.promote(li)) {
+      const span = categoryTitleSpanOf(li);
+      if (span) {
+        const r = document.createRange();
+        r.selectNodeContents(span);
+        r.collapse(false);
+        sel.removeAllRanges();
+        sel.addRange(r);
+      }
+      return true;
+    }
+    return NB.listCategories.reconcile(li);
+  }
+
+  /* Pre-serialization/pre-snapshot trim: every category row trims its
+   * title span's edge whitespace and clamps the caret so the saved render's
+   * `apply` and the live DOM compare equal (I10). */
+  function finalizeListCategories() {
+    if (!NB.listCategories || !viewerContentEl) return false;
+    let changed = false;
+    viewerContentEl.querySelectorAll("li").forEach((li) => {
+      if (li.hasAttribute("data-nb-category") &&
+          NB.listCategories.reconcile(li, { final: true })) changed = true;
+    });
+    return changed;
   }
 
   /* --- inline-format shortcuts --------------------------------------- */
@@ -6584,6 +6727,22 @@
             range.startOffset === 0) return null;
         const empty = listItemEmptyAfterCaret(el, range);
         if (key === "Delete" && !empty) return null;
+        // A category row is a merge barrier: Backspace at the start of the
+        // following sibling (or of a nested item under it) and Delete at
+        // the end of the row before it are claimed as no-ops instead of
+        // lifting the item out of the list.
+        const parentLi = el.parentElement && el.parentElement.parentElement &&
+          el.parentElement.parentElement.tagName === "LI"
+          ? el.parentElement.parentElement : null;
+        if (key === "Backspace" &&
+            ((el.previousElementSibling && isCategoryRow(el.previousElementSibling)) ||
+             (parentLi && isCategoryRow(parentLi)))) {
+          return { kind: "categoryBoundary", node: el };
+        }
+        if (key === "Delete" && el.nextElementSibling &&
+            isCategoryRow(el.nextElementSibling)) {
+          return { kind: "categoryBoundary", node: el };
+        }
         return { kind: "list", node: el };
       }
     }
@@ -6680,6 +6839,7 @@
    * <p><p>…</p></p>, and it never discards a child. */
   function stripListItemToParagraph(li) {
     if (!li) return null;
+    if (isCategoryRow(li)) return null;
     const list = li.closest("ul,ol");
     if (!list) return null;
     const itemIndex = Array.prototype.indexOf.call(list.children, li);
@@ -6823,11 +6983,23 @@
    * content, then put the caret at T. Exactly one onContentChange. */
   function stripBlockMarker(target) {
     let p = null;
+    if (target.kind === "categoryBoundary") return true;
     if (target.kind === "heading") {
       p = document.createElement("p");
       while (target.node.firstChild) p.appendChild(target.node.firstChild);
       target.node.replaceWith(p);
     } else if (target.kind === "list") {
+      // A category row is demoted in place (never lifted into a <p>): one
+      // Backspace removes the category and keeps the list item with the
+      // title text; the next Backspace follows normal item behaviour.
+      if (isCategoryRow(target.node)) {
+        if (!NB.listCategories) return false;
+        NB.listCategories.set(target.node, null);
+        caretToFirstContent(target.node);
+        viewerContentEl.focus({ preventScroll: true });
+        onContentChange();
+        return true;
+      }
       // A nested item with a following sibling: the paragraph lift is only
       // order-preserving for the last child (it would move this text past the
       // siblings), and letting the key fall through deletes it. Claim the key
@@ -8495,7 +8667,7 @@
     if (navigator.clipboard && navigator.clipboard.readText) {
       try {
         const text = await navigator.clipboard.readText();
-        if (text) insertTextAtCaret(text);
+        if (text) { insertTextAtCaret(text); applyCategoryRulesAtCaret(); }
       } catch (_) {
         try { document.execCommand("paste"); } catch (__) {}
       }
@@ -8524,7 +8696,7 @@
       viewerContentEl.removeEventListener("paste", handler);
       e.preventDefault();
       const text = e.clipboardData ? e.clipboardData.getData("text/plain") : "";
-      if (text) insertTextAtCaret(text);
+      if (text) { insertTextAtCaret(text); applyCategoryRulesAtCaret(); }
       onContentChange();
     };
     // Belt to the handler's braces: if no paste event ever arrives, drop
@@ -8678,12 +8850,40 @@
       if (!type) node.setAttribute("type", "checkbox");
       else if (type !== "checkbox") { node.remove(); return; }
     }
-    const allowed = PASTE_ALLOWED_ATTRS[tag];
-    Array.from(node.attributes).forEach((attr) => {
-      if (!allowed || !allowed.has(attr.name.toLowerCase())) {
+    // A copied category row carries its marker span and item attribute;
+    // preserve them so the pasted row stays a category when `apply` runs
+    // over the pasted items. Everything else in the span is rebuilt.
+    const isCategorySpan = tag === "SPAN" &&
+      node.getAttribute("data-nb-list-category") === "1";
+    const isCategoryLi = tag === "LI" && node.hasAttribute("data-nb-category");
+    if (isCategorySpan) {
+      node.setAttribute("data-nb-list-category", "1");
+      node.setAttribute("class", "nb-list-category-title");
+      Array.from(node.attributes).forEach((attr) => {
+        if (attr.name === "data-nb-list-category" || attr.name === "class") return;
         node.removeAttribute(attr.name);
-      }
-    });
+      });
+    } else if (isCategoryLi) {
+      node.setAttribute("data-nb-category", "1");
+      Array.from(node.attributes).forEach((attr) => {
+        if (attr.name === "data-nb-category") return;
+        if (attr.name === "class" || attr.name === "id") {
+          node.removeAttribute(attr.name);
+          return;
+        }
+        const allowed = PASTE_ALLOWED_ATTRS[tag];
+        if (!allowed || !allowed.has(attr.name.toLowerCase())) {
+          node.removeAttribute(attr.name);
+        }
+      });
+    } else {
+      const allowed = PASTE_ALLOWED_ATTRS[tag];
+      Array.from(node.attributes).forEach((attr) => {
+        if (!allowed || !allowed.has(attr.name.toLowerCase())) {
+          node.removeAttribute(attr.name);
+        }
+      });
+    }
     if (tag === "A") {
       if (!isSafeLinkUrl(node.getAttribute("href"))) node.removeAttribute("href");
     }
@@ -8695,7 +8895,7 @@
     // <kbd>/<mark> from a web page -- is unwrapped to its text: a paste
     // writes no tag (Q9). The serializer keeps the AUTHORED form of these
     // same tags (Q21), so this is where the browser's own is removed.
-    if (RAW_INLINE_TAGS.has(tag) && node.parentNode) {
+    if (RAW_INLINE_TAGS.has(tag) && node.parentNode && !isCategorySpan) {
       node.replaceWith(...Array.from(node.childNodes));
     }
   }
@@ -8876,6 +9076,7 @@
       }
       clones.forEach((clone) => list.insertBefore(clone, ref));
     }
+    if (NB.listCategories) NB.listCategories.apply(list);
     viewerContentEl.focus();
     ensureListMarker(last);
     enableCheckboxes();
@@ -9062,6 +9263,7 @@
 
   function pushSnapshot() {
     if (!active) return;
+    finalizeListCategories();
     // Every snapshot funnels through here, so clearing the transient
     // table-select rectangle first guarantees no snapshot can capture a
     // .nb-ts-* class and no restore can resurrect one.
@@ -9199,9 +9401,14 @@
     "keydown", "mousemove", "mousedown", "pointerdown",
     "wheel", "touchstart", "touchmove", "scroll",
   ];
+  const AUTOSAVE_PAUSED_NOTICE =
+    "Autosave paused — this change can't be saved. Exit to revert.";
   let autosaveTimer = null;
   let maxDirtyTimer = null;
   let autosaveInFlight = null;
+  // One notice per poisoned serialization state: the timer re-arms on the
+  // next interaction, and the user must not be toasted on every retry.
+  let autosavePausedNotified = false;
   // Incremented on every content change. doSave() captures it before the
   // first await and only clears the dirty flag if it has not changed:
   // edits typed while the POST is in flight stay dirty and are written
@@ -9242,9 +9449,22 @@
     clearAutosaveTimers();
     if (!active || !dirty || !autosaveEnabled()) return;
     if (autosaveInFlight) return;   // exit()/save() settles this one first
+    let md;
+    try {
+      md = domToMarkdown();
+    } catch (err) {
+      // Do not prompt from the background path; one toast tells the user
+      // the save is stuck and Close offers the escape.
+      console.warn("autosave failed:", err && err.message ? err.message : err);
+      if (!autosavePausedNotified) {
+        autosavePausedNotified = true;
+        if (NB.app && NB.app.notify) NB.app.notify(AUTOSAVE_PAUSED_NOTICE);
+      }
+      return;
+    }
+    autosavePausedNotified = false;
     let saved = false;
     try {
-      const md = domToMarkdown();
       if (isNoOpMarkdown(md)) {
         // The DOM changed but the Markdown did not (a format toggle that
         // netted out). Nothing to write.
@@ -9473,6 +9693,7 @@
           inputRuleTimer = null;
           if (!active) return;
           applyInputRules();
+          if (applyCategoryRulesAtCaret()) onContentChange();
           // The browser's default Enter inside a list creates a new empty
           // <li> (no marker). Re-apply the zero-width-space placeholder so
           // the new item's marker renders too. Idempotent and cheap.
@@ -9772,8 +9993,10 @@
     // same for authored raw HTML blocks.
     captureFenceLanguages(viewerContentEl);
     markRawHtmlBlocks(viewerContentEl);
+    if (NB.listCategories) NB.listCategories.apply(viewerContentEl);
     active = true;
     dirty = false;
+    autosavePausedNotified = false;
     // Every session starts with the debug pane closed (it is also closed
     // on exit; this is the idempotent belt-and-suspenders).
     setDebugPane(false);
@@ -9869,23 +10092,36 @@
       ? opts.baseline : null;
     const carriedSource = (opts && typeof opts.carriedSource === "string")
       ? opts.carriedSource : null;
-    if (inheritedBaseline !== null) {
-      const fromBuffer = carriedSource !== null
-        ? carriedSource
-        : ((NB.viewer && NB.viewer.getContent)
+    try {
+      if (inheritedBaseline !== null) {
+        const fromBuffer = carriedSource !== null
+          ? carriedSource
+          : ((NB.viewer && NB.viewer.getContent)
+            ? (NB.viewer.getContent() || "") : "");
+        sessionSource = fromBuffer;
+        rebaseSegments(sessionSource);
+        sessionSerialized = domToMarkdown();
+        diskBaseline = inheritedBaseline;
+        refreshDebugPane(sessionSerialized);
+        if (NB.layoutEditor && NB.layoutEditor.syncEntry) {
+          NB.layoutEditor.syncEntry();
+        }
+      } else {
+        diskBaseline = null;
+        rebaseSession((NB.viewer && NB.viewer.getContent)
           ? (NB.viewer.getContent() || "") : "");
-      sessionSource = fromBuffer;
-      rebaseSegments(sessionSource);
-      sessionSerialized = domToMarkdown();
-      diskBaseline = inheritedBaseline;
-      refreshDebugPane(sessionSerialized);
-      if (NB.layoutEditor && NB.layoutEditor.syncEntry) {
-        NB.layoutEditor.syncEntry();
       }
-    } else {
-      diskBaseline = null;
-      rebaseSession((NB.viewer && NB.viewer.getContent)
-        ? (NB.viewer.getContent() || "") : "");
+    } catch (err) {
+      // A serialization throw here would leave contenteditable and the edit
+      // bar on screen with no listeners wired; roll the half-entered
+      // session back to preview and report the failure (callers do not
+      // catch rejections from enter()).
+      try { await exit(false); } catch (_) {}
+      const msg = "Could not open WYSIWYG editor: " +
+        (err && err.message ? err.message : err);
+      if (NB.app && NB.app.notify) NB.app.notify(msg);
+      else alert(msg);
+      return false;
     }
     // Seed the undo history with the freshly rendered DOM.
     resetHistory();
@@ -9931,8 +10167,19 @@
     NB.evt.emit("hybrid:entered", activePath);
   }
 
+  /* The table editor owns a detached snapshot of its table and has no
+   * hybrid:exited listener, so exiting without closing it leaves the modal
+   * over the preview. */
+  function closeTableEditorIfOpen() {
+    if (NB.tableEditor && typeof NB.tableEditor.isOpen === "function" &&
+        NB.tableEditor.isOpen() && typeof NB.tableEditor.close === "function") {
+      NB.tableEditor.close();
+    }
+  }
+
   async function exit(save) {
     if (!active) return;
+    closeTableEditorIfOpen();
     if (NB.linkDialog && NB.linkDialog.close) NB.linkDialog.close(true);
     // Close the pane before the first await: the surface is re-rendered as
     // preview near the end of this function, and a frame scheduled by the
@@ -9962,7 +10209,7 @@
       try {
         md = domToMarkdown();
       } catch (err) {
-        alert("Save failed: " + (err && err.message ? err.message : err));
+        await handleSerializeFailure(err, "Save failed: ");
         return;
       }
       // Same no-op rule as every other save caller: an unchanged DOM
@@ -10043,6 +10290,7 @@
     endNonKeyboardInputStream();
     clearCompositionCommit();
     composing = false;
+    autosavePausedNotified = false;
     active = false;
     const path = activePath;
     activePath = null;
@@ -10106,6 +10354,7 @@
   function pendingMarkdown() {
     if (!active) return null;
     const md = domToMarkdown();
+    autosavePausedNotified = false;
     return isNoOpMarkdown(md) ? null : md;
   }
 
@@ -10188,8 +10437,10 @@
   }
 
   /* The view's signature: one key per top-level element of
-   * #viewer-content, in order. The key walk never mutates the live DOM. */
+   * #viewer-content, in order. The key walk never mutates the live DOM
+   * beyond the category title trim the save check runs first. */
   function liveRenderSignature() {
+    finalizeListCategories();
     return topLevelElements()
       .filter((el) => !isZeroByteTopBlock(el))
       .map(liveElementKey);
@@ -10452,20 +10703,99 @@
     return result;
   }
 
+  /* Stop every pending hybrid timer that could still touch the DOM or
+   * dirty state after a discard. The await gaps in discardAndExit can let
+   * a new one arm, so the caller runs this once more before exit(). */
+  function cancelPendingEditWork() {
+    clearAutosaveTimers();
+    clearTimeout(historyTimer);
+    historyTimer = null;
+    clearTimeout(inputDebounce);
+    inputDebounce = null;
+    clearTimeout(inputRuleTimer);
+    inputRuleTimer = null;
+    cancelRootTextWrap();
+    clearCompositionCommit();
+    clearInputOrigin();
+    pendingRuleClick = null;
+  }
+
+  /* Discard the live WYSIWYG DOM and leave in preview on the saved note.
+   * The revert itself never serializes the discarded DOM (awaitPendingAutosave
+   * may still run a save continuation already in flight, which can rebuild
+   * from the bytes it just wrote). Fresh bytes from the server come first;
+   * the cache's saved baseline and the disk baseline are the offline
+   * fallbacks. Returns true once the session has exited. */
+  async function discardAndExit() {
+    if (!active || !activePath) return false;
+    if (discardInFlight) return !active;
+    discardInFlight = true;
+    try {
+      const path = activePath;
+      cancelPendingEditWork();
+      // An in-flight autosave can still complete and move the cache/baseline.
+      await awaitPendingAutosave();
+      if (!active || activePath !== path) return !active;
+      let content = null;
+      let mtime = null;
+      try {
+        const data = await NB.api.getFile(path);
+        if (data && typeof data.content === "string") {
+          content = data.content;
+          if (data.mtime != null) mtime = data.mtime;
+        }
+      } catch (_) {}
+      if (!active || activePath !== path) return !active;
+      if (content === null && NB.viewer && NB.viewer.getSavedContent) {
+        const cached = NB.viewer.getSavedContent(path);
+        if (typeof cached === "string") content = cached;
+      }
+      if (content === null) content = diskBaselineBytes();
+      closeTableEditorIfOpen();
+      if (NB.viewer && NB.viewer.setSavedBaseline) {
+        NB.viewer.setSavedBaseline(path, content, mtime);
+      }
+      exitRenderNotice = false;
+      pendingVerify = false;
+      cancelPendingEditWork();
+      await exit(false);
+      return !active;
+    } finally {
+      discardInFlight = false;
+    }
+  }
+
+  /* One shared handler for a serialization throw on an explicit save/exit
+   * path. The DOM is unsaveable; offer the one escape that does not
+   * serialize, and otherwise leave the editor untouched. Returns whether
+   * the user discarded and the session exited. */
+  async function handleSerializeFailure(err, msgPrefix) {
+    if (discardInFlight) return false;
+    const reason = err && err.message ? err.message : err;
+    const ok = confirm(
+      (msgPrefix || "") + reason + "\n\n" +
+      "Ctrl/Cmd+Z may undo the last structural change.\n\n" +
+      "OK: discard unsaved changes, revert to the saved note, and leave WYSIWYG mode.\n" +
+      "Cancel: keep editing.");
+    if (!ok) return false;
+    return await discardAndExit();
+  }
+
   async function onSave(e) {
     if (e) { e.stopPropagation(); e.preventDefault(); }
     if (!active) return;
     try {
       await save();
     } catch (err) {
-      alert("Save failed: " + (err && err.message ? err.message : err));
+      console.warn("save failed:", err && err.message ? err.message : err);
     }
   }
 
   /* Save the current hybrid-edited DOM back to Markdown. Exposed via
    * NB.hybrid.save so the keyboard shortcut (NB.viewer.save()) can
    * delegate here. Returns a promise that resolves once the save is
-   * written (rejects on failure). Also shows a transient "Saved" toast. */
+   * written or the failure has been reported. Also shows a transient
+   * "Saved" toast. */
   async function save() {
     if (!active) return;
     try {
@@ -10482,7 +10812,19 @@
       // A check deferred by an earlier write runs BEFORE this one
       // serializes (AC25).
       settlePendingCheck(false);
-      const md = domToMarkdown();
+    } catch (err) {
+      alert("Save failed: " + (err && err.message ? err.message : err));
+      return;
+    }
+    let md;
+    try {
+      md = domToMarkdown();
+    } catch (err) {
+      await handleSerializeFailure(err, "Save failed: ");
+      return;
+    }
+    autosavePausedNotified = false;
+    try {
       let result;
       if (isNoOpMarkdown(md)) {
         // No edits: clear dirty and report success without a POST. The
@@ -10500,8 +10842,6 @@
       }
     } catch (err) {
       alert("Save failed: " + (err && err.message ? err.message : err));
-      if (err && err.name === "TopLevelReorderError") return;
-      throw err;
     }
   }
 
@@ -10541,7 +10881,7 @@
     try {
       md = pendingMarkdown();
     } catch (err) {
-      alert("Save failed: " + (err && err.message ? err.message : err));
+      await handleSerializeFailure(err, "Save failed: ");
       return;
     }
     // Nothing to write: the bytes on disk still have to match the view
@@ -10556,7 +10896,8 @@
       if (ask) {
         ask = false;
         const ok = confirm('You have unsaved changes in "' + activePath + '".\n\n' +
-          'Save them before exiting WYSIWYG mode?');
+          'OK: save and exit.\n' +
+          'Cancel: discard unsaved changes, revert to the saved note, and exit.');
         if (!ok) break;          // Cancel: discard and exit, as before
       }
       try {
@@ -10569,7 +10910,7 @@
       try {
         md = pendingMarkdown();
       } catch (err) {
-        alert("Save failed: " + (err && err.message ? err.message : err));
+        await handleSerializeFailure(err, "Save failed: ");
         return;
       }
     }
@@ -10605,8 +10946,7 @@
       try {
         md = pendingMarkdown();
       } catch (err) {
-        alert("Save failed: " + (err && err.message ? err.message : err));
-        return false;
+        return await handleSerializeFailure(err, "Save failed: ");
       }
       if (md == null) {
         verifySessionRender(true);
@@ -10618,7 +10958,8 @@
       while (md != null && attempts < EXIT_SAVE_MAX_ATTEMPTS) {
         if (ask && attempts === 0) {
           const ok = confirm('You have unsaved changes in "' + activePath + '".\n\n' +
-            'Save them before exiting WYSIWYG mode?');
+            'OK: save and exit.\n' +
+            'Cancel: keep editing.');
           if (!ok) return false;   // Cancel stays in WYSIWYG
         }
         try {
@@ -10631,8 +10972,7 @@
         try {
           md = pendingMarkdown();
         } catch (err) {
-          alert("Save failed: " + (err && err.message ? err.message : err));
-          return false;
+          return await handleSerializeFailure(err, "Save failed: ");
         }
       }
       if (md != null) return false;
@@ -10667,9 +11007,8 @@
     try {
       md = pendingMarkdown();
     } catch (err) {
-      alert("Could not keep the unsaved edits: " +
-        (err && err.message ? err.message : err));
-      return false;
+      return await handleSerializeFailure(err,
+        "Could not keep the unsaved edits: ");
     }
     if (md == null) {
       await exit(false);
@@ -12222,8 +12561,18 @@
           done: restoreCaretPlusFocus,
         })
       : [];
+    // The review entry is always reachable while the app owns spelling and
+    // the dictionary is ready: right-clicking a correct word, a cell or a
+    // code block still opens the note-wide review.
+    const canReview = !!(NB.spellingReview && NB.spellcheck &&
+      NB.spellcheck.state() === "ready" && appOwnsSpellcheck());
     const items = [
       ...spelling,
+      ...(canReview ? [
+        { label: "Review spelling…",
+          handler: () => NB.spellingReview.open({ onClose: restoreCaretPlusFocus }) },
+        { separator: true },
+      ] : []),
       // Clipboard (top-level)
       { label: "Copy", handler: () => doCopy() },
       { label: "Paste", handler: () => doPaste() },
@@ -12273,6 +12622,7 @@
     const hitLi = (e && e.target && e.target.closest
       ? e.target.closest("li") : null) || (ctx && ctx.li);
     if (hitLi && viewerContentEl.contains(hitLi) && listContainer(hitLi) &&
+        !(hitLi.closest && hitLi.closest("[" + RAW_HTML_ATTR + "]")) &&
         (!NB.auth || !NB.auth.canWrite || NB.auth.canWrite())) {
       items.push({ label: "Edit list…",
         handler: () => NB.listEditor && NB.listEditor.open(hitLi) });
@@ -12456,7 +12806,8 @@
    * snapshot, repaint. Any other order folds the fix into the typing before
    * it or writes to a DOM that no longer holds the word. */
   function fixWord(hit, replacement) {
-    if (!active || !hit || !hit.node || typeof hit.node.data !== "string") return;
+    if (!hit || hit.replaceable === false) return;
+    if (!active || !hit.node || typeof hit.node.data !== "string") return;
     if (!hit.node.isConnected || !viewerContentEl.contains(hit.node)) return;
     if (hit.node.data.slice(hit.start, hit.end) !== hit.word) return;
     if (historyTimer) {
@@ -12483,6 +12834,66 @@
     viewerContentEl.focus();
     onContentChange({ snapshotNow: true });
     if (NB.spellcheck) NB.spellcheck.refresh({ immediate: true });
+  }
+
+  /* The review window's batch write (docs/architecture/spelling-review.md
+   * §3.5): one fresh hit scan per call, replace every matched occurrence of
+   * each key, record exactly one note undo step, repaint. An Apply with no
+   * live hit writes nothing and adds no undo step. */
+  function applySpellingFixes(fixes) {
+    if (!active || !viewerContentEl) return 0;
+    if (!NB.spellcheck || NB.spellcheck.state() !== "ready") return 0;
+    if (!NB.spellcheck.enabled || !NB.spellcheck.enabled()) return 0;
+    if (!Array.isArray(fixes) || !fixes.length) return 0;
+    const replacements = new Map();
+    for (const fix of fixes) {
+      if (!fix || typeof fix.key !== "string" ||
+          typeof fix.replacement !== "string") continue;
+      if (replacements.has(fix.key)) continue;
+      replacements.set(fix.key, fix.replacement);
+    }
+    const keys = Array.from(replacements.keys());
+    const hits = keys.length ? NB.spellcheck.hitsFor(keys) : [];
+    const kept = [];
+    for (const hit of hits) {
+      if (!hit || !hit.node || typeof hit.node.data !== "string") continue;
+      if (!hit.node.isConnected || !viewerContentEl.contains(hit.node)) continue;
+      if (hit.node.data.slice(hit.start, hit.end) !== hit.word) continue;
+      if (!replacements.has(hit.key)) continue;
+      kept.push(hit);
+    }
+    if (!kept.length) return 0;
+    if (historyTimer) {
+      clearTimeout(historyTimer);
+      historyTimer = null;
+      pushSnapshot();
+    }
+    // Group by text node, descending by start within a node, and replace the
+    // nodes in reverse document order so earlier offsets stay valid.
+    const byNode = new Map();
+    for (const hit of kept) {
+      let list = byNode.get(hit.node);
+      if (!list) {
+        list = [];
+        byNode.set(hit.node, list);
+      }
+      list.push(hit);
+    }
+    const nodes = Array.from(byNode.keys()).reverse();
+    for (const node of nodes) {
+      const list = byNode.get(node);
+      list.sort((a, b) => b.start - a.start);
+      for (const hit of list) {
+        const range = document.createRange();
+        range.setStart(node, hit.start);
+        range.setEnd(node, hit.end);
+        range.deleteContents();
+        range.insertNode(document.createTextNode(replacements.get(hit.key)));
+      }
+    }
+    onContentChange({ snapshotNow: true });
+    if (NB.spellcheck) NB.spellcheck.refresh({ immediate: true });
+    return kept.length;
   }
 
   /* True only for a pointer right-click landing on a plain-text run while
@@ -12684,6 +13095,7 @@
     refreshFromContent,
     domToMarkdown,
     flattenTheads,
+    markRawBlockProvenance,
     // Saved equals viewed (I10): the check the save path runs. Exposed so
     // a test can read a signature or force a mismatch; the save path calls
     // through this object, never a module-local binding.
@@ -12731,6 +13143,7 @@
     clearSelection,
     onContentChange,
     flushPendingSnapshot,
+    applySpellingFixes,
     // Used by mermaid-designer.js: resolve a plugin block and fall back
     // to the inline source editor when the visual editor can't open.
     codeBlockAt,

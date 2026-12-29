@@ -577,3 +577,22 @@ AC11–AC13 are the applied exceptions; every other criterion describes shipped 
   token colours, not filters.
 - **No footnote support.** The renderer does not produce footnotes; do not style
   `[^1]` as if it did.
+
+---
+
+## Amendment — list categories (2026-12-29)
+
+Normative: [`list-categories.md`](list-categories.md) §1. Phase 1 has **no colour**.
+A bullet-list item whose whole content is one bold `-- Title --` run (`- **-- Title --**`;
+the legacy checkbox form, including the U+00A0 after the checkbox, is accepted) renders
+as `li[data-nb-category]` with no bullet or checkbox and a block-level
+`.nb-list-category-title` band: 3 px `--border-strong` left bar, `--surface-well` face,
+1 px `--border` hairline on the other edges, a `#` marker glyph before the title
+(`::before`, `--text-muted`, weight 600), title at prose size, `--fw-heading` 650, in
+`--text-primary`. Category rows get `margin: var(--space-2) 0 var(--space-1)` — the
+only per-item margin; all other items keep zero and an uncategorised item is
+pixel-identical to before. Section items (same level, until the next category) and
+nested content are untouched — no tint, no attribute, no class. A legacy checkbox on a
+category line is removed from the rendered DOM. Frozen raw HTML is never converted.
+Export carries a self-contained copy of the neutral rules. This is the pixel change to
+`reader.md` §2.2/§2.3/§2.4 recorded per guidelines §1.

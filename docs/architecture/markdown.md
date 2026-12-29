@@ -510,3 +510,16 @@ versions, and the `html-live` restrictions appear on `/agent.md`.
 Whenever a fence name, a vendored version, or a sandbox restriction
 changes, update `ai.js` and `agent.md` in the same change or the suite
 fails.
+
+## List categories
+
+A bullet-list item whose whole content is one bold `**-- Title --**` run is a
+**category**: a section title inside the list, not a task. It heads the following
+sibling items at that level until the next category. The syntax is standard Markdown
+(the notes' existing convention), so existing notes work with no migration and other
+renderers show bold text; no colour or metadata is stored (phase 1 has no colour). The
+legacy checkbox form `- [ ] **-- Title --**` is recognised and its checkbox is removed
+on canonical save. Ordered lists and plain lists/tasks/links/wikilinks are unchanged.
+The full contract is [`list-categories.md`](list-categories.md); the UI spec is
+[`../ui/list-categories.md`](../ui/list-categories.md). The shared pass is
+`NB.listCategories` in `static/js/list-categories.js`.

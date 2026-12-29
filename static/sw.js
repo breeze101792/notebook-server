@@ -98,7 +98,13 @@
 /* Bumped v48 -> v49: the site icon picker adds thirteen site-icon SVGs, so installed workers must refresh the shell, settings.js, app.js, style.css and the icon files. */
 /* Bumped v49 -> v50: the hybrid link dialog joins the precache, so an
  * installed worker refreshes the shell, link-dialog.js, hybrid.js and style.css. */
-const CACHE = "notebook-v50";
+/* Bumped v50 -> v51: the Spelling review window joins the precache, so an
+ * installed worker refreshes the shell, spelling-review.js, spellcheck.js,
+ * hybrid.js and style.css. */
+/* Bumped v51 -> v52: list categories join the precedence load before
+ * viewer.js, so installed workers must refresh list-categories.js, viewer.js,
+ * hybrid.js, export.js, list-editor.js, index.html and style.css. */
+const CACHE = "notebook-v52";
 // Only the assets needed to boot are precached. The heavy on-demand
 // renderer bundles (mermaid, graphviz, CodeMirror, KaTeX, WaveDrom) are
 // deliberately NOT listed: precaching 6.8MB at install would make the
@@ -140,6 +146,7 @@ const PRECACHE = [
   "/static/js/blocks.js",
   "/static/js/menu.js",
   "/static/js/spellcheck.js",
+  "/static/js/spelling-review.js",
   "/static/js/mermaid.js",
   "/static/js/wavedrom.js",
   "/static/js/katex.js",
@@ -147,6 +154,7 @@ const PRECACHE = [
   "/static/js/htmlpreview.js",
   "/static/js/svg.js",
   "/static/js/copy-image.js",
+  "/static/js/list-categories.js",
   "/static/js/viewer.js",
   "/static/js/editbar.js",
   "/static/js/hybrid.js",

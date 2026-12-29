@@ -453,6 +453,15 @@ there; the harness asserts what that state must do, plus the config surface:
   refusal, 1,000-entry cap);
 - the menu label option: hybrid's menu gets `Note actions`, the tree and tab menus
   do not;
+- the review window's static wiring: the overlay is a direct body child with the
+  shared dialog classes and the five ids (`#spelling-review-title`,
+  `#spelling-review-status`, `#spelling-review-table`, `#spelling-review-check-all`,
+  `#spelling-review-tbody`, `#spelling-review-apply`, `#spelling-review-cancel`); with the
+  dictionary never ready in jsdom the menu has no
+  `Review spelling…` item and `open()` returns `false`; `applySpellingFixes` with no
+  live session or no matching hit returns 0, marks nothing dirty and adds no undo
+  step (T-SPELL-21, T-SPELL-29);
+- the scan's unit suite lives in `tests/static/test_spellcheck.js` (T-SPELL-20);
 - the Personal words editor (T-SPELL-17): the harness fixture carries the same
   rows as `templates/index.html` (ten-row textarea, Save, status region, help
   line); opening fills the textarea from config one word per line; Save trims,
@@ -642,175 +651,18 @@ The shape rules are asserted too: `SCPI`, `currentColor`, `box-shadow` and
 personal `html` accepts `html-live`.
 See [`../architecture/spellcheck.md`](../architecture/spellcheck.md) §10.
 
-`tests/browser/test_designer_browser.js` (796 lines) is the same harness for
-the Mermaid designer: it loads the real Visimer bundle and real mermaid,
-opens the designer from the real right-click menu, drives the canvas model,
-and asserts the write-back contract against the file on disk — open → Apply
-with no gesture is byte-identical, adding a node lands the expected fence
-with untouched lines byte-identical, one `Ctrl+Z` restores the previous
-fence, `Ctrl+Z` inside the modal never touches the note, `Ctrl+Y` redoes from
-the canvas and from outside it while a canvas `Ctrl+Z` still undoes exactly
-once, a `Ctrl+Z` in an inspector field is not intercepted, Esc closes only the
-modal, and the canvas follows `body[data-theme]`. It also checks the shared
-bar: Undo/Redo start disabled, track `canUndo`/`canRedo`, and are awaited
-because the designer's restore is async; the Add/Chart chips focus the
-matching sidebar section.
+The same suite covers the review window too (T-SPELL-20 to T-SPELL-30 in
+[`../architecture/spelling-review.md`](../architecture/spelling-review.md) §8): the
+`Review spelling…` at the top of every hybrid menu (last item of the Spelling block
+on a misspelled word, first item otherwise) and its absence on the phone and with the
+switch off;
+the edit-window chrome and the four-column table (check, word, actions, candidates),
+rows, counts, chips and the no-candidate row; staged checkboxes, head checkbox states
+and candidate picks with in-window Undo/Redo and `Ctrl+Z` never touching the note;
+`Apply` writing every checked row's chosen candidate in one note undo step; Apply with
+nothing checked or no live hit writing nothing; `Teh` and `teh` as separate rows; `Add
+to dictionary` surviving a reload and `Ignore` returning after re-entry; a wikilink-only
+misspelling staying out of the table and un-rewritten; the stale state on a note
+rebuild, a hybrid exit or a remote switch-off; caret and focus returning to the note on
+close; and a remote `config:changed` rescanning with checks and focus kept.
 
-`tests/browser/test_dw_designer_browser.js` is the same harness for the two
-`#dw-designer-overlay` windows. It writes one note with a ```dot fence and one
-with a ```wavedrom fence, enters hybrid, opens each window from its real
-right-click **Design graph…** / **Design timing…** item, checks the
-Graphviz/WaveDrom badge and
-the SVG preview inside `#dw-diagram-card` (including the white WaveDrom card),
-selects a node or signal row on the canvas, edits the inspector field, applies,
-and reads the note back from disk. The Graphviz groups cover the shape grid, style select, edge line/arrow,
-byte-identical untouched lines/blank lines, single-line/shared-line statement
-preservation, item-level multi-line read-only, History undo/redo in the bar,
-hover, double-click, Home/End/Enter, and the ≤960 compact bar/sheet layout. The
-compact test opens Add and Chart in `#dw-compact-sheet`, checks the sheet is
-inside the stage and ≤55%, verifies section swap/restore, focus, close, and
-Esc-closes-sheet-before-window. The WaveDrom groups
-cover the slice ruler and band (period-based slices, `i * period` cell
-selection, measured band geometry), character track period ordinals, glyph
-palette, `hscale` Chart, signal reorder, data-label mapping after gaps,
-data-label inspector, mini track, arcs guard, roving tabindex/ARIA invalid
-states, and the read-only state. It also asserts the changed construct lands, the untouched statements
-and prose stay byte-identical, a dirty Cancel/Esc writes nothing, **Edit source
-instead** opens the inline raw fence editor, Ctrl+Z on the canvas undoes the
-window, and Esc closes only the window. The no-op Apply case records whether
-`#dw-apply` is enabled on a clean open.
-
-`tests/browser/test_mobile_browser.js` boots the same temp-notebook app and
-checks the real layout: a 1280x800 desktop regression (four grid columns,
-visible tab strip, mobile chrome hidden), 390x844 portrait and 932x430
-landscape phones (CSS token and `data-ui-mode`, non-zero reader, no
-horizontal overflow, hidden tabs/outline, fixed bottom rail, 44 px targets,
-Home rows, drawer open/scrim close, browser back closing the drawer first,
-the note `…` menu), and a real capture append to `Inbox.md` on disk.
-
-The audit suites cover the rest of the app end to end:
-
-- `test_core_ui_browser.js` — desktop tree and context menus with disk
-  assertions (including the submenu flyout: its 4 px overlap measured, and the
-  positional grace area that keeps it open across a diagonal pointer move), tabs, real search,
-  bookmarks, outline scroll-spy, settings,
-  the watcher, the draft Recover bar on a tab switch, and the graph: 3D
-  canvas pixels, orbit/wheel/pan through `getCamera()`, fit reset,
-  keyboard select + Enter, projected double-click, filter count, depth 0%
-  and 100%, a real theme repaint, reload with `§graph` in `openFiles`,
-  reduced-motion auto-orbit disable, and the 2D/3D mode switch (real
-  clicks, canvas swap, 2D wheel/pan/click/double-click/fit, 3D orbit after
-  the round trip, and a 2D-mode reload restore).
-- `test_auth_export_browser.js` — auth off/on, admin and viewer identities,
-  the login rate limiter, tokens, HTML download, PDF pagination, service
-  worker scope/cache/offline reload.
-- `test_ai_editor_browser.js` — CodeMirror editing, undo/redo, per-file
-  draft recovery, VIM mode, the AI tool loop with a local stub provider, the
-  token-rate line's final provider form end to end (its live cadence is
-  driven in `tests/dom/test_dom.js`, since this stub writes every frame at
-  once), and ACP with the stub agent.
-- `test_ai_blocks_browser.js` — the AI panel's reply bubbles render the
-  shared special fences like a note: one streamed reply carries all six
-  (mermaid, wavedrom, math, dot, svg, html-live) and five become their
-  container while ```wavedrom stays a plain code block (the panel passes
-  `{untrusted:true}`; wavedrom's eval fallback is skipped on model output)
-  although the note still renders it; it also pins the chat figure to the
-  chat log's width instead of `#viewer-content`, the per-host relayout on a
-  two-root burst and a window resize, one image copy button on a chat
-  diagram, the click-to-zoom lightbox from the chat (and no lightbox from a
-  click outside the reading roots), the prose ```js fence's single text
-  button, and that an `nb-tool` fence renders nothing. The reply is also
-  DOMPurify-sanitized (an event handler, a `javascript:` link, a form, a
-  non-checkbox input, and an SVG fence's script/SMIL are dropped while the
-  markdown, task list, wikilink, and sizing attributes survive), and a
-  missing sanitizer falls back to plain text.
-- `test_block_edit_browser.js` — every fence-editor gesture: the language
-  chip, bare fences, rich and multi-line paste, Enter, Tab, native undo, Esc,
-  save mid-edit, the tilde fence, plugin re-render and plugin multi-line paste,
-  and Copy.
-- `test_hybrid_blocks_browser.js` — list Enter/Tab, task toggles, table view,
-  cell Enter, Ctrl+drag selection, raw HTML, blockquote exit, and a hybrid
-  draft across a tab switch.
-- `test_table_editor_browser.js` — the "Edit table" modal end to end: real
-  caret typing in a cell, Tab/Enter/F2 moving real focus and stopping at the row
-  and grid edges, a pointer drag painting a range and Shift+click extending it,
-  copy writing TSV plus an HTML table through a real `ClipboardEvent` and paste
-  writing a block back, Apply saving GFM with the bytes outside the table
-  unchanged, one-step note-level undo/redo on both entry paths, the no-op Apply,
-  the merged-cell refusal strip, focus containment and return, and Esc writing
-  nothing. The in-modal history is covered too: a clean open disables both
-  bar controls, the first typed character enables Undo, `Ctrl+Z` reverts the
-  cell and returns the caret to it, `Ctrl+Shift+Z` and `Ctrl+Y` redo, a real
-  paste into a cell is exactly one step, a row-grip drag is one step and
-  `Ctrl+Z` restores the row order, undoing back to the opening state makes
-  Apply a byte-identical no-op, and a merged-cell table disables both controls
-  and ignores the chords. The inert-end cases run with a real caret: `Ctrl+Z`
-  at index 0 and `Ctrl+Shift+Z` / `Ctrl+Y` at the top leave the open cell
-  editable, focused, and still writing typed characters to the model.
-- `test_wallpaper_browser.js` — the grid and lines wallpapers at DPR 1, 1.1, 1.25,
-  1.5 and 1.75: every line is one device pixel wide, grid spacing is
-  round(24 × dpr), lines stay on the 1.5em pitch, and the intensity alphas are
-  0.03 / 0.06 / 0.10.
-- `test_figure_sizing_browser.js` — rendered SVG sizing: font-scale response,
-  the wide/tall/huge/tiny layout matrix, per-engine units (Graphviz pt,
-  WaveDrom px, Mermaid viewBox, inline-SVG viewBox/explicit), the tall-mode
-  page-growth contract (no nested scroller or scroll a11y), no inner
-  scrollbars for math/code/error sources (KaTeX fit-to-width and wrapped
-  code), the lightbox from a tall diagram, the phone reference token,
-  HTML-export wrapper/print tokens plus the inline math fit script, and a
-  hybrid round-trip byte check. Synthetic SVGs mirror each
-  renderer for the matrix; the suite additionally renders every block type
-  for real in Chromium: Mermaid natural max-width versus viewBox and label
-  scale, WaveDrom labels, Graphviz pt-to-px and labels, KaTeX prose sizing
-  and wide-equation scroll containment, html-live frame width / font
-  isolation / content auto-fit, and the prose-sized error boxes for all five
-  renderers.
-
-Run the hybrid suite with `npm run test:browser` (chromium) or
-`npm run test:browser:firefox`; run the designer suite with
-`node tests/browser/test_designer_browser.js`, the Graphviz/WaveDrom suite
-with `node tests/browser/test_dw_designer_browser.js`, and the mobile suite
-with `node tests/browser/test_mobile_browser.js` (Chromium only — its phone
-contexts use Playwright's `isMobile`). `node tests/browser/run_all.js` runs
-every suite sequentially on distinct ports. `BROWSER` selects the engine for the
-hybrid suite; `CHROMIUM_PATH` / `FIREFOX_PATH` override the binary. Every
-chromium suite falls back to `tests/browser/chromium.js`, which probes the
-Playwright cache, the system paths, and the Nix store, so no variable is
-needed when a working Chromium is installed. The hybrid suite's Firefox run
-is blocked on this host: the bundled Playwright Firefox 148 and the Playwright
-1.63 driver reject each other's `setDefaultViewport` protocol, and a system
-Firefox is not a Playwright build, so `npm run test:browser:firefox` fails
-before the first check. `PORT` overrides the default;
-`run_all.js` assigns a distinct port per suite because hybrid and mobile both
-defaulted to 5099. All use the same
-`check(name, cond, detail)` counter and report `PASS` / `FAIL` with
-`process.exitCode = 1` on failure, printing the server log tail when a suite
-reaches its summary with a failure. An uncaught Playwright error aborts the
-suite before that summary.
-
-Current status of the browser gate: twenty-one suites; `npm run test:browser:all`
-runs them all and exits non-zero if any fails. Latest additions: the reader
-style audit (506 checks over 53 markdown constructs) and the settings modal
-scroll invariant (330 checks, 0 failed, 32 skipped).
-
-It asserts the hybrid (WYSIWYG) write-back contract: byte-identity on a
-clean enter+exit and a clean Save+Exit, that a native paragraph or heading
-edit lands and leaves untouched constructs (`*` bullets, setext headings,
-indented code, empty headings, code-space headings) byte-exact, that no HTML
-tag reaches the file, that an empty heading accepts typed text, that an empty
-list item and an emptied blockquote keep their markers, and that a
-horizontal rule stays byte-identical when selected. It writes notes under a
-temp `notes/` dir and restores nothing outside that dir.
-
-Because it needs a browser and is slower, it is not part of the default
-`npm test` run. Use it only for behavior a real engine is required to
-exercise; everything jsdom can assert belongs in the DOM suite.
-
-## Related documentation
-
-- [`README.md`](README.md) — strategy, run commands, and suite selection.
-- [`backend.md`](backend.md) — the backend suite.
-- [`../architecture/frontend.md`](../architecture/frontend.md) — the module
-  inventory, boot sequence, and renderer pipeline.
-- [`../architecture/hybrid-editing.md`](../architecture/hybrid-editing.md) —
-  the hybrid editing spec.

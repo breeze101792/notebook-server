@@ -50,9 +50,15 @@
       if (sel) PLUGIN_SELECTORS.push(sel);
     }
   }
+  const RAW_HTML_SELECTOR = "style, script, template, noscript";
   const EXCLUSION_SELECTOR =
-    "code, pre, kbd, img, [contenteditable=\"false\"]" +
+    "code, pre, kbd, img, [contenteditable=\"false\"], " + RAW_HTML_SELECTOR +
     (PLUGIN_SELECTORS.length ? ", " + PLUGIN_SELECTORS.join(", ") : "");
+  // A hit in a wiki-link's anchor or target text, or in raw HTML, is still
+  // underlined but must never be replaced: the anchor is the link target and
+  // replacing it would rewrite the target on save.
+  const NON_REPLACEABLE_SELECTOR =
+    "a[data-wikilink], [data-wikilink-raw], " + RAW_HTML_SELECTOR;
 
   let lifecycle = "idle";   // "idle" | "loading" | "ready" | "failed"
   let dict = null;          // the Typo instance, cached across sessions
@@ -206,6 +212,11 @@
     return !!(parent && parent.closest(EXCLUSION_SELECTOR));
   }
 
+  function isReplaceable(node) {
+    const parent = node.parentElement;
+    return !(parent && parent.closest(NON_REPLACEABLE_SELECTOR));
+  }
+
   // Inline-flow boundaries: an adjacent sibling that is a block element is
   // a new block, so its text never continues this word.
   const BLOCK_TAGS = new Set([
@@ -282,7 +293,7 @@
       if (offset < start || offset >= end) continue;
       if (m[0].length > MAX_WORD_LENGTH) return null;
       if (touchesJoin(data, start, end, node)) return null;
-      return { node, start, end, word: m[0] };
+      return { node, start, end, word: m[0], replaceable: isReplaceable(node) };
     }
     return null;
   }
@@ -388,23 +399,51 @@
     if (registry) registry.delete(HIGHLIGHT_NAME);
   }
 
-  function collectRanges(node, skip, out) {
+  /* The one token extractor for the underline, the menu and the review
+   * scan: every misspelled, checkable token in a prose node is handed to
+   * `emit` with its folded key and replaceable flag (architecture §4). */
+  function extractHits(node, skip, emit) {
     const data = node.data;
     if (typeof data !== "string" || !data) return;
+    const replaceable = isReplaceable(node);
     for (const m of data.matchAll(TOKEN_RE)) {
       const word = m[0];
       const start = m.index;
       const end = start + word.length;
       if (word.length > MAX_WORD_LENGTH) continue;
       if (touchesJoin(data, start, end, node)) continue;
-      const key = fold(word).toLowerCase();
-      if (skip.has(key)) continue;
+      const lower = fold(word).toLowerCase();
+      if (skip.has(lower)) continue;
       if (isKnownWord(word)) continue;
-      const range = document.createRange();
-      range.setStart(node, start);
-      range.setEnd(node, end);
-      out.push(range);
+      emit({
+        node: node, start: start, end: end, word: word,
+        key: fold(word), replaceable: replaceable,
+      });
     }
+  }
+
+  function skipWords() {
+    const skip = new Set(sessionIgnored);
+    for (const w of personalWords()) skip.add(w);
+    return skip;
+  }
+
+  function eachProseHit(skip, emit) {
+    const walker = document.createTreeWalker(root, SHOW_TEXT, null);
+    let node = walker.nextNode();
+    while (node) {
+      if (!isExcluded(node)) extractHits(node, skip, emit);
+      node = walker.nextNode();
+    }
+  }
+
+  function collectRanges(node, skip, out) {
+    extractHits(node, skip, (hit) => {
+      const range = document.createRange();
+      range.setStart(hit.node, hit.start);
+      range.setEnd(hit.node, hit.end);
+      out.push(range);
+    });
   }
 
   function paint() {
@@ -413,8 +452,7 @@
     if (!registry || typeof window.Highlight !== "function") return;
     if (!enabled()) { clearHighlight(); return; }
     collectCodeVocab();
-    const skip = new Set(sessionIgnored);
-    for (const w of personalWords()) skip.add(w);
+    const skip = skipWords();
     const ranges = [];
     const walker = document.createTreeWalker(root, SHOW_TEXT, null);
     let node = walker.nextNode();
@@ -580,6 +618,7 @@
    * misspelling the user can act on (docs/ui/spellcheck.md §2.1). */
   function menuItems(hit, cb) {
     if (!hit || !hit.word || lifecycle !== "ready") return [];
+    if (hit.replaceable === false) return [];
     // The switch is the user's verdict: off means no block anywhere, even on
     // the structural targets that still open the app menu.
     if (!enabled()) return [];
@@ -612,6 +651,46 @@
     return items;
   }
 
+  /* The review window's scan (docs/architecture/spelling-review.md §2):
+   * rows grouped by exact folded spelling in document order of first hit;
+   * count and hits cover replaceable hits only, so wikilink-only words are
+   * omitted. */
+  function misspellings() {
+    if (!root || lifecycle !== "ready" || !enabled()) return [];
+    collectCodeVocab();
+    const skip = skipWords();
+    const rows = new Map();
+    eachProseHit(skip, (hit) => {
+      if (!hit.replaceable || !hit.node.isConnected) return;
+      let row = rows.get(hit.key);
+      if (!row) {
+        row = { key: hit.key, word: hit.word, count: 0, hits: [] };
+        rows.set(hit.key, row);
+      }
+      row.count += 1;
+      row.hits.push(hit);
+    });
+    return Array.from(rows.values());
+  }
+
+  /* Fresh replaceable hits for the batch write, matched by folded key and
+   * validated (connected node, substring still equal to the word). */
+  function hitsFor(keys) {
+    if (!root || lifecycle !== "ready" || !enabled()) return [];
+    if (!Array.isArray(keys) || !keys.length) return [];
+    const wanted = new Set(keys);
+    collectCodeVocab();
+    const skip = skipWords();
+    const out = [];
+    eachProseHit(skip, (hit) => {
+      if (!hit.replaceable || !wanted.has(hit.key)) return;
+      if (!hit.node.isConnected ||
+          hit.node.data.slice(hit.start, hit.end) !== hit.word) return;
+      out.push(hit);
+    });
+    return out;
+  }
+
   NB.spellcheck = {
     state,
     enter,
@@ -622,5 +701,10 @@
     check,
     suggest,
     menuItems,
+    misspellings,
+    hitsFor,
+    enabled,
+    addToDictionary,
+    ignoreWord,
   };
 })();

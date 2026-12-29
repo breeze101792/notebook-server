@@ -19,7 +19,9 @@ the `.context-menu` component and its focus contract, [`hybrid-mode.md`](hybrid-
 for the editing surface, [`reader.md`](reader.md) for prose, and
 [`settings-modal.md`](settings-modal.md) for the General tab's row grammar. The
 dictionary, the hit predicate, the write path and the config keys are the
-architecture document's; this document never restates them.
+architecture document's; this document never restates them. The misspelled-words
+review window and its menu item are [`spelling-review.md`](spelling-review.md)'s;
+§2.1 below records only where that item sits relative to this menu's Spelling block.
 
 **Prerequisite.** None. The menu component exists and ships; the underline is new
 paint that reads existing tokens.
@@ -40,7 +42,7 @@ Paths: `style.css` is `static/css/style.css`; `index.html` is
 | A word in the software-terms list (`linter`, `bootloader`, `config`) | no | common software vocabulary the 2020 dictionary lacks |
 | A word this note already uses as code (`rankdir`, `const`, `svg`) | no | the note's own terms; collected from its code and fences |
 | An inflection of a known word (`subfolders`, `flashed`, `APIs`) | no | one- and two-level suffix stripping to a known base |
-| Text inside `code`, a fence, a diagram card, the fence language chip, an image | never | literal content and rendered blocks are not prose |
+| Text inside `code`, a fence, a diagram card, the fence language chip, an image, or raw HTML (`style`, `script`, `template`, `noscript`) | never | literal content and rendered blocks are not prose; tokens inside a `<style>`/`<script>` join the note's code vocabulary and are accepted in prose |
 | Link text and table cell text | yes | prose that serializes to Markdown |
 | A word split across inline markup (`un**believ**able`) | never | one text node is required; guessing would corrupt the word |
 | Whitespace and punctuation | never | no token |
@@ -153,6 +155,13 @@ A correct word, or a pointer that resolves to no word, produces **no block**: th
 menu opens exactly as it does today, first item `Copy`. That is the common case and
 must not change shape.
 
+At the top of the menu sits `Review spelling…`, which opens the misspelled-words window
+([`spelling-review.md`](spelling-review.md) §1.2). It **always** shows while the app
+owns spelling and the dictionary is ready: last item of the Spelling block when the
+block shows (after `Ignore` and the block's separator), and the first item of the menu
+otherwise (`Review spelling…`, separator, then `Copy`). The block's own head is
+unchanged and `History` / `Save` stay last.
+
 ### 2.2 Anatomy
 
 ```html
@@ -186,7 +195,7 @@ Wording is fixed: `Add to dictionary`, `Ignore`, `No spelling suggestions`. The
 
 | Item | Effect | Visual feedback |
 |---|---|---|
-| a suggestion | replaces the word under the pointer; the menu closes first (`menu.js:120`), then the write runs (architecture §5) | the word changes, the underline clears, the tab shows dirty, autosave writes |
+| a suggestion | replaces the word under the pointer; the menu closes first (`menu.js:398`), then the write runs (architecture §5) | the word changes, the underline clears, the tab shows dirty, autosave writes |
 | `Add to dictionary` | adds the word, lower-cased, to the personal list in `config.json`, then repaints and hands the caret back (`cb.done()`) | the underline clears at once and the mark does not return after reload |
 | `Ignore` | suppresses the word for this hybrid session, then repaints and hands the caret back | the underline clears until hybrid exits |
 | `No spelling suggestions` | nothing (disabled) | — |
@@ -302,6 +311,8 @@ the phone keeps the browser's spellcheck (`settings-modal.md` §9.4).
 | 13 | Personal words: 24 words pasted, 2 invalid | the two valid-only words are never marked | a word in the list never shows a Spelling block | textarea populated, `Saved 22 words; 2 ignored: …` |
 | 14 | Personal words: a compound whose parts are listed (`html-live` with `html`) | not marked | no block | — |
 | 15 | Settings open while a remote device saves words | repaint on `config:changed` | — | textarea refilled only if it has no unsaved edit |
+| 16 | Any app menu while the app owns spelling and the dictionary is ready | per the word under the pointer | `Review spelling…` at the top: after the Spelling block when it shows, first item when not | — |
+| 17 | Dictionary loading or failed, switch off, phone, preview or source mode | unchanged | no `Review spelling…` item | — |
 
 ---
 
@@ -376,7 +387,7 @@ stay as they ship (no `role="menuitem"` until `controls.md` §3.3 step 11).
 | AC3 | Text inside `code`, a fence, a diagram card and the language chip is never marked | T-SPELL-08 |
 | AC4 | The Spelling block shows at most 5 suggestions, then a separator, `Add to dictionary`, `Ignore`, then a separator, then `Copy` | T-SPELL-04 |
 | AC5 | With no suggestions the block shows the disabled `No spelling suggestions` and both actions | T-SPELL-04 |
-| AC6 | With a correct word under the pointer the menu is the existing menu: first item `Copy`, no separator above it | T-SPELL-04 |
+| AC6 | With a correct word under the pointer no Spelling block shows: the menu opens `Review spelling…`, separator, `Copy`, and the rest of the menu is unchanged (no suggestions, no `Add to dictionary` / `Ignore`) | T-SPELL-04 |
 | AC7 | Choosing a suggestion clears the mark immediately and the tab shows dirty | T-SPELL-06 |
 | AC8 | `Add to dictionary` clears the mark and the word stays clear after reload | T-SPELL-15 |
 | AC9 | `Ignore` clears the mark until hybrid exits, and the word is marked again on re-entry | T-SPELL-15 |
@@ -390,6 +401,8 @@ stay as they ship (no `role="menuitem"` until `controls.md` §3.3 step 11).
 | AC17 | The Personal words editor round-trips: a pasted list saves normalised, the invalid lines are named in the status, and the words stop being marked without a reload | browser T-SPELL-17 |
 | AC18 | The shape rules hold: an all-caps acronym, a camelCase identifier, a hyphen compound of known parts, and a possessive of a known stem are not marked; `recieve` still is | host T-SPELL-18 (and browser T-SPELL-08) |
 | AC19 | The squiggle keeps the browser's native weight and gap: the thickness equals `--stroke-1` (1 px), the offset is `.1em`, and a wiki-link squiggle clears the link's line by one stroke step | browser T-SPELL-19 |
+| AC20 | `Review spelling…` is the last item of the Spelling block on a misspelled word and the first item on any other target (correct word, whitespace, table cell, code block); the block's own order is unchanged and `History` / `Save` stay last | browser T-SPELL-21 |
+| AC21 | The `Review spelling…` item is absent while the dictionary loads or has failed, with the switch off, on the phone, and in preview or source mode | browser T-SPELL-21 |
 
 ---
 
@@ -404,3 +417,6 @@ stay as they ship (no `role="menuitem"` until `controls.md` §3.3 step 11).
 - No `role="menuitem"` in this pass; that is `controls.md` §3.3 step 11.
 - No language picker, no grammar, no "did you mean" sentence rewriting.
 - No new menu class, no new switch style, no change to the edit bar.
+- No review window here: the misspelled-words list is
+  [`spelling-review.md`](spelling-review.md)'s, and it adds no edit-bar button and no
+  shortcut.

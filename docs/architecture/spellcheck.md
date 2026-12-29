@@ -4,6 +4,10 @@ Status: Current contract — shipped. This is the contract `build` implemented; 
 visual spec is [`../ui/spellcheck.md`](../ui/spellcheck.md), the requirement is
 [`../requirements/features/spellcheck.md`](../requirements/features/spellcheck.md),
 and the facts behind the decision are [`../research/spellcheck-context-menu.md`](../research/spellcheck-context-menu.md).
+The misspelled-words review window and its batch write path are
+[`spelling-review.md`](spelling-review.md); this document owns the dictionary, the
+predicate, the underline and the single-word write, and §2.1 lists the scan functions
+the window reads.
 
 Normative source. This document owns the new module `static/js/spellcheck.js`
 (`NB.spellcheck`), the hybrid prose-menu policy, the write path for a correction,
@@ -36,9 +40,12 @@ place the browser's spelling suggestions appear, and no Web API returns them
 | D7 | The phone keeps today's behaviour: native menu, native spellcheck, no app underline | no `Shift` on touch; the long-press menu carries Android's own selection actions |
 | D8 | Preview and CodeMirror source mode are unchanged | no menu surface exists there today (`context-menus.md` §4; `cm-bridge.js` registers no `contextmenu` handler) |
 | D9 | The personal list is editable in Settings (one word per line), and four technical shapes are accepted without a dictionary hit (§4.1) | a general dictionary cannot know the notebook's vocabulary; the user owns the list, and the shapes remove the mechanical noise so the list only carries real terms |
+| D10 | The misspelled-words review window scans through this module (`misspellings`, `hitsFor`) and writes through one hybrid batch call (`applySpellingFixes`) | one predicate and one write path for the underline, the menu and the window; see [`spelling-review.md`](spelling-review.md) |
+| D11 | A hit inside `a[data-wikilink]` or raw HTML (`style`, `script`, `template`, `noscript`) is not replaceable: never listed in the review window, refused by `fixWord`, and `menuItems` returns `[]` | replacing wikilink anchor text serializes `[[Target]]` as `[[Target\|Text]]`; raw HTML in those tags is not prose |
 
 Not in scope: languages other than en_US, grammar, suggestions in source mode,
-persisting the ignore list, a visual editor for the personal dictionary.
+persisting the ignore list, a visual editor for the personal dictionary, editing a
+wikilink target.
 
 ---
 
@@ -78,7 +85,16 @@ NB.spellcheck.wordAtCaret()      // -> the same hit from the current selection
 NB.spellcheck.check(word)        // -> true | false | null  (null = not checkable)
 NB.spellcheck.suggest(word, n)   // -> string[] (≤ n, best first)
 NB.spellcheck.menuItems(hit, cb) // -> NB.menu descriptors, or [] (see below)
+NB.spellcheck.misspellings()     // -> [{ key, word, count, hits }] (review scan)
+NB.spellcheck.hitsFor(keys)      // -> [{ node, start, end, word, key, replaceable: true }] (fresh)
+NB.spellcheck.addToDictionary(word, cb) // personal list write (same as the menu item)
+NB.spellcheck.ignoreWord(word, cb)      // session ignore (same as the menu item)
 ```
+
+Every hit (`wordAtPoint`, `wordAtCaret`, `misspellings`, `hitsFor`) carries
+`replaceable: boolean` — `false` inside `a[data-wikilink]` or a raw-HTML exclusion
+(D11). `misspellings` and `hitsFor` are specified in [`spelling-review.md`](spelling-review.md)
+§2; they use the same walk and predicate as `paint()`.
 
 | Function | Purpose | Preconditions | Postconditions | Side effects | Failure |
 |---|---|---|---|---|---|
@@ -90,10 +106,13 @@ NB.spellcheck.menuItems(hit, cb) // -> NB.menu descriptors, or [] (see below)
 | `wordAtCaret()` | resolve the word at the selection anchor | a selection inside `root` | the same shape, or `null` | none | `null` outside `root`, on whitespace, or on an excluded target |
 | `check(word)` | verdict | `state() === "ready"` for a real verdict | `true`/`false`; `true` also when `isKnownWord` accepts the shape (§4.1) or the word is in `spellcheckWords`/`sessionIgnored`; `null` if not ready or not checkable | none | — |
 | `suggest(word,n)` | ranked corrections | same | `string[]`, best first, ≤ n | none | `[]` when not ready |
-| `menuItems(hit,cb)` | descriptors for the Spelling block | a non-null `hit`; `cb = { pick(replacement), done() }` from hybrid | `[]` unless `state() === "ready"` and the word is checkable, unknown, and absent from `spellcheckWords` and `sessionIgnored`; otherwise suggestions (up to 5), separator, `Add to dictionary`, `Ignore` | suggestion items call `cb.pick`; `Add to dictionary` writes config, then `refresh({immediate:true})` and `cb.done()`; `Ignore` writes the session set, then the same two calls | a config write failure keeps the word in the session dictionary (`app.js:1048` already warns) |
+| `menuItems(hit,cb)` | descriptors for the Spelling block | a non-null `hit`; `cb = { pick(replacement), done() }` from hybrid | `[]` unless `state() === "ready"`, the word is checkable, unknown, absent from `spellcheckWords` and `sessionIgnored`, and `hit.replaceable !== false`; otherwise suggestions (up to 5), separator, `Add to dictionary`, `Ignore` | suggestion items call `cb.pick`; `Add to dictionary` writes config, then `refresh({immediate:true})` and `cb.done()`; `Ignore` writes the session set, then the same two calls | a config write failure keeps the word in the session dictionary (`app.js:1048` already warns) |
+| `misspellings()` | the review window's list | a session is bound; `state() === "ready"`; the switch is on | rows grouped by exact folded `key` in document order; `count` and `hits` cover replaceable hits only; rows with no replaceable hit are omitted | none | `[]` otherwise; see [`spelling-review.md`](spelling-review.md) §2 |
+| `hitsFor(keys)` | fresh replaceable hits for the batch write, matched by folded `key` | same | `[{node,start,end,word,key,replaceable:true}]` in document order | none | `[]` otherwise |
+| `addToDictionary(word,cb)` / `ignoreWord(word,cb)` | the same two writes the menu items use, callable from the review window | — | word normalised and stored (personal list / session set), underline refreshed | config write / session set, `refresh({immediate:true})`, `cb.done()` | as the menu items |
 
 `cb.done()` is hybrid's "the menu is gone, put the caret back and focus the page"
-(`restoreCaret()` + `viewerContentEl.focus()`, `hybrid.js:7336`). The module never
+(`restoreCaret()` + `viewerContentEl.focus()`, `hybrid.js:8968`, together `restoreCaretPlusFocus`, `hybrid.js:12585`). The module never
 touches the selection; it only calls back.
 
 The module emits `NB.evt` `"spellcheck:state"` with the new lifecycle string after
@@ -139,6 +158,10 @@ token is declared by the UI doc).
    neither.
 6. A failed load degrades the feature to off for the session; there is no retry
    loop.
+7. One extractor and one `isKnownWord` serve the underline pass, the menu and the
+   review scan; the three can never disagree about a word.
+8. A hit with `replaceable: false` is never written: `fixWord` refuses it and the
+   review scan omits it (D11).
 
 ### 2.5 ERRORS
 
@@ -236,8 +259,9 @@ One predicate, used by the underline pass and the menu. A hit requires all of:
 | the whole word lies inside that one text node | a word split by inline markup (`un<em>believ</em>able`) is refused rather than guessed: a token is dropped when its neighbouring character or sibling text node continues a word run, and a period only glues when it looks like an extension (`file.txt`), not a sentence end |
 | the caret or pointer offset falls inside the token (`start <= offset < end`) | a click past the last letter resolves to the next word or to nothing, never to the word behind it |
 | the token matches `[A-Za-z][A-Za-z'’\-]*[A-Za-z]` (single letters and all-caps tokens allowed) | ASCII-only en_US; interior hyphen accepted (`mother-in-law`); digits, `_`, `/`, `@`, `.` refused, which rejects `I2C` and `0x20`; a correct-looking acronym such as `SCPI` is checked and may be a false positive the personal list handles |
-| the token is not inside `code`, `pre`, `kbd`, `[contenteditable="false"]`, an image, or a plugin container | literal content and rendered blocks are not prose |
+| the token is not inside `code`, `pre`, `kbd`, `[contenteditable="false"]`, an image, `style`, `script`, `template`, `noscript`, or a plugin container | literal content, raw HTML and rendered blocks are not prose |
 | the pointer is not on whitespace between words | the word under the pointer is the target, never a neighbour |
+| a hit inside `a[data-wikilink]` is marked but not **replaceable** | the anchor text is the link's target; replacing it rewrites the target (D11, [`spelling-review.md`](spelling-review.md) D5) |
 
 Deliberately **not** excluded: link text (`a`) and table cells (`td`/`th`). Link
 labels and cell text are prose that serializes to Markdown; excluding them would
@@ -306,7 +330,7 @@ items call `refresh` and `cb.done()` themselves (§2.1).
 |---|---|---|
 | 1 | revalidate: `hit.node.isConnected && viewerContentEl.contains(hit.node) && hit.node.data.slice(hit.start, hit.end) === hit.word` | a note switch, an undo or an external rebuild may have replaced the DOM while the menu was open; writing blind would dirty a document that does not hold the word |
 | 2 | flush a pending history timer: `if (historyTimer) { clearTimeout(historyTimer); historyTimer = null; pushSnapshot(); }` (the `undo()` pattern, `hybrid.js:7508`) | commits the pre-fix DOM as its own undo step |
-| 3 | replace through a `Range` over the text node and put the collapsed caret after the replacement | the menu closes before the handler runs (`menu.js:120`), so the selection is no longer in the page; `restoreCaret()` restores the pre-menu range and is the wrong tool |
+| 3 | replace through a `Range` over the text node and put the collapsed caret after the replacement | the menu closes before the handler runs (`menu.js:398`), so the selection is no longer in the page; `restoreCaret()` restores the pre-menu range and is the wrong tool |
 | 4 | `viewerContentEl.focus()` | the menu button held focus; without this the next keystroke is swallowed |
 | 5 | `onContentChange({ snapshotNow: true })` — one new `opts` flag that calls `pushSnapshot()` instead of `scheduleSnapshot()` | marks dirty, arms autosave, refreshes the debug pane and the underline, and records exactly one undo step |
 | 6 | `NB.spellcheck.refresh({ immediate: true })` | the fix removes the underline at once (the `onContentChange` hook also fires; the immediate pass wins) |
@@ -322,6 +346,13 @@ Wrong order, observed failures:
 
 The `snapshotNow` flag is the only change to `onContentChange`; every existing
 caller keeps its behaviour.
+
+`fixWord` additionally returns early when `hit.replaceable === false` (D11). The
+review window's batch write `NB.hybrid.applySpellingFixes(fixes)` reuses the same
+order once per call (conditional history flush, descending per-node replacement,
+`onContentChange({snapshotNow:true})` once, `refresh({immediate:true})`) and aborts
+before step 4 when no hit matches; it is specified in
+[`spelling-review.md`](spelling-review.md) §4.
 
 ---
 
@@ -468,6 +499,10 @@ block, replacement, undo, both Chromium and Firefox).
 | §7 switch: writes `spellcheck`; a remote `config:changed` applies live in hybrid | browser | T-SPELL-16 |
 | §7.1 editor: paste → Save → normalised list stored; rejected lines named; open note repaints; empty Save clears | browser | T-SPELL-17 |
 | §4.1 shapes: acronym, identifier, hyphen compound of known parts, possessive; a lower-case typo still flagged | host unit | T-SPELL-18 |
+
+T-SPELL-20 to T-SPELL-30 cover the review scan, the batch write, the menu item and
+the window's lifecycle; their clauses and proofs are in
+[`spelling-review.md`](spelling-review.md) §8.
 
 Unverified at design time: typo-js `suggest()` ranking quality against Hunspell
 (no benchmark exists — research Q3), and Firefox's `Shift`+right-click path (MDN

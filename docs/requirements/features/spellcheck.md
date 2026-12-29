@@ -1,8 +1,11 @@
 # Feature: Spelling corrections in the hybrid page menu
 
-Status: Shipped. The mechanism is
-[`../../architecture/spellcheck.md`](../../architecture/spellcheck.md); the visual
-spec is [`../../ui/spellcheck.md`](../../ui/spellcheck.md).
+Status: Shipped, plus the review window (F8) pre-implementation. The mechanism is
+[`../../architecture/spellcheck.md`](../../architecture/spellcheck.md); the review
+window's mechanism is
+[`../../architecture/spelling-review.md`](../../architecture/spelling-review.md); the
+visual specs are [`../../ui/spellcheck.md`](../../ui/spellcheck.md) and
+[`../../ui/spelling-review.md`](../../ui/spelling-review.md).
 
 ## 1. One-line definition
 
@@ -28,6 +31,8 @@ types, and pays for it with one dictionary, one underline and one switch.
 | Stop marking words that are correct to me | "Add to dictionary" on the word; the mark disappears at once and does not return |
 | Not have two spellcheckers argue | one mark, one verdict, one "Add to dictionary" |
 | Reach the browser's own menu when I want it | `Shift`+right-click keeps it |
+| Fix every typo in the note in one pass | `Review spelling…` (top of every hybrid right-click menu) opens a table of every unique misspelled word with its candidates; pick a candidate per row, check rows, and Apply writes them all in one undo step |
+| Add my note's vocabulary from the same list | `Add to dictionary` in the review row, no trip to Settings |
 
 ## 4. Scope
 
@@ -46,7 +51,24 @@ Must have:
   (`-s`, `-es`, `-ed`, `-ing`, `-er`, `-ly`) of any known word;
 - a word in the software-terms list, or one this note already uses as code, is
   not marked.
-- failure degrades to the browser's spellcheck and native menu.
+- failure degrades to the browser's spellcheck and native menu;
+- a `Review spelling…` item at the top of every hybrid context menu (after the Spelling block when it shows, first item otherwise) while the app owns spelling and the dictionary is ready, opening an
+  edit window (the table/list editor chrome: header, bar with in-window undo/redo,
+  body, footer with status, Cancel, Apply) whose body is a four-column table — check,
+  word, actions, candidates — with one row per unique misspelled spelling (exact
+  spelling, case-sensitive), its occurrence count, up to five candidate corrections,
+  `Add to dictionary` and `Ignore`;
+- staged choices: a candidate click picks it and checks the row; a checkbox selects
+  the row; the head checkbox selects or clears every row that has a candidate;
+  in-window Undo/Redo track those staged changes; nothing reaches the note until
+  Apply;
+- `Apply` replaces every occurrence of each checked row's chosen candidate in one
+  undo step; `Cancel` discards the staged choices and writes nothing;
+- `Add to dictionary` and `Ignore` act immediately, outside Apply and the window
+  history; a note rebuild, a hybrid exit or a lost spellcheck state makes the window
+  stale and read-only;
+- the window turns stale and read-only without writing when the note's DOM is replaced
+  or spelling stops being active.
 
 Should have: none beyond the above.
 
@@ -109,6 +131,37 @@ shown one word per line. They paste twenty words, press Save, and the status say
 note repaints at once, the listed words stop being marked, and `Add to dictionary`
 appends to the same list afterwards.
 
+### F8 — review the note's misspellings
+
+1. In hybrid mode the user right-clicks anywhere in the note (on a misspelled or a
+   correct word, whitespace, a cell, a code block) and clicks `Review spelling…`, the
+   top item of the menu (after the Spelling block's suggestions when the pointer is on
+   a misspelled word).
+2. A table lists every unique misspelled spelling in document order: a checkbox, the
+   word with its count, `Add to dictionary` and `Ignore`, and up to five candidate
+   chips. A row with no candidate says `No suggestions`, keeps both actions, and its
+   checkbox is disabled.
+3. The user clicks a candidate chip: it becomes the row's chosen candidate
+   (`aria-pressed="true"`) and the row is checked. The user may check or clear rows by
+   their checkboxes, or the head checkbox to check or clear every candidate row.
+   Nothing is written to the note yet; in-window Undo/Redo (`Ctrl`/`Cmd`+`Z`) step
+   through these staged changes only.
+4. The user clicks `Apply`: every occurrence of each checked row's chosen candidate
+   (default: its first) is replaced, the underline clears, the window closes, and the
+   whole batch is one `Ctrl`/`Cmd`+`Z` on the note afterwards.
+5. Or the user clicks `Add to dictionary` (the row disappears at once, the word
+   persists across reloads) or `Ignore` (the row disappears for this session); both act
+   immediately and are not part of Apply. `Cancel`, `Esc`, `×` and the backdrop close
+   without writing and return the caret to the note.
+
+Branches: the note has no misspellings → the window opens on `No misspellings found.`
+and Apply closes as a no-op; Apply with nothing checked or no live hit closes without
+writing; the note is rebuilt or the switch turns off while the window is open → the
+window turns stale (notice strip, read-only table, Apply disabled, focus on Cancel);
+the dictionary is loading or failed, or the switch is off → the menu has no
+`Review spelling…` item; a row's word is only inside a wikilink or raw HTML → not
+listed.
+
 ## 6. Edge cases
 
 | Case | Behaviour |
@@ -134,6 +187,20 @@ appends to the same list afterwards.
 | A 1,001st personal word | the oldest entry drops (cap 1,000) |
 | Config POST fails | the word still applies for this page; the next successful save carries it |
 | Browser without the CSS highlight API | feature treated as failed: browser spellcheck and native menu, note in Settings |
+| `Teh` and `teh` in the same note | two review rows, each with its own casing's suggestions; fixing one leaves the other |
+| A misspelling only inside a wikilink target (resolved or unresolved `[[…]]`) or raw HTML (`style`, `script`, `template`, `noscript`) | not listed in the review window and no Spelling block on right-click; still underlined; its text is never rewritten |
+| A row with no suggestion | `No suggestions`; its checkbox is disabled and the head checkbox never counts it; Apply leaves it untouched |
+| Several rows checked, then a rescan (a config change, another row's Add/Ignore) | a config change keeps the checked rows and choices that still exist; Add/Ignore resets the window history; the head checkbox is indeterminate until every candidate row is checked |
+| A checked row wants a candidate other than the first | the user clicks that chip: it becomes the row's chosen candidate and Apply writes it |
+| The head checkbox is clicked while some rows are checked | every candidate row becomes checked (not cleared) |
+| Apply with nothing checked, or with no live hit | closes, writes nothing, no dirty mark, no note undo step |
+| Another window or the note rebuilds the note while the window is open | stale: notice strip, read-only table, dead history, Apply disabled, focus on Cancel |
+| The note's DOM is rebuilt while the review window is open (external change, AI patch, conflict rebuild) | the window turns stale (notice strip, read-only table, Apply disabled, focus Cancel) and writes nothing |
+| The spellcheck switch goes off, or the dictionary leaves `ready`, while the window is open | the window turns stale and writes nothing |
+| `Add to dictionary` at the 1,000-word cap | oldest word dropped; the status line says so |
+| Word removed from the personal list on another device while the window is open | a remote `config:changed` rescans; the word reappears as a row |
+| A fix finds the word already gone | nothing written; the status says so; the list rescans |
+| Word up to 64 characters long | wraps inside its row |
 
 ## 7. Acceptance criteria
 
@@ -154,18 +221,26 @@ Each is observable from the UI or a test; the trace is in
 | AC10 | `Shift`+pointer right-click on prose leaves the event un-cancelled, so the browser's menu shows (Chromium) or the browser shows it without the event (Firefox). | T-SPELL-10 |
 | AC11 | The phone's long-press on prose still shows the browser's menu, and the `spellcheck` attribute is never set to false there. | T-SPELL-11 |
 | AC12 | A suggestion picked after the note changed is a no-op: nothing written, nothing marked dirty. | T-SPELL-07 |
-| AC13 | Right-clicking prose with a correct word under the pointer shows the existing menu unchanged, first item `Copy`. | T-SPELL-04 |
+| AC13 | Right-clicking prose with a correct word under the pointer shows no Spelling block (no suggestions, no `Add to dictionary` / `Ignore`): the menu opens `Review spelling…`, separator, `Copy`, then the rest unchanged. | T-SPELL-04 |
 | AC14 | No HTTP endpoint and no server file changed: the two keys round-trip through `GET/POST /api/config`. | existing backend config tests + inspection |
 | AC15 | Typing immediately after `Add to dictionary` or `Ignore` lands in the note (focus and caret returned). | T-SPELL-15 |
 | AC16 | `Shift`+`F10` on a misspelled prose word opens the menu with the block and focuses the first suggestion. | T-SPELL-14 |
 | AC17 | The Settings switch writes `spellcheck`, and a change made in another tab (a remote `config:changed`) applies to an open hybrid session without a reload. | T-SPELL-16 |
 | AC18 | The Personal words editor saves a pasted list normalised, names the rejected lines in its status, and an open note stops marking those words without a reload. | T-SPELL-17 |
 | AC19 | An all-caps acronym, a camelCase identifier, a hyphen compound of known parts, and a possessive of a known word are not marked; `recieve` in the same paragraph still is. | T-SPELL-18 |
+| AC20 | `Review spelling…` shows at the top of every hybrid context menu while the app owns spelling and the dictionary is ready: last item of the Spelling block on a misspelled word (after `Ignore`, then its separator before `Copy`), the first item on any other target (`Review spelling…`, separator, `Copy`); no other item changes and `History` / `Save` stay last; it is absent while loading or failed, with the switch off, on the phone, and in preview or source mode. | T-SPELL-21 |
+| AC21 | The review window is an edit window (header, bar with undo/redo, body, footer with status, hint, Cancel, Apply) whose body is a four-column table (check, word, actions, candidates) with one row per unique misspelled spelling in document order, its count and up to five candidate chips; `Teh` and `teh` are two rows; a row with no candidate shows `No suggestions`, keeps both row actions, and has a disabled checkbox. | T-SPELL-20, T-SPELL-22, T-SPELL-26 |
+| AC22 | A candidate click picks it for the row and checks the row; checkboxes toggle the set; the head checkbox is unchecked / indeterminate / checked and toggles every candidate row; nothing reaches the note until Apply; in-window Undo/Redo restore the staged set and choices and `Ctrl`/`Cmd`+`Z` inside the window never touches the note. | T-SPELL-23 |
+| AC23 | `Apply` replaces every occurrence of each checked row's chosen candidate (default first) in one note undo step, leaves unchecked and no-candidate rows untouched, marks the tab dirty, clears the underline and closes the window; one `Ctrl`/`Cmd`+`Z` afterwards reverts the whole Apply. An Apply with nothing checked or no live hit closes writing nothing. | T-SPELL-24, T-SPELL-25 |
+| AC24 | `Add to dictionary` removes the row and the word persists across reload; `Ignore` removes the row for the session and the word returns next session; the cap drop is reported at 1,000 words. | T-SPELL-25 |
+| AC25 | A misspelling only inside a wikilink (resolved or unresolved `[[…]]`) or raw HTML is not listed and is never rewritten; a note rebuild, a hybrid exit, a failed dictionary state or a switch-off turns the window stale (notice, read-only table, dead history, Apply disabled, focus on Cancel) and writes nothing; Cancel restores the caret only while hybrid is active. | T-SPELL-28, T-SPELL-29 |
+| AC26 | `Add to dictionary` and `Ignore` act immediately, outside Apply and the window history, and reset the history; a remote `config:changed` rescans an open window, keeps the checks and choices for surviving rows, and keeps focus inside it. | T-SPELL-26, T-SPELL-30 |
 
 ## 8. What must not regress
 
-- The hybrid formatting menu (Inline, Heading, List, Insert, History, Save,
-  table, diagram items) is unchanged for every structural target.
+- The hybrid formatting menu (Copy, Paste, Inline, Heading, List, Insert, History,
+  Save, table, diagram items) is unchanged for every target apart from the new
+  `Review spelling…` top item (and its separator).
 - The write-back contract: a save that changes nothing writes nothing
   (`hybrid-editing.md` §6.2); a correction writes the corrected Markdown and
   nothing else.

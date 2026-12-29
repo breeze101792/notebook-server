@@ -423,6 +423,155 @@ async function main() {
   check("T-SPELL-18: without the part the compound is flagged",
     sc.check("zqx-live") === false);
 
+  console.log("== T-SPELL-20: review scan ==");
+  // docs/architecture/spelling-review.md §2: one extractor serves the
+  // underline and the scan; rows group by folded key with case preserved,
+  // in document order; counts and hits are replaceable hits only; hitsFor
+  // re-walks and matches by key.
+  root.innerHTML =
+    '<p id="s1">zqxj recieve Teh teh Teh recieve.</p>' +
+    '<p id="s2">wrld wrld ' +
+      '<a href="wrld" data-wikilink="1">wrld</a> ' +
+      '<span data-wikilink-raw="1">[[wrld]]</span></p>' +
+    '<p id="s3"><a href="tpyo" data-wikilink="1">tpyo</a> ' +
+      '<span data-wikilink-raw="1">[[tpyo]]</span></p>' +
+    '<p id="s4">hello <code>rankdir</code></p>' +
+    '<p id="s5">rankdir</p>' +
+    '<div id="s6"><code>qqqqqq</code><pre>qqqqqq</pre><kbd>qqqqqq</kbd>' +
+      '<span contenteditable="false">qqqqqq</span>' +
+      '<div class="svg-container">qqqqqq</div></div>' +
+    '<p id="s7"><style>.zzzzzz{}</style><script>var yyyyyy = 1;</script>body</p>' +
+    '<p id="s8">recieve\u2019s and recieve\'s</p>';
+  sc.refresh({ immediate: true });
+
+  const rows = sc.misspellings();
+  const keys = rows.map((r) => r.key);
+  check("T-SPELL-20: rows group by exact folded spelling in document order",
+    JSON.stringify(keys) ===
+      JSON.stringify(["zqxj", "recieve", "Teh", "teh", "wrld", "recieve's"]),
+    JSON.stringify(keys));
+  const rowFor = (key) => rows.find((r) => r.key === key) || null;
+  check("T-SPELL-20: the key preserves case (Teh and teh are two rows)",
+    !!rowFor("Teh") && !!rowFor("teh") &&
+    rowFor("Teh").word === "Teh" && rowFor("teh").word === "teh",
+    JSON.stringify([rowFor("Teh"), rowFor("teh")]));
+  check("T-SPELL-20: count is every replaceable occurrence in document",
+    rowFor("Teh").count === 2 && rowFor("teh").count === 1 &&
+    rowFor("recieve").count === 2,
+    JSON.stringify(rows.map((r) => [r.key, r.count])));
+  check("T-SPELL-20: a word's hits agree with its count",
+    rows.every((r) => r.hits.length === r.count &&
+      r.hits.every((h) => h.key === r.key && h.replaceable === true)),
+    JSON.stringify(rows.map((r) => [r.key, r.count, r.hits.length])));
+  check("T-SPELL-20: count covers replaceable hits only (two wikilinks + two prose -> 2)",
+    rowFor("wrld").count === 2 && rowFor("wrld").hits.length === 2 &&
+    rowFor("wrld").hits.every((h) => h.replaceable === true),
+    JSON.stringify(rowFor("wrld")));
+  check("T-SPELL-20: a wikilink-only misspelling is not listed",
+    !rowFor("tpyo") && keys.indexOf("tpyo") === -1,
+    JSON.stringify(keys));
+  check("T-SPELL-20: the curly apostrophe folds into the key",
+    !!rowFor("recieve's") && rowFor("recieve's").word === "recieve\u2019s" &&
+    rowFor("recieve's").count === 2,
+    JSON.stringify(rowFor("recieve's")));
+  check("T-SPELL-20: excluded containers and raw HTML produce no rows",
+    !rowFor("qqqqqq") && !rowFor("zzzzzz") && !rowFor("yyyyyy"),
+    JSON.stringify(keys));
+  check("T-SPELL-20: a word used as code in the note is not a row",
+    !rowFor("rankdir") && sc.check("rankdir") === true);
+  check("T-SPELL-20: tokens inside style/script join the code vocabulary (R5)",
+    sc.check("zzzzzz") === true && sc.check("yyyyyy") === true);
+
+  // hitsFor(keys): fresh walk, exact key match, replaceable/connected only.
+  const wrldHits = sc.hitsFor(["wrld"]);
+  check("T-SPELL-20: hitsFor matches by key and returns replaceable hits only",
+    wrldHits.length === 2 &&
+    wrldHits.every((h) => h.key === "wrld" && h.word === "wrld" &&
+      h.replaceable === true) &&
+    wrldHits[0].start < wrldHits[1].start,
+    JSON.stringify(wrldHits.map((h) => [h.start, h.word])));
+  const tehCaps = sc.hitsFor(["Teh"]);
+  const tehLower = sc.hitsFor(["teh"]);
+  check("T-SPELL-20: hitsFor is key-exact (Teh never matches teh)",
+    tehCaps.length === 2 && tehCaps.every((h) => h.word === "Teh") &&
+    tehLower.length === 1 && tehLower[0].word === "teh",
+    JSON.stringify([tehCaps.map((h) => h.word), tehLower.map((h) => h.word)]));
+  check("T-SPELL-20: hitsFor skips non-replaceable and unknown keys",
+    sc.hitsFor(["tpyo"]).length === 0 &&
+    sc.hitsFor(["no-such-key"]).length === 0 &&
+    sc.hitsFor([]).length === 0 && sc.hitsFor(null).length === 0);
+  {
+    const foreign = document.createElement("p");
+    foreign.textContent = "wrld";
+    document.body.appendChild(foreign);
+    check("T-SPELL-20: hitsFor ignores text outside the editing root",
+      sc.hitsFor(["wrld"]).length === 2,
+      "n=" + sc.hitsFor(["wrld"]).length);
+    foreign.remove();
+  }
+
+  // Parity with the underline predicate: hitAt returns the same word and
+  // the same replaceable verdict the scan used, and menuItems refuses a
+  // non-replaceable hit.
+  delete document.caretRangeFromPoint;
+  const pointAt = (node, offset) => {
+    document.caretRangeFromPoint = () => {
+      const r = document.createRange();
+      r.setStart(node, offset);
+      r.collapse(true);
+      return r;
+    };
+    return sc.wordAtPoint(10, 10);
+  };
+  const proseNode = document.getElementById("s1").firstChild;
+  const proseHit = pointAt(proseNode, 14);
+  check("T-SPELL-20: the underline hit matches the scan word and is replaceable",
+    !!proseHit && proseHit.word === "Teh" && proseHit.replaceable === true,
+    JSON.stringify(proseHit));
+  check("T-SPELL-20: menuItems offers the Spelling block on a replaceable hit",
+    sc.menuItems(proseHit, {}).length > 0);
+  const wikiAnchor = document.querySelector("#s2 a[data-wikilink]");
+  const wikiHit = pointAt(wikiAnchor.firstChild, 1);
+  check("T-SPELL-20: a resolved wikilink hit is not replaceable",
+    !!wikiHit && wikiHit.word === "wrld" && wikiHit.replaceable === false,
+    JSON.stringify(wikiHit));
+  check("T-SPELL-20: menuItems returns [] for a non-replaceable hit",
+    sc.menuItems(wikiHit, {}).length === 0);
+  const wikiRaw = document.querySelector("#s2 [data-wikilink-raw]");
+  const rawHit = pointAt(wikiRaw.firstChild, 3);
+  check("T-SPELL-20: an unresolved wikilink hit is not replaceable",
+    !!rawHit && rawHit.word === "wrld" && rawHit.replaceable === false,
+    JSON.stringify(rawHit));
+  check("T-SPELL-20: the underline excludes style and script text",
+    pointAt(document.querySelector("#s7 style").firstChild, 1) === null &&
+    pointAt(document.querySelector("#s7 script").firstChild, 4) === null);
+  check("T-SPELL-20: the underline excludes code, pre, kbd, ce=false and plugins",
+    pointAt(document.querySelector("#s6 code").firstChild, 1) === null &&
+    pointAt(document.querySelector("#s6 pre").firstChild, 1) === null &&
+    pointAt(document.querySelector("#s6 kbd").firstChild, 1) === null &&
+    pointAt(document.querySelector("#s6 [contenteditable]").firstChild, 1) === null &&
+    pointAt(document.querySelector("#s6 .svg-container").firstChild, 1) === null);
+  delete document.caretRangeFromPoint;
+
+  // Degraded inputs: switch off and no session both answer [].
+  app.setSpellcheck(false);
+  check("T-SPELL-20: the switch off degrades misspellings() and hitsFor()",
+    sc.misspellings().length === 0 && sc.hitsFor(["Teh"]).length === 0);
+  app.setSpellcheck(true);
+  check("T-SPELL-20: turning the switch on restores the scan",
+    sc.misspellings().length === 6, "n=" + sc.misspellings().length);
+
+  // Stale nodes: a removed paragraph leaves the fresh hit list empty.
+  document.getElementById("s2").remove();
+  check("T-SPELL-20: hitsFor skips a removed (stale) node",
+    sc.hitsFor(["wrld"]).length === 0);
+  check("T-SPELL-20: a removed row disappears from the rescan",
+    !sc.misspellings().some((r) => r.key === "wrld"));
+
+  sc.exit();
+  check("T-SPELL-20: no session degrades misspellings() and hitsFor()",
+    sc.misspellings().length === 0 && sc.hitsFor(["Teh"]).length === 0);
+
   console.log("");
   if (fail) {
     console.log("RESULT: FAIL  (" + pass + " ok, " + fail + " failed)");

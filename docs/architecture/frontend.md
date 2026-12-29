@@ -41,7 +41,7 @@ order is load-bearing: each module expects the ones before it to have
 registered already.
 
 ```
-cm-bridge → lightbox → blocks → menu → spellcheck → mermaid → wavedrom → katex →
+cm-bridge → lightbox → blocks → menu → spellcheck → spelling-review → mermaid → wavedrom → katex →
 viz → htmlpreview → svg → copy-image → viewer → editbar → hybrid → table-edit →
 list-edit → table-view → table-select → edit-window → table-editor → list-editor →
 layout-editor → watcher → outline → sidebar →
@@ -140,7 +140,7 @@ only control `/static/`, so it could never serve the app shell offline
 
 ## 3. Module inventory
 
-All 54 modules after this design lands (53 shipped today + `layout-editor.js`), in script load order. Namespace and purpose are as
+All 56 modules after this design lands (55 shipped today + `spelling-review.js`), in script load order. Namespace and purpose are as
 implemented today.
 
 | File | Lines | Namespace | Purpose |
@@ -153,6 +153,7 @@ implemented today.
 | `blocks.js` | 1007 | `NB.blocks` | The one authoritative code-block renderer registry: `renderAll`, `restoreForMarkdown`, `pluginTypes`, `forLang`, `forElement`, `selectorFor`, `sourceOf`. |
 | `menu.js` | 233 | `NB.menu` | Shared right-click context-menu module. One singleton `#nb-menu` on `document.body`, descriptor-driven rendering, measured four-edge positioning, one close dispatcher (outside click, outside-scope right-click, Esc), an optional `onClose(reason)` callback, and keyboard nav. Surfaces decide *when* a menu opens and *what* its items are; the module owns *how*. |
 | `spellcheck.js` | 626 | `NB.spellcheck` | The app's en_US spelling: lazily loaded typo-js plus its dictionary, the word predicate, the `::highlight(nb-spelling)` underline, and the Spelling menu descriptors. Never writes prose; the correction write stays in hybrid. See [spellcheck.md](spellcheck.md). |
+| `spelling-review.js` | — | `NB.spellingReview` | The misspelled-words review window (`#spelling-review-overlay`), a shared edit window (prefix `spelling-review`): opens from the hybrid context menu's last item, shows a staged four-column table (check, word, actions, candidates) with in-window history, Apply writes the checked rows' chosen candidates through `NB.hybrid.applySpellingFixes` in one undo step, Add/Ignore act at once, and a note rebuild makes it stale. See [spelling-review.md](spelling-review.md). |
 | `mermaid.js` | 361 | `NB.mermaid` | ` ```mermaid ` renderer, `securityLevel: "strict"`. |
 | `wavedrom.js` | 298 | `NB.wavedrom` | ` ```wavedrom ` renderer. Lenient JSON (unquoted keys). |
 | `katex.js` | 200 | `NB.katex` | ` ```math ` / ` ```katex ` renderer (KaTeX display mode). |
@@ -160,6 +161,7 @@ implemented today.
 | `htmlpreview.js` | 304 | `NB.htmlpreview` | ` ```html-live ` renderer into a sandboxed iframe `srcdoc` (`allow-scripts`, no `allow-same-origin`). |
 | `svg.js` | 157 | `NB.svg` | ` ```svg ` renderer. Parses the fence as SVG XML, strips script / `foreignObject` / `on*` / external refs, inlines the result, and opens it in the shared lightbox on click. |
 | `copy-image.js` | 1241 | `NB.copyButton` | One owner of the Copy affordances, exposed through one `attachBlockActions(host)` entry point driven by the `BLOCK_KINDS` registry: every fence and card gets Copy text (the authored source, read from the card's dataset at click time) and Copy image (PNG of the rendered block); the math card is text-only because its PNG would need webfonts. Also owns the preview table-view's Copy image and the clipboard fallback. When a caller omits the height, the rasterizer measures the snapshot's rendered layout in a hidden same-origin iframe, so the PNG frame always equals the drawn content. An SVG that contains `<foreignObject>` (Mermaid flowcharts and class diagrams) is loaded from a `data:` URL, because Chromium and WebKit taint a canvas for a `blob:`-loaded foreignObject; plain SVG still uses a blob URL, and a failed load retries once with the other form. |
+| `list-categories.js` | — (new) | `NB.listCategories` | List categories: recognises the whole-item `**-- Title --**` form in a `ul`, converts it to a neutral category row, and keeps the DOM valid across viewer, hybrid, live preview and export. No marked tokenizer, no colour and no `NB.blocks` entry. See [list-categories.md](list-categories.md). |
 | `viewer.js` | 1610 | `NB.viewer`, `NB.slugify` | Markdown render pipeline (marked + highlight.js), per-file content/edit cache, edit/view toggle, wikilink extension, and the stashed-draft Recover/Discard bar. |
 | `editbar.js` | 1073 | `NB.editbar` | Formatting toolbar in edit mode. Talks only to `NB.cmEditor`. Table insert/edit ops. |
 | `hybrid.js` | 9089 | `NB.hybrid` | WYSIWYG ("hybrid") edit mode. The largest module. `contentEditable` viewer, Turndown round-trip back to Markdown, the in-place fence editor, undo snapshots, raw-HTML preservation, table mutation API, and draft stash/recover. See [hybrid-editing.md](hybrid-editing.md). |
@@ -169,7 +171,7 @@ implemented today.
 | `table-select.js` | 433 | `NB.tableSelect` | Ctrl+drag (Cmd on macOS) over table cells paints a rectangle; Ctrl+C copies it as TSV (`text/plain`) plus an HTML `<table>` (`text/html`). One engine for preview and hybrid edit. The selection classes are transient chrome, stripped before serialization and undo snapshots. |
 | `edit-window.js` | 334 | `NB.editWindow` | Shared history controller for the five hybrid edit windows. Stack mode (`snapshot`/`restore`) for the table, the list and the Graphviz/WaveDrom windows, delegate mode for Mermaid/Visimer. 100-snapshot and 4 M-character caps, 350 ms text coalescing, snapshot dedupe, redo truncation, async restore with index rollback; binds the bar's Undo/Redo pair and the Ctrl/Cmd+Z / Shift+Z / Y chords with a per-window `ownsKey`; toggles the bar overflow fade. |
 | `table-editor.js` | 2234 | `NB.tableEditor` | Hybrid-only "Edit table" modal (`#table-editor-overlay`, a static `.settings-overlay`): spreadsheet grid over a snapshot of the table's cell HTML and per-cell alignment. Uses the shared edit-window shell (header, action bar, commit footer); the bar's Undo/Redo run a modal-local stack (deduplicated snapshots, coalesced text steps, 100-snapshot and 4 M-character caps). Apply rebuilds one GFM table, flushes the pending undo snapshot first, replaces the source node, and calls `onContentChange()`; an unchanged table closes without a write. Merged-cell tables open read-only with a notice. |
-| `list-editor.js` | — (new) | `NB.listEditor` | Hybrid-only "Edit list" modal (`#list-editor-overlay`, a static `.settings-overlay`): a treegrid over one list container, holding the live `<li>` nodes plus depth and done state. Multi-select, block move, indent/outdent, one-level sort, done-to-bottom, mark done/open and delete. Apply flushes the pending snapshot, moves the live rows into the reassembled wrappers (the original `<ul>/<ol>` nodes are reused, so `start`/`reversed`/`type` survive), calls `onContentChange()`, and closes; the same structural signature writes nothing. A `hybrid:rerendered` invalidation turns the window read-only instead of writing to detached nodes. See [list-editor.md](list-editor.md). |
+| `list-editor.js` | — (new) | `NB.listEditor` | Hybrid-only "Edit list" modal (`#list-editor-overlay`, a static `.settings-overlay`): a treegrid over one list container, holding the live `<li>` nodes plus depth, done state and category. Multi-select, block move, indent/outdent, section-aware sort and done-to-bottom, mark done/open, category picker and delete. Apply flushes the pending snapshot, moves the live rows into the reassembled wrappers (the original `<ul>/<ol>` nodes are reused, so `start`/`reversed`/`type` survive), calls `onContentChange()`, and closes; the same structural signature writes nothing. A `hybrid:rerendered` invalidation turns the window read-only instead of writing to detached nodes. See [list-editor.md](list-editor.md) and [list-categories.md](list-categories.md). |
 | `layout-editor.js` | — (new) | `NB.layoutEditor` | Hybrid-only "Edit layout" modal (`#layout-editor-overlay`, a static `.settings-overlay`): a single-select listbox over the note's top-level blocks with move up/down/top/bottom, one-row pointer drag, modal-local stack history, and stale detection. Apply moves the live top-level nodes in place, reassigns heading ids, rebuilds the outline, calls `onContentChange()`, and closes; an unchanged order writes nothing. Entry: the hybrid right-click `Edit layout…` item and the hybrid-only `#layout-editor-btn` in the edit bar. The save path gains a top-level permutation branch that keeps every block's source bytes and verifies the candidate render before writing. See [layout-editor.md](layout-editor.md). |
 | `watcher.js` | 337 | `NB.watcher` | External-change detection. File System Observer API when granted, else a 5s poll that re-checks the tree via `/api/tree` (refresh on a JSON diff) and open files via `/api/file?ifModifiedSince=`. Pauses when the tab is hidden; a window `focus` event forces an immediate tree check. The first tick runs on a macrotask so `NB.sidebar` exists (deferred load order puts watcher.js before sidebar.js). |
 | `outline.js` | 176 | `NB.outline` | The Outline view's H1–H6 list with scroll-spy and click-to-jump. Homed in the right panel by default. |
@@ -560,10 +562,12 @@ active canvas is visible, and only the active renderer draws or listens.
 
 ### Draft recovery on tab switch
 
-`viewer.commitForTabSwitch()` does not prompt. With autosave off and a dirty
-source or hybrid session, it stores `{content, mode}` on the file's cache
-entry, leaves the tab marked dirty, and switches; the preview shows the
-saved bytes. On return, `#draft-bar` offers **Recover** and **Discard**.
+`viewer.commitForTabSwitch()` does not prompt on a normal dirty switch. With
+autosave off and a dirty source or hybrid session, it stores `{content, mode}`
+on the file's cache entry, leaves the tab marked dirty, and switches; the
+preview shows the saved bytes. A hybrid serialization throw is the one prompt:
+OK discards unsaved edits, reverts to the saved note, and proceeds; Cancel
+aborts the switch. On return, `#draft-bar` offers **Recover** and **Discard**.
 Source recovery loads the saved document first and applies the draft as one
 CodeMirror transaction, so Ctrl+Z returns to saved (Ctrl+Shift+Z re-applies);
 hybrid recovery enters on the saved baseline, swaps in the draft and records

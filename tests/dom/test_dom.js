@@ -1509,6 +1509,15 @@ const html = `<!DOCTYPE html><html><head>
               </button>
             </div>
             <span class="edit-bar-sep" aria-hidden="true"></span>
+            <div class="edit-bar-group" role="group" aria-label="Category">
+              <button id="le-category" class="le-tool" type="button"
+                      aria-label="Category" title="Category"
+                      aria-expanded="false"
+                      aria-controls="list-editor-category-picker">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3h11"/></svg>
+              </button>
+            </div>
+            <span class="edit-bar-sep" aria-hidden="true"></span>
             <div class="edit-bar-group" role="group" aria-label="State">
               <button id="le-mark-done" class="le-tool" type="button"
                       aria-label="Mark done" title="Mark done (Alt+Shift+D)"
@@ -1552,6 +1561,24 @@ const html = `<!DOCTYPE html><html><head>
                 aria-keyshortcuts="Escape">Cancel</button>
         <button id="list-editor-apply"
                 class="settings-action settings-action--primary" type="button">Apply</button>
+      </div>
+      <div id="list-editor-category-picker" class="le-category-picker"
+           role="dialog" aria-label="Set category" hidden>
+        <div class="le-category-scope">Current row</div>
+        <div class="le-category-form">
+          <input id="le-category-field" class="le-category-field" type="text"
+                 maxlength="60" autocomplete="off" spellcheck="false"
+                 placeholder="Category title" aria-label="Category title"
+                 aria-describedby="le-category-hint">
+          <button id="le-category-apply"
+                  class="settings-action settings-action--primary le-category-apply"
+                  type="button">Apply</button>
+        </div>
+        <div id="le-category-hint" class="le-category-hint" aria-live="polite"></div>
+        <div class="le-category-foot">
+          <button id="le-category-remove" class="settings-action le-category-remove"
+                  type="button">Remove category</button>
+        </div>
       </div>
     </div>
   </div>
@@ -1638,6 +1665,81 @@ const html = `<!DOCTYPE html><html><head>
         <button id="layout-editor-cancel" class="settings-action" type="button"
                 aria-keyshortcuts="Escape">Cancel</button>
         <button id="layout-editor-apply"
+                class="settings-action settings-action--primary" type="button">Apply</button>
+      </div>
+    </div>
+  </div>
+  <!-- Spelling review modal (hybrid mode only). Mirrors templates/index.html's
+       overlay, macros expanded: header (no badge, close last) -> bar (history
+       pair + seam + empty actions slot) -> .spelling-review-body (notice +
+       scroller with the table) -> footer (status / hint / Cancel / Apply). -->
+  <div id="spelling-review-overlay" class="settings-overlay" hidden>
+    <div class="settings-modal spelling-review-modal" role="dialog" aria-modal="true"
+         aria-labelledby="spelling-review-title" tabindex="-1">
+      <div class="settings-header edit-header">
+        <div class="designer-heading edit-heading">
+          <h2 id="spelling-review-title">Spelling review</h2>
+        </div>
+        <button id="spelling-review-close" class="icon-btn" type="button"
+                title="Close" aria-label="Close">×</button>
+      </div>
+      <div class="edit-bar">
+        <div class="edit-bar-history" role="group" aria-label="History">
+          <button id="spelling-review-undo" class="edit-bar-btn" type="button"
+                  title="Undo (Ctrl+Z)" aria-label="Undo (Ctrl+Z)" disabled>
+            <svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true"
+                 fill="none" stroke="currentColor" stroke-width="1.5"
+                 stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 6h5a4 4 0 0 1 4 4v2"/>
+              <path d="M6.4 3.6 4 6l2.4 2.4"/>
+            </svg>
+          </button>
+          <button id="spelling-review-redo" class="edit-bar-btn" type="button"
+                  title="Redo (Ctrl+Shift+Z or Ctrl+Y)"
+                  aria-label="Redo (Ctrl+Shift+Z or Ctrl+Y)" disabled>
+            <svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true"
+                 fill="none" stroke="currentColor" stroke-width="1.5"
+                 stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 6H7a4 4 0 0 0-4 4v2"/>
+              <path d="M9.6 3.6 12 6l-2.4 2.4"/>
+            </svg>
+          </button>
+          <span class="edit-bar-seam" aria-hidden="true"></span>
+        </div>
+        <div class="edit-bar-actions"></div>
+      </div>
+      <div class="settings-body spelling-review-body">
+        <div id="spelling-review-notice" class="spelling-review-notice" hidden>
+          <span class="spelling-review-notice-glyph" aria-hidden="true"><svg class="icon"><use href="#nb-icon-warning"/></svg></span>
+          <div>
+            <p>This note changed outside the window.</p>
+            <p>Nothing was applied. Cancel closes the window.</p>
+          </div>
+        </div>
+        <div id="spelling-review-scroll" class="spelling-review-scroll">
+          <table id="spelling-review-table" class="spelling-review-table">
+            <thead>
+              <tr>
+                <th scope="col" class="spelling-review-col-check">
+                  <input type="checkbox" id="spelling-review-check-all" aria-label="Select all words">
+                </th>
+                <th scope="col" class="spelling-review-word-cell">Word</th>
+                <th scope="col" class="spelling-review-actions-cell">Actions</th>
+                <th scope="col" class="spelling-review-candidates-cell">Candidates</th>
+              </tr>
+            </thead>
+            <tbody id="spelling-review-tbody"></tbody>
+          </table>
+          <p id="spelling-review-empty" class="spelling-review-empty" hidden>No misspellings found.</p>
+        </div>
+      </div>
+      <div class="settings-footer edit-footer spelling-review-footer">
+        <span id="spelling-review-status" class="spelling-review-status"
+              role="status" aria-live="polite" aria-atomic="true"></span>
+        <span class="te-hint" aria-hidden="true">Esc cancels</span>
+        <button id="spelling-review-cancel" class="settings-action" type="button"
+                aria-keyshortcuts="Escape">Cancel</button>
+        <button id="spelling-review-apply"
                 class="settings-action settings-action--primary" type="button">Apply</button>
       </div>
     </div>
@@ -3183,6 +3285,7 @@ evalIn(read("static/vendor/purify.min.js"));
   evalIn(read("static/js/blocks.js"));
   evalIn(read("static/js/menu.js"));
   evalIn(read("static/js/spellcheck.js"));
+  evalIn(read("static/js/spelling-review.js"));
   evalIn(read("static/js/mermaid.js"));
   evalIn(read("static/js/wavedrom.js"));
   evalIn(read("static/js/katex.js"));
@@ -3190,6 +3293,7 @@ evalIn(read("static/vendor/purify.min.js"));
   evalIn(read("static/js/htmlpreview.js"));
   evalIn(read("static/js/svg.js"));
   evalIn(read("static/js/copy-image.js"));
+  evalIn(read("static/js/list-categories.js"));
   evalIn(read("static/js/viewer.js"));
   evalIn(read("static/js/editbar.js"));
   evalIn(read("static/js/hybrid.js"));
@@ -12669,6 +12773,196 @@ function typeKey(target, text, key) {
       setWords([]);
       window.NB.settings.close();
       await tick(300);
+    }
+
+    // --- Spelling review window: static wiring and degraded guards ------
+    // jsdom has no dictionary (no CSS.highlights keeps spellcheck in
+    // "failed"), so the review window's live rows are browser-only
+    // (tests/browser/test_hybrid_browser.js). Here we assert the overlay
+    // fixture/ids and every guard that must hold without a ready
+    // dictionary (T-SPELL-21/25/29).
+    {
+      const overlay = $("spelling-review-overlay");
+      const srMenu = $("nb-menu");
+      const srIds = [
+        "spelling-review-overlay", "spelling-review-title",
+        "spelling-review-close", "spelling-review-undo",
+        "spelling-review-redo", "spelling-review-notice",
+        "spelling-review-scroll", "spelling-review-table",
+        "spelling-review-check-all", "spelling-review-tbody",
+        "spelling-review-empty", "spelling-review-status",
+        "spelling-review-cancel", "spelling-review-apply",
+      ];
+      check("T-SPELL-29: the fixture carries every spelling-review overlay id",
+        srIds.every((id) => !!$(id)),
+        "missing=" + srIds.filter((id) => !$(id)).join(","));
+      check("T-SPELL-29: the overlay is a direct body child, hidden, dialog role",
+        !!overlay && overlay.parentElement === window.document.body &&
+        overlay.classList.contains("settings-overlay") &&
+        overlay.hidden === true &&
+        !!overlay.querySelector(
+          '.settings-modal[role="dialog"][aria-modal="true"]'));
+      check("T-SPELL-29: the header is Spelling review, no badge, maximize before close",
+        $("spelling-review-title").textContent.trim() === "Spelling review" &&
+        !overlay.querySelector(".edit-badge") &&
+        !!overlay.querySelector(".settings-header .win-max") &&
+        (overlay.querySelector(".settings-header .win-max")
+          .compareDocumentPosition($("spelling-review-close")) &
+          window.Node.DOCUMENT_POSITION_FOLLOWING) !== 0);
+      check("T-SPELL-29: the bar carries the history pair and an empty actions slot",
+        !!overlay.querySelector(".edit-bar-history") &&
+        $("spelling-review-undo").parentElement ===
+          overlay.querySelector(".edit-bar-history") &&
+        $("spelling-review-redo").parentElement ===
+          overlay.querySelector(".edit-bar-history") &&
+        overlay.querySelector(".edit-bar-actions").children.length === 0);
+      const srThs = Array.from(overlay.querySelectorAll("thead th"));
+      check("T-SPELL-29: four scoped column headers name Check, Word, Actions, Candidates",
+        srThs.length === 4 &&
+        srThs.every((th) => th.getAttribute("scope") === "col") &&
+        srThs[0].contains($("spelling-review-check-all")) &&
+        srThs.slice(1).map((th) => th.textContent.trim()).join(",") ===
+          "Word,Actions,Candidates",
+        srThs.map((th) => th.textContent.trim()).join(","));
+      check("T-SPELL-29: the footer is status / hint / Cancel / Apply",
+        $("spelling-review-status").getAttribute("role") === "status" &&
+        $("spelling-review-status").getAttribute("aria-live") === "polite" &&
+        $("spelling-review-status").getAttribute("aria-atomic") === "true" &&
+        /Esc cancels/.test(overlay.querySelector(".edit-footer").textContent) &&
+        $("spelling-review-cancel").getAttribute("aria-keyshortcuts") ===
+          "Escape" &&
+        overlay.querySelector(".edit-footer").lastElementChild ===
+          $("spelling-review-apply"));
+      check("T-SPELL-29: NB.spellingReview is published with open/close/isOpen",
+        !!window.NB.spellingReview &&
+        typeof window.NB.spellingReview.open === "function" &&
+        typeof window.NB.spellingReview.close === "function" &&
+        typeof window.NB.spellingReview.isOpen === "function");
+      check("T-SPELL-29: NB.spellcheck exports the review helpers",
+        typeof window.NB.spellcheck.enabled === "function" &&
+        typeof window.NB.spellcheck.addToDictionary === "function" &&
+        typeof window.NB.spellcheck.ignoreWord === "function" &&
+        typeof window.NB.spellcheck.misspellings === "function" &&
+        typeof window.NB.spellcheck.hitsFor === "function");
+
+      // The harness mirror stays in step with the shipped template/worker.
+      // The header/bar/footer ids come from the shared macros, so the
+      // template check pins the literal body ids plus the three macro calls.
+      const srIndex = read("templates/index.html");
+      const srLiteralIds = [
+        "spelling-review-overlay", "spelling-review-notice",
+        "spelling-review-scroll", "spelling-review-table",
+        "spelling-review-check-all", "spelling-review-tbody",
+        "spelling-review-empty",
+      ];
+      check("T-SPELL-29: templates/index.html carries the same overlay ids",
+        srLiteralIds.every((id) => srIndex.indexOf('id="' + id + '"') !== -1) &&
+        srIndex.indexOf('{{ edit_header("spelling-review", "Spelling review") }}') !== -1 &&
+        srIndex.indexOf('{% call edit_bar("spelling-review") %}') !== -1 &&
+        srIndex.indexOf('edit_footer("spelling-review"') !== -1,
+        "missing=" + srLiteralIds.filter((id) =>
+          srIndex.indexOf('id="' + id + '"') === -1).join(","));
+      const srScriptAt = srIndex.indexOf("/static/js/spelling-review.js");
+      check("T-SPELL-29: templates/index.html loads spelling-review.js after spellcheck.js",
+        srIndex.indexOf("/static/js/spellcheck.js") !== -1 &&
+        srScriptAt !== -1 &&
+        srIndex.indexOf("/static/js/spellcheck.js") < srScriptAt &&
+        srScriptAt < srIndex.indexOf("/static/js/mermaid.js"));
+      const srSw = read("static/sw.js");
+      check("T-SPELL-29: sw.js precaches spelling-review.js in cache v51+",
+        srSw.indexOf('"/static/js/spelling-review.js"') !== -1 &&
+        /const CACHE = "notebook-v5[1-9]"/.test(srSw));
+
+      // open() refuses with no live session and no ready dictionary.
+      check("T-SPELL-29: open() returns false while hybrid is inactive",
+        window.NB.spellingReview.open() === false &&
+        window.NB.spellingReview.isOpen() === false &&
+        overlay.hidden === true);
+      check("T-SPELL-29: close() returns false when already closed",
+        window.NB.spellingReview.close() === false);
+      const srPostBefore =
+        fetchLog.filter((x) => x.startsWith("POST /api/file")).length;
+      check("T-SPELL-25: applySpellingFixes with no live session returns 0",
+        window.NB.hybrid.applySpellingFixes(
+          [{ key: "wrld", replacement: "world" }]) === 0 &&
+        fetchLog.filter((x) => x.startsWith("POST /api/file")).length ===
+          srPostBefore);
+
+      await window.NB.hybrid.enter();
+      await tick(20);
+      const srProse = window.document.createElement("p");
+      srProse.id = "sr-prose";
+      srProse.textContent = "wrld recieve";
+      vc.appendChild(srProse);
+      check("T-SPELL-29: jsdom spellcheck stays failed (no dictionary)",
+        window.NB.spellcheck.state() === "failed",
+        "state=" + window.NB.spellcheck.state());
+      check("T-SPELL-20: degraded misspellings() and hitsFor() are []",
+        window.NB.spellcheck.misspellings().length === 0 &&
+        window.NB.spellcheck.hitsFor(["wrld"]).length === 0);
+      check("T-SPELL-29: open() returns false with no ready dictionary",
+        window.NB.spellingReview.open() === false &&
+        window.NB.spellingReview.isOpen() === false &&
+        overlay.hidden === true);
+
+      // The menu item is absent whenever the Spelling block is absent. In
+      // jsdom's degraded state there is no caret API, so the context menu
+      // handler treats the prose target as structural and opens the app menu.
+      srProse.dispatchEvent(new window.MouseEvent("contextmenu",
+        { bubbles: true, cancelable: true, clientX: 100, clientY: 100 }));
+      await tick(10);
+      const srMenuLabels = Array.from(srMenu.querySelectorAll("button"))
+        .map((b) => b.textContent.trim());
+      check("T-SPELL-21: no Review spelling… item without a ready dictionary",
+        !srMenu.hidden && srMenuLabels[0] === "Copy" &&
+        srMenuLabels.indexOf("Review spelling…") === -1,
+        srMenuLabels.slice(0, 6).join(","));
+      window.NB.menu.close();
+
+      // T-SPELL-25: with the dictionary not ready, and with no matching
+      // hit (stubbed ready), Apply writes nothing and marks nothing dirty.
+      check("T-SPELL-25: applySpellingFixes with no ready dictionary returns 0",
+        window.NB.hybrid.applySpellingFixes(
+          [{ key: "wrld", replacement: "world" }]) === 0);
+      const scStub = window.NB.spellcheck;
+      const origState = scStub.state;
+      const origEnabled = scStub.enabled;
+      const origHitsFor = scStub.hitsFor;
+      let stubResult = -1;
+      try {
+        scStub.state = () => "ready";
+        scStub.enabled = () => true;
+        scStub.hitsFor = () => [];
+        stubResult = window.NB.hybrid.applySpellingFixes(
+          [{ key: "wrld", replacement: "world" },
+           { key: "recieve", replacement: "receive" }]);
+      } finally {
+        scStub.state = origState;
+        scStub.enabled = origEnabled;
+        scStub.hitsFor = origHitsFor;
+      }
+      check("T-SPELL-25: applySpellingFixes with no matching hit returns 0 (stub)",
+        stubResult === 0, "n=" + stubResult);
+      check("T-SPELL-25: a zero-hit Apply leaves DOM, dirty mark and disk alone",
+        srProse.textContent === "wrld recieve" &&
+        window.NB.hybrid.isDirty() === false &&
+        fetchLog.filter((x) => x.startsWith("POST /api/file")).length ===
+          srPostBefore,
+        JSON.stringify({ text: srProse.textContent,
+          dirty: window.NB.hybrid.isDirty() }));
+      check("T-SPELL-25: applySpellingFixes with no fixes returns 0",
+        window.NB.hybrid.applySpellingFixes([]) === 0 &&
+        window.NB.hybrid.applySpellingFixes() === 0);
+
+      srProse.remove();
+      await window.NB.hybrid.exit(false);
+      await tick(50);
+
+      check("T-SPELL-25: applySpellingFixes after exit returns 0",
+        window.NB.hybrid.applySpellingFixes(
+          [{ key: "wrld", replacement: "world" }]) === 0 &&
+        fetchLog.filter((x) => x.startsWith("POST /api/file")).length ===
+          srPostBefore);
     }
 
     // --- plugin "Edit source" menu item ---------------------------------
@@ -22777,10 +23071,10 @@ function typeKey(target, text, key) {
       /table-editor\.js[\s\S]*list-editor\.js/.test(read("templates/index.html")));
     check("list editor: sw.js precaches it",
       read("static/sw.js").includes('"/static/js/list-editor.js"'));
-    check("list editor: 14 tools in 5 groups with 4 separators",
-      $("le-toolbar").querySelectorAll(".le-tool").length === 14 &&
-      $("le-toolbar").querySelectorAll(".edit-bar-group").length === 5 &&
-      $("le-toolbar").querySelectorAll(".edit-bar-sep").length === 4,
+    check("list editor: 15 tools in 6 groups with 5 separators",
+      $("le-toolbar").querySelectorAll(".le-tool").length === 15 &&
+      $("le-toolbar").querySelectorAll(".edit-bar-group").length === 6 &&
+      $("le-toolbar").querySelectorAll(".edit-bar-sep").length === 5,
       $("le-toolbar").querySelectorAll(".edit-bar-group").length + "/" +
       $("le-toolbar").querySelectorAll(".edit-bar-sep").length);
     check("list editor: contracted ids exist",
@@ -24034,7 +24328,7 @@ function typeKey(target, text, key) {
         !(window.NB.editbar && window.NB.editbar.actions &&
           window.NB.editbar.actions.layout));
       check("layout editor AC2: CSS shell token selector includes the overlay",
-        /#list-editor-overlay,\s*#layout-editor-overlay\s*\{/.test(css));
+        /#list-editor-overlay,\s*#layout-editor-overlay,\s*#spelling-review-overlay\s*\{/.test(css));
       check("layout editor AC2: contracted ids exist",
         ["layout-editor-overlay", "layout-editor-title", "layout-editor-close",
          "layout-editor-undo", "layout-editor-redo", "layout-editor-notice",
@@ -25725,14 +26019,23 @@ function typeKey(target, text, key) {
         !!thrown && thrown.name === "TopLevelReorderError" &&
         thrown.reason === "duplicate-ambiguous",
         thrown ? thrown.name + ":" + thrown.reason : "no throw");
+      // The serialization failure save path prompts to discard/revert; this
+      // test asserts the refusal itself, so decline the prompt and stay.
+      const prevConfirm = window.confirm;
+      let saveConfirm = null;
+      window.confirm = (msg) => { saveConfirm = String(msg); return false; };
       const posts = postFile();
       const before = FILES[LY_PATH];
       await window.NB.hybrid.save();
       await tick(40);
+      window.confirm = prevConfirm;
       check("layout editor write: a refused duplicate reorder writes nothing",
-        postFile() === posts && FILES[LY_PATH] === before,
+        postFile() === posts && FILES[LY_PATH] === before &&
+        window.NB.hybrid.isActive() && !!saveConfirm &&
+        /Top-level reorder refused/.test(saveConfirm),
         "posts=" + (postFile() - posts) + " file=" +
-        JSON.stringify(FILES[LY_PATH]));
+        JSON.stringify(FILES[LY_PATH]) + " confirm=" +
+        JSON.stringify(saveConfirm));
       await lyLeave();
     }
     {
@@ -25876,6 +26179,516 @@ function typeKey(target, text, key) {
     if (window.NB.tabs.isOpen(LY_PATH)) window.NB.tabs.close(LY_PATH, { force: true });
     delete FILES[LY_PATH];
     delete MTIMES[LY_PATH];
+  }
+
+  console.log("== hybrid: serialization failure escape ==");
+  // A DOM that cannot be serialized (TopLevelReorderError) used to leave the
+  // editor stuck behind an alert. Every explicit save/exit path now offers
+  // one discard-and-revert prompt instead; Close/exit/save share the same
+  // escape, a declined prompt keeps the session untouched, and a POST
+  // failure still alerts without prompting.
+  {
+    const SF_PATH = "notes/serialfail.md";
+    const SF_SOURCE = "* a\n\n- a\n\nTail\n";
+    const vcEl = () => $("viewer-content");
+    const postCount = () =>
+      fetchLog.filter((x) => x.startsWith("POST /api/file")).length;
+    const origConfirm = window.confirm;
+    const origAlert = window.alert;
+    const cfg = window.NB.app.getCfg();
+    const autosaveWas = cfg.autosave;
+    const autosaveDelayWas = cfg.autosaveDelay;
+    let alerts = [];
+    window.alert = (m) => alerts.push(String(m));
+    cfg.autosave = false;
+
+    const sfLeave = async () => {
+      if (window.NB.tableEditor && window.NB.tableEditor.isOpen()) {
+        window.NB.tableEditor.close();
+      }
+      if (window.NB.layoutEditor && window.NB.layoutEditor.isOpen()) {
+        window.NB.layoutEditor.close({ clean: true });
+      }
+      if (window.NB.hybrid.isActive()) await window.NB.hybrid.exit(false);
+      await tick(20);
+    };
+    const sfEnter = async (source) => {
+      if (window.NB.hybrid.isActive()) await window.NB.hybrid.exit(false);
+      if (window.NB.layoutEditor && window.NB.layoutEditor.isOpen()) {
+        window.NB.layoutEditor.close({ clean: true });
+      }
+      if (window.NB.tabs.isOpen(SF_PATH)) {
+        await window.NB.tabs.close(SF_PATH, { force: true });
+        await tick(10);
+      }
+      FILES[SF_PATH] = source;
+      MTIMES[SF_PATH] = (MTIMES[SF_PATH] || 1) + 1;
+      await window.NB.tabs.open(SF_PATH);
+      await tick(20);
+      if (window.NB.tabs.getActive() !== SF_PATH) {
+        await window.NB.tabs.activate(SF_PATH);
+        await tick(20);
+      }
+      await window.NB.hybrid.enter();
+      await tick(20);
+      return vcEl();
+    };
+    // The proven duplicate-reorder poison from the layout-editor write tests:
+    // move the paragraph to the top, then undo/redo through the innerHTML
+    // history restore so the duplicate twins lose their node identity.
+    const sfPoison = async () => {
+      const ly = window.NB.layoutEditor;
+      ly.open();
+      ly._select(2);
+      ly.moveRowsToEdge("top");
+      ly._apply();
+      await tick(20);
+      const vc = vcEl();
+      vc.dispatchEvent(new window.KeyboardEvent("keydown",
+        { key: "z", ctrlKey: true, bubbles: true, cancelable: true }));
+      await tick(20);
+      vc.dispatchEvent(new window.KeyboardEvent("keydown",
+        { key: "z", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
+      await tick(20);
+      let err = null;
+      try { window.NB.hybrid.domToMarkdown(); }
+      catch (e) { err = e; }
+      return err;
+    };
+    const addDirtyParagraph = async (vc, text) => {
+      const p = window.document.createElement("p");
+      p.textContent = text;
+      vc.appendChild(p);
+      vc.dispatchEvent(new window.Event("input", { bubbles: true }));
+      await tick(20);
+    };
+
+    try {
+      // --- precondition: the poison really throws ---------------------
+      {
+        await sfEnter(SF_SOURCE);
+        const err = await sfPoison();
+        check("serialization escape: poison throws TopLevelReorderError duplicate-ambiguous",
+          !!err && err.name === "TopLevelReorderError" &&
+          err.reason === "duplicate-ambiguous",
+          err ? err.name + ":" + err.reason : "no throw");
+        await sfLeave();
+      }
+
+      // --- 1: Close (requestExit/onClose) -----------------------------
+      {
+        let vc = await sfEnter(SF_SOURCE);
+        const err = await sfPoison();
+        check("serialization escape: Close precondition is poisoned",
+          !!err && err.name === "TopLevelReorderError",
+          err ? err.name + ":" + err.reason : "no throw");
+        const postsBefore = postCount();
+        const fileBefore = FILES[SF_PATH];
+        alerts.length = 0;
+        const confirms = [];
+        window.confirm = (m) => { confirms.push(String(m)); return true; };
+        await window.NB.hybrid.requestExit();
+        await tick(40);
+        check("serialization escape: Close accept exits on the saved note, no POST",
+          confirms.length === 1 && !window.NB.hybrid.isActive() &&
+          !window.NB.hybrid.isDirty() &&
+          vc.getAttribute("contenteditable") === null &&
+          vc.querySelectorAll("ul").length === 2 &&
+          /Tail/.test(vc.textContent) &&
+          window.NB.viewer.getSavedContent(SF_PATH) === SF_SOURCE &&
+          postCount() === postsBefore && FILES[SF_PATH] === fileBefore &&
+          alerts.length === 0,
+          "confirms=" + confirms.length + " active=" +
+          window.NB.hybrid.isActive() + " dirty=" + window.NB.hybrid.isDirty() +
+          " posts=" + (postCount() - postsBefore) + " alerts=" +
+          JSON.stringify(alerts));
+        check("serialization escape: failure confirm names the reason and escape",
+          confirms.length === 1 && /Save failed:/.test(confirms[0]) &&
+          /Top-level reorder refused: duplicate-ambiguous/.test(confirms[0]) &&
+          /discard unsaved changes/i.test(confirms[0]) &&
+          /revert to the saved note/i.test(confirms[0]) &&
+          /leave WYSIWYG mode/i.test(confirms[0]),
+          confirms[0]);
+        await sfLeave();
+      }
+
+      // --- 1b: Close decline stays in edit mode -----------------------
+      {
+        const vc = await sfEnter(SF_SOURCE);
+        await sfPoison();
+        const htmlBefore = vc.innerHTML;
+        const postsBefore = postCount();
+        alerts.length = 0;
+        const confirms = [];
+        window.confirm = (m) => { confirms.push(String(m)); return false; };
+        await window.NB.hybrid.requestExit();
+        await tick(40);
+        check("serialization escape: Close decline stays in edit mode unchanged",
+          confirms.length === 1 && window.NB.hybrid.isActive() &&
+          window.NB.hybrid.isDirty() &&
+          vc.getAttribute("contenteditable") === "true" &&
+          vc.innerHTML === htmlBefore && alerts.length === 0 &&
+          postCount() === postsBefore && FILES[SF_PATH] === SF_SOURCE,
+          "confirms=" + confirms.length + " active=" +
+          window.NB.hybrid.isActive() + " dirty=" + window.NB.hybrid.isDirty() +
+          " sameDom=" + (vc.innerHTML === htmlBefore));
+        await sfLeave();
+      }
+
+      // --- 2: exitForModeChange ---------------------------------------
+      {
+        const vc = await sfEnter(SF_SOURCE);
+        await sfPoison();
+        const htmlBefore = vc.innerHTML;
+        alerts.length = 0;
+        let confirms = [];
+        window.confirm = (m) => { confirms.push(String(m)); return false; };
+        const declined = await window.NB.hybrid.exitForModeChange();
+        await tick(20);
+        check("serialization escape: mode-switch decline resolves false and stays",
+          declined === false && confirms.length === 1 &&
+          window.NB.hybrid.isActive() && vc.innerHTML === htmlBefore,
+          "res=" + declined + " confirms=" + confirms.length +
+          " active=" + window.NB.hybrid.isActive());
+        confirms = [];
+        const postsBefore = postCount();
+        window.confirm = (m) => { confirms.push(String(m)); return true; };
+        const accepted = await window.NB.hybrid.exitForModeChange();
+        await tick(40);
+        check("serialization escape: mode-switch accept resolves true and exits",
+          accepted === true && confirms.length === 1 &&
+          !window.NB.hybrid.isActive() && !window.NB.hybrid.isDirty() &&
+          vc.getAttribute("contenteditable") === null &&
+          /Tail/.test(vc.textContent) &&
+          postCount() === postsBefore && alerts.length === 0,
+          "res=" + accepted + " confirms=" + confirms.length +
+          " active=" + window.NB.hybrid.isActive() +
+          " posts=" + (postCount() - postsBefore));
+        await sfLeave();
+      }
+
+      // --- 3: commitForTabSwitch --------------------------------------
+      {
+        const vc = await sfEnter(SF_SOURCE);
+        await sfPoison();
+        const htmlBefore = vc.innerHTML;
+        alerts.length = 0;
+        let confirms = [];
+        window.confirm = (m) => { confirms.push(String(m)); return false; };
+        const declined = await window.NB.hybrid.commitForTabSwitch();
+        await tick(20);
+        check("serialization escape: tab-switch decline resolves false and stays",
+          declined === false && confirms.length === 1 &&
+          /Could not keep the unsaved edits:/.test(confirms[0]) &&
+          window.NB.hybrid.isActive() && vc.innerHTML === htmlBefore,
+          "res=" + declined + " confirms=" + confirms.length +
+          " msg=" + confirms[0]);
+        confirms = [];
+        const postsBefore = postCount();
+        window.confirm = (m) => { confirms.push(String(m)); return true; };
+        const accepted = await window.NB.hybrid.commitForTabSwitch();
+        await tick(40);
+        check("serialization escape: tab-switch accept resolves true and exits",
+          accepted === true && confirms.length === 1 &&
+          !window.NB.hybrid.isActive() && !window.NB.hybrid.isDirty() &&
+          vc.getAttribute("contenteditable") === null &&
+          /Tail/.test(vc.textContent) &&
+          postCount() === postsBefore && alerts.length === 0,
+          "res=" + accepted + " confirms=" + confirms.length +
+          " active=" + window.NB.hybrid.isActive() +
+          " posts=" + (postCount() - postsBefore));
+        await sfLeave();
+      }
+
+      // --- 4: save() and the Save button click path -------------------
+      {
+        const vc = await sfEnter(SF_SOURCE);
+        await sfPoison();
+        const htmlBefore = vc.innerHTML;
+        alerts.length = 0;
+        const postsBefore = postCount();
+        let confirms = [];
+        window.confirm = (m) => { confirms.push(String(m)); return false; };
+        await window.NB.hybrid.save();
+        await tick(20);
+        check("serialization escape: save() decline prompts once and stays",
+          confirms.length === 1 && window.NB.hybrid.isActive() &&
+          window.NB.hybrid.isDirty() && vc.innerHTML === htmlBefore &&
+          postCount() === postsBefore && alerts.length === 0,
+          "confirms=" + confirms.length + " active=" +
+          window.NB.hybrid.isActive());
+        // The Save button has two listeners; the viewer path must stand down
+        // while hybrid is active so one click yields one prompt.
+        confirms = [];
+        window.confirm = (m) => { confirms.push(String(m)); return true; };
+        $("save-btn").dispatchEvent(new window.Event("click", { bubbles: true }));
+        await tick(50);
+        check("serialization escape: Save button click prompts once, reverts and exits",
+          confirms.length === 1 && !window.NB.hybrid.isActive() &&
+          !window.NB.hybrid.isDirty() &&
+          vc.getAttribute("contenteditable") === null &&
+          /Tail/.test(vc.textContent) &&
+          postCount() === postsBefore && alerts.length === 0,
+          "confirms=" + confirms.length + " active=" +
+          window.NB.hybrid.isActive() + " posts=" +
+          (postCount() - postsBefore));
+        await sfLeave();
+      }
+
+      // --- 4b: overlapping requests while a discard is in flight -------
+      {
+        const vc = await sfEnter(SF_SOURCE);
+        await sfPoison();
+        alerts.length = 0;
+        const confirms = [];
+        window.confirm = (m) => { confirms.push(String(m)); return true; };
+        const origGetFile = window.NB.api.getFile;
+        const fresh = "# Deferred\n\nlate disk bytes\n";
+        let releaseGet = null;
+        let getCalls = 0;
+        window.NB.api.getFile = (p) => {
+          if (p !== SF_PATH) return origGetFile(p);
+          getCalls += 1;
+          return new Promise((resolve) => {
+            releaseGet = () => resolve({ path: SF_PATH, content: fresh, mtime: 9 });
+          });
+        };
+        let exitPromise = null;
+        try {
+          exitPromise = window.NB.hybrid.requestExit();
+          await tick(10);
+          // A second explicit serialization path must not prompt again
+          // while the discard's getFile await is still pending.
+          await window.NB.hybrid.save();
+          await tick(10);
+          check("serialization escape: overlapping save during discard prompts once",
+            confirms.length === 1 && window.NB.hybrid.isActive() &&
+            getCalls === 1,
+            "confirms=" + confirms.length + " gets=" + getCalls);
+          if (releaseGet) releaseGet();
+          await exitPromise;
+          await tick(30);
+        } finally {
+          window.NB.api.getFile = origGetFile;
+        }
+        check("serialization escape: deferred discard exits when its read lands",
+          !window.NB.hybrid.isActive() &&
+          window.NB.viewer.getSavedContent(SF_PATH) === fresh &&
+          /late disk bytes/.test(vc.textContent) && alerts.length === 0,
+          "active=" + window.NB.hybrid.isActive() + " saved=" +
+          JSON.stringify(window.NB.viewer.getSavedContent(SF_PATH)) +
+          " alerts=" + JSON.stringify(alerts));
+        await sfLeave();
+      }
+
+      // --- 5: POST failure on save still alerts, never prompts ---------
+      {
+        const vc = await sfEnter("Post fail base.\n");
+        await addDirtyParagraph(vc, "post-fail edit");
+        alerts.length = 0;
+        let confirmCount = 0;
+        window.confirm = () => { confirmCount++; return true; };
+        const origSaveFile = window.NB.api.saveFile;
+        const postsBefore = postCount();
+        window.NB.api.saveFile = async () => { throw new Error("disk full"); };
+        try {
+          await window.NB.hybrid.save();
+          await tick(30);
+        } finally {
+          window.NB.api.saveFile = origSaveFile;
+        }
+        check("save POST failure: alerts Save failed, no discard prompt, stays dirty",
+          alerts.length === 1 && /^Save failed: disk full/.test(alerts[0]) &&
+          confirmCount === 0 && window.NB.hybrid.isActive() &&
+          window.NB.hybrid.isDirty() &&
+          /post-fail edit/.test(vc.textContent) &&
+          postCount() === postsBefore,
+          "alerts=" + JSON.stringify(alerts) + " confirms=" + confirmCount +
+          " active=" + window.NB.hybrid.isActive() +
+          " dirty=" + window.NB.hybrid.isDirty());
+        await sfLeave();
+      }
+
+      // --- 6: revert reads the current file bytes from disk ------------
+      {
+        let vc = await sfEnter(SF_SOURCE);
+        await sfPoison();
+        const fresh = "# Fresh\n\nfresh disk marker\n";
+        FILES[SF_PATH] = fresh;
+        MTIMES[SF_PATH] = (MTIMES[SF_PATH] || 0) + 5;
+        alerts.length = 0;
+        const confirms = [];
+        window.confirm = (m) => { confirms.push(String(m)); return true; };
+        const postsBefore = postCount();
+        await window.NB.hybrid.requestExit();
+        await tick(50);
+        check("serialization escape: revert reads the current file bytes from disk",
+          confirms.length === 1 && !window.NB.hybrid.isActive() &&
+          window.NB.viewer.getSavedContent(SF_PATH) === fresh &&
+          window.NB.viewer.getContent() === fresh &&
+          /fresh disk marker/.test(vc.textContent) &&
+          !/Tail/.test(vc.textContent) &&
+          postCount() === postsBefore && FILES[SF_PATH] === fresh,
+          "saved=" + JSON.stringify(window.NB.viewer.getSavedContent(SF_PATH)) +
+          " dom=" + JSON.stringify(vc.textContent.trim()) +
+          " posts=" + (postCount() - postsBefore));
+        await sfLeave();
+      }
+
+      // --- 7: normal prompt wording -----------------------------------
+      {
+        const vc = await sfEnter("Close prompt base.\n");
+        await addDirtyParagraph(vc, "dirty close");
+        let confirms = [];
+        window.confirm = (m) => { confirms.push(String(m)); return false; };
+        await window.NB.hybrid.requestExit();
+        await tick(30);
+        check("Close prompt: OK saves, Cancel discards and reverts",
+          confirms.length === 1 && !window.NB.hybrid.isActive() &&
+          /OK: save and exit\./i.test(confirms[0]) &&
+          /Cancel: discard unsaved changes, revert to the saved note, and exit\./i
+            .test(confirms[0]),
+          confirms[0]);
+        await sfLeave();
+      }
+      {
+        const vc = await sfEnter("Switch prompt base.\n");
+        await addDirtyParagraph(vc, "dirty switch");
+        let confirms = [];
+        window.confirm = (m) => { confirms.push(String(m)); return false; };
+        const res = await window.NB.hybrid.exitForModeChange();
+        await tick(20);
+        check("mode-switch prompt: OK saves, Cancel keeps editing",
+          res === false && confirms.length === 1 &&
+          window.NB.hybrid.isActive() &&
+          /OK: save and exit\./i.test(confirms[0]) &&
+          /Cancel: keep editing\./i.test(confirms[0]),
+          confirms[0]);
+        await sfLeave();
+      }
+
+      // --- 8: open table editor closes on revert -----------------------
+      {
+        const vc = await sfEnter(SF_SOURCE);
+        await sfPoison();
+        const tbl = window.document.createElement("table");
+        tbl.innerHTML =
+          "<thead><tr><th>A</th></tr></thead>" +
+          "<tbody><tr><td>x</td></tr></tbody>";
+        vc.appendChild(tbl);
+        window.NB.hybrid.flattenTheads();
+        const opened = window.NB.tableEditor.open(tbl);
+        const confirms = [];
+        window.confirm = (m) => { confirms.push(String(m)); return true; };
+        await window.NB.hybrid.requestExit();
+        await tick(40);
+        check("serialization escape: discard closes the open table editor",
+          opened === true && confirms.length === 1 &&
+          !window.NB.tableEditor.isOpen() &&
+          !window.NB.hybrid.isActive(),
+          "opened=" + opened + " teOpen=" +
+          window.NB.tableEditor.isOpen() + " active=" +
+          window.NB.hybrid.isActive());
+        await sfLeave();
+      }
+
+      // --- 8b: autosave serialization failure toasts once -------------
+      {
+        cfg.autosave = true;
+        cfg.autosaveDelay = 1;
+        const vc = await sfEnter(SF_SOURCE);
+        await sfPoison();
+        let notices = [];
+        const origNotify = window.NB.app.notify;
+        window.NB.app.notify = (m) => { notices.push(String(m)); };
+        try {
+          window.NB.hybrid.onContentChange();
+          await tick(1200);
+          const first = notices.filter((n) => /Autosave paused/.test(n)).length;
+          window.NB.hybrid.onContentChange();
+          await tick(1200);
+          const all = notices.filter((n) => /Autosave paused/.test(n)).length;
+          check("autosave serialization failure: one toast across retries",
+            first === 1 && all === 1,
+            "first=" + first + " all=" + all +
+            " notices=" + JSON.stringify(notices));
+        } finally {
+          window.NB.app.notify = origNotify;
+        }
+        cfg.autosaveDelay = autosaveDelayWas;
+        cfg.autosave = false;
+        await sfLeave();
+      }
+
+      // --- 8c: enter() failure rolls back and keeps the source draft ---
+      {
+        await sfLeave();
+        if (window.NB.tabs.isOpen(SF_PATH)) {
+          await window.NB.tabs.close(SF_PATH, { force: true });
+          await tick(10);
+        }
+        FILES[SF_PATH] = "Enter rollback base.\n";
+        MTIMES[SF_PATH] = (MTIMES[SF_PATH] || 1) + 1;
+        await window.NB.tabs.open(SF_PATH);
+        await tick(20);
+        if (window.NB.tabs.getActive() !== SF_PATH) {
+          await window.NB.tabs.activate(SF_PATH);
+          await tick(20);
+        }
+        const sourceEntered =
+          await window.NB.viewer.enterEditMode("source-plain");
+        await tick(20);
+        cmSetValue("Enter rollback base.\n\ncarried buffer\n");
+        await tick(20);
+        const ly = window.NB.layoutEditor;
+        const origSyncEntry = ly.syncEntry;
+        let syncThrew = false;
+        ly.syncEntry = () => {
+          if (!syncThrew) { syncThrew = true; throw new Error("enter failure probe"); }
+        };
+        let enterNotices = [];
+        const origNotify = window.NB.app.notify;
+        window.NB.app.notify = (m) => { enterNotices.push(String(m)); };
+        let entered = null;
+        try {
+          entered = await window.NB.viewer.enterEditMode("hybrid");
+        } finally {
+          ly.syncEntry = origSyncEntry;
+          window.NB.app.notify = origNotify;
+        }
+        await tick(30);
+        const draft = window.NB.viewer.getDraft(SF_PATH);
+        check("serialization escape: enter() failure rolls back and reports",
+          sourceEntered === true && entered === false &&
+          !window.NB.hybrid.isActive() &&
+          vcEl().getAttribute("contenteditable") === null &&
+          enterNotices.some((n) => /^Could not open WYSIWYG editor: /.test(n)) &&
+          !!draft && /carried buffer/.test(draft.content),
+          "entered=" + entered + " active=" + window.NB.hybrid.isActive() +
+          " notices=" + JSON.stringify(enterNotices) +
+          " draft=" + JSON.stringify(draft));
+        if (window.NB.viewer.getEditMode && window.NB.viewer.getEditMode()) {
+          window.NB.viewer.endEdit();
+          await tick(20);
+        }
+      }
+    } finally {
+      window.confirm = origConfirm;
+      window.alert = origAlert;
+      await sfLeave();
+      if (window.NB.tabs.isOpen(SF_PATH)) {
+        await window.NB.tabs.close(SF_PATH, { force: true });
+        await tick(10);
+      }
+      delete FILES[SF_PATH];
+      delete MTIMES[SF_PATH];
+      cfg.autosave = autosaveWas;
+      cfg.autosaveDelay = autosaveDelayWas;
+      if (window.NB.tabs.isOpen("notes/a.md")) {
+        await window.NB.tabs.activate("notes/a.md");
+        await tick(10);
+      }
+    }
   }
 
   console.log("== hybrid: edit bar table + list actions, clipboard ==");
@@ -46259,11 +47072,12 @@ function typeKey(target, text, key) {
         const bars = count(/\{%\s*call\s+edit_bar\(/g);
         const footers = count(/\{\{\s*edit_footer\(/g);
         check("designer: index.html calls each edit-window macro once per window",
-          headers === 5 && bars === 5 && footers === 5,
+          headers === 6 && bars === 6 && footers === 6,
           "header=" + headers + " bar=" + bars + " footer=" + footers);
         check("designer: each edit_bar is a {% call %} so the caller content is used",
           !/\{\{\s*edit_bar\s*\(/.test(idxHtml) &&
-          ["table-editor", "designer", "dw", "list-editor", "layout-editor"].every(
+          ["table-editor", "designer", "dw", "list-editor", "layout-editor",
+            "spelling-review"].every(
             (p) => idxHtml.indexOf('{% call edit_bar("' + p + '") %}') !== -1),
           "bare=" + (idxHtml.match(/\{\{\s*edit_bar\s*\(/g) || []).length);
       }
@@ -46316,7 +47130,7 @@ function typeKey(target, text, key) {
       {
         const bars = ["#table-editor-overlay", "#designer-overlay",
           "#dw-designer-overlay", "#list-editor-overlay",
-          "#layout-editor-overlay"].map((sel) => {
+          "#layout-editor-overlay", "#spelling-review-overlay"].map((sel) => {
           const bar = window.document.querySelector(sel + " .edit-bar");
           if (!bar) return null;
           const history = bar.querySelector(".edit-bar-history");
@@ -59620,14 +60434,21 @@ function typeKey(target, text, key) {
       // Failed save stays.
       const origSaveFile = window.NB.api.saveFile;
       let alertCount = 0;
+      let alertMsg = "";
+      let confirmCount = 0;
+      let confirmMsg = "";
       window.NB.api.saveFile = async () => { throw new Error("disk full"); };
-      window.alert = () => { alertCount++; };
-      window.confirm = () => true;
+      window.alert = (m) => { alertCount++; alertMsg = String(m); };
+      window.confirm = (m) => { confirmCount++; confirmMsg = String(m); return true; };
       const failed = await V.toggleEditMode("source-vim");
       await tick(30);
       check("AC5: failed save on hybrid -> source stays in hybrid",
         failed === false && window.NB.hybrid.isActive() && modeOf() === "hybrid" &&
-        alertCount >= 1, "res=" + failed + " alerts=" + alertCount);
+        alertCount === 1 && /Save failed/.test(alertMsg) &&
+        confirmCount === 1 && /keep editing/.test(confirmMsg) &&
+        !/discard unsaved/i.test(confirmMsg),
+        "res=" + failed + " alerts=" + alertCount + " alert=" + alertMsg +
+        " confirms=" + confirmCount);
       window.NB.api.saveFile = origSaveFile;
       window.alert = originalAlert;
       window.confirm = () => true;
@@ -60423,6 +61244,488 @@ function typeKey(target, text, key) {
       window.NB.viewer.getEditMode() === null &&
       (await window.NB.viewer.toggleEditMode("hybrid")) === false &&
       (await window.NB.viewer.enterEditMode("hybrid")) === false);
+  }
+
+  console.log("== list categories ==");
+  {
+    const LC_PATH = "notes/list-categories.md";
+    const lc = () => window.NB.listCategories;
+    const lcEnter = async (source) => {
+      FILES[LC_PATH] = source;
+      if (window.NB.tabs.isOpen(LC_PATH)) window.NB.viewer.close(LC_PATH);
+      await window.NB.tabs.open(LC_PATH);
+      await tick(20);
+      await window.NB.hybrid.enter();
+      await tick(20);
+      return $("viewer-content");
+    };
+    const lcLeave = async () => {
+      if (window.NB.hybrid.isActive()) await window.NB.hybrid.exit(false);
+      await tick(20);
+      if (window.NB.tabs.isOpen(LC_PATH)) window.NB.viewer.close(LC_PATH);
+      delete FILES[LC_PATH];
+    };
+    const lcRows = () => Array.from(window.NB.listEditor.getState().rows);
+    const lcStatus = () => $("list-editor-status").textContent;
+
+    check("list categories: module loaded", !!lc());
+    check("list categories: index loads it before viewer.js",
+      /list-categories\.js[\s\S]*viewer\.js/.test(read("templates/index.html")) &&
+      !/viewer\.js[\s\S]*list-categories\.js/.test(
+        read("templates/index.html").slice(
+          read("templates/index.html").indexOf("/static/js/copy-image.js"),
+          read("templates/index.html").indexOf("/static/js/editbar.js"))));
+    check("list categories: sw.js precaches it and bumped the cache",
+      read("static/sw.js").includes('"/static/js/list-categories.js"') &&
+      !/"notebook-v51"/.test(read("static/sw.js")));
+    check("list categories: parseTitle grammar",
+      lc().parseTitle("Bug") === "Bug" &&
+      lc().parseTitle("  Bug fix  ") === "Bug fix" &&
+      lc().parseTitle("") === null &&
+      lc().parseTitle("   ") === null &&
+      lc().parseTitle("a -- b") === null &&
+      lc().parseTitle("a\nb") === null &&
+      lc().parseTitle("x".repeat(60)) === "x".repeat(60) &&
+      lc().parseTitle("x".repeat(61)) === null);
+
+    // Render pass + non-matches + attribute order.
+    {
+      const src = [
+        "- **-- Bug --**",
+        "- Login fails",
+        "- [ ] **-- Done --**",
+        "- [ ] \u00A0**\\-- NBSP --**",
+        "- **-- Trailing --** extra",
+        "- **-- --**",
+        "- **-- Bad -- title --**",
+        "- **-- `code` --**",
+        "- **-- " + "x".repeat(61) + " --**",
+        "- **-- A --**",
+        "- **-- B --**",
+        "",
+        "1. **-- Ordered --**",
+        "",
+        "Paragraph **-- Para --**",
+      ].join("\n");
+      const vc = await lcEnter(src);
+      const ul = vc.querySelector("ul");
+      const lis = Array.from(ul.children);
+      check("list categories AC1: legacy checkbox + NBSP become categories",
+        lis[0].hasAttribute("data-nb-category") &&
+        lis[2].hasAttribute("data-nb-category") &&
+        lis[3].hasAttribute("data-nb-category") &&
+        lis[9].hasAttribute("data-nb-category") &&
+        lis[10].hasAttribute("data-nb-category"),
+        lis.map((li) => li.hasAttribute("data-nb-category") ? "C" : ".").join(""));
+      const span0 = lis[0].querySelector(":scope > span");
+      check("list categories DOM shape: attrs, class, text, no checkbox",
+        lis[0].getAttributeNames().join(",") === "data-nb-category" &&
+        span0 && span0.getAttributeNames().join(",") === "class,data-nb-list-category" &&
+        span0.className === "nb-list-category-title" &&
+        span0.textContent === "Bug" &&
+        !lis[2].querySelector("input") &&
+        !lis[3].querySelector("input") &&
+        lis[2].querySelector("span").textContent === "Done" &&
+        lis[3].querySelector("span").textContent === "NBSP",
+        lis[0].outerHTML);
+      check("list categories AC2: non-matches and section items stay normal",
+        !lis[1].hasAttribute("data-nb-category") &&
+        !lis[4].hasAttribute("data-nb-category") &&
+        !lis[5].hasAttribute("data-nb-category") &&
+        !lis[6].hasAttribute("data-nb-category") &&
+        !lis[7].hasAttribute("data-nb-category") &&
+        !lis[8].hasAttribute("data-nb-category") &&
+        lis[1].getAttributeNames().length === 0 &&
+        /Trailing/.test(lis[4].textContent),
+        lis[4].outerHTML);
+      const ol = vc.querySelector("ol");
+      check("list categories AC2: ol and paragraph stay bold text",
+        ol && !ol.querySelector("[data-nb-category]") &&
+        !vc.querySelector("p strong[data-nb-category]") &&
+        /Ordered/.test(ol.textContent) &&
+        /Para/.test(vc.querySelector("p").textContent));
+      check("list categories: apply is idempotent and read/own-content host",
+        lc().apply(vc) === 0 &&
+        lc().read(lis[0]).title === "Bug" &&
+        lc().read(lis[1]) === null);
+      await lcLeave();
+    }
+
+    // Nested list: read never returns a nested category title.
+    {
+      const vc = await lcEnter(
+        "- **-- Outer --**\n    - **-- Inner --**\n    - child\n");
+      const outer = vc.querySelector(":scope > ul > li");
+      const inner = outer.querySelector("ul > li");
+      check("list categories: nested category heads its own level",
+        lc().read(outer).title === "Outer" &&
+        lc().read(inner).title === "Inner");
+      await lcLeave();
+    }
+
+    // Frozen raw HTML, set/promote/reconcile contracts.
+    {
+      const holder = window.document.createElement("div");
+      holder.innerHTML = '<div data-hybrid-raw-html="1"><ul>' +
+        '<li><strong>-- Raw --</strong></li></ul></div>';
+      window.document.body.appendChild(holder);
+      const rawLi = holder.querySelector("li");
+      check("list categories AC18: frozen raw HTML skipped by every pass",
+        lc().apply(holder) === 0 &&
+        !rawLi.hasAttribute("data-nb-category") &&
+        lc().set(rawLi, "X") === false &&
+        lc().promote(rawLi) === false &&
+        lc().reconcile(rawLi) === false);
+      holder.remove();
+    }
+    {
+      const ul = window.document.createElement("ul");
+      ul.innerHTML = '<li>Login fails<ul><li>nested</li></ul></li>';
+      window.document.body.appendChild(ul);
+      const li = ul.firstElementChild;
+      check("list categories: set converts, is idempotent and keeps nested list",
+        lc().set(li, "  Bug  ") === true &&
+        li.getAttribute("data-nb-category") === "1" &&
+        li.querySelector(":scope > span").textContent === "Bug" &&
+        li.querySelector(":scope > ul li").textContent === "nested" &&
+        lc().set(li, "Bug") === false &&
+        lc().set(li, "a -- b") === false);
+      check("list categories: set(null) unwraps to a normal item",
+        lc().set(li, null) === true &&
+        !li.hasAttribute("data-nb-category") &&
+        !li.querySelector("span") &&
+        /Bug/.test(li.textContent) &&
+        lc().set(li, null) === false);
+      ul.remove();
+    }
+    {
+      const ul = window.document.createElement("ul");
+      ul.innerHTML = '<li><input type="checkbox"> \u200B<strong>-- Promoted --</strong></li>';
+      window.document.body.appendChild(ul);
+      const li = ul.firstElementChild;
+      check("list categories: promote accepts checkbox + ZWS placeholders",
+        lc().promote(li) === true &&
+        li.getAttribute("data-nb-category") === "1" &&
+        !li.querySelector("input") &&
+        li.querySelector("span").textContent === "Promoted" &&
+        lc().promote(li) === false);
+      ul.remove();
+    }
+    {
+      const ul = window.document.createElement("ul");
+      ul.innerHTML = '<li data-nb-category="1"><span class="nb-list-category-title" data-nb-list-category="1">Bug</span></li>';
+      window.document.body.appendChild(ul);
+      const li = ul.firstElementChild;
+      const span = li.querySelector("span");
+      const text = span.firstChild;
+      const sel = window.getSelection();
+      const r = window.document.createRange();
+      r.setStart(text, 2);
+      r.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(r);
+      const after = window.document.createTextNode(" extra");
+      li.appendChild(after);
+      check("list categories: reconcile demotes extra content and restores caret",
+        lc().reconcile(li) === true &&
+        !li.hasAttribute("data-nb-category") &&
+        !li.querySelector("span") &&
+        li.textContent.indexOf("Bug") === 0 &&
+        sel.anchorOffset === 2);
+      ul.remove();
+    }
+    {
+      const ul = window.document.createElement("ul");
+      ul.innerHTML = '<li data-nb-category="1"><span class="nb-list-category-title" data-nb-list-category="1"> Bug </span></li>';
+      window.document.body.appendChild(ul);
+      const li = ul.firstElementChild;
+      const span = li.querySelector("span");
+      const sel = window.getSelection();
+      const r = window.document.createRange();
+      r.setStart(span.firstChild, 5);
+      r.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(r);
+      const typing = lc().reconcile(li);
+      const final = lc().reconcile(li, { final: true });
+      check("list categories: reconcile final trims title and clamps caret",
+        typing === false && final === true &&
+        span.textContent === "Bug" &&
+        sel.anchorOffset === 3,
+        JSON.stringify(span.textContent) + " @" + sel.anchorOffset);
+      ul.remove();
+    }
+
+    // Hybrid round-trip, block canonicalisation, I10 and no-op write.
+    {
+      const src = "- [ ] **-- Bug --**\n- item one\n";
+      const vc = await lcEnter(src);
+      const md0 = window.NB.hybrid.domToMarkdown();
+      check("list categories AC4: untouched legacy block keeps source bytes",
+        md0 === src, JSON.stringify(md0));
+      const ul = vc.querySelector("ul");
+      const li = ul.children[1];
+      li.textContent = "item two";
+      window.NB.hybrid.onContentChange({ alreadyDirty: true });
+      const md1 = window.NB.hybrid.domToMarkdown();
+      check("list categories AC4: editing the block canonicalises the category",
+        /^- \*\*-- Bug --\*\*$/m.test(md1) && /item two/.test(md1) &&
+        !/\[ \] \*\*-- Bug --\*\*/.test(md1), JSON.stringify(md1));
+      const live = window.NB.hybrid.renderCheck.liveSignature();
+      const res = window.NB.hybrid.renderCheck.verify(md1, live);
+      check("list categories AC7: I10 matches after category block edit",
+        res.match === true);
+      await lcLeave();
+    }
+    {
+      const src = "- **-- Bug --**\n- item\n";
+      const vc = await lcEnter(src);
+      const li = vc.querySelector("ul > li");
+      lc().set(li, "Bug *fix* <x>");
+      window.NB.hybrid.onContentChange({ alreadyDirty: true });
+      const md = window.NB.hybrid.domToMarkdown();
+      check("list categories: serializer escapes title punctuation",
+        /^- \*\*-- Bug \\\*fix\\\* &lt;x&gt; --\*\*$/m.test(md),
+        JSON.stringify(md));
+      const live = window.NB.hybrid.renderCheck.liveSignature();
+      check("list categories AC7: I10 holds after title punctuation",
+        window.NB.hybrid.renderCheck.verify(md, live).match === true);
+      await lcLeave();
+    }
+    {
+      const src = "- **-- Bug --**\n- item\n";
+      const vc = await lcEnter(src);
+      const beforePosts = fetchLog.filter((x) => x.startsWith("POST /api/file")).length;
+      await window.NB.hybrid.exit(true);
+      await tick(20);
+      const afterPosts = fetchLog.filter((x) => x.startsWith("POST /api/file")).length;
+      check("list categories AC4: no-edit enter/exit writes nothing",
+        afterPosts === beforePosts && FILES[LC_PATH] === src &&
+        !vc.hasAttribute("data-nb-category"));
+      window.NB.viewer.close(LC_PATH);
+      delete FILES[LC_PATH];
+    }
+
+    // Export standalone CSS carries the neutral category rules.
+    {
+      const exportSrc = read("static/js/export.js");
+      check("list categories AC9: export CSS carries self-contained neutral rules",
+        /\.markdown-body li\[data-nb-category\]/.test(exportSrc) &&
+        /\.markdown-body \.nb-list-category-title/.test(exportSrc) &&
+        /base\.panelBg/.test(exportSrc) &&
+        /base\.border/.test(exportSrc) &&
+        /base\.fg/.test(exportSrc));
+    }
+
+    // List editor: category row model, counts, sort/done-to-bottom, F2, picker.
+    {
+      const src = "- **-- Bug --**\n- [ ] a\n- [x] b\n- **-- Done --**\n- c\n";
+      const vc = await lcEnter(src);
+      const ul = vc.querySelector("ul");
+      const le = window.NB.listEditor;
+      check("list categories AC10: open shows category rows as non-task headers",
+        le.open(ul.firstElementChild) === true &&
+        lcRows().length === 5 &&
+        lcRows()[0].category === "Bug" && lcRows()[0].done === null &&
+        lcRows()[3].category === "Done" && lcRows()[3].done === null &&
+        lcRows()[1].category === null && lcRows()[1].done === false,
+        JSON.stringify(lcRows().map((r) => [r.category, r.done])));
+      const grid = $("list-editor-grid");
+      const row0 = grid.querySelector('.le-row[data-row-id="0"]');
+      check("list categories AC10: category row markup and counts",
+        row0.classList.contains("is-category") &&
+        row0.querySelector(".le-mark.is-category") &&
+        !row0.querySelector(".le-done") &&
+        row0.querySelector(".le-text").textContent === "Bug" &&
+        $("list-editor-type").textContent === "Bulleted list" &&
+        /^3 items · 0 selected · 1 done/.test(lcStatus()),
+        lcStatus());
+      le.cancel();
+
+      // markDone skips categories.
+      le.open(ul.firstElementChild);
+      le._select([0, 3, 1, 2]);
+      const beforeDone = lcStatus();
+      le.markDone(true);
+      check("list categories AC13: mark-done skips category rows and counts tasks",
+        /^3 items · .* 2 done/.test(lcStatus()) &&
+        lcRows().filter((r) => r.done === true).length === 2 &&
+        lcRows()[0].category === "Bug" && lcRows()[0].done === null,
+        beforeDone + " -> " + lcStatus());
+      le.cancel();
+      await lcLeave();
+
+      // Sort sections: complete level order, categories stay.
+      const vc2 = await lcEnter(
+        "- **-- A --**\n- z\n- a\n- **-- B --**\n- y\n- b\n- m\n");
+      const ul2 = vc2.querySelector("ul");
+      le.open(ul2.firstElementChild);
+      const sortOk = le.sortRows("asc");
+      const order = lcRows().map((r) => r.category !== null ? "#" + r.category : r.ownText);
+      check("list categories AC13: section sort keeps category rows in place",
+        sortOk && JSON.stringify(order) ===
+          JSON.stringify(["#A", "a", "z", "#B", "b", "m", "y"]),
+        JSON.stringify(order));
+      le.cancel();
+      await lcLeave();
+
+      // F2 category edit and demote.
+      const vc3 = await lcEnter("- **-- Bug --**\n- item\n");
+      const ul3 = vc3.querySelector("ul");
+      le.open(ul3.firstElementChild);
+      check("list categories AC10: F2 on a category opens a plain title field",
+        le._editRow(0) === true &&
+        $("list-editor-grid").querySelector('.le-row[data-row-id="0"] .le-text')
+          .textContent === "Bug");
+      const field = $("list-editor-grid").querySelector('.le-row[data-row-id="0"] .le-text');
+      field.textContent = "Bug fix";
+      check("list categories AC10: valid F2 commit updates the category model",
+        le._commitEdit() === true &&
+        lcRows()[0].category === "Bug fix" &&
+        lcRows()[0].done === null &&
+        !le.getState().edits.has(0));
+      le.apply();
+      await tick(20);
+      const liAfter = $("viewer-content").querySelector("ul > li");
+      check("list categories AC12: Apply writes the category title",
+        liAfter.hasAttribute("data-nb-category") &&
+        liAfter.querySelector("span").textContent === "Bug fix");
+      if (window.NB.hybrid.isActive()) await window.NB.hybrid.exit(false);
+      await tick(20);
+
+      const vc4 = await lcEnter("- **-- Bug --**\n- item\n");
+      const ul4 = vc4.querySelector("ul");
+      le.open(ul4.firstElementChild);
+      le._editRow(0);
+      const field4 = $("list-editor-grid").querySelector('.le-row[data-row-id="0"] .le-text');
+      field4.textContent = "Bad -- title";
+      le._commitEdit();
+      check("list categories AC10: invalid F2 title demotes to a prose edit",
+        lcRows()[0].category === null &&
+        le.getState().edits.get(0) === "Bad -- title");
+      le.apply();
+      await tick(20);
+      const liDemoted = $("viewer-content").querySelector("ul > li");
+      check("list categories AC12: demoted category writes a normal item",
+        !liDemoted.hasAttribute("data-nb-category") &&
+        !liDemoted.querySelector("span") &&
+        liDemoted.textContent === "Bad -- title",
+        liDemoted.outerHTML);
+      await lcLeave();
+
+      // Picker: open, validation, apply/remove, Esc, disabled reasons, raw.
+      const vc5 = await lcEnter("- one\n- two\n");
+      const ul5 = vc5.querySelector("ul");
+      le.open(ul5.firstElementChild);
+      const trigger = $("le-category");
+      trigger.dispatchEvent(new window.Event("click", { bubbles: true }));
+      const picker = $("list-editor-category-picker");
+      const pfield = $("le-category-field");
+      const papply = $("le-category-apply");
+      const premove = $("le-category-remove");
+      check("list categories AC11: picker is a child of the modal and opens",
+        picker.parentElement.closest(".settings-modal") ===
+          $("list-editor-overlay").querySelector(".settings-modal") &&
+        !picker.hidden &&
+        trigger.getAttribute("aria-expanded") === "true" &&
+        pfield.value === "one" && !papply.disabled && premove.disabled,
+        pfield.value + "/" + papply.disabled + "/" + premove.disabled);
+      pfield.value = "Bad -- title";
+      pfield.dispatchEvent(new window.Event("input", { bubbles: true }));
+      check("list categories AC11: invalid picker title shows error copy",
+        papply.disabled &&
+        $("le-category-hint").textContent ===
+          "Use 1\u201360 characters on one line, without --." &&
+        $("le-category-hint").getAttribute("role") === "alert" &&
+        pfield.getAttribute("aria-invalid") === "true");
+      pfield.dispatchEvent(new window.KeyboardEvent("keydown",
+        { key: "Enter", bubbles: true }));
+      check("list categories AC11: Enter on an invalid title changes nothing",
+        lcRows()[0].category === null && !picker.hidden);
+      pfield.value = "Section";
+      pfield.dispatchEvent(new window.Event("input", { bubbles: true }));
+      check("list categories AC11: valid title enables Apply and normal hint",
+        !papply.disabled &&
+        $("le-category-hint").textContent ===
+          "Saved as **-- Title --**. Up to 60 characters.");
+      pfield.dispatchEvent(new window.KeyboardEvent("keydown",
+        { key: "Enter", bubbles: true }));
+      check("list categories AC11: Apply converts the target row and closes",
+        lcRows()[0].category === "Section" &&
+        picker.hidden &&
+        trigger.getAttribute("aria-expanded") === "false" &&
+        window.document.activeElement === trigger);
+      le.cancel();
+      await lcLeave();
+
+      // Esc closes only the picker; Remove category restores a normal item.
+      const vc6 = await lcEnter("- **-- Bug --**\n- item\n");
+      const ul6 = vc6.querySelector("ul");
+      le.open(ul6.firstElementChild);
+      trigger.dispatchEvent(new window.Event("click", { bubbles: true }));
+      const picker6 = $("list-editor-category-picker");
+      const pfield6 = $("le-category-field");
+      const premove6 = $("le-category-remove");
+      check("list categories AC11: category picker prefills title, Remove enabled",
+        picker6.hidden === false && pfield6.value === "Bug" &&
+        $("le-category-apply").disabled && !premove6.disabled);
+      pfield6.dispatchEvent(new window.KeyboardEvent("keydown",
+        { key: "Escape", bubbles: true }));
+      check("list categories AC14: Esc closes only the picker and returns focus",
+        picker6.hidden && !$("list-editor-overlay").hidden &&
+        window.document.activeElement === trigger);
+      trigger.dispatchEvent(new window.Event("click", { bubbles: true }));
+      premove6.dispatchEvent(new window.Event("click", { bubbles: true }));
+      check("list categories AC11: Remove category converts to a normal item",
+        lcRows()[0].category === null && picker6.hidden &&
+        !$("list-editor-overlay").hidden);
+      le.cancel();
+      await lcLeave();
+
+      // Disabled reasons: ordered list and multi-root selection.
+      const vc7 = await lcEnter("1. one\n2. two\n");
+      const ol7 = vc7.querySelector("ol");
+      le.open(ol7.firstElementChild);
+      check("list categories AC11: ol row disables Category with its reason",
+        $("le-category").getAttribute("aria-disabled") === "true" &&
+        /Categories are for bullet lists\./.test(
+          $("le-category").getAttribute("aria-label")),
+        $("le-category").getAttribute("aria-label"));
+      le.cancel();
+      await lcLeave();
+
+      const vc8 = await lcEnter("- one\n- two\n- three\n");
+      const ul8 = vc8.querySelector("ul");
+      le.open(ul8.firstElementChild);
+      le._select([0, 1]);
+      check("list categories AC11: multi-root selection disables Category",
+        $("le-category").getAttribute("aria-disabled") === "true" &&
+        /Select one row to set a category\./.test(
+          $("le-category").getAttribute("aria-label")),
+        $("le-category").getAttribute("aria-label"));
+      le.cancel();
+      await lcLeave();
+
+      // Raw HTML open guard and hidden menu entry.
+      const vc9 = await lcEnter(
+        "<div>\n<ul>\n<li><strong>-- Raw --</strong></li>\n<li>x</li>\n</ul>\n</div>\n");
+      const rawContainer = vc9.querySelector("ul");
+      const rawLi = rawContainer ? rawContainer.querySelector("li") : null;
+      check("list categories AC18: raw HTML list is not converted",
+        !!rawContainer && !rawContainer.querySelector("[data-nb-category]") &&
+        window.NB.listEditor.open(rawLi) === false);
+      if (rawLi) {
+        rawLi.dispatchEvent(new window.MouseEvent("contextmenu",
+          { bubbles: true, cancelable: true, clientX: 10, clientY: 10, button: 2 }));
+        await tick(5);
+        const labels = Array.from($("nb-menu").querySelectorAll("button"))
+          .map((b) => b.textContent.trim());
+        check("list categories AC18: raw HTML hides Edit list…",
+          labels.indexOf("Edit list…") === -1, JSON.stringify(labels));
+        window.NB.menu.close();
+      }
+      await lcLeave();
+    }
   }
 
   console.log("\nRESULT: " + (fail === 0 ? "PASS" : "FAIL") + "  (" + pass + " ok, " + fail + " failed)");

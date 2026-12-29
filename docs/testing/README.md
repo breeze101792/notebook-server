@@ -145,10 +145,12 @@ forever.
   module test: the token predicate, the accepted shapes (acronym, identifier,
   hyphen compound, possessive), the software-terms list, the note's code
   vocabulary, the inflection matcher, `check`/`suggest` against the vendored
-  en_US pair, and the personal-list normalisation. It needs no page
-  beyond jsdom, so it does not belong in the main DOM harness; the paint and
-  the hit-test do, and live in the hybrid browser suite. See
-  [`../architecture/spellcheck.md`](../architecture/spellcheck.md) §10.
+  en_US pair, the personal-list normalisation, and the review scan
+  (`misspellings` grouping, counts, `replaceable` flags — T-SPELL-20). It needs
+  no page beyond jsdom, so it does not belong in the main DOM harness; the paint
+  and the hit-test do, and live in the hybrid browser suite. See
+  [`../architecture/spellcheck.md`](../architecture/spellcheck.md) §10 and
+  [`../architecture/spelling-review.md`](../architecture/spelling-review.md) §8.
 
 ## Related documentation
 

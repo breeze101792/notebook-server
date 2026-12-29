@@ -4527,8 +4527,11 @@ async function main() {
         !menuState.hidden, "hidden=" + menuState.hidden);
       check("real browser spell: prose menu is named Note actions",
         menuState.label === "Note actions", String(menuState.label));
-      check("real browser spell: a correct word gets the existing menu (Copy first)",
-        menuState.items[0] === "Copy" && !menuState.items.includes("Add to dictionary"),
+      check("real browser spell: a correct word gets Review spelling… first then Copy",
+        menuState.items[0] === "Review spelling…" &&
+        menuState.items[1] === "HR" &&
+        menuState.items[2] === "Copy" &&
+        !menuState.items.includes("Add to dictionary"),
         menuState.items.slice(0, 4).join(","));
     }
     {
@@ -4683,11 +4686,13 @@ async function main() {
         check("T-SPELL-04: the Spelling block leads with at most 5 suggestions",
           !block.hidden && suggestions.length >= 1 && suggestions.length <= 5,
           JSON.stringify(block.children.slice(0, 10)));
-        check("T-SPELL-04: suggestions, HR, Add, Ignore, HR, then Copy",
+        check("T-SPELL-04: suggestions, HR, Add, Ignore, HR, Review spelling…, HR, then Copy",
           addAt === suggestions.length + 1 &&
           block.children[addAt + 1] === "Ignore" &&
           block.children[addAt + 2] === "HR" &&
-          block.children[addAt + 3] === "Copy",
+          block.children[addAt + 3] === "Review spelling…" &&
+          block.children[addAt + 4] === "HR" &&
+          block.children[addAt + 5] === "Copy",
           JSON.stringify(block.children.slice(0, 12)));
         check("T-SPELL-04: a misspelled word's first suggestion is focused",
           block.active === suggestions[0], "active=" + block.active);
@@ -5263,6 +5268,1273 @@ async function main() {
           await page.evaluate(() => window.NB.spellcheck.state() === "ready" &&
             document.getElementById("viewer-content")
               .getAttribute("spellcheck") === "false"));
+        await leaveSpell();
+      }
+
+      // --- Spelling review window (T-SPELL-21..30) -----------------------
+      // The window opens from the last item of the Spelling block and is
+      // the sixth edit window (docs/ui/spelling-review.md,
+      // docs/architecture/spelling-review.md §8).
+      const reviewWaitOpen = () => page.waitForSelector(
+        "#spelling-review-overlay:not([hidden])", { timeout: 4000 });
+      const reviewWaitClosed = () => page.waitForFunction(
+        () => document.getElementById("spelling-review-overlay").hidden,
+        null, { timeout: 4000 });
+      const reviewInfo = () => page.evaluate(() => {
+        const o = document.getElementById("spelling-review-overlay");
+        const rows = Array.from(
+          document.querySelectorAll("#spelling-review-tbody tr"));
+        const active = document.activeElement;
+        return {
+          hidden: o.hidden,
+          rows: rows.map((tr) => ({
+            key: tr.getAttribute("data-key"),
+            word: (tr.querySelector(".spelling-review-word") || {}).textContent || "",
+            countSr: (tr.querySelector(".spelling-review-count .sr-only") || {}).textContent || "",
+            countVisible: (tr.querySelector(
+              ".spelling-review-count [aria-hidden='true']") || {}).textContent || "",
+            check: (() => {
+              const b = tr.querySelector(".spelling-review-check");
+              return b ? { checked: b.checked, disabled: b.disabled,
+                label: b.getAttribute("aria-label") } : null;
+            })(),
+            chips: Array.from(tr.querySelectorAll(".spelling-review-chip"))
+              .map((c) => ({
+                text: c.textContent, label: c.getAttribute("aria-label"),
+                pressed: c.getAttribute("aria-pressed"),
+                chosen: c.classList.contains("is-chosen"),
+                disabled: c.disabled,
+              })),
+            none: tr.querySelector(".spelling-review-none")
+              ? tr.querySelector(".spelling-review-none").textContent : null,
+            actions: Array.from(tr.querySelectorAll(".spelling-review-rowbtn"))
+              .map((b) => ({
+                text: b.textContent.trim(), label: b.getAttribute("aria-label"),
+                disabled: b.disabled,
+              })),
+          })),
+          checkAll: (() => {
+            const c = document.getElementById("spelling-review-check-all");
+            return { checked: c.checked, indeterminate: c.indeterminate,
+              disabled: c.disabled, label: c.getAttribute("aria-label") };
+          })(),
+          status: document.getElementById("spelling-review-status").textContent,
+          noticeHidden: document.getElementById("spelling-review-notice").hidden,
+          tableHidden: document.getElementById("spelling-review-table").hidden,
+          emptyHidden: document.getElementById("spelling-review-empty").hidden,
+          emptyText: document.getElementById("spelling-review-empty").textContent.trim(),
+          ariaReadonly: document.getElementById("spelling-review-table")
+            .getAttribute("aria-readonly"),
+          apply: (() => {
+            const b = document.getElementById("spelling-review-apply");
+            return { hidden: b.hidden, disabled: b.disabled };
+          })(),
+          cancelDisabled: document.getElementById("spelling-review-cancel").disabled,
+          undoDisabled: document.getElementById("spelling-review-undo").disabled,
+          redoDisabled: document.getElementById("spelling-review-redo").disabled,
+          focus: {
+            id: active && active.id || "",
+            key: active && active.getAttribute ? active.getAttribute("data-key") : null,
+            role: active && active.getAttribute ? active.getAttribute("data-role") : null,
+            index: active && active.getAttribute ? active.getAttribute("data-index") : null,
+            inOverlay: !!(active && active.closest &&
+              active.closest("#spelling-review-overlay")),
+            inViewer: !!(active && active.closest &&
+              active.closest("#viewer-content")),
+          },
+        };
+      });
+      const openReviewFrom = async (needle) => {
+        await rightClickText(needle);
+        const has = await page.evaluate(() => Array.from(
+          document.querySelectorAll("#nb-menu button"))
+          .some((b) => b.textContent.trim() === "Review spelling…"));
+        if (!has) return false;
+        await pickMenu("Review spelling…");
+        await reviewWaitOpen();
+        return true;
+      };
+      const closeReview = async () => {
+        if (!(await page.evaluate(() =>
+          document.getElementById("spelling-review-overlay").hidden))) {
+          await page.click("#spelling-review-cancel");
+          await reviewWaitClosed();
+        }
+      };
+
+      // --- T-SPELL-21: the menu item ------------------------------------
+      {
+        const file = "notes/spell-review-menu.md";
+        const SRC = "wrld here and zebra there.\n\n`qwert`\n";
+        await enterSpellNote(file, SRC);
+
+        await rightClickText("wrld");
+        const miss = await menuState();
+        const sugEnd = miss.children.indexOf("HR");
+        const suggestions = miss.children.slice(0, sugEnd);
+        const addAt = miss.children.indexOf("Add to dictionary");
+        check("T-SPELL-21: the Spelling block ends with Review spelling… then a separator then Copy",
+          !miss.hidden && suggestions.length >= 1 && suggestions.length <= 5 &&
+          addAt === suggestions.length + 1 &&
+          miss.children[addAt + 1] === "Ignore" &&
+          miss.children[addAt + 2] === "HR" &&
+          miss.children[addAt + 3] === "Review spelling…" &&
+          miss.children[addAt + 4] === "HR" &&
+          miss.children[addAt + 5] === "Copy",
+          JSON.stringify(miss.children.slice(0, 14)));
+        const lastLabels = miss.children.slice(-2);
+        check("T-SPELL-21: History and Save stay the menu's last items",
+          lastLabels[0].indexOf("History") === 0 &&
+          lastLabels[1].indexOf("Save") === 0,
+          JSON.stringify(lastLabels));
+        const reviewBtn = await page.evaluate(() => {
+          const b = Array.from(document.querySelectorAll("#nb-menu button"))
+            .find((x) => x.textContent.trim() === "Review spelling…");
+          return b ? { disabled: b.disabled,
+            aria: b.getAttribute("aria-disabled") } : null;
+        });
+        check("T-SPELL-21: Review spelling… is a top-level enabled item",
+          !!reviewBtn && reviewBtn.disabled === false && reviewBtn.aria === null,
+          JSON.stringify(reviewBtn));
+        await page.keyboard.press("Escape");
+        await page.waitForTimeout(120);
+
+        await rightClickText("zebra");
+        const good = await menuState();
+        check("T-SPELL-21: a correct word puts Review spelling… first then Copy",
+          !good.hidden && good.children[0] === "Review spelling…" &&
+          good.children[1] === "HR" &&
+          good.children[2] === "Copy" &&
+          good.children.indexOf("Add to dictionary") === -1 &&
+          good.children.indexOf("Ignore") === -1,
+          JSON.stringify(good.children.slice(0, 8)));
+        await page.keyboard.press("Escape");
+        await page.waitForTimeout(120);
+
+        await rightClickText("qwert");
+        const codeMenu = await menuState();
+        check("T-SPELL-21: a code-block target puts Review spelling… first then Copy",
+          !codeMenu.hidden && codeMenu.children[0] === "Review spelling…" &&
+          codeMenu.children[1] === "HR" &&
+          codeMenu.children[2] === "Copy" &&
+          codeMenu.children.indexOf("Add to dictionary") === -1,
+          JSON.stringify(codeMenu.children.slice(0, 8)));
+        await page.keyboard.press("Escape");
+        await page.waitForTimeout(120);
+
+        await page.evaluate(() => {
+          window.NB.app.setSpellcheck(false);
+          window.NB.evt.emit("config:changed", window.NB.app.getCfg(),
+            { remote: true });
+        });
+        await page.waitForTimeout(120);
+        await rightClickText("wrld");
+        const offMenu = await menuState();
+        check("T-SPELL-21: the switch off removes the Review spelling… item",
+          offMenu.hidden ||
+          (offMenu.children.indexOf("Review spelling…") === -1 &&
+           offMenu.children.indexOf("Add to dictionary") === -1),
+          JSON.stringify({ hidden: offMenu.hidden,
+            children: offMenu.children.slice(0, 6) }));
+        await page.evaluate(() => {
+          window.NB.app.setSpellcheck(true);
+          window.NB.evt.emit("config:changed", window.NB.app.getCfg(),
+            { remote: true });
+        });
+        await page.waitForTimeout(200);
+        await page.keyboard.press("Escape");
+
+        await page.evaluate(() => {
+          document.documentElement.dataset.uiMode = "phone";
+        });
+        await rightClickText("wrld");
+        const phoneMenu = await menuState();
+        check("T-SPELL-21: the phone hides the Review spelling… item",
+          phoneMenu.hidden ||
+          phoneMenu.children.indexOf("Review spelling…") === -1,
+          JSON.stringify({ hidden: phoneMenu.hidden,
+            children: phoneMenu.children.slice(0, 6) }));
+        const phoneOpen = await page.evaluate(() =>
+          window.NB.spellingReview.open());
+        check("T-SPELL-21: open() returns false on the phone",
+          phoneOpen === false, "returned=" + phoneOpen);
+        await page.evaluate(() => {
+          window.NB.spellingReview.close();
+          document.documentElement.dataset.uiMode = "desktop";
+        });
+        await page.waitForTimeout(100);
+        await leaveSpell();
+      }
+
+      // --- T-SPELL-22: frame, table render, empty state, responsive ------
+      {
+        const file = "notes/spell-review-render.md";
+        const SRC = "The wrld is wrld and qqqqqq ends.\n";
+        await enterSpellNote(file, SRC);
+        await openReviewFrom("wrld");
+        const frame = await page.evaluate(() => {
+          const o = document.getElementById("spelling-review-overlay");
+          const modal = o.querySelector(".settings-modal");
+          const header = o.querySelector(".settings-header");
+          const bar = o.querySelector(".edit-bar");
+          const foot = o.querySelector(".edit-footer");
+          const status = document.getElementById("spelling-review-status");
+          return {
+            open: !o.hidden,
+            title: document.getElementById("spelling-review-title").textContent.trim(),
+            headerH: Math.round(header.getBoundingClientRect().height),
+            barH: Math.round(bar.getBoundingClientRect().height),
+            footH: Math.round(foot.getBoundingClientRect().height),
+            badge: !!o.querySelector(".edit-badge"),
+            winMax: !!header.querySelector(".win-max"),
+            actionsChildren: o.querySelector(".edit-bar-actions").children.length,
+            history: Array.from(o.querySelectorAll(".edit-bar-history button"))
+              .map((b) => ({ id: b.id, disabled: b.disabled })),
+            role: modal.getAttribute("role"),
+            ariaModal: modal.getAttribute("aria-modal"),
+            labelledby: modal.getAttribute("aria-labelledby"),
+            footerButtons: Array.from(foot.querySelectorAll("button"))
+              .map((b) => b.textContent.trim()),
+            hint: (foot.querySelector(".te-hint") || {}).textContent || "",
+            statusRole: status.getAttribute("role"),
+            statusLive: status.getAttribute("aria-live"),
+            statusAtomic: status.getAttribute("aria-atomic"),
+            headers: Array.from(o.querySelectorAll("thead th"))
+              .map((th) => ({ text: th.textContent.trim(),
+                scope: th.getAttribute("scope") })),
+          };
+        });
+        check("T-SPELL-22: the overlay opens as a dialog inside the shared edit-window frame",
+          frame.open && frame.role === "dialog" && frame.ariaModal === "true" &&
+          frame.labelledby === "spelling-review-title" &&
+          frame.title === "Spelling review" && frame.badge === false &&
+          frame.winMax === true,
+          JSON.stringify(frame));
+        check("T-SPELL-22: header/bar/footer keep the edit-window heights",
+          Math.abs(frame.headerH - 65) <= 1 &&
+          Math.abs(frame.barH - 57) <= 1 &&
+          Math.abs(frame.footH - 69) <= 1,
+          JSON.stringify([frame.headerH, frame.barH, frame.footH]));
+        check("T-SPELL-22: the bar has a dead history pair and an empty actions slot",
+          frame.history.length === 2 &&
+          frame.history.every((b) => b.disabled === true) &&
+          frame.actionsChildren === 0,
+          JSON.stringify(frame.history));
+        check("T-SPELL-22: the footer is status, hint, Cancel, Apply",
+          frame.footerButtons.join(",") === "Cancel,Apply" &&
+          frame.hint === "Esc cancels" &&
+          frame.statusRole === "status" && frame.statusLive === "polite" &&
+          frame.statusAtomic === "true",
+          JSON.stringify({ buttons: frame.footerButtons, hint: frame.hint }));
+        check("T-SPELL-22: four scoped column headers name Check, Word, Actions, Candidates",
+          frame.headers.length === 4 &&
+          frame.headers.every((h) => h.scope === "col") &&
+          frame.headers.slice(1).map((h) => h.text).join(",") ===
+            "Word,Actions,Candidates",
+          JSON.stringify(frame.headers));
+
+        const info = await reviewInfo();
+        const wrld = info.rows.find((r) => r.key === "wrld");
+        const noCand = info.rows.find((r) => r.key === "qqqqqq");
+        check("T-SPELL-22: rows are one per unique spelling in document order",
+          info.rows.map((r) => r.key).join(",") === "wrld,qqqqqq" &&
+          info.rows.map((r) => r.word).join(",") === "wrld,qqqqqq",
+          JSON.stringify(info.rows.map((r) => [r.key, r.word])));
+        check("T-SPELL-22: the count is the replaceable occurrences (2× / 1×)",
+          !!wrld && wrld.countVisible === "2×" &&
+          wrld.countSr === "2 occurrences" &&
+          noCand && noCand.countVisible === "1×" &&
+          noCand.countSr === "1 occurrence",
+          JSON.stringify({ wrld: wrld && [wrld.countVisible, wrld.countSr],
+            noCand: noCand && [noCand.countVisible, noCand.countSr] }));
+        check("T-SPELL-22: a candidate row has 1..5 chips with the first chosen",
+          !!wrld && wrld.chips.length >= 1 && wrld.chips.length <= 5 &&
+          wrld.chips[0].pressed === "true" && wrld.chips[0].chosen === true &&
+          wrld.chips[0].label === "Replace wrld with " + wrld.chips[0].text &&
+          wrld.chips.slice(1).every((c) =>
+            c.pressed === "false" && !c.chosen),
+          JSON.stringify(wrld && wrld.chips));
+        check("T-SPELL-22: a no-candidate row shows No suggestions and a disabled checkbox",
+          !!noCand && noCand.none === "No suggestions" &&
+          noCand.chips.length === 0 &&
+          noCand.check.disabled === true && noCand.check.checked === false &&
+          noCand.actions.length === 2 &&
+          noCand.actions.every((a) => a.disabled === false),
+          JSON.stringify(noCand));
+        check("T-SPELL-22: checkbox and row-action accessible names include the word",
+          wrld && wrld.check.label === "Select wrld" &&
+          wrld.actions[0].label === "Add wrld to dictionary" &&
+          wrld.actions[1].label === "Ignore wrld for this session" &&
+          noCand && noCand.check.label === "Select qqqqqq" &&
+          noCand.actions[0].label === "Add qqqqqq to dictionary" &&
+          noCand.actions[1].label === "Ignore qqqqqq for this session",
+          JSON.stringify({ wrld: wrld && [wrld.check.label,
+            wrld.actions.map((a) => a.label)],
+            noCand: noCand && [noCand.check.label,
+              noCand.actions.map((a) => a.label)] }));
+        check("T-SPELL-22: the candidate group is named for the word",
+          await page.evaluate(() => {
+            const g = document.querySelector(
+              '#spelling-review-tbody tr[data-key="wrld"] .spelling-review-candidates');
+            return !!g && g.getAttribute("role") === "group" &&
+              g.getAttribute("aria-label") === "Candidates for wrld";
+          }));
+        check("T-SPELL-22: the head checkbox starts unchecked with Select all words",
+          info.checkAll.checked === false &&
+          info.checkAll.indeterminate === false &&
+          info.checkAll.label === "Select all words");
+        check("T-SPELL-22: the opening status counts words and no-suggestion rows",
+          info.status === "2 words · 1 with no suggestions",
+          JSON.stringify(info.status));
+        check("T-SPELL-22: initial focus is the first row's checkbox",
+          info.focus.id === "" && info.focus.key === "wrld" &&
+          info.focus.role === "check" && info.focus.inOverlay,
+          JSON.stringify(info.focus));
+        check("T-SPELL-22: opening writes nothing to the note",
+          await page.evaluate(() => window.NB.hybrid.isDirty() === false &&
+            /The wrld is wrld and qqqqqq ends\./.test(
+              document.querySelector("#viewer-content p").textContent)));
+
+        // Responsive: footer wrap / actions stack / hint hidden (AC15).
+        await page.setViewportSize({ width: 720, height: 800 });
+        await page.waitForTimeout(120);
+        const at720 = await page.evaluate(() => ({
+          footH: Math.round(document.querySelector(
+            "#spelling-review-overlay .edit-footer").getBoundingClientRect().height),
+        }));
+        check("T-SPELL-22: at 720 the footer wraps",
+          at720.footH > 69, JSON.stringify(at720));
+        await page.setViewportSize({ width: 560, height: 800 });
+        await page.waitForTimeout(120);
+        const at560 = await page.evaluate(() => ({
+          dir: getComputedStyle(document.querySelector(
+            '#spelling-review-tbody tr[data-key="wrld"] .spelling-review-act'))
+            .flexDirection,
+        }));
+        check("T-SPELL-22: at 560 the row actions stack",
+          at560.dir === "column", JSON.stringify(at560));
+        await page.setViewportSize({ width: 500, height: 800 });
+        await page.waitForTimeout(180);
+        const at500 = await page.evaluate(() => ({
+          hint: getComputedStyle(document.querySelector(
+            "#spelling-review-overlay .te-hint")).display,
+          radius: getComputedStyle(document.querySelector(
+            "#spelling-review-overlay .settings-modal")).borderTopLeftRadius,
+        }));
+        check("T-SPELL-22: at 500 the hint hides and the modal takes the 520 rule",
+          at500.hint === "none" && at500.radius === "0px",
+          JSON.stringify(at500));
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await page.waitForTimeout(200);
+        await closeReview();
+        await leaveSpell();
+      }
+      {
+        const file = "notes/spell-review-nocand.md";
+        const SRC = "qqqqqq only here.\n";
+        await enterSpellNote(file, SRC);
+        await openReviewFrom("qqqqqq");
+        const info = await reviewInfo();
+        check("T-SPELL-22: a disabled first checkbox focuses the row's first action",
+          info.rows.length === 1 && info.rows[0].key === "qqqqqq" &&
+          info.rows[0].check.disabled === true &&
+          info.focus.key === "qqqqqq" && info.focus.role === "add" &&
+          info.focus.inOverlay,
+          JSON.stringify(info.focus));
+        await closeReview();
+        await leaveSpell();
+      }
+      {
+        const file = "notes/spell-review-empty.md";
+        const SRC = "Hello world only.\n";
+        await enterSpellNote(file, SRC);
+        const opened = await page.evaluate(() => window.NB.spellingReview.open());
+        if (opened) await reviewWaitOpen();
+        const info = await reviewInfo();
+        check("T-SPELL-22: an empty scan hides the table and shows No misspellings found.",
+          opened === true && info.rows.length === 0 &&
+          info.tableHidden === true && info.emptyHidden === false &&
+          info.emptyText === "No misspellings found." &&
+          info.status === "0 words",
+          JSON.stringify({ opened, tableHidden: info.tableHidden,
+            emptyHidden: info.emptyHidden, emptyText: info.emptyText,
+            status: info.status }));
+        check("T-SPELL-22: the empty table focuses Cancel and leaves Apply enabled",
+          info.focus.id === "spelling-review-cancel" &&
+          info.apply.hidden === false && info.apply.disabled === false,
+          JSON.stringify(info.focus));
+        await page.click("#spelling-review-apply");
+        await reviewWaitClosed();
+        check("T-SPELL-22: Apply on an empty table closes as a no-op",
+          await page.evaluate(() => window.NB.hybrid.isDirty() === false));
+        await leaveSpell();
+      }
+
+      // --- T-SPELL-23: staged model, head checkbox, history ---------------
+      {
+        const file = "notes/spell-review-stage.md";
+        const SRC = "wrld recieve qqqqqq here.\n";
+        await enterSpellNote(file, SRC);
+        await openReviewFrom("wrld");
+        const initial = await reviewInfo();
+        check("T-SPELL-23: three rows: two candidate rows and one no-suggestion row",
+          initial.rows.map((r) => r.key).join(",") === "wrld,recieve,qqqqqq" &&
+          initial.checkAll.checked === false &&
+          initial.checkAll.indeterminate === false &&
+          initial.undoDisabled === true && initial.redoDisabled === true,
+          JSON.stringify({ rows: initial.rows.map((r) => r.key),
+            head: initial.checkAll }));
+
+        await page.click('#spelling-review-tbody tr[data-key="wrld"] .spelling-review-check');
+        const one = await reviewInfo();
+        check("T-SPELL-23: a row checkbox checks the row and makes the head indeterminate",
+          one.rows[0].check.checked === true &&
+          one.checkAll.checked === false && one.checkAll.indeterminate === true &&
+          one.status === "3 words · 1 checked · 1 with no suggestions" &&
+          one.undoDisabled === false,
+          JSON.stringify({ status: one.status, head: one.checkAll }));
+        await page.click("#spelling-review-check-all");
+        const all = await reviewInfo();
+        check("T-SPELL-23: the head checkbox checks every candidate row, never a no-candidate row",
+          all.rows[0].check.checked === true &&
+          all.rows[1].check.checked === true &&
+          all.rows[2].check.disabled === true &&
+          all.rows[2].check.checked === false &&
+          all.checkAll.checked === true &&
+          all.checkAll.indeterminate === false &&
+          all.status === "3 words · 2 checked · 1 with no suggestions",
+          JSON.stringify({ checks: all.rows.map((r) => r.check),
+            head: all.checkAll, status: all.status }));
+        await page.click("#spelling-review-check-all");
+        const cleared = await reviewInfo();
+        check("T-SPELL-23: a second head click clears every candidate row",
+          cleared.rows[0].check.checked === false &&
+          cleared.rows[1].check.checked === false &&
+          cleared.checkAll.checked === false &&
+          cleared.checkAll.indeterminate === false &&
+          cleared.status === "3 words · 1 with no suggestions",
+          JSON.stringify({ status: cleared.status, head: cleared.checkAll }));
+
+        await page.click('#spelling-review-tbody tr[data-key="recieve"] .spelling-review-chip[data-index="1"]');
+        const picked = await reviewInfo();
+        const rec = picked.rows.find((r) => r.key === "recieve");
+        check("T-SPELL-23: a candidate click picks it and checks the row",
+          rec.check.checked === true &&
+          rec.chips[1].pressed === "true" && rec.chips[1].chosen === true &&
+          rec.chips[0].pressed === "false" && rec.chips[0].chosen === false &&
+          picked.status === "3 words · 1 checked · 1 with no suggestions",
+          JSON.stringify(rec));
+        const untouched = await page.evaluate(() => ({
+          text: document.querySelector("#viewer-content p").textContent,
+          md: window.NB.hybrid.domToMarkdown(),
+          dirty: window.NB.hybrid.isDirty(),
+        }));
+        check("T-SPELL-23: staging writes nothing to the note or its dirty mark",
+          untouched.text.trim() === "wrld recieve qqqqqq here." &&
+          untouched.md.trim() === "wrld recieve qqqqqq here." &&
+          untouched.dirty === false,
+          JSON.stringify(untouched));
+
+        await page.click("#spelling-review-undo");
+        await page.waitForTimeout(60);
+        const undone = await reviewInfo();
+        const recU = undone.rows.find((r) => r.key === "recieve");
+        check("T-SPELL-23: the bar's Undo restores the row's previous choice and check",
+          recU.check.checked === false &&
+          recU.chips[0].pressed === "true" &&
+          recU.chips[1].pressed === "false" &&
+          undone.redoDisabled === false,
+          JSON.stringify({ check: recU.check,
+            chips: recU.chips.map((c) => c.pressed),
+            redo: undone.redoDisabled }));
+        await page.click("#spelling-review-redo");
+        await page.waitForTimeout(60);
+        const redone = await reviewInfo();
+        check("T-SPELL-23: the bar's Redo reapplies the chosen candidate and check",
+          redone.rows.find((r) => r.key === "recieve").check.checked === true &&
+          redone.rows.find((r) => r.key === "recieve").chips[1].pressed === "true" &&
+          redone.status === "3 words · 1 checked · 1 with no suggestions",
+          JSON.stringify({ status: redone.status }));
+
+        const beforeChord = await page.evaluate(() => ({
+          md: window.NB.hybrid.domToMarkdown(),
+          dirty: window.NB.hybrid.isDirty(),
+        }));
+        await page.keyboard.press("Control+z");
+        await page.waitForTimeout(120);
+        const afterChord = await reviewInfo();
+        const afterMd = await page.evaluate(() => ({
+          md: window.NB.hybrid.domToMarkdown(),
+          dirty: window.NB.hybrid.isDirty(),
+        }));
+        check("T-SPELL-23: Ctrl+Z inside the window undoes the staged change, not the note",
+          afterChord.rows.find((r) => r.key === "recieve").check.checked === false &&
+          afterMd.md === beforeChord.md && afterMd.dirty === beforeChord.dirty,
+          JSON.stringify({ mdSame: afterMd.md === beforeChord.md,
+            dirty: afterMd.dirty,
+            checked: afterChord.rows.find((r) => r.key === "recieve").check.checked }));
+        await page.keyboard.press("Control+Shift+z");
+        await page.waitForTimeout(120);
+        const afterRedoChord = await reviewInfo();
+        check("T-SPELL-23: Ctrl+Shift+Z inside the window redoes the staged change",
+          afterRedoChord.rows.find((r) => r.key === "recieve").check.checked === true &&
+          afterRedoChord.rows.find((r) => r.key === "recieve").chips[1].pressed === "true",
+          JSON.stringify(afterRedoChord.rows.find((r) => r.key === "recieve")));
+        await closeReview();
+        await page.waitForTimeout(100);
+        check("T-SPELL-23: Cancel leaves the note untouched",
+          await page.evaluate(() => window.NB.hybrid.isDirty() === false &&
+            document.querySelector("#viewer-content p").textContent.trim() ===
+              "wrld recieve qqqqqq here."));
+        await leaveSpell();
+      }
+
+      // --- T-SPELL-24: Apply writes every checked row in one undo step ----
+      {
+        const file = "notes/spell-review-apply.md";
+        writeNote("notes/wrld-target.md", "Target note.\n");
+        const SRC = "Hello wrld wrld here.\n\n[[wrld-target|wrld]] tail.\n\n" +
+          "And recieve once qqqqqq.\n";
+        await enterSpellNote(file, SRC);
+        await openReviewFrom("wrld");
+        const before = await reviewInfo();
+        const wrldRow = before.rows.find((r) => r.key === "wrld");
+        const recRow = before.rows.find((r) => r.key === "recieve");
+        check("T-SPELL-24: the mixed note lists wrld (2 prose hits) and recieve",
+          !!wrldRow && wrldRow.countVisible === "2×" &&
+          wrldRow.chips[0].text === "world" &&
+          wrldRow.chips[0].pressed === "true" &&
+          !!recRow && recRow.countVisible === "1×",
+          JSON.stringify({ wrld: wrldRow &&
+            [wrldRow.countVisible, wrldRow.chips[0]],
+            recieve: recRow && recRow.countVisible }));
+        const beforeMd = await page.evaluate(() => window.NB.hybrid.domToMarkdown());
+        const anchorBefore = await page.evaluate(() => {
+          const a = document.querySelector("#viewer-content a[data-wikilink]");
+          return a ? a.textContent : null;
+        });
+        check("T-SPELL-24: the wikilink anchor renders and stays non-replaceable before Apply",
+          anchorBefore === "wrld" &&
+          /\[\[wrld-target\|wrld\]\]/.test(beforeMd),
+          JSON.stringify({ anchorBefore, md: beforeMd }));
+
+        await page.click('#spelling-review-tbody tr[data-key="wrld"] .spelling-review-check');
+        const pickedChip = await page.evaluate(() => {
+          const tr = document.querySelector(
+            '#spelling-review-tbody tr[data-key="recieve"]');
+          const chip = Array.from(tr.querySelectorAll(".spelling-review-chip"))
+            .find((c) => c.textContent === "receive") ||
+            Array.from(tr.querySelectorAll(".spelling-review-chip"))
+              .find((c) => c.textContent.toLowerCase() === "receive");
+          if (chip) chip.click();
+          return chip ? { text: chip.textContent,
+            idx: chip.getAttribute("data-index") } : null;
+        });
+        check("T-SPELL-24: a chosen candidate (not the default) is available",
+          !!pickedChip && /^receive$/i.test(pickedChip.text),
+          JSON.stringify(pickedChip));
+        check("T-SPELL-24: staging still writes nothing",
+          await page.evaluate(() => window.NB.hybrid.isDirty() === false));
+        await page.click("#spelling-review-apply");
+        await reviewWaitClosed();
+        await page.waitForTimeout(150);
+        const after = await page.evaluate(() => {
+          const ps = Array.from(document.querySelectorAll("#viewer-content p"));
+          const a = document.querySelector("#viewer-content a[data-wikilink]");
+          const h = window.CSS.highlights.get("nb-spelling");
+          return {
+            p1: ps[0] ? ps[0].textContent.trim() : "",
+            p3: ps[ps.length - 1] ? ps[ps.length - 1].textContent.trim() : "",
+            anchorText: a ? a.textContent : "",
+            md: window.NB.hybrid.domToMarkdown(),
+            dirty: window.NB.hybrid.isDirty(),
+            ranges: h ? Array.from(h).map((r) => r.toString()) : [],
+            focusInViewer: !!(document.activeElement &&
+              document.activeElement.closest &&
+              document.activeElement.closest("#viewer-content")),
+          };
+        });
+        check("T-SPELL-24: Apply replaces the checked rows with their chosen/default candidates",
+          after.p1 === "Hello world world here." &&
+          after.p3 === "And receive once qqqqqq.",
+          JSON.stringify({ p1: after.p1, p3: after.p3 }));
+        check("T-SPELL-24: the wikilink anchor is neither replaced nor rewritten on save",
+          after.anchorText === "wrld" &&
+          /\[\[wrld-target\|wrld\]\]/.test(after.md) &&
+          after.md.indexOf("wrld\\|") === -1,
+          JSON.stringify({ anchorText: after.anchorText, md: after.md }));
+        check("T-SPELL-24: Apply marks the note dirty and clears the fixed underlines",
+          after.dirty === true &&
+          after.ranges.filter((t) => t === "wrld").length === 1 &&
+          after.ranges.indexOf("recieve") === -1,
+          JSON.stringify({ dirty: after.dirty, ranges: after.ranges }));
+        check("T-SPELL-24: Apply returns focus to the note", after.focusInViewer);
+
+        await page.keyboard.press("Control+z");
+        await page.waitForTimeout(250);
+        const reverted = await page.evaluate(() => {
+          const ps = Array.from(document.querySelectorAll("#viewer-content p"));
+          return { p1: ps[0] ? ps[0].textContent.trim() : "",
+            p3: ps[ps.length - 1] ? ps[ps.length - 1].textContent.trim() : "" };
+        });
+        check("T-SPELL-24: one note undo reverts every row of the Apply",
+          reverted.p1 === "Hello wrld wrld here." &&
+          reverted.p3 === "And recieve once qqqqqq.",
+          JSON.stringify(reverted));
+        await leaveSpell();
+      }
+
+      // --- T-SPELL-25: nothing checked / no live hit writes nothing --------
+      {
+        const file = "notes/spell-review-noop.md";
+        const SRC = "wrld stays here.\n";
+        await enterSpellNote(file, SRC);
+        const posts = [];
+        const onReq = (req) => {
+          if (req.method() === "POST" && req.url().indexOf("/api/file") !== -1) {
+            posts.push(req.url());
+          }
+        };
+        page.on("request", onReq);
+        await openReviewFrom("wrld");
+        await page.click("#spelling-review-apply");
+        await reviewWaitClosed();
+        await page.waitForTimeout(300);
+        const afterNoop = await page.evaluate(() => ({
+          text: document.querySelector("#viewer-content p").textContent.trim(),
+          dirty: window.NB.hybrid.isDirty(),
+        }));
+        check("T-SPELL-25: Apply with nothing checked closes with no write, no dirty mark",
+          afterNoop.text === "wrld stays here." &&
+          afterNoop.dirty === false && readNote(file) === SRC &&
+          posts.length === 0,
+          JSON.stringify({ afterNoop, file: readNote(file), posts }));
+        await page.keyboard.press("Control+z");
+        await page.waitForTimeout(200);
+        check("T-SPELL-25: Apply with nothing checked adds no note undo step",
+          await page.evaluate(() =>
+            document.querySelector("#viewer-content p").textContent.trim() ===
+              "wrld stays here."));
+
+        await openReviewFrom("wrld");
+        await page.click('#spelling-review-tbody tr[data-key="wrld"] .spelling-review-check');
+        await page.evaluate(() => {
+          const p = document.querySelector("#viewer-content p");
+          const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+          let n;
+          while ((n = walker.nextNode())) {
+            if (n.data.indexOf("wrld") !== -1) {
+              n.data = n.data.replace("wrld", "word");
+              break;
+            }
+          }
+        });
+        await page.click("#spelling-review-apply");
+        await reviewWaitClosed();
+        await page.waitForTimeout(300);
+        const afterGone = await page.evaluate(() => ({
+          text: document.querySelector("#viewer-content p").textContent.trim(),
+          dirty: window.NB.hybrid.isDirty(),
+        }));
+        page.off("request", onReq);
+        check("T-SPELL-25: Apply with no live hit closes with no write, no dirty mark",
+          afterGone.text === "word stays here." &&
+          afterGone.dirty === false && readNote(file) === SRC &&
+          posts.length === 0,
+          JSON.stringify({ afterGone, file: readNote(file), posts }));
+        await page.keyboard.press("Control+z");
+        await page.waitForTimeout(150);
+        check("T-SPELL-25: Apply with no live hit adds no note undo step",
+          await page.evaluate(() =>
+            document.querySelector("#viewer-content p").textContent.trim() ===
+              "word stays here."));
+        await leaveSpell();
+      }
+
+      // --- T-SPELL-26: Add to dictionary and Ignore ----------------------
+      {
+        const file = "notes/spell-review-add.md";
+        const SRC = "zqxj and wrld.\n";
+        await enterSpellNote(file, SRC);
+        await openReviewFrom("wrld");
+        await page.click('#spelling-review-tbody tr[data-key="wrld"] .spelling-review-check');
+        const stagedAdd = await reviewInfo();
+        check("T-SPELL-26: staging a row enables Undo before Add",
+          stagedAdd.undoDisabled === false, "undo=" + stagedAdd.undoDisabled);
+        const addPost = waitConfigPost('"zqxj"');
+        // Read the status synchronously after the click (before the config
+        // save's own config:changed round-trip can rescan the table).
+        const added = await page.evaluate(() => {
+          document.querySelector(
+            '#spelling-review-tbody tr[data-key="zqxj"] [data-role="add"]').click();
+          return {
+            rows: Array.from(document.querySelectorAll("#spelling-review-tbody tr"))
+              .map((tr) => tr.getAttribute("data-key")),
+            status: document.getElementById("spelling-review-status").textContent,
+            undoDisabled: document.getElementById("spelling-review-undo").disabled,
+            redoDisabled: document.getElementById("spelling-review-redo").disabled,
+          };
+        });
+        await addPost;
+        await page.waitForTimeout(150);
+        const addedSettled = await reviewInfo();
+        const addedWords = await page.evaluate(() => ({
+          words: window.NB.app.getSpellcheckWords(),
+          text: document.querySelector("#viewer-content p").textContent.trim(),
+          dirty: window.NB.hybrid.isDirty(),
+        }));
+        check("T-SPELL-26: Add to dictionary removes the row at once and reports it",
+          added.rows.join(",") === "wrld" &&
+          added.status === 'Added "zqxj" to dictionary.' &&
+          added.undoDisabled === true && added.redoDisabled === true,
+          JSON.stringify(added));
+        check("T-SPELL-26: the Add message survives the window's own config save",
+          addedSettled.status === 'Added "zqxj" to dictionary.',
+          JSON.stringify({ status: addedSettled.status }));
+        check("T-SPELL-26: Add writes spellcheckWords and never writes the note",
+          addedWords.words.indexOf("zqxj") !== -1 &&
+          addedWords.text === "zqxj and wrld." &&
+          addedWords.dirty === false && readNote(file) === SRC,
+          JSON.stringify(addedWords));
+        await closeReview();
+        await leaveSpell();
+
+        await gotoNote(page, file);
+        await page.waitForSelector("#viewer-content p", { timeout: 15000 });
+        await page.click("#edit-toggle");
+        await page.waitForFunction(() => window.NB.hybrid.isActive(), null,
+          { timeout: 8000 });
+        await waitSpell();
+        const reloaded = await page.evaluate(() => ({
+          words: window.NB.app.getSpellcheckWords(),
+          rows: window.NB.spellcheck.misspellings().map((r) => r.key),
+        }));
+        check("T-SPELL-26: Add to dictionary survives a reload and stays out of the scan",
+          reloaded.words.indexOf("zqxj") !== -1 &&
+          reloaded.rows.indexOf("zqxj") === -1,
+          JSON.stringify(reloaded));
+        await leaveSpell();
+        const clearPost = waitConfigPost('"spellcheckWords":[]');
+        await page.evaluate(() => window.NB.app.setSpellcheckWords([]));
+        await clearPost;
+        await page.waitForTimeout(300);
+
+        const iFile = "notes/spell-review-ignore.md";
+        const ISRC = "tpyo and wrld.\n";
+        await enterSpellNote(iFile, ISRC);
+        await openReviewFrom("wrld");
+        await page.click('#spelling-review-tbody tr[data-key="wrld"] .spelling-review-check');
+        const beforeIgnore = await reviewInfo();
+        check("T-SPELL-26: staging a row enables Undo before Ignore",
+          beforeIgnore.undoDisabled === false);
+        await page.click('#spelling-review-tbody tr[data-key="tpyo"] [data-role="ignore"]');
+        await page.waitForTimeout(120);
+        const ignored = await reviewInfo();
+        const ignoreState = await page.evaluate(() => ({
+          words: window.NB.app.getSpellcheckWords(),
+          text: document.querySelector("#viewer-content p").textContent.trim(),
+          dirty: window.NB.hybrid.isDirty(),
+        }));
+        check("T-SPELL-26: Ignore removes the row at once, reports it and resets history",
+          ignored.rows.map((r) => r.key).join(",") === "wrld" &&
+          ignored.status === 'Ignored "tpyo" for this session.' &&
+          ignored.undoDisabled === true && ignored.redoDisabled === true,
+          JSON.stringify({ rows: ignored.rows.map((r) => r.key),
+            status: ignored.status, undo: ignored.undoDisabled }));
+        check("T-SPELL-26: Ignore never writes the note or the dictionary",
+          ignoreState.words.indexOf("tpyo") === -1 &&
+          ignoreState.text === "tpyo and wrld." &&
+          ignoreState.dirty === false && readNote(iFile) === ISRC,
+          JSON.stringify(ignoreState));
+        await closeReview();
+        await openReviewFrom("wrld");
+        const sameSession = await reviewInfo();
+        check("T-SPELL-26: Ignore holds for the rest of the session",
+          sameSession.rows.map((r) => r.key).join(",") === "wrld",
+          JSON.stringify(sameSession.rows.map((r) => r.key)));
+        await closeReview();
+        await leaveSpell();
+        await page.click("#edit-toggle");
+        await page.waitForFunction(() => window.NB.hybrid.isActive(), null,
+          { timeout: 8000 });
+        await waitSpell();
+        const reentered = await page.evaluate(() =>
+          window.NB.spellcheck.misspellings().map((r) => r.key));
+        check("T-SPELL-26: Ignore returns after hybrid re-entry",
+          reentered.indexOf("tpyo") !== -1, JSON.stringify(reentered));
+        await leaveSpell();
+
+        // The 1,000-word cap: the oldest word drops and the status says so.
+        const capFile = "notes/spell-review-cap.md";
+        writeNote(capFile, "yyzzy here.\n");
+        const capSeed = await page.evaluate(() => {
+          const gen = (n) => {
+            let s = "";
+            do {
+              s = String.fromCharCode(97 + (n % 26)) + s;
+              n = Math.floor(n / 26);
+            } while (n > 0);
+            return "z" + s + "k";
+          };
+          const words = [];
+          for (let i = 0; i < 1000; i++) words.push(gen(i));
+          window.NB.app.setSpellcheckWords(words);
+          return { first: words[0],
+            len: window.NB.app.getSpellcheckWords().length };
+        });
+        await page.waitForTimeout(600);
+        await gotoNote(page, capFile);
+        await page.waitForSelector("#viewer-content p", { timeout: 15000 });
+        await page.click("#edit-toggle");
+        await page.waitForFunction(() => window.NB.hybrid.isActive(), null,
+          { timeout: 8000 });
+        await waitSpell();
+        await openReviewFrom("yyzzy");
+        const capBefore = await reviewInfo();
+        check("T-SPELL-26: the cap case opens on the single row",
+          capBefore.rows.map((r) => r.key).join(",") === "yyzzy",
+          JSON.stringify(capBefore.rows.map((r) => r.key)));
+        const capPost = waitConfigPost('"yyzzy"');
+        const capAfter = await page.evaluate(() => {
+          document.querySelector(
+            '#spelling-review-tbody tr[data-key="yyzzy"] [data-role="add"]').click();
+          return {
+            status: document.getElementById("spelling-review-status").textContent,
+            rows: document.querySelectorAll("#spelling-review-tbody tr").length,
+            emptyHidden: document.getElementById("spelling-review-empty").hidden,
+          };
+        });
+        await capPost;
+        await page.waitForTimeout(150);
+        const capState = await page.evaluate(() =>
+          window.NB.app.getSpellcheckWords());
+        check("T-SPELL-26: Add at the 1,000 cap reports the dropped word",
+          capAfter.status ===
+            'Added "yyzzy" to dictionary; the oldest word was dropped (cap 1,000).' &&
+          capState.length === 1000 &&
+          capState[capState.length - 1] === "yyzzy" &&
+          capState[0] !== capSeed.first,
+          JSON.stringify({ status: capAfter.status, len: capState.length,
+            first: capState[0], seedFirst: capSeed.first,
+            last: capState[999] }));
+        check("T-SPELL-26: the cap row disappears and the table goes empty",
+          capAfter.rows === 0 && capAfter.emptyHidden === false);
+        await closeReview();
+        await leaveSpell();
+        const clearCapPost = waitConfigPost('"spellcheckWords":[]');
+        await page.evaluate(() => window.NB.app.setSpellcheckWords([]));
+        await clearCapPost;
+        await page.waitForTimeout(400);
+      }
+
+      // --- T-SPELL-27: casing keeps two rows and writes the right case ----
+      {
+        const file = "notes/spell-review-case.md";
+        const SRC = "Teh cat and teh dog. Recieve mail and recieve more.\n";
+        await enterSpellNote(file, SRC);
+        await openReviewFrom("Teh");
+        const info = await reviewInfo();
+        check("T-SPELL-27: Teh and teh are two rows in document order",
+          info.rows.map((r) => r.key).join(",") === "Teh,teh,Recieve,recieve" &&
+          info.rows.map((r) => r.word).join(",") === "Teh,teh,Recieve,recieve",
+          JSON.stringify(info.rows.map((r) => [r.key, r.word])));
+        const chipsFor = (key) => info.rows.find((r) => r.key === key)
+          .chips.map((c) => c.text);
+        check("T-SPELL-27: the suggestion lists mirror each row's casing",
+          chipsFor("Recieve").some((t) => t === "Receive") &&
+          chipsFor("recieve").some((t) => t === "receive") &&
+          chipsFor("recieve").indexOf("Receive") === -1 &&
+          chipsFor("Recieve").indexOf("receive") === -1,
+          JSON.stringify({ Recieve: chipsFor("Recieve"),
+            recieve: chipsFor("recieve") }));
+
+        const chosen = await page.evaluate(() => {
+          const clickChip = (key, pred) => {
+            const tr = document.querySelector(
+              '#spelling-review-tbody tr[data-key="' + key + '"]');
+            const chip = Array.from(tr.querySelectorAll(".spelling-review-chip"))
+              .find(pred);
+            if (chip) chip.click();
+            return chip ? chip.textContent : null;
+          };
+          return {
+            teh: clickChip("Teh", (c) => c.getAttribute("data-index") === "0"),
+            tehl: clickChip("teh", (c) => c.getAttribute("data-index") === "0"),
+            recv: clickChip("Recieve", (c) => c.textContent === "Receive"),
+            recvl: clickChip("recieve", (c) => c.textContent === "receive"),
+          };
+        });
+        check("T-SPELL-27: each row's candidate keeps its own casing",
+          !!chosen.teh && !!chosen.tehl && chosen.recv === "Receive" &&
+          chosen.recvl === "receive",
+          JSON.stringify(chosen));
+        await page.click("#spelling-review-apply");
+        await reviewWaitClosed();
+        await page.waitForTimeout(150);
+        const text = await paraText();
+        const expected = chosen.teh + " cat and " + chosen.tehl +
+          " dog. Receive mail and receive more.";
+        check("T-SPELL-27: Apply writes each row's candidate with its casing intact",
+          text.trim() === expected,
+          JSON.stringify({ text: text.trim(), expected }));
+        await page.keyboard.press("Control+z");
+        await page.waitForTimeout(200);
+        check("T-SPELL-27: one undo restores the original casing",
+          (await paraText()).trim() ===
+            "Teh cat and teh dog. Recieve mail and recieve more.");
+        await leaveSpell();
+      }
+
+      // --- T-SPELL-28: wikilinks and raw HTML are not listed or rewritten --
+      {
+        const file = "notes/spell-review-wiki.md";
+        writeNote("notes/tpyo-target.md", "Target note.\n");
+        const SRC = "Hello wrld here.\n\n[[tpyo-target|tpyo]]\n\n" +
+          "[[MissingPage|zqxj]]\n\n<style>.qqqqqq{color:red}</style>\n\nTail text.\n";
+        await enterSpellNote(file, SRC);
+        const raw = await page.evaluate(() => {
+          const vc = document.getElementById("viewer-content");
+          const a = vc.querySelector("a[data-wikilink]");
+          const span = vc.querySelector("[data-wikilink-raw]");
+          const style = vc.querySelector("style");
+          return {
+            anchor: !!a, anchorText: a ? a.textContent : "",
+            rawSpan: !!span, rawText: span ? span.textContent : "",
+            style: !!style, styleText: style ? style.textContent : "",
+          };
+        });
+        check("T-SPELL-28: the note renders a resolved wikilink, a raw wikilink and a style block",
+          raw.anchor && raw.anchorText === "tpyo" &&
+          raw.rawSpan && raw.rawText.indexOf("zqxj") !== -1 &&
+          raw.style && raw.styleText.indexOf("qqqqqq") !== -1,
+          JSON.stringify(raw));
+
+        await rightClickText("tpyo");
+        const wikiMenu = await menuState();
+        check("T-SPELL-28: a wikilink hit offers no Spelling block; Review spelling… is still first",
+          !wikiMenu.hidden && wikiMenu.children[0] === "Review spelling…" &&
+          wikiMenu.children[1] === "HR" &&
+          wikiMenu.children[2] === "Copy" &&
+          wikiMenu.children.indexOf("Add to dictionary") === -1 &&
+          wikiMenu.children.indexOf("Ignore") === -1,
+          JSON.stringify(wikiMenu.children.slice(0, 8)));
+        await page.keyboard.press("Escape");
+        await page.waitForTimeout(120);
+
+        const scan = await page.evaluate(() => ({
+          rows: window.NB.spellcheck.misspellings().map((r) => r.key),
+        }));
+        check("T-SPELL-28: the scan lists only the prose wrld",
+          scan.rows.join(",") === "wrld", JSON.stringify(scan));
+        await openReviewFrom("wrld");
+        const info = await reviewInfo();
+        check("T-SPELL-28: the review table lists only the prose wrld",
+          info.rows.map((r) => r.key).join(",") === "wrld",
+          JSON.stringify(info.rows.map((r) => r.key)));
+        await page.click('#spelling-review-tbody tr[data-key="wrld"] .spelling-review-check');
+        await page.click("#spelling-review-apply");
+        await reviewWaitClosed();
+        await page.waitForTimeout(150);
+        const after = await page.evaluate(() => {
+          const vc = document.getElementById("viewer-content");
+          const a = vc.querySelector("a[data-wikilink]");
+          const span = vc.querySelector("[data-wikilink-raw]");
+          const style = vc.querySelector("style");
+          return {
+            prose: (vc.querySelector("p") || {}).textContent || "",
+            anchorText: a ? a.textContent : "",
+            rawText: span ? span.textContent : "",
+            styleText: style ? style.textContent : "",
+            md: window.NB.hybrid.domToMarkdown(),
+          };
+        });
+        check("T-SPELL-28: Apply replaces the prose word only and never rewrites a wikilink",
+          after.prose.trim() === "Hello world here." &&
+          after.anchorText === "tpyo" &&
+          after.rawText.indexOf("zqxj") !== -1 &&
+          after.styleText.indexOf("qqqqqq") !== -1 &&
+          /\[\[tpyo-target\|tpyo\]\]/.test(after.md) &&
+          /\[\[MissingPage\|zqxj\]\]/.test(after.md),
+          JSON.stringify(after));
+        await leaveSpell();
+      }
+
+      // --- T-SPELL-29: stale state on lifecycle events --------------------
+      {
+        const file = "notes/spell-review-stale.md";
+        const SRC = "wrld here.\n";
+        await enterSpellNote(file, SRC);
+        const checkStale = async (label) => {
+          const info = await reviewInfo();
+          const notice = await page.evaluate(() => {
+            const n = document.getElementById("spelling-review-notice");
+            return {
+              hidden: n.hidden,
+              h: Math.round(n.getBoundingClientRect().height),
+              text: n.textContent.replace(/\s+/g, " ").trim(),
+            };
+          });
+          check(label + ": the stale notice is shown with both lines",
+            notice.hidden === false && notice.h > 0 &&
+            /This note changed outside the window\./.test(notice.text) &&
+            /Nothing was applied\. Cancel closes the window\./.test(notice.text),
+            JSON.stringify(notice));
+          check(label + ": the table is read-only and every control is disabled",
+            info.ariaReadonly === "true" &&
+            info.rows.every((r) => r.check.disabled === true &&
+              r.chips.every((c) => c.disabled === true) &&
+              r.actions.every((a) => a.disabled === true)) &&
+            info.checkAll.disabled === true,
+            JSON.stringify({ ro: info.ariaReadonly,
+              rows: info.rows.map((r) => [r.check.disabled,
+                r.chips.map((c) => c.disabled),
+                r.actions.map((a) => a.disabled)]) }));
+          check(label + ": history is dead, status is stale, Apply disabled, Cancel focused",
+            info.undoDisabled === true && info.redoDisabled === true &&
+            info.status ===
+              "This note changed outside the window. Nothing was applied." &&
+            info.apply.hidden === false && info.apply.disabled === true &&
+            info.cancelDisabled === false &&
+            info.focus.id === "spelling-review-cancel",
+            JSON.stringify({ status: info.status, apply: info.apply,
+              focus: info.focus, undo: info.undoDisabled }));
+        };
+
+        await openReviewFrom("wrld");
+        await page.click('#spelling-review-tbody tr[data-key="wrld"] .spelling-review-check');
+        const staged = await reviewInfo();
+        check("T-SPELL-29: staging before stale leaves Undo live",
+          staged.undoDisabled === false);
+        await page.evaluate(() => window.NB.evt.emit("hybrid:rerendered"));
+        await page.waitForTimeout(100);
+        await checkStale("T-SPELL-29 rerendered");
+        const noWrite = await page.evaluate(() => ({
+          text: document.querySelector("#viewer-content p").textContent.trim(),
+          dirty: window.NB.hybrid.isDirty(),
+        }));
+        check("T-SPELL-29: stale writes nothing and leaves the note clean",
+          noWrite.text === "wrld here." && noWrite.dirty === false &&
+          readNote(file) === SRC, JSON.stringify(noWrite));
+        await page.evaluate(() => window.NB.evt.emit("config:changed",
+          window.NB.app.getCfg(), { remote: true }));
+        await page.waitForTimeout(80);
+        await checkStale("T-SPELL-29 rerendered+config");
+        await page.click("#spelling-review-cancel");
+        await reviewWaitClosed();
+        check("T-SPELL-29: Cancel from stale returns focus to the note while hybrid is active",
+          await page.evaluate(() => !!(document.activeElement &&
+            document.activeElement.closest &&
+            document.activeElement.closest("#viewer-content"))));
+
+        // hybrid:exited
+        await openReviewFrom("wrld");
+        await page.evaluate(() => window.NB.hybrid.exit(false));
+        await page.waitForFunction(() => !window.NB.hybrid.isActive(), null,
+          { timeout: 8000 });
+        await page.waitForTimeout(100);
+        await checkStale("T-SPELL-29 exited");
+        await page.click("#spelling-review-cancel");
+        await reviewWaitClosed();
+        check("T-SPELL-29: Cancel after hybrid:exited does not refocus the note",
+          await page.evaluate(() => !(document.activeElement &&
+            document.activeElement.closest &&
+            document.activeElement.closest("#viewer-content"))));
+        await page.click("#edit-toggle");
+        await page.waitForFunction(() => window.NB.hybrid.isActive(), null,
+          { timeout: 8000 });
+        await waitSpell();
+
+        // A failed dictionary state.
+        await openReviewFrom("wrld");
+        await page.evaluate(() => {
+          window.__origSpellState = window.NB.spellcheck.state;
+          window.NB.spellcheck.state = () => "failed";
+          window.NB.evt.emit("spellcheck:state", "failed");
+        });
+        await page.waitForTimeout(80);
+        await checkStale("T-SPELL-29 failed dictionary");
+        await page.click("#spelling-review-cancel");
+        await reviewWaitClosed();
+        await page.evaluate(() => {
+          window.NB.spellcheck.state = window.__origSpellState;
+          delete window.__origSpellState;
+        });
+
+        // A remote switch-off.
+        await openReviewFrom("wrld");
+        await page.evaluate(() => {
+          window.NB.app.setSpellcheck(false);
+          window.NB.evt.emit("config:changed", window.NB.app.getCfg(),
+            { remote: true });
+        });
+        await page.waitForTimeout(80);
+        await checkStale("T-SPELL-29 remote switch off");
+        await page.click("#spelling-review-cancel");
+        await reviewWaitClosed();
+        const onPost = waitConfigPost('"spellcheck":true');
+        await page.evaluate(() => {
+          window.NB.app.setSpellcheck(true);
+          window.NB.evt.emit("config:changed", window.NB.app.getCfg(),
+            { remote: true });
+        });
+        await onPost;
+        await page.waitForTimeout(400);
+        await leaveSpell();
+      }
+
+      // --- T-SPELL-30: close/caret, rescan keeps state and focus ----------
+      {
+        const file = "notes/spell-review-rescan.md";
+        const SRC = "wrld recieve here.\n";
+        await enterSpellNote(file, SRC);
+        await openReviewFrom("wrld");
+        await page.click('#spelling-review-tbody tr[data-key="wrld"] .spelling-review-check');
+        await page.click('#spelling-review-tbody tr[data-key="recieve"] .spelling-review-chip[data-index="1"]');
+        const staged = await reviewInfo();
+        check("T-SPELL-30: before the rescan both rows are staged and the chip has focus",
+          staged.rows.find((r) => r.key === "wrld").check.checked === true &&
+          staged.rows.find((r) => r.key === "recieve").check.checked === true &&
+          staged.rows.find((r) => r.key === "recieve").chips[1].pressed === "true" &&
+          staged.focus.key === "recieve" && staged.focus.role === "chip" &&
+          staged.focus.index === "1",
+          JSON.stringify({ focus: staged.focus, status: staged.status }));
+        await page.evaluate(() => {
+          window.NB.app.setSpellcheckWords(["wrld"]);
+          window.NB.evt.emit("config:changed", window.NB.app.getCfg(),
+            { remote: true });
+        });
+        await page.waitForTimeout(100);
+        const rescanned = await reviewInfo();
+        const recRow = rescanned.rows.find((r) => r.key === "recieve");
+        check("T-SPELL-30: a config:changed rescan drops the gone key and keeps the surviving check and choice",
+          rescanned.rows.map((r) => r.key).join(",") === "recieve" &&
+          recRow.check.checked === true &&
+          recRow.chips[1].pressed === "true" &&
+          recRow.chips[1].chosen === true &&
+          rescanned.status === "1 word · 1 checked",
+          JSON.stringify({ rows: rescanned.rows.map((r) => r.key),
+            checked: recRow && recRow.check.checked,
+            chips: recRow && recRow.chips.map((c) => c.pressed),
+            status: rescanned.status }));
+        check("T-SPELL-30: the rescan preserves focus on the same control",
+          rescanned.focus.key === "recieve" &&
+          rescanned.focus.role === "chip" &&
+          rescanned.focus.index === "1" && rescanned.focus.inOverlay,
+          JSON.stringify(rescanned.focus));
+        check("T-SPELL-30: the rescan resets the window history",
+          rescanned.undoDisabled === true && rescanned.redoDisabled === true,
+          JSON.stringify({ undo: rescanned.undoDisabled,
+            redo: rescanned.redoDisabled }));
+        await page.evaluate(() => {
+          window.NB.app.setSpellcheckWords([]);
+          window.NB.evt.emit("config:changed", window.NB.app.getCfg(),
+            { remote: true });
+        });
+        await page.waitForTimeout(300);
+        await page.keyboard.press("Escape");
+        await reviewWaitClosed();
+        await leaveSpell();
+        await page.waitForTimeout(350);
+      }
+      {
+        const file = "notes/spell-review-caret.md";
+        const SRC = "wrld one.\n\nSecond wrld here.\n";
+        await enterSpellNote(file, SRC);
+
+        if (BROWSER === "chromium") {
+          await page.evaluate(() => {
+            const ps = document.querySelectorAll("#viewer-content p");
+            const node = ps[1].firstChild;
+            const at = node.data.indexOf("wrld") + 2;
+            const r = document.createRange();
+            r.setStart(node, at);
+            r.collapse(true);
+            const sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(r);
+            window.__caretAt = at;
+            document.getElementById("viewer-content").focus();
+          });
+          await page.keyboard.press("Shift+F10");
+          await page.waitForSelector("#nb-menu:not([hidden])", { timeout: 4000 });
+          await pickMenu("Review spelling…");
+          await reviewWaitOpen();
+          const openedByCaret = await reviewInfo();
+          check("T-SPELL-30: Shift+F10 at a misspelled word opens the review window",
+            openedByCaret.rows.map((r) => r.key).join(",") === "wrld",
+            JSON.stringify(openedByCaret.rows.map((r) => r.key)));
+          await page.keyboard.press("Escape");
+          await reviewWaitClosed();
+          const caretBack = await page.evaluate(() => {
+            const sel = window.getSelection();
+            const a = document.activeElement;
+            return {
+              inViewer: !!(a && a.closest && a.closest("#viewer-content")),
+              ranges: sel ? sel.rangeCount : 0,
+              offset: sel && sel.rangeCount ? sel.anchorOffset : -1,
+              text: sel && sel.anchorNode && sel.anchorNode.parentElement
+                ? sel.anchorNode.parentElement.textContent : "",
+            };
+          });
+          check("T-SPELL-30: Cancel restores the pre-open caret and focus to the note",
+            caretBack.inViewer && caretBack.ranges === 1 &&
+            caretBack.offset === await page.evaluate(() => window.__caretAt) &&
+            /Second wrld here\./.test(caretBack.text),
+            JSON.stringify(caretBack));
+        }
+
+        // Apply returns focus and the selection to the note as well.
+        await rightClickText("wrld");
+        await pickMenu("Review spelling…");
+        await reviewWaitOpen();
+        await page.click('#spelling-review-tbody tr[data-key="wrld"] .spelling-review-check');
+        await page.click("#spelling-review-apply");
+        await reviewWaitClosed();
+        await page.waitForTimeout(150);
+        const applyFocus = await page.evaluate(() => {
+          const a = document.activeElement;
+          const sel = window.getSelection();
+          const node = sel && sel.rangeCount ? sel.anchorNode : null;
+          const host = node ? (node.nodeType === 3 ? node.parentElement : node) : null;
+          return {
+            inViewer: !!(a && a.closest && a.closest("#viewer-content")),
+            selectionInViewer: !!(host && host.closest &&
+              host.closest("#viewer-content")),
+            text: Array.from(document.querySelectorAll("#viewer-content p"))
+              .map((p) => p.textContent.trim()).join(" | "),
+          };
+        });
+        check("T-SPELL-30: Apply writes the rows and returns focus and selection to the note",
+          applyFocus.inViewer && applyFocus.selectionInViewer &&
+          applyFocus.text === "world one. | Second world here.",
+          JSON.stringify(applyFocus));
+        await page.keyboard.press("Control+z");
+        await page.waitForTimeout(200);
+
+        // × / backdrop / Escape close live without a write and return focus.
+        for (const [label, closer] of [
+          ["header ×", () => page.click("#spelling-review-close")],
+          ["backdrop", () => page.evaluate(() =>
+            document.getElementById("spelling-review-overlay")
+              .dispatchEvent(new MouseEvent("click", { bubbles: true })))],
+          ["Escape", () => page.keyboard.press("Escape")],
+        ]) {
+          await rightClickText("wrld");
+          await pickMenu("Review spelling…");
+          await reviewWaitOpen();
+          await page.click('#spelling-review-tbody tr[data-key="wrld"] .spelling-review-check');
+          await closer();
+          await reviewWaitClosed();
+          const focus = await page.evaluate(() => ({
+            inViewer: !!(document.activeElement &&
+              document.activeElement.closest &&
+              document.activeElement.closest("#viewer-content")),
+            text: document.querySelector("#viewer-content p").textContent.trim(),
+          }));
+          check("T-SPELL-30: " + label + " cancels with no write and returns focus",
+            focus.inViewer && focus.text === "wrld one.",
+            JSON.stringify(focus));
+        }
         await leaveSpell();
       }
 
@@ -6127,6 +7399,119 @@ async function main() {
       await page.click("#close-edit-btn");
       await waitLeave();
       await page.setViewportSize({ width: 1280, height: 800 });
+    }
+
+    // --- list categories (docs/architecture/list-categories.md §3) ----
+    {
+      writeNote("notes/categorybrowser.md", "- one\n- \n- two\n");
+      await gotoNote(page, "notes/categorybrowser.md");
+      await page.waitForSelector("#viewer-content ul li", { timeout: 15000 });
+      await enterHybrid();
+      await page.evaluate(() => {
+        const li = document.querySelectorAll("#viewer-content ul > li")[1];
+        li.focus();
+        const r = document.createRange();
+        r.selectNodeContents(li);
+        r.collapse(false);
+        const sel = getSelection();
+        sel.removeAllRanges();
+        sel.addRange(r);
+      });
+      await page.keyboard.type("**-- Bug --**");
+      await page.waitForFunction(() => {
+        const li = document.querySelectorAll("#viewer-content ul > li")[1];
+        return !!li && li.hasAttribute("data-nb-category") &&
+          !!li.querySelector("span.nb-list-category-title") &&
+          li.querySelector("span.nb-list-category-title").textContent === "Bug";
+      }, null, { timeout: 4000 }).catch(() => {});
+      const catState = await page.evaluate(() => {
+        const li = document.querySelectorAll("#viewer-content ul > li")[1];
+        const span = li && li.querySelector("span.nb-list-category-title");
+        const sel = getSelection();
+        return {
+          category: !!li && li.hasAttribute("data-nb-category"),
+          text: span ? span.textContent : null,
+          box: !!(li && li.querySelector("input")),
+          caretInSpan: !!(span && sel.anchorNode &&
+            (span === sel.anchorNode || span.contains(sel.anchorNode))),
+        };
+      });
+      check("real browser category: typed source form promotes with caret at title end",
+        catState.category && catState.text === "Bug" && !catState.box &&
+        catState.caretInSpan, JSON.stringify(catState));
+      await page.evaluate(() => window.NB.hybrid.save());
+      await page.waitForTimeout(150);
+      check("real browser category: save writes the canonical bold run",
+        /^- \*\*-- Bug --\*\*$/m.test(readNote("notes/categorybrowser.md")),
+        JSON.stringify(readNote("notes/categorybrowser.md")));
+
+      // Merge barrier: Delete at the row before and Backspace at the row after.
+      await page.evaluate(() => {
+        const lis = document.querySelectorAll("#viewer-content ul > li");
+        const r = document.createRange();
+        r.selectNodeContents(lis[0]);
+        r.collapse(false);
+        const sel = getSelection();
+        sel.removeAllRanges(); sel.addRange(r);
+      });
+      await page.keyboard.press("Delete");
+      await page.waitForTimeout(80);
+      await page.evaluate(() => {
+        const lis = document.querySelectorAll("#viewer-content ul > li");
+        const last = lis[lis.length - 1];
+        const walker = document.createTreeWalker(last, NodeFilter.SHOW_TEXT);
+        const tn = walker.nextNode() || last;
+        const r = document.createRange();
+        r.setStart(tn, 0); r.collapse(true);
+        const sel = getSelection();
+        sel.removeAllRanges(); sel.addRange(r);
+      });
+      await page.keyboard.press("Backspace");
+      await page.waitForTimeout(80);
+      const barrier = await page.evaluate(() => {
+        const lis = Array.from(document.querySelectorAll("#viewer-content ul > li"));
+        return {
+          count: lis.length,
+          category: lis[1].hasAttribute("data-nb-category"),
+          first: lis[0].textContent.trim(),
+          last: lis[2].textContent.trim(),
+        };
+      });
+      check("real browser category: a category is a merge barrier both sides",
+        barrier.count === 3 && barrier.category === true &&
+        barrier.first === "one" && barrier.last === "two",
+        JSON.stringify(barrier));
+
+      // Backspace at the title start demotes in place (never lifts).
+      await page.evaluate(() => {
+        const span = document.querySelector(
+          "#viewer-content ul > li[data-nb-category] .nb-list-category-title");
+        const r = document.createRange();
+        r.setStart(span.firstChild, 0);
+        r.collapse(true);
+        const sel = getSelection();
+        sel.removeAllRanges(); sel.addRange(r);
+      });
+      await page.keyboard.press("Backspace");
+      await page.waitForTimeout(120);
+      const demoted = await page.evaluate(() => {
+        const lis = Array.from(document.querySelectorAll("#viewer-content ul > li"));
+        const li = lis[1];
+        return {
+          count: lis.length,
+          category: li.hasAttribute("data-nb-category"),
+          span: !!li.querySelector("span.nb-list-category-title"),
+          text: li.textContent,
+          inList: li.parentElement.tagName === "UL",
+        };
+      });
+      check("real browser category: Backspace at title start demotes in place",
+        demoted.count === 3 && !demoted.category && !demoted.span &&
+        demoted.text === "Bug" && demoted.inList,
+        JSON.stringify(demoted));
+
+      await page.click("#close-edit-btn");
+      await waitLeave();
     }
 
     check("real browser I10: no uncaught page errors",

@@ -247,8 +247,10 @@ async function swapTo(id) {
 Points that are load-bearing:
 
 - **Check the commit's return.** `commitForTabSwitch()` returns `false` when a
-  hybrid save fails (`hybrid.js`) and leaves hybrid active. Switching
-  anyway would let the next keystroke serialize to the old path.
+  hybrid save fails (`hybrid.js`) or the user cancels the serialization-failure
+  confirm, and leaves hybrid active. Switching anyway would let the next
+  keystroke serialize to the old path. A serialization confirm's OK discards
+  unsaved edits, reverts to the saved note, exits, and lets the switch proceed.
 - **Bump both tokens first.** `activateToken` stops `tabs.activate` from taking
   its `!openSet.has(path)` recovery (`tabs.js`); `cancelActivation()`
   stops `viewer.activate` from writing `active`, rendering, and emitting
@@ -574,7 +576,7 @@ Placement, row anatomy, keyboard, focus, copy and CSS are in
 | --- | --- |
 | Two session picks | Second bump wins; first aborts before install. |
 | Pick while a tab fetch is in flight | Both tokens bumped; the fetch seeds the cache silently; the swap's render is last. |
-| Hybrid save fails during a swap | `commitForTabSwitch()` returns false; the swap aborts; the user stays with the edits. |
+| Hybrid save fails during a swap | `commitForTabSwitch()` returns false; the swap aborts; the user stays with the edits. A serialization failure asks first: OK discards unsaved edits, reverts to the saved note, and the swap proceeds; Cancel aborts. |
 | Switch to an empty session | `showSessionEmpty()` keeps every other session's cache and drafts. |
 | Close the last tab of a session | Same path as today's confirm, then `showSessionEmpty()` (not `clear()`). |
 | Delete while a swap is in flight | Both delete branches bump `sessionToken`, and `swapTo` re-checks that the target id is still in `sessionOrder` after the commit; the stale swap is a no-op. |

@@ -265,7 +265,9 @@ hides the rail and the +/… actions, and `#app` shrinks above the keyboard with
 `calc(100dvh - var(--m-kb))` (`--m-kb` already mirrors `visualViewport`).
 `popstate`/Esc/top-bar back close the layer through `commitForTabSwitch` inside
 `exitEditSession`: autosave on writes silently, autosave off stashes a draft, and
-a 401 exits without writing.
+a 401 exits without writing. A hybrid serialization throw prompts; OK discards
+unsaved edits, reverts to the saved note, and the back action proceeds; Cancel
+stays in the editor.
 
 **Toolbar.** `#edit-bar` becomes a single sideways-scrolling 44 px strip.
 `#edit-bar .eb-actions` (`Save`, `Done`) is `order: -1` and sticky-left, so the

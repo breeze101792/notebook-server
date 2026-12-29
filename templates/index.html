@@ -290,6 +290,9 @@
         <rect x="2.6" y="2.6" width="10.8" height="10.8" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/>
         <path d="m5.2 8.2 1.8 1.8 3.8-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
       </symbol>
+      <symbol id="nb-icon-category" viewBox="0 0 16 16">
+        <path d="M2.5 3h11M2.5 6.5h7M2.5 10h9M2.5 13.5h5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+      </symbol>
       <symbol id="nb-icon-menu" viewBox="0 0 16 16">
         <path d="M2.6 4.5h10.8M2.6 8h10.8M2.6 11.5h10.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
       </symbol>
@@ -2024,6 +2027,16 @@
 
           <span class="edit-bar-sep" aria-hidden="true"></span>
 
+          <div class="edit-bar-group" role="group" aria-label="Category">
+            <button id="le-category" class="le-tool" type="button"
+                    aria-label="Category" title="Category"
+                    aria-expanded="false" aria-controls="list-editor-category-picker">
+              <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#nb-icon-category"/></svg>
+            </button>
+          </div>
+
+          <span class="edit-bar-sep" aria-hidden="true"></span>
+
           <div class="edit-bar-group" role="group" aria-label="State">
             <button id="le-mark-done" class="le-tool" type="button"
                     aria-label="Mark done" title="Mark done (Alt+Shift+D)"
@@ -2059,6 +2072,63 @@
         </div>
       </div>
       {{ edit_footer("list-editor", "le-footer", "le-status", hint="Esc cancels") }}
+      <div id="list-editor-category-picker" class="le-category-picker"
+           role="dialog" aria-label="Set category" hidden>
+        <div class="le-category-scope">Current row</div>
+        <div class="le-category-form">
+          <input id="le-category-field" class="le-category-field" type="text"
+                 maxlength="60" autocomplete="off" spellcheck="false"
+                 placeholder="Category title" aria-label="Category title"
+                 aria-describedby="le-category-hint">
+          <button id="le-category-apply"
+                  class="settings-action settings-action--primary le-category-apply"
+                  type="button">Apply</button>
+        </div>
+        <div id="le-category-hint" class="le-category-hint" aria-live="polite"></div>
+        <div class="le-category-foot">
+          <button id="le-category-remove" class="settings-action le-category-remove"
+                  type="button">Remove category</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Spelling review: every unique misspelled, replaceable spelling of the
+       note as a staged four-column table (check, word, actions, candidates).
+       Opened from the hybrid right-click menu's "Review spelling…" item.
+       Same shell as the table editor with the "spelling-review" prefix; the
+       rows are built per open by static/js/spelling-review.js. -->
+  <div id="spelling-review-overlay" class="settings-overlay" hidden>
+    <div class="settings-modal spelling-review-modal" role="dialog" aria-modal="true"
+         aria-labelledby="spelling-review-title" tabindex="-1">
+      {{ edit_header("spelling-review", "Spelling review") }}
+      {% call edit_bar("spelling-review") %}{% endcall %}
+      <div class="settings-body spelling-review-body">
+        <div id="spelling-review-notice" class="spelling-review-notice" hidden>
+          <span class="spelling-review-notice-glyph" aria-hidden="true"><svg class="icon"><use href="#nb-icon-warning"/></svg></span>
+          <div>
+            <p>This note changed outside the window.</p>
+            <p>Nothing was applied. Cancel closes the window.</p>
+          </div>
+        </div>
+        <div id="spelling-review-scroll" class="spelling-review-scroll">
+          <table id="spelling-review-table" class="spelling-review-table">
+            <thead>
+              <tr>
+                <th scope="col" class="spelling-review-col-check">
+                  <input type="checkbox" id="spelling-review-check-all" aria-label="Select all words">
+                </th>
+                <th scope="col" class="spelling-review-word-cell">Word</th>
+                <th scope="col" class="spelling-review-actions-cell">Actions</th>
+                <th scope="col" class="spelling-review-candidates-cell">Candidates</th>
+              </tr>
+            </thead>
+            <tbody id="spelling-review-tbody"></tbody>
+          </table>
+          <p id="spelling-review-empty" class="spelling-review-empty" hidden>No misspellings found.</p>
+        </div>
+      </div>
+      {{ edit_footer("spelling-review", "spelling-review-footer", "spelling-review-status", hint="Esc cancels") }}
     </div>
   </div>
 
@@ -2487,6 +2557,7 @@
   <script src="/static/js/blocks.js?v={{ asset_v }}" defer></script>
   <script src="/static/js/menu.js?v={{ asset_v }}" defer></script>
   <script src="/static/js/spellcheck.js?v={{ asset_v }}" defer></script>
+  <script src="/static/js/spelling-review.js?v={{ asset_v }}" defer></script>
   <script src="/static/js/mermaid.js?v={{ asset_v }}" defer></script>
   <script src="/static/js/wavedrom.js?v={{ asset_v }}" defer></script>
   <script src="/static/js/katex.js?v={{ asset_v }}" defer></script>
@@ -2494,6 +2565,7 @@
   <script src="/static/js/htmlpreview.js?v={{ asset_v }}" defer></script>
   <script src="/static/js/svg.js?v={{ asset_v }}" defer></script>
   <script src="/static/js/copy-image.js?v={{ asset_v }}" defer></script>
+  <script src="/static/js/list-categories.js?v={{ asset_v }}" defer></script>
   <script src="/static/js/viewer.js?v={{ asset_v }}" defer></script>
   <script src="/static/js/editbar.js?v={{ asset_v }}" defer></script>
   <script src="/static/js/hybrid.js?v={{ asset_v }}" defer></script>

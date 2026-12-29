@@ -91,6 +91,10 @@
   const NOT_RESTORED = "The saved state could not be restored";
   const APPLY_FAILED = "Could not apply — the list was not changed";
   const EDITED = "Edited 1 item";
+  const CATEGORY_HINT_NORMAL =
+    "Saved as **-- Title --**. Up to 60 characters.";
+  const CATEGORY_HINT_INVALID =
+    "Use 1\u201360 characters on one line, without --.";
 
   const REASON = {
     first: "Every selected item is already first.",
@@ -110,6 +114,8 @@
     nothingToDelete: "Nothing to delete.",
     editRefused: "Editing needs one piece of text the window can keep.",
     dragLevel: "Dragging needs the selected items to share one level.",
+    categoryOne: "Select one row to set a category.",
+    categoryBullet: "Categories are for bullet lists.",
   };
 
   // id, accessible base name and chord, in the shipped toolbar order.
@@ -125,6 +131,7 @@
     { id: "le-sort-done", name: "Done to bottom", chord: "Alt+Shift+B" },
     { id: "le-select-all", name: "Select all", chord: "Ctrl/Cmd+A" },
     { id: "le-select-none", name: "Select none", chord: "Ctrl/Cmd+Shift+A" },
+    { id: "le-category", name: "Category", chord: null },
     { id: "le-mark-done", name: "Mark done", chord: "Alt+Shift+D" },
     { id: "le-mark-open", name: "Mark open", chord: "Alt+Shift+O" },
     { id: "le-delete", name: "Delete", chord: "Delete" },
@@ -151,6 +158,13 @@
   let editing = null;    // { rowId, span, baseHtml } -- the one live field
   let lastPress = null;  // the previous plain press: { rowId, x, y, t }
   let imeLatch = false;  // swallow the Enter that ends an IME composition
+  let pickerEl = null;
+  let categoryField = null;
+  let categoryApplyBtn = null;
+  let categoryRemoveBtn = null;
+  let categoryHint = null;
+  let pickerOpen = false;
+  let pickerTargetId = null;
 
   /* --- DOM helpers -------------------------------------------------- */
 
@@ -213,6 +227,7 @@
    * immutable, so a dirty row's label comes from its `edits` entry. */
   function labelTextOf(row) {
     if (!row) return "";
+    if (row.category !== null) return row.category;
     if (state && state.edits && state.edits.has(row.id)) {
       return stripRun(state.edits.get(row.id));
     }
@@ -445,12 +460,19 @@
         sourceTag: parent.tagName,
         wrapperId: wrapperId,
         done: null,
+        category: null,
         collapsible: false,
         collapsed: false,
         ownText: ownText(node),
       };
-      const box = NB.hybrid.taskCheckboxOf ? NB.hybrid.taskCheckboxOf(node) : null;
-      if (box) row.done = !!box.checked;
+      const cat = NB.listCategories ? NB.listCategories.read(node) : null;
+      if (cat) {
+        row.category = cat.title;
+        row.done = null;
+      } else {
+        const box = NB.hybrid.taskCheckboxOf ? NB.hybrid.taskCheckboxOf(node) : null;
+        if (box) row.done = !!box.checked;
+      }
       nodeId.set(node, row.id);
       byId.push(row);
       rows.push(row);
@@ -508,6 +530,7 @@
       }],
       rowOrder: [],
       done: {},
+      categories: {},
       texts: {},
       empty: rows.length === 0,
     };
@@ -549,6 +572,7 @@
       desc.rowIds.push(row.id);
       plan.rowOrder.push(row.id);
       plan.done[row.id] = row.done === null ? null : (row.done ? 1 : 0);
+      plan.categories[row.id] = row.category === null ? null : row.category;
     });
 
     // An edited row's prose rides in the plan only while the row is in it, so
@@ -583,7 +607,12 @@
       .filter((id) => Object.prototype.hasOwnProperty.call(plan.texts, id))
       .map((id) => id + "=" + JSON.stringify(plan.texts[id]))
       .join("\u0002");
-    return rows + "\u0001" + wrappers + "\u0001" + done + "\u0001" + texts;
+    const categories = plan.rowOrder
+      .filter((id) => plan.categories && plan.categories[id] != null)
+      .map((id) => id + "=" + JSON.stringify(plan.categories[id]))
+      .join("\u0002");
+    return rows + "\u0001" + wrappers + "\u0001" + done + "\u0001" + texts +
+      "\u0001" + categories;
   }
 
   function currentSignature() {
@@ -596,6 +625,22 @@
     if (!plan || !state) return;
     const container = state.container;
     const keep = new Set(plan.rowOrder);
+
+    // 0. Category pass: apply category conversions/renames/removals first,
+    // so done/prose/move steps see the final row shape. A row whose live
+    // category already matches the plan writes nothing.
+    if (NB.listCategories) {
+      plan.rowOrder.forEach((id) => {
+        const row = rec(id);
+        if (!row || !row.node || !row.node.parentNode) return;
+        const want = plan.categories ? plan.categories[id] : null;
+        const cur = NB.listCategories.read(row.node);
+        const curTitle = cur ? cur.title : null;
+        const isCat = row.node.hasAttribute("data-nb-category");
+        if (want === curTitle && ((want === null) === !isCat)) return;
+        NB.listCategories.set(row.node, want);
+      });
+    }
 
     // 1. Delete pass: rows the plan dropped leave with their whole subtree.
     state.byId.forEach((row) => {
@@ -644,6 +689,7 @@
     // absent from the plan, so its edit writes nothing.
     plan.rowOrder.forEach((id) => {
       if (!Object.prototype.hasOwnProperty.call(plan.texts, id)) return;
+      if (plan.categories && plan.categories[id] != null) return;
       const row = rec(id);
       if (row && row.node && row.node.parentNode) {
         writeRun(row, plan.texts[id]);
@@ -664,6 +710,7 @@
     // what hybrid's innerHTML undo snapshots serialize.
     state.rows.forEach((row) => {
       if (!keep.has(row.id)) return;
+      if (plan.categories && plan.categories[row.id] != null) return;
       const want = plan.done[row.id];
       if (want === null) return;
       const box = NB.hybrid.taskCheckboxOf ? NB.hybrid.taskCheckboxOf(row.node) : null;
@@ -772,6 +819,7 @@
     if (row.collapsible) {
       rowEl.setAttribute("aria-expanded", row.collapsed ? "false" : "true");
     }
+    if (row.category !== null) rowEl.classList.add("is-category");
     if (marked) rowEl.classList.add("is-selected");
     if (locked) rowEl.classList.add("is-locked");
 
@@ -783,7 +831,11 @@
     box.setAttribute("aria-hidden", "true");
     cell.appendChild(box);
 
-    if (row.done === null) {
+    if (row.category !== null) {
+      const mark = el("span", "le-mark is-category");
+      mark.setAttribute("aria-hidden", "true");
+      cell.appendChild(mark);
+    } else if (row.done === null) {
       const mark = el("span", "le-mark");
       mark.setAttribute("aria-hidden", "true");
       mark.textContent = markerFor(row);
@@ -1134,31 +1186,43 @@
       if (editing.rowId === id) return true;
       commitEdit({ keepFocus: true });
     }
-    const capture = runCapture(row);
-    if (capture === null) {
-      showStatus(REASON.editRefused);
-      return false;
-    }
+    const isCategory = row.category !== null;
     const field = fieldOf(row.id);
     if (!field) return false;
-    // The field shows the model's current value: the clean capture, or the
-    // row's existing entry when it is already dirty.
-    const baseHtml = state.edits.has(row.id)
-      ? state.edits.get(row.id) : sanitizeRun(capture);
-    editing = { rowId: row.id, span: field, baseHtml: baseHtml };
+    let baseHtml = null;
+    if (!isCategory) {
+      const capture = runCapture(row);
+      if (capture === null) {
+        showStatus(REASON.editRefused);
+        return false;
+      }
+      // The field shows the model's current value: the clean capture, or the
+      // row's existing entry when it is already dirty.
+      baseHtml = state.edits.has(row.id)
+        ? state.edits.get(row.id) : sanitizeRun(capture);
+    }
+    editing = {
+      rowId: row.id, span: field, baseHtml: baseHtml, category: isCategory,
+    };
     field.textContent = "";
-    field.innerHTML = baseHtml;
-    if (!field.firstChild) {
-      // An empty run still needs a caret host; the placeholder is CSS, so
-      // nothing here can be committed.
-      field.appendChild(document.createTextNode("\u200B"));
+    if (isCategory) {
+      // Category F2 is a plain title field: the markers are never shown.
+      field.appendChild(document.createTextNode(row.category || "\u200B"));
+    } else {
+      field.innerHTML = baseHtml;
+      if (!field.firstChild) {
+        // An empty run still needs a caret host; the placeholder is CSS, so
+        // nothing here can be committed.
+        field.appendChild(document.createTextNode("\u200B"));
+      }
     }
     field.classList.add("is-editing");
+    field.classList.toggle("is-category-edit", isCategory);
     field.classList.remove("is-empty");
     updateBlank(field);
     field.setAttribute("contenteditable", "true");
     field.setAttribute("role", "textbox");
-    field.setAttribute("aria-label", "Item text");
+    field.setAttribute("aria-label", isCategory ? "Category title" : "Item text");
     field.setAttribute("aria-multiline", "false");
     field.tabIndex = -1;
     field.removeAttribute("title");
@@ -1212,6 +1276,7 @@
       const rowEl = field.closest(".le-row");
       if (rowEl) rowEl.classList.remove("is-editing");
       field.classList.remove("is-editing");
+      field.classList.remove("is-category-edit");
       field.classList.remove("is-blank");
       field.removeAttribute("contenteditable");
       field.removeAttribute("role");
@@ -1226,18 +1291,53 @@
   /* One commit is one step: the field's current value either matches
    * baseHtml (nothing, not even a repaint), reverts to the live prose (the
    * entry is deleted, which is a real change), or becomes the entry. */
+  function escapePlainRun(text) {
+    return String(text == null ? "" : text)
+      .replace(/\r\n?|\n/g, " ")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+  }
+
   function commitEdit(opts) {
     if (!editing || !state) return false;
     const o = opts || {};
     const id = editing.rowId;
     const field = editing.span;
     const baseHtml = editing.baseHtml;
+    const isCategory = !!editing.category;
     const hadField = o.blur === true || document.activeElement === field;
-    const value = field ? readField(field) : baseHtml;
+    const rawText = field
+      ? (field.textContent || "").replace(ZERO_WIDTH, "") : "";
+    const value = isCategory ? rawText : (field ? readField(field) : baseHtml);
     const row = rec(id);
     clearEditSurface();
     if (!row) return false;
     const routeFocus = hadField && !o.keepFocus && !overlayHoldsFocus();
+    if (isCategory) {
+      // Category F2: a valid changed title updates the model; empty or
+      // invalid demotes to a normal item carrying that (escaped) text.
+      const title = NB.listCategories
+        ? NB.listCategories.parseTitle(rawText) : null;
+      if (title !== null) {
+        if (title === row.category) {
+          restoreLabel(row);
+          if (routeFocus) focusCell(id);
+          return false;
+        }
+        row.category = title;
+        state.edits.delete(id);
+        afterChange(EDITED, true);
+        if (routeFocus) focusCell(id);
+        return true;
+      }
+      row.category = null;
+      const plain = rawText.trim() === "" ? "" : rawText;
+      state.edits.set(id, escapePlainRun(plain));
+      afterChange(EDITED, true);
+      if (routeFocus) focusCell(id);
+      return true;
+    }
     if (value === baseHtml) {
       restoreLabel(row);
       if (routeFocus) focusCell(id);
@@ -1322,7 +1422,7 @@
 
   function countsText() {
     if (!state) return "";
-    const items = state.rows.length;
+    const items = state.rows.filter((row) => row.category === null).length;
     let selected = 0;
     let done = 0;
     state.rows.forEach((row) => {
@@ -1423,7 +1523,20 @@
 
     const focus = focusRecord();
     const sortLevel = focus ? levelRows(focus.parentId) : [];
-    if (sortLevel.length < 2) {
+    // Sortable only when some section (items between category rows) has at
+    // least two non-category rows.
+    let sortable = false;
+    let run = 0;
+    sortLevel.forEach((row) => {
+      if (row.category !== null) {
+        if (run >= 2) sortable = true;
+        run = 0;
+      } else {
+        run += 1;
+      }
+    });
+    if (run >= 2) sortable = true;
+    if (!sortable) {
       reasons["le-sort-asc"] = REASON.sortSmall;
       reasons["le-sort-desc"] = REASON.sortSmall;
     }
@@ -1443,8 +1556,47 @@
       reasons["le-mark-open"] = REASON.noneDone;
     }
 
+    const catReason = categoryReason();
+    if (catReason) reasons["le-category"] = catReason;
+
     if (!rows.length) reasons["le-delete"] = REASON.nothingToDelete;
     return reasons;
+  }
+
+  /* The Category verb's enabled target: the focused row when it is not
+   * locked and the selection has at most one root, and only in a bullet
+   * list. Returns "" when enabled, else the disabled reason copy. */
+  function categoryReason() {
+    if (!state) return REASON.categoryOne;
+    const focus = focusRecord();
+    if (!focus) return REASON.categoryOne;
+    const selectedRoots = Array.from(state.selected).filter((id) => {
+      const row = rec(id);
+      return row && !isLocked(id);
+    });
+    if (selectedRoots.length > 1) return REASON.categoryOne;
+    if (isLocked(focus.id)) return REASON.categoryOne;
+    if (plannedListTag(focus) === "OL") return REASON.categoryBullet;
+    return "";
+  }
+
+  function categoryTargetRow() {
+    if (categoryReason()) return null;
+    return focusRecord();
+  }
+
+  /* The list tag the row will have after the current depth edits, matching
+   * markerFor/rebuildPlan rather than the stale open-time sourceTag. */
+  function plannedListTag(row) {
+    if (!row) return "";
+    if (row.parentId == null) return state && state.wrappers[0]
+      ? state.wrappers[0].tag : row.sourceTag;
+    const parent = rec(row.parentId);
+    const child = parent ? childListOf(parent.node) : null;
+    const wrapper = child
+      ? state.wrappers.find((w) => w.node === child) || null
+      : null;
+    return wrapper ? wrapper.tag : row.sourceTag;
   }
 
   function syncToolbar() {
@@ -1458,8 +1610,9 @@
       else node.removeAttribute("aria-disabled");
       node.setAttribute("aria-label",
         reason ? tool.name + ". " + reason : tool.name);
-      node.title = tool.name + " (" + tool.chord + ")" +
+      node.title = tool.name + (tool.chord ? " (" + tool.chord + ")" : "") +
         (reason ? " — " + reason : "");
+      if (!tool.chord) node.removeAttribute("aria-keyshortcuts");
     });
   }
 
@@ -1479,6 +1632,7 @@
       case "le-sort-done": doneToBottom(); break;
       case "le-select-all": selectAll(); break;
       case "le-select-none": selectNone(); break;
+      case "le-category": openCategoryPicker(); break;
       case "le-mark-done": markDone(true); break;
       case "le-mark-open": markDone(false); break;
       case "le-delete": deleteRows(); break;
@@ -1494,7 +1648,186 @@
     if (editing) commitEdit({ keepFocus: true });
     const reason = toolReasons()[id];
     if (reason) { showStatus(reason); return; }
+    if (id === "le-category") {
+      if (pickerOpen) closeCategoryPicker({ focusTrigger: true });
+      else openCategoryPicker();
+      return;
+    }
     dispatchTool(id);
+  }
+
+  /* --- category picker (non-modal anchored popover) ------------------ */
+
+  function categoryRowForPicker() {
+    return pickerTargetId == null ? null : rec(pickerTargetId);
+  }
+
+  function updateCategoryPicker() {
+    if (!categoryField) return;
+    const row = categoryRowForPicker();
+    const raw = categoryField.value;
+    const title = NB.listCategories ? NB.listCategories.parseTitle(raw) : null;
+    const valid = title !== null;
+    const isCat = !!(row && row.category !== null);
+    const unchanged = isCat && valid && title === row.category;
+    const canApply = valid && !unchanged;
+    if (categoryApplyBtn) categoryApplyBtn.disabled = !canApply;
+    if (categoryRemoveBtn) categoryRemoveBtn.disabled = !isCat;
+    if (!categoryHint) return;
+    if (!valid) {
+      categoryHint.textContent = CATEGORY_HINT_INVALID;
+      categoryHint.classList.add("is-error");
+      categoryHint.setAttribute("role", "alert");
+      categoryField.setAttribute("aria-invalid", "true");
+    } else {
+      categoryField.removeAttribute("aria-invalid");
+      categoryHint.classList.remove("is-error");
+      categoryHint.removeAttribute("role");
+      categoryHint.textContent = unchanged ? "" : CATEGORY_HINT_NORMAL;
+    }
+  }
+
+  function positionCategoryPicker() {
+    if (!pickerEl || !overlayEl || pickerEl.hidden) return;
+    const modal = overlayEl.querySelector(".settings-modal");
+    const trigger = byId("le-category");
+    if (!modal || !trigger) return;
+    const m = modal.getBoundingClientRect();
+    const b = trigger.getBoundingClientRect();
+    const width = pickerEl.offsetWidth || 300;
+    const modalW = modal.clientWidth || m.width || 0;
+    const left0 = b.left - m.left - (modal.clientLeft || 0);
+    const maxLeft = Math.max(12, modalW - width - 12);
+    const left = Math.max(12, Math.min(left0, maxLeft));
+    const top = b.bottom - m.top - (modal.clientTop || 0) + 4;
+    pickerEl.style.left = Math.round(left) + "px";
+    pickerEl.style.top = Math.round(top) + "px";
+  }
+
+  function openCategoryPicker() {
+    if (!state || stale || !pickerEl || !categoryField) return false;
+    const reason = categoryReason();
+    if (reason) { showStatus(reason); return false; }
+    const row = categoryTargetRow();
+    if (!row) return false;
+    pickerTargetId = row.id;
+    let prefill = "";
+    if (row.category !== null) {
+      prefill = row.category;
+    } else {
+      const text = labelTextOf(row);
+      const title = NB.listCategories ? NB.listCategories.parseTitle(text) : null;
+      prefill = title || "";
+    }
+    categoryField.value = prefill;
+    pickerOpen = true;
+    pickerEl.hidden = false;
+    const trigger = byId("le-category");
+    if (trigger) {
+      trigger.setAttribute("aria-expanded", "true");
+      trigger.classList.add("is-open");
+    }
+    updateCategoryPicker();
+    positionCategoryPicker();
+    try { categoryField.focus({ preventScroll: true }); }
+    catch (_) { try { categoryField.focus(); } catch (__) { /* ignore */ } }
+    if (categoryField.select) categoryField.select();
+    return true;
+  }
+
+  function closeCategoryPicker(opts) {
+    if (!pickerOpen && (!pickerEl || pickerEl.hidden)) return;
+    pickerOpen = false;
+    pickerTargetId = null;
+    if (pickerEl) pickerEl.hidden = true;
+    const trigger = byId("le-category");
+    if (trigger) {
+      trigger.setAttribute("aria-expanded", "false");
+      trigger.classList.remove("is-open");
+    }
+    if (categoryField) {
+      categoryField.removeAttribute("aria-invalid");
+      categoryField.value = "";
+    }
+    if (categoryHint) {
+      categoryHint.textContent = "";
+      categoryHint.classList.remove("is-error");
+      categoryHint.removeAttribute("role");
+    }
+    if (opts && opts.focusTrigger && trigger) {
+      try { trigger.focus({ preventScroll: true }); }
+      catch (_) { try { trigger.focus(); } catch (__) { /* ignore */ } }
+    }
+  }
+
+  function applyCategoryPicker() {
+    if (!pickerOpen || !state || !categoryField) return false;
+    const row = categoryRowForPicker();
+    if (!row) return false;
+    const title = NB.listCategories
+      ? NB.listCategories.parseTitle(categoryField.value) : null;
+    if (title === null) { updateCategoryPicker(); return false; }
+    if (row.category !== null && row.category === title) {
+      closeCategoryPicker({ focusTrigger: true });
+      return true;
+    }
+    setCategory(title);
+    closeCategoryPicker({ focusTrigger: true });
+    return true;
+  }
+
+  function removeCategoryPicker() {
+    if (!pickerOpen || !state) return false;
+    const row = categoryRowForPicker();
+    if (!row || row.category === null) return false;
+    clearCategory();
+    closeCategoryPicker({ focusTrigger: true });
+    return true;
+  }
+
+  function onCategoryPickerKeydown(e) {
+    if (!pickerOpen) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      closeCategoryPicker({ focusTrigger: true });
+      return;
+    }
+    if (e.key === "Enter" && e.target === categoryField) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (categoryApplyBtn && !categoryApplyBtn.disabled) applyCategoryPicker();
+      return;
+    }
+    // The window ignores keys originating inside the picker; native field
+    // undo (Ctrl/Cmd+Z), Tab navigation and button activation stay default.
+    e.stopPropagation();
+  }
+
+  function onCategoryPickerFocusOut(e) {
+    if (!pickerOpen) return;
+    const trigger = byId("le-category");
+    const next = e.relatedTarget;
+    if (next && (pickerEl.contains(next) || next === trigger)) return;
+    if (!next) {
+      setTimeout(() => {
+        if (!pickerOpen) return;
+        const active = document.activeElement;
+        if (active && (pickerEl.contains(active) || active === trigger)) return;
+        closeCategoryPicker();
+      }, 0);
+      return;
+    }
+    closeCategoryPicker();
+  }
+
+  function onDocCategoryPointerDown(e) {
+    if (!pickerOpen) return;
+    const target = e.target;
+    if (pickerEl && pickerEl.contains(target)) return;
+    const trigger = byId("le-category");
+    if (trigger && (target === trigger || trigger.contains(target))) return;
+    closeCategoryPicker();
   }
 
   /* --- selection verbs ---------------------------------------------- */
@@ -1794,18 +2127,40 @@
     if (reason) { showStatus(reason); return false; }
     const focus = focusRecord();
     const level = levelRows(focus.parentId);
-    const keyed = level.map((row, index) => ({
-      row: row, index: index, key: labelTextOf(row),
-    }));
-    const filled = keyed.filter((item) => item.key !== "");
-    const empty = keyed.filter((item) => item.key === "");
-    filled.sort((a, b) => {
-      const cmp = compareKeys(a.key, b.key);
-      const directed = dir === "desc" ? -cmp : cmp;
-      return directed !== 0 ? directed : a.index - b.index;
+    // Sections at this level: category rows stay in place and separate the
+    // runs of items that sort independently. The complete level order (every
+    // row, category rows included) goes to reorderLevel so no row is dropped.
+    const ordered = [];
+    let section = [];
+    const flush = () => {
+      if (!section.length) return;
+      const keyed = section.map((row, index) => ({
+        row: row, index: index, key: labelTextOf(row),
+      }));
+      const filled = keyed.filter((item) => item.key !== "");
+      const empty = keyed.filter((item) => item.key === "");
+      filled.sort((a, b) => {
+        const cmp = compareKeys(a.key, b.key);
+        const directed = dir === "desc" ? -cmp : cmp;
+        return directed !== 0 ? directed : a.index - b.index;
+      });
+      ordered.push(...filled.concat(empty).map((item) => item.row));
+      section = [];
+    };
+    level.forEach((row) => {
+      if (row.category !== null) {
+        flush();
+        ordered.push(row);
+      } else {
+        section.push(row);
+      }
     });
-    reorderLevel(focus.parentId, filled.concat(empty).map((item) => item.row));
-    let text = "Sorted " + count(level.length, "item") + " at level " +
+    flush();
+    const unchanged = ordered.every((row, i) => row === level[i]);
+    if (unchanged) return false;
+    const moved = level.filter((row) => row.category === null).length;
+    reorderLevel(focus.parentId, ordered);
+    let text = "Sorted " + count(moved, "item") + " at level " +
       (focus.depth + 1);
     if (dir === "desc") text += ", Z to A";
     afterChange(text, true);
@@ -1826,14 +2181,34 @@
     const walk = (parentId) => {
       const key = parentId == null ? "root" : String(parentId);
       const kids = byParent.get(key) || [];
-      const open = kids.filter((row) => row.done !== true);
-      const done = kids.filter((row) => row.done === true);
-      open.concat(done).forEach((row) => {
+      // Category rows stay where they are; done items move to the end of
+      // their own section (the items between category rows) at every level.
+      const next = [];
+      let section = [];
+      const flush = () => {
+        const open = section.filter((row) => row.done !== true);
+        const done = section.filter((row) => row.done === true);
+        next.push(...open, ...done);
+        section = [];
+      };
+      kids.forEach((row) => {
+        if (row.category !== null) {
+          flush();
+          next.push(row);
+        } else {
+          section.push(row);
+        }
+      });
+      flush();
+      next.forEach((row) => {
         ordered.push(row);
         walk(row.id);
       });
     };
     walk(null);
+    const unchanged = ordered.length === state.rows.length &&
+      ordered.every((row, i) => row === state.rows[i]);
+    if (unchanged) return false;
     state.rows = ordered;
     afterChange("Moved " + count(doneCount, "done item") + " to the bottom", true);
     return true;
@@ -1859,6 +2234,40 @@
     }
     changed.forEach((row) => { row.done = done; });
     afterChange("Marked " + count(changed.length, "item") + (done ? " done" : " open"), true);
+    return true;
+  }
+
+  function setCategory(title) {
+    if (stale || !state) return false;
+    const row = categoryTargetRow();
+    if (!row) {
+      const reason = categoryReason();
+      if (reason) showStatus(reason);
+      return false;
+    }
+    const clean = NB.listCategories
+      ? NB.listCategories.parseTitle(title) : null;
+    if (clean === null) return false;
+    if (row.category === clean) return false;
+    row.category = clean;
+    row.done = null;
+    state.edits.delete(row.id);
+    afterChange("Set category \"" + clean + "\"", true);
+    return true;
+  }
+
+  function clearCategory() {
+    if (stale || !state) return false;
+    const row = categoryTargetRow();
+    if (!row) {
+      const reason = categoryReason();
+      if (reason) showStatus(reason);
+      return false;
+    }
+    if (row.category === null) return false;
+    row.category = null;
+    state.edits.delete(row.id);
+    afterChange("Removed category", true);
     return true;
   }
 
@@ -2183,9 +2592,13 @@
   }
 
   function onOverlayKeydown(e) {
+    // The picker consumes keys inside itself first; Esc on it closes the
+    // picker before the window would cancel.
+    if (pickerOpen && pickerEl && pickerEl.contains(e.target)) return;
     if (e.key !== "Escape") return;
     e.preventDefault();
     e.stopPropagation();
+    if (pickerOpen) { closeCategoryPicker({ focusTrigger: true }); return; }
     // One press spends one thing: the edit, then the drag, then the window.
     if (editing) { abortEdit(); return; }
     if (drag) { endDrag(false); return; }
@@ -2832,6 +3245,7 @@
     if (!state || stale) return;
     stale = true;
     abortDrag();
+    if (pickerOpen) closeCategoryPicker();
     // A field that cannot be written must not look writable: the edit is
     // discarded, never committed, and the label comes back from the model.
     abortEdit();
@@ -2895,7 +3309,8 @@
   function typeBadge() {
     if (!state) return "";
     if (state.wrappers[0].tag === "OL") return "Numbered list";
-    const allTasks = state.rows.every((row) => row.done !== null);
+    const rows = state.rows.filter((row) => row.category === null);
+    const allTasks = rows.length > 0 && rows.every((row) => row.done !== null);
     return allTasks ? "Task list" : "Bulleted list";
   }
 
@@ -2908,10 +3323,14 @@
     if (!NB.hybrid.listContainer) return false;
     const container = NB.hybrid.listContainer(item);
     if (!container || !viewerContentEl.contains(container)) return false;
+    // Frozen raw HTML is never converted or edited: refuse its list.
+    if ((container.closest && container.closest("[data-hybrid-raw-html]")) ||
+        (item.closest && item.closest("[data-hybrid-raw-html]"))) return false;
     if (isOpen()) close({ skipCaret: true });
 
     stale = false;
     editing = null;
+    pickerOpen = false;
     lastPress = null;
     if (!buildModel(container)) { state = null; return false; }
     if (typeEl) typeEl.textContent = typeBadge();
@@ -2939,6 +3358,7 @@
   function close(opts) {
     abortDrag();
     abortEdit();          // discard the typing; close never commits
+    if (pickerOpen) closeCategoryPicker();
     disarmClickGuard();
     if (!overlayEl || overlayEl.hidden) return;
     const options = opts || {};
@@ -2991,6 +3411,7 @@
         i: row.id,
         p: row.parentId,
         d: row.done === null ? null : (row.done ? 1 : 0),
+        g: row.category === null ? null : row.category,
         c: !!row.collapsed,
       })),
       sel: Array.from(state.selected),
@@ -3027,6 +3448,7 @@
       if (i > 0 && depth > rows[rows.length - 1].depth + 1) return false;
       row.depth = depth;
       row.done = entry.d === null ? null : !!entry.d;
+      row.category = typeof entry.g === "string" ? entry.g : null;
       row.collapsed = !!entry.c;
       depths.set(row.id, depth + 1);
       rows.push(row);
@@ -3085,15 +3507,21 @@
     toolbarEl = byId("le-toolbar");
     applyBtn = byId("list-editor-apply");
     cancelBtn = byId("list-editor-cancel");
+    pickerEl = byId("list-editor-category-picker");
+    categoryField = byId("le-category-field");
+    categoryApplyBtn = byId("le-category-apply");
+    categoryRemoveBtn = byId("le-category-remove");
+    categoryHint = byId("le-category-hint");
 
     hist = NB.editWindow.attach({
       overlay: overlayEl,
       prefix: "list-editor",
       isOpen: isOpen,
       enabled: () => !!state && !stale,
-      // Ctrl/Cmd+Z must not undo mid-drag, and inside a row's text edit the
-      // browser's own span undo owns the chord.
-      ownsKey: () => !drag && !editing,
+      // Ctrl/Cmd+Z must not undo mid-drag, inside a row's text edit (the
+      // browser's own span undo owns the chord) or inside the category
+      // picker (the title field's native undo owns it).
+      ownsKey: () => !drag && !editing && !pickerOpen,
       snapshot: snapshotState,
       restore: restoreSnapshot,
       onError: (msg) => showRaw(msg || NOT_RESTORED),
@@ -3142,6 +3570,24 @@
         node.addEventListener("click", () => onToolClick(node.id));
       });
     }
+
+    if (pickerEl) {
+      pickerEl.addEventListener("keydown", onCategoryPickerKeydown);
+      pickerEl.addEventListener("focusout", onCategoryPickerFocusOut);
+    }
+    if (categoryField) {
+      categoryField.addEventListener("input", updateCategoryPicker);
+    }
+    if (categoryApplyBtn) {
+      categoryApplyBtn.addEventListener("click", applyCategoryPicker);
+    }
+    if (categoryRemoveBtn) {
+      categoryRemoveBtn.addEventListener("click", removeCategoryPicker);
+    }
+    document.addEventListener("pointerdown", onDocCategoryPointerDown, true);
+    window.addEventListener("resize", () => {
+      if (pickerOpen) positionCategoryPicker();
+    });
   }
 
   wire();
@@ -3173,6 +3619,8 @@
     sortRows,
     doneToBottom,
     markDone,
+    setCategory,
+    clearCategory,
     deleteRows,
     toggleCollapse,
     getState() { return state; },

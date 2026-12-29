@@ -1422,7 +1422,11 @@ blocks, whose bytes are carried raw. The rule, stated once:
   token, `blockHashes` null, a caret placeholder, a zero-byte top block, aux
   drift) is refused at the window's entry instead of falling back to whole-DOM
   serialization; duplicate keys are matched by node identity and unresolved
-  ambiguity refuses (`TopLevelReorderError`). Non-reorder edits keep the
+  ambiguity refuses (`TopLevelReorderError`). Explicit save/exit callers route
+  that throw to `handleSerializeFailure()`, which offers discarding unsaved
+  edits, reverting to the saved note, and exiting, or Cancel to keep editing;
+  autosave pauses with one toast per poisoned state
+  ([layout-editor.md](layout-editor.md) §3.1). Non-reorder edits keep the
   existing same-count and `structuralSplice` paths unchanged. Mechanism:
   [layout-editor.md](layout-editor.md) §3.
 
@@ -1430,6 +1434,29 @@ blocks, whose bytes are carried raw. The rule, stated once:
 
 - A save whose output equals `sessionSerialized` or `sessionSource` writes nothing
   (`isNoOpMarkdown`).
+- A serialization throw (`TopLevelReorderError` or any serializer failure) on an
+  explicit save/exit path is a recoverable failure, not a trap: `save()`/`onSave`,
+  `onClose`/`closeSession`, `exitForModeChange`, and `commitForTabSwitch` route to
+  `handleSerializeFailure()` (`hybrid.js:10552-10561`). The native confirm shows the
+  failure (e.g. `Top-level reorder refused: …`) and notes Ctrl/Cmd+Z may undo the
+  last structural change; OK discards unsaved changes, reverts to the note as
+  currently saved on disk, and exits; Cancel keeps editing. Revert runs
+  `discardAndExit()` (`hybrid.js:10517-10546`), which never serializes and never
+  POSTs: it cancels pending timers, awaits an in-flight autosave, GETs the current
+  file bytes (falling back to `NB.viewer.getSavedContent(path)`, then
+  `diskBaselineBytes()`), closes the table editor modal, sets the viewer cache
+  baseline with `NB.viewer.setSavedBaseline(path, content, mtime)` (no watcher
+  self-save window), clears `exitRenderNotice`, and calls `exit(false)`. Edits
+  already autosaved remain; only unsaved edits are discarded. `commitForTabSwitch`
+  proceeds with the switch after an accepted discard and returns `false` on
+  Cancel. A POST/network save failure still alerts `Save failed: …` and keeps the
+  editor dirty with edits intact; it never offers discard. `flushAutosave` does not
+  prompt: a serialization throw warns and shows one toast `Autosave paused — this
+  change can't be saved. Close to revert.` per poisoned state (`hybrid.js:9250-9263`),
+  while a POST failure warns silently (`:9275-9279`).
+- `enter()` rolls back to preview (`exit(false)`) if baseline/serialization setup
+  throws, instead of leaving a half-initialized active editor. `exit()` closes the
+  table editor modal if open.
 - The explicit exit paths do not trust `dirty`. `onClose` and
   `commitForTabSwitch` call `pendingMarkdown()`: it serializes the live DOM and
   returns the bytes only when they differ from the baseline. `onInput` also
@@ -1438,7 +1465,9 @@ blocks, whose bytes are carried raw. The rule, stated once:
   or tab switch clicked between a keystroke and that debounce therefore still
   writes (or stashes) the edit. `onClose` re-serializes after each successful
   write and writes again for bytes typed during the POST, up to
-  `EXIT_SAVE_MAX_ATTEMPTS`.
+  `EXIT_SAVE_MAX_ATTEMPTS`. Close/Done's prompt is OK = save and exit; Cancel =
+  discard unsaved changes, revert to the saved note, and exit. Mode switch with
+  autosave off prompts OK = save and exit; Cancel = keep editing (stays).
 - `doSave` opens the watcher's self-save window before the POST and records the
   bytes in `writeInFlight` until it resolves. The external-change handler
   compares the fresh content against `sessionSource` and `writeInFlight` before
@@ -1637,8 +1666,8 @@ fire in that window, see an open pane, and serialize the preview DOM into it
 (and the row layout could show the viewer, the pane and the draft bar side by
 side). Closing first also cancels the frame, so a closed pane pays no
 serialization. `enter()` calls it again, idempotently. One consequence: an exit
-whose save fails leaves hybrid active with the pane already closed; the toggle
-reopens it (the session and its edits are intact).
+the user cancels or whose save fails leaves hybrid active with the pane already
+closed; the toggle reopens it (the session and its edits are intact).
 
 **Refresh points.** The frame coalescing is load-bearing: `onContentChange` is
 called synchronously from roughly 55 structural sites in `hybrid.js` plus the
@@ -1674,9 +1703,11 @@ window widens. Measured at implementation, not asserted in CI.
 
 **Failure.** The refresh wraps the call in `try/catch` and writes one line,
 `⚠ Serialization failed: <message>`, into the pane. It never rethrows into the
-input path, so a diagnostic can never break editing or saving. This is the only
-place hybrid catches a serializer error for display; the save path keeps its own
-alert. The branch is a safety net with no test seam (the module keeps its own
+input path, so a diagnostic can never break editing or saving. This refresh only
+displays the error; explicit save/exit callers catch the same throw in
+`handleSerializeFailure()` (`hybrid.js:10552-10561`) and show the discard/revert
+confirm instead of alerting and trapping the user (see §5.6). The branch is a
+safety net with no test seam (the module keeps its own
 `domToMarkdown` binding, and the export at `:10181` is only a reference) and no
 AC claims it. Note what it is not: with a live splice, a missing turndown does
 not produce an empty result — `spliceSave` can return `sessionSource` verbatim
@@ -2315,4 +2346,17 @@ if focus moved, so a command acts on the caret the user had and the on-screen
 keyboard stays open. Drag-reorder grips, the right-click formatting menu, and
 the keyboard chord table remain desktop-only. See
 [`mobile.md`](mobile.md) §13 and [`../design/mobile-shell.md`](../archive/design/mobile-shell.md) §4.12.
+
+## List categories
+
+A bullet-list item whose whole content is one bold `**-- Title --**` run is a **list
+category**: a section title heading the following sibling items, not a task (phase 1:
+no colour). The construct's complete hybrid rules — the title span being normal editable
+text, a typed/pasted source form being promoted, title edits demoting on extra
+content/empty/invalid text, merge barriers and Backspace demote, list-type refusal, the
+`list-category` Turndown rule, the chrome-node exclusion, and the I10 shape — are in
+[`list-categories.md`](list-categories.md) §2–§3. The syntax is documented in
+[`markdown.md`](markdown.md) "List categories" and the UI in
+[`../ui/list-categories.md`](../ui/list-categories.md). This amendment adds one
+construct to the §4 matrix: `list category` (title editing, enter/delete, demotion).
 

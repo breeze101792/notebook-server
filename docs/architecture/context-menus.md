@@ -545,8 +545,13 @@ What moves and what stays:
   on structural targets, with `NATIVE_MENU_BLOCKED_SELECTOR` (`hybrid.js:307-310`).
   When the app owns the surface it is not consulted at all. The spelling predicate
   has its own, narrower exclusion list.
-- `buildItems` (`hybrid.js:10198`) gains the Spelling descriptors at the top; the
-  items themselves come from `NB.spellcheck.menuItems(hit, {pick, done})`.
+- `buildItems` (`hybrid.js:12350`) gains the Spelling descriptors at the top; the
+  items themselves come from `NB.spellcheck.menuItems(hit, {pick, done})`. It also
+  gains one always-present item, `Review spelling…`, at the top of every hybrid menu
+  while the app owns spelling and the dictionary is ready — after the Spelling block
+  when it shows, the first item otherwise
+  ([spelling-review.md](spelling-review.md) §5); the block's head, every other group,
+  and `History` / `Save` are unchanged.
 - `NB.menu` gains one option, `label`, so this surface can name its menu without
   renaming the tree and tab menus. Nothing else in the module changes.
 

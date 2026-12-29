@@ -414,15 +414,26 @@ does **not** return `null` into `domToMarkdown()`'s whole-DOM fallback
 (`hybrid.js:1382-1385`): the modal's Apply preflight refuses before any DOM
 move; and if any later serialize detects a permutation whose candidate cannot
 be verified, `domToMarkdown()` raises a typed `TopLevelReorderError`. Every
-`domToMarkdown()` caller treats it as a failed serialize and aborts its
-action: `save()`/`onSave` alerts and stays dirty; `flushAutosave` warns,
-leaves dirty and does not re-arm a timer (the existing autosave-error rule,
-`hybrid.js:8492-8496`); `commitForTabSwitch` and `pendingMarkdown()`
-(`hybrid.js:9293`, `:9787-9794`) alert and return without switching;
-`exit(save)` (`hybrid.js:9158`) alerts and returns without exiting; the debug
-pane shows `⚠ Serialization failed: ...`. `rebaseSession` runs only when the
-live DOM and the source it is handed describe the same document, so it never
-raises. No POST and no canonicalized write can happen from a refused reorder.
+explicit save/exit caller treats it as a failed serialize and routes it to
+`handleSerializeFailure()` (`hybrid.js:10552-10561`): a native confirm shows
+the failure and notes Ctrl/Cmd+Z may undo the last structural change; OK
+discards unsaved changes, reverts to the note as currently saved on disk, and
+exits edit mode; Cancel keeps editing. That covers `save()`/`onSave`
+(`hybrid.js:10598-10604`), Close/Done `closeSession()` (`:10660-10665`),
+mode change `exitForModeChange()` (`:10724-10729`, `:10751-10755`), and
+`commitForTabSwitch()` (`:10786-10791`, which proceeds after an accepted
+discard). Revert runs `discardAndExit()` (`hybrid.js:10517-10546`) with no
+serialization and no POST: it cancels pending timers, awaits an in-flight
+autosave, GETs the current file bytes (falling back to the viewer's cached
+`savedContent`, then the session baseline), closes the table editor, sets the
+viewer baseline without a watcher self-save window, clears the exit render
+notice, and calls `exit(false)`. Autosaved edits remain; only unsaved edits
+are discarded. `flushAutosave()` (`hybrid.js:9250-9263`) warns, leaves dirty,
+does not re-arm a timer, and shows one toast `Autosave paused — this change
+can't be saved. Close to revert.` per poisoned state; the debug pane shows
+`⚠ Serialization failed: ...`. `rebaseSession` runs only when the live DOM and
+the source it is handed describe the same document, so it never raises. No
+POST and no canonicalized write can happen from a refused reorder.
 
 ### 3.2 Detection and matching (identity tie-break, ambiguity refuses)
 

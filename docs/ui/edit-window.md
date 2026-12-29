@@ -1,4 +1,4 @@
-# Edit window — the shared chrome for the table editor, list editor, layout editor, Mermaid and DOT/WaveDrom
+# Edit window — the shared chrome for the table editor, list editor, layout editor, spelling review, Mermaid and DOT/WaveDrom
 
 Status: Current spec — pre-implementation (codifies the shipped shell).
 
@@ -37,7 +37,7 @@ Every claim about current code cites `file:line`.
 
 ## 1. Anatomy
 
-### 1.1 One shell, five bodies
+### 1.1 One shell, six bodies
 
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
@@ -67,12 +67,14 @@ inner body pane may have its own scroller. The header, bar and footer are
 | Modal box | `min(1320px, 96vw) × min(85vh, 92vh)` | `--surface-panel` | `style.css:1801-1840`, `:5812-5817`, `:6171-6176` | this document |
 | Header | 65 | `--surface-panel` | `style.css:8549-8586` | this document |
 | Action bar | 57 | `--surface-raised` | `style.css:8591-8674` | this document; contents per body doc |
-| Body slot | `1fr`, `min-height: 0` | per window | `style.css:1914-1927` | `table-editor.md`, `list-editor.md`, `layout-editor.md`, `diagram-designers.md` |
+| Body slot | `1fr`, `min-height: 0` | per window | `style.css:1914-1927` | `table-editor.md`, `list-editor.md`, `layout-editor.md`, `spelling-review.md`, `diagram-designers.md` |
 | Footer | 69 | `--surface-panel` | `style.css:8726-8748` | this document |
 
-The five modal variants are `.table-editor-modal` (`style.css:5812`), `.list-editor-modal`
+The six modal variants are `.table-editor-modal` (`style.css:5812`), `.list-editor-modal`
 (it reuses the table's box metrics; only its body is new, `list-editor.md` §10),
 `.layout-editor-modal` (same box again; only its body is new, `layout-editor.md` §10),
+`.spelling-review-modal` (same box again; body and footer rules
+`spelling-review.md` §3, §10),
 `.designer-modal` for Mermaid (`:6171`), and the same `.designer-modal` for DOT/WaveDrom
 inside `#dw-designer-overlay` (`templates/index.html:2096`).
 
@@ -107,7 +109,7 @@ The markup source is `templates/_edit_window.html:13-61`; the three calls are
 `templates/index.html:1324-1455` (table), `:1467-1631` (Mermaid), `:1644-1762`
 (DOT/WaveDrom).
 
-The prefixes are `table-editor`, `list-editor`, `layout-editor`, `designer` and `dw`
+The prefixes are `table-editor`, `list-editor`, `layout-editor`, `spelling-review`, `designer` and `dw`
 (`docs/archive/ui/edit-window-guide.md:75-81`). No new prefix may reuse one of them.
 
 ### 1.3 What the shell owns, and what it does not
@@ -279,7 +281,8 @@ The actions slot holds only window-scoped actions. A window supplies one
 | Window | Inner toolbar | Groups | Content owner |
 |---|---|---|---|
 | Table | `.te-toolbar` reparented into the slot | six: Rows, Columns, Clipboard, Alignment, Sort, Table | `table-editor.md` |
-| List | `.le-toolbar` | five: Move, Level, Sort, Select, State | `list-editor.md` |
+| Spelling review | empty `.edit-bar-actions` (no window actions) | none; the verbs live in the table body | `spelling-review.md` §2 |
+| List | `.le-toolbar` | six: Move, Level, Sort, Select, Category, State | `list-editor.md`, `list-categories.md` |
 | Layout | `.ly-toolbar` | one: Move (up, down, top, bottom) | `layout-editor.md` |
 | Mermaid | `.edit-bar-toolbar` | Canvas mode; Add and chart | `diagram-designers.md` |
 | DOT / WaveDrom | `.edit-bar-toolbar` | Build: Add, Chart, Source | `diagram-designers.md` |
@@ -385,6 +388,7 @@ per theme at `:6545-6547` / `:6156-6161`.
 |---|---|---|---|---|
 | Table | `Header row · Column 1 of 4`; a range gives `3 × 4 selected, rows 2–4, columns 1–3` | unchanged (selection summary) | not reachable: Apply is synchronous | the history error message, muted |
 | Mermaid / DOT | `Ready` | `Unsaved changes` | `Applying…` | `Couldn’t apply — invalid <badge> source`, `.error`, plus a body alert |
+| Spelling review | counts: `3 words` · `3 words · 1 checked · 1 with no suggestions` | unchanged (the counts) | not reachable: Apply is synchronous | stale: `This note changed outside the window. Nothing was applied.` (`spelling-review.md` §4.2) |
 
 Copy comes from `table-editor.js:1894-1912` and `designer-shell.js:26-29`, `:142-146`,
 `:461`, `:564`, `:576`, `:585`, `:599`.
@@ -412,6 +416,7 @@ second status region.
 | Table | Close without writing; no confirm (`table-editor.js:1994-1998`) |
 | List | Close without writing; no confirm. `list-editor.md` §7.2 |
 | Layout | Close without writing; no confirm. `layout-editor.md` §6.2 |
+| Spelling review | Close without writing; the staged choices are discarded, Add/Ignore already done stay. `spelling-review.md` §7.2 |
 | Mermaid / DOT | If the body reports unsaved changes, `window.confirm` asks to discard; a cancel in the confirm keeps the window open (`designer-shell.js:493-498`) |
 
 Cancel is never disabled at rest. During applying the designers disable it
@@ -426,6 +431,7 @@ position and size; the body owns when it is enabled and what it commits.
 |---|---|---|
 | Table | Always, unless the table is blocked (then hidden **and** disabled) | rebuild → compare with the opening table → flush the editor's pending snapshot → replace the table on the note → rebind the overlay edit control → `onContentChange` → close → caret to the table (`table-editor.js:1967-1992`) |
 | Layout | Unless the window is stale (then visible **and** disabled) | plan (pure) → liveness check → compare the order signature → preflight candidate and verify the render → clear the hybrid selection → flush the pending snapshot → move the live top-level nodes in place → reassign heading ids → `onContentChange` → rebuild the outline → close → caret to the current block; an unchanged order writes nothing (`layout-editor.md` §6.1) |
+| Spelling review | Unless the window is stale (then visible **and** disabled); nothing checked closes as a no-op | `spelling-review.md` §7.1 |
 | List | Unless the window is stale (then visible **and** disabled, §4.5's designer rule) | plan (pure) → refuse a null plan with a status, never a close → compare the structural signature → validate the container is still connected → clear the text selection → flush the editor's pending snapshot → commit the plan in place → `onContentChange` → close → caret to the list; an identical signature writes nothing (`list-editor.md` §7.1) |
 | Mermaid / DOT | `stateName === "ready" && !applying && !blocked` | set applying → inert the sidebar and inspector → disable Apply and Cancel → sync history → status `Applying…` → serialize → render the candidate into a detached host → replace the fence → render the note card → `onContentChange` → close (`designer-shell.js:561-637`) |
 
@@ -478,6 +484,7 @@ and `translate(-50%, -50%)` (`style.css:1819-1822`).
 | Table | `min(--designer-modal-w, 96vw)` = 1320 at ≥1375 | `min(--designer-modal-h, 92vh)` = 85vh | `min(96vw, viewport−24) × min(92vh, viewport−24)` | `style.css:5812-5817`; tokens `:67-68`, `:124-125` |
 | List | same as the table | same | same | `list-editor.md` §10 |
 | Layout | same as the table | same | same | `layout-editor.md` §10 |
+| Spelling review | same as the table | same | same | `spelling-review.md` §2 |
 | Mermaid / DOT | same | same | same | `style.css:6171-6176` |
 
 `--designer-modal-w: 1320px` and `--designer-modal-h: 85vh` are declared in both theme
@@ -562,7 +569,8 @@ the next open is back to the saved or default box.
 | Applied as | inline pixels + `transform: none` | `:70-74` |
 | Maximize | not stored; reset on close | `:25-28`, `:250-255` |
 
-Keys are the overlay ids: `table-editor-overlay`, `designer-overlay`,
+Keys are the overlay ids: `table-editor-overlay`, `list-editor-overlay`,
+`layout-editor-overlay`, `spelling-review-overlay`, `designer-overlay`,
 `dw-designer-overlay` (`templates/index.html:1321`, `:1464`, `:1641`). A missing entry
 leaves the CSS-centred default. There is no reset-geometry control; §12 P9 proposes one.
 
@@ -595,6 +603,7 @@ History lives only in the bar's pinned pair. A window attaches once through
 | Table | stack | `snapshot()` / `restore()` (`table-editor.js:2119-2129`) | Restore rebuilds the grid and the cell model |
 | List | stack | `capture()` / `restore()` over a JSON-string snapshot (`list-editor.md` §6) | Restore maps ids back to the live rows and repaints |
 | Layout | stack | order + current row over ids (`layout-editor.md` §7) | Restore reorders the rows and restores the current row |
+| Spelling review | stack | checked keys + chosen candidate per key | Restore re-renders the table from the unchanged rows, restores the set and the choices |
 | DOT / WaveDrom | stack | the language controller (`designer-shell.js:104-125`) | Restore repaints the preview |
 | Mermaid | delegate | Visimer `undo()` / `redo()` (`mermaid-designer.js:381-399`) | Visimer already owns a stack; a second would diverge |
 
@@ -671,6 +680,7 @@ the only place the chord is named (`_edit_window.html:27`, `:36-37`).
 | **Error** (designers) | unchanged | history back | `.error` copy; Apply enabled | alert card; focus to first inspector field or canvas |
 | **Blocked** (table) | unchanged | tools `aria-disabled`; history dead | notice copy; Apply **hidden**; Cancel focused | notice strip + read-only grid |
 | **Stale** (list) | unchanged | every tool `aria-disabled`; history dead | notice strip; Apply visible **and disabled**; Cancel focused | notice strip + read-only treegrid |
+| **Stale** (spelling review) | unchanged | history dead; actions slot empty | status stale sentence; Apply visible **and disabled**; Cancel focused | notice strip + read-only table |
 | **Read-only** (DW designer) | unchanged | actions that cannot write disabled | Apply disabled | `Read-only diagram` state |
 | **No selection** | unchanged | unchanged | unchanged | inspector `Nothing selected` |
 | **Empty** | badge collapsed | actions slot empty | status empty | body-owned |
@@ -769,6 +779,7 @@ invoker if it is still usable, else to the `fallbackFocus`
 | Table | The overlay entry button if it still exists; otherwise the first cell via a collapsed range. Apply always lands in the cell so `Ctrl+Z` reaches the hybrid dispatcher (`table-editor.js:2080-2092`, `:2063-2075`) |
 | List | A collapsed caret at the start of the list's first item, always — the context-menu row is hidden by the time the window closes. Apply lands the caret in the list so `Ctrl+Z` reaches the hybrid dispatcher (`list-editor.md` §7.1) |
 | Layout | The page at the start of the moved block (else `#viewer-content`); Cancel returns to `#layout-editor-btn` or the page (`layout-editor.md` §6.3) |
+| Spelling review | `#viewer-content` with the pre-open caret restored while hybrid is active; after `hybrid:exited` the surface that owns the note keeps focus (`spelling-review.md` §7.3) |
 | Mermaid / DOT | The rendered block, not a context-menu row that close destroys (`designer-shell.js:478-483`, `:323-334`) |
 
 The close paths never intentionally leave focus on `<body>`. A closing animation does not
@@ -1280,3 +1291,19 @@ Each row changes something visible or adds an interaction. None is part of this 
 14. A second live region beyond the blocked notice, a second status line, or colour-only
     state.
 15. A per-step note write. One Apply is one note-level undo step.
+
+---
+
+## Amendment — list categories (2026-12-29)
+
+Normative: [`list-categories.md`](list-categories.md). Phase 1: no colour. The toolbar
+group list is six (Category between Select and State). The Category button opens a
+**non-modal** anchored popover `#list-editor-category-picker` that is a child of the
+modal (not the clipping toolbar), positioned by measurement — not a nested dialog and
+no `NB.dialog`. While it is open the window ignores keys originating inside it (Tab,
+Enter, Space, chords) and the list window's `NB.editWindow` `ownsKey` predicate is
+false so Ctrl/Cmd+Z is the field's native undo. Esc closes the popover first and
+returns focus to `#le-category`; a second Esc reaches the window's Cancel. If the
+window goes stale while the popover is open it closes and focus moves to
+`#list-editor-cancel`. The picker box uses the existing menu/popover tokens, not a new
+band.

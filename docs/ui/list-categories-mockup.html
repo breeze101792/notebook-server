@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>List categories — mockup</title>
+<style>
+  :root {
+    --text-xs:.72rem; --text-sm:.8rem; --text-ui:.86rem; --text-body:1rem;
+    --fw-regular:400; --fw-semibold:600; --fw-heading:650;
+    --lh-tight:1.2; --lh-snug:1.35;
+    --space-1:4px; --space-2:8px; --space-3:12px;
+    --radius-xs:4px; --radius-sm:6px; --radius-md:8px;
+    --control-h-md:30px; --control-h-lg:36px; --control-h-touch:44px;
+    --bg:#111319; --fg:#e6e6ea; --text-primary:var(--fg);
+    --fg-muted:#9aa0b4; --text-muted:var(--fg-muted);
+    --bg-panel:#181b24; --surface-raised:#1d2130; --surface-well:#14171f;
+    --border:#2b3040; --border-strong:#7b8194; --accent:#7c9cff;
+    --accent-soft:rgba(124,156,255,.18); --accent-fg:#14151a; --danger:#ff6b6b;
+    --shadow-pop:0 6px 24px rgba(0,0,0,.4); --z-popover:1000;
+  }
+  body[data-theme="light"], .board[data-theme="light"] {
+    --bg:#f5f6fa; --fg:#1f2330; --text-primary:var(--fg);
+    --fg-muted:#5d6478; --text-muted:var(--fg-muted);
+    --bg-panel:#ffffff; --surface-raised:#ffffff; --surface-well:#f0f2f7;
+    --border:#d8dceb; --border-strong:#7b8194; --accent:#2f5fd0;
+    --accent-soft:rgba(47,95,208,.12); --accent-fg:#ffffff; --danger:#c0392b;
+    --shadow-pop:0 6px 24px rgba(0,0,0,.16);
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:24px; font:1rem/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:#0b0c10; color:#e6e6ea; }
+  h1 { font-size:20px; margin:0 0 4px; }
+  .lede { margin:0 0 20px; color:#9aa0b4; font-size:13px; }
+  .boards { display:grid; gap:24px; grid-template-columns:repeat(auto-fit,minmax(380px,1fr)); align-items:start; }
+  .board { background:var(--bg); color:var(--fg); border:1px solid #2b3040; border-radius:10px; position:relative; }
+  .board[data-theme="light"] { border-color:#d8dceb; }
+  .board-head { display:flex; justify-content:space-between; align-items:baseline; padding:10px 14px; border-bottom:1px solid var(--border); font-size:12px; color:var(--text-muted); }
+  .board-head b { color:var(--text-primary); font-weight:600; }
+  .board-body { padding:16px 18px; }
+  .caption { font-size:11px; color:#9aa0b4; margin-top:8px; }
+  .source { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:11px; color:var(--text-muted); background:var(--surface-well); border:1px solid var(--border); border-radius:6px; padding:8px 10px; margin-top:14px; white-space:pre-wrap; }
+
+  .note { max-width:480px; }
+  .note ul { margin:.7em 0; padding-left:1.6em; }
+  .note li { margin:0; }
+  .note li::marker { color:var(--text-muted); }
+  .note li[data-nb-category] { list-style:none; margin:var(--space-2) 0 var(--space-1); }
+  .nb-list-category-title {
+    display:flex; align-items:center; gap:var(--space-2);
+    padding:3px var(--space-2); border-radius:0 var(--radius-sm) var(--radius-sm) 0;
+    border-left:3px solid var(--border-strong); background:var(--surface-well);
+    box-shadow:inset 0 0 0 1px var(--border);
+    font-size:1em; font-weight:var(--fw-heading); line-height:var(--lh-tight);
+    color:var(--text-primary); white-space:normal;
+  }
+  .nb-list-category-title::before {
+    content:"#"; flex:0 0 auto; color:var(--text-muted); font-weight:var(--fw-semibold);
+  }
+  .note li:has(> input[type="checkbox"]) { list-style:none; }
+  .note input[type="checkbox"] { width:1em; height:1em; margin:0 .53em 0 -1.53em; vertical-align:middle; appearance:none; border:1px solid var(--text-muted); border-radius:3px; background:transparent; }
+  .note input[type="checkbox"]:checked { background:var(--accent); border-color:var(--accent); }
+
+  .le-modal { background:var(--bg-panel); border:1px solid var(--border); border-radius:8px; position:relative; }
+  .le-head { display:flex; align-items:center; height:40px; padding:0 14px; border-bottom:1px solid var(--border); font-size:var(--text-ui); font-weight:600; }
+  #le-toolbar.edit-bar-toolbar { display:flex; align-items:center; gap:8px; padding:6px 10px; border-bottom:1px solid var(--border); background:var(--surface-well); }
+  .edit-bar-group { display:flex; align-items:center; gap:2px; }
+  .edit-bar-sep { width:1px; height:20px; background:var(--border); margin:0 2px; }
+  .le-tool { width:32px; height:32px; border:0; background:transparent; color:var(--text-muted); border-radius:var(--radius-sm); display:inline-flex; align-items:center; justify-content:center; }
+  .le-tool.is-open, .le-tool:hover { background:var(--accent-soft); color:var(--text-primary); }
+  .le-tool.is-focus { outline:2px solid var(--accent); outline-offset:-2px; }
+  .le-tool[disabled] { opacity:.45; }
+  .le-tool svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; }
+  .le-rows { padding:8px 0 10px; }
+  .le-row { display:flex; align-items:center; }
+  .le-cell { flex:1; min-width:0; display:flex; align-items:center; gap:var(--space-1); padding:6px 14px; min-height:31px; font-size:var(--text-body); color:var(--text-primary); }
+  .le-row.is-selected .le-cell { background:var(--accent-soft); }
+  .le-select { flex:0 0 18px; width:18px; height:18px; }
+  .le-mark { flex:0 0 20px; width:20px; display:flex; align-items:center; justify-content:center; color:var(--text-muted); font-size:var(--text-sm); }
+  .le-mark.is-category::before { content:"#"; color:var(--text-muted); font-weight:var(--fw-semibold); }
+  .le-done { flex:0 0 18px; width:18px; height:18px; border-radius:3px; border:1px solid var(--text-muted); background:transparent; }
+  .le-done[aria-checked="true"] { background:var(--accent); border-color:var(--accent); }
+  .le-indent { flex:0 0 auto; display:flex; }
+  .le-text { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .le-row.is-category .le-text { font-weight:var(--fw-semibold); }
+  .le-meta { font-size:var(--text-xs); color:var(--text-muted); flex:0 0 auto; }
+
+  .le-category-picker {
+    width:300px; max-width:calc(100% - 2 * var(--space-3));
+    background:var(--surface-raised); border:1px solid var(--border);
+    border-radius:var(--radius-md); box-shadow:var(--shadow-pop); padding:var(--space-3);
+    position:absolute; right:16px; top:82px; z-index:var(--z-popover); color:var(--text-primary);
+  }
+  .le-category-scope { font-size:var(--text-xs); color:var(--text-muted); margin-bottom:8px; }
+  .le-category-form { display:flex; gap:8px; align-items:center; }
+  .le-category-field {
+    flex:1; min-width:0; height:var(--control-h-lg); padding:0 10px;
+    background:var(--surface-well); color:var(--text-primary);
+    border:1px solid var(--border-strong); border-radius:var(--radius-sm); font-size:var(--text-ui);
+  }
+  .le-category-field::placeholder { color:var(--text-muted); }
+  .le-category-field.is-focus { border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft); outline:none; }
+  .le-category-field[aria-invalid="true"] { border-color:var(--danger); }
+  .le-category-hint { font-size:var(--text-xs); color:var(--text-muted); min-height:1em; margin:6px 0 10px; }
+  .le-category-hint.is-error { color:var(--danger); }
+  .btn { height:var(--control-h-md); padding:0 10px; border-radius:var(--radius-sm); border:1px solid var(--border-strong); background:var(--surface-raised); color:var(--text-primary); font-size:var(--text-ui); }
+  .btn.primary { background:var(--accent); border-color:var(--accent); color:var(--accent-fg); }
+  .btn[disabled] { opacity:.45; }
+  .le-picker-foot { display:flex; justify-content:space-between; align-items:center; border-top:1px solid var(--border); padding-top:10px; }
+  .phone { width:390px; max-width:100%; }
+  .phone .note { max-width:360px; }
+  .le-phone { width:390px; max-width:100%; }
+  .le-phone .le-tool { width:var(--control-h-touch); height:var(--control-h-touch); }
+  .le-phone .le-category-field { height:var(--control-h-touch); font-size:16px; }
+  .le-phone .btn { height:var(--control-h-touch); }
+</style>
+</head>
+<body>
+  <h1>List categories — reference mockup</h1>
+  <p class="lede">Neutral reader band (§1), list-editor category row (§2), Category picker (§3). Phase 1: no colour. Real class names and tokens; illustrative only — <code>list-categories.md</code> is normative.</p>
+
+  <div class="boards">
+    <!-- 1. Reader dark: TODO sample -->
+    <section class="board" data-theme="dark">
+      <div class="board-head"><b>Reader — TODO categories</b><span>dark · §1</span></div>
+      <div class="board-body note">
+        <ul>
+          <li data-nb-category="1"><span class="nb-list-category-title" data-nb-list-category="1">ARCH</span></li>
+          <li>Audit security for all data</li>
+          <li>Parallel load on all page/data</li>
+          <li data-nb-category="1"><span class="nb-list-category-title" data-nb-list-category="1">Bug</span></li>
+          <li>Serialization failed: Top-level reorder refused</li>
+          <li>If i create new page, then open AI chat: check it</li>
+          <li data-nb-category="1"><span class="nb-list-category-title" data-nb-list-category="1">Features</span></li>
+          <li>Add a lab icons options for page icons</li>
+          <li>Add a about page in settings</li>
+          <li data-nb-category="1"><span class="nb-list-category-title" data-nb-list-category="1">Improvement</span></li>
+          <li>Explore the possibility on showing colors on markdown</li>
+          <li data-nb-category="1"><span class="nb-list-category-title" data-nb-list-category="1">Done</span></li>
+          <li>Mouse middle click on tab bar item should close the tab</li>
+        </ul>
+        <div class="source">- [ ] **-- ARCH --**
+- [ ] Audit security for all data
+- [ ] **-- Bug --**
+- [ ] **\-- Features --**
+- [x] **-- Done --**</div>
+      </div>
+    </section>
+
+    <!-- 2. Reader light with tasks -->
+    <section class="board" data-theme="light">
+      <div class="board-head"><b>Reader — tasks + categories</b><span>light · §1</span></div>
+      <div class="board-body note">
+        <ul>
+          <li data-nb-category="1"><span class="nb-list-category-title" data-nb-list-category="1">Todo</span></li>
+          <li><input type="checkbox"> Add shortcut key for quick access</li>
+          <li><input type="checkbox"> Clean up/update the notebook syntax</li>
+          <li data-nb-category="1"><span class="nb-list-category-title" data-nb-list-category="1">Bug</span></li>
+          <li><input type="checkbox"> Mobile close file keeps side bar open</li>
+          <li><input type="checkbox"> Voice input caret in the middle of a word</li>
+        </ul>
+        <div class="caption">Section items keep their normal markers/checkboxes and styling.</div>
+      </div>
+    </section>
+
+    <!-- 3. Reader dark states -->
+    <section class="board" data-theme="dark">
+      <div class="board-head"><b>Reader — states</b><span>dark · §1.1</span></div>
+      <div class="board-body note">
+        <ul>
+          <li>Item before the first category — unchanged</li>
+          <li data-nb-category="1"><span class="nb-list-category-title" data-nb-list-category="1">A very long category title that wraps inside the band up to sixty</span></li>
+          <li>Item in its section</li>
+          <li data-nb-category="1"><span class="nb-list-category-title" data-nb-list-category="1">Features</span>
+            <ul><li>Nested item unchanged</li></ul>
+          </li>
+          <li>Sibling in the same section</li>
+        </ul>
+        <div class="caption">Uncategorised item, long-title wrap, nested content, adjacent section.</div>
+      </div>
+    </section>
+
+    <!-- 4. List editor dark with picker -->
+    <section class="board" data-theme="dark">
+      <div class="board-head"><b>List editor — category rows + picker</b><span>dark · §2, §3.2</span></div>
+      <div class="board-body">
+        <div class="le-modal">
+          <div class="le-head">Edit list</div>
+          <div id="le-toolbar" class="edit-bar-toolbar">
+            <div class="edit-bar-group"><button class="le-tool" aria-label="Move up"><svg viewBox="0 0 16 16"><path d="M3 2h10"/><path d="M8 14V5.5"/><path d="M5 8.5 8 5.5l3 3"/></svg></button><button class="le-tool" aria-label="Move down"><svg viewBox="0 0 16 16"><path d="M3 14h10"/><path d="M8 2v8.5"/><path d="M5 7.5 8 10.5l3-3"/></svg></button></div>
+            <span class="edit-bar-sep"></span>
+            <div class="edit-bar-group"><button class="le-tool" aria-label="Outdent"><svg viewBox="0 0 16 16"><path d="M14 3v10"/><path d="M12 8H4"/><path d="M7 5 4 8l3 3"/></svg></button><button class="le-tool" aria-label="Indent"><svg viewBox="0 0 16 16"><path d="M2 3v10"/><path d="M4 8h8"/><path d="M9 5l3 3-3 3"/></svg></button></div>
+            <span class="edit-bar-sep"></span>
+            <div class="edit-bar-group"><button class="le-tool" aria-label="Sort A to Z"><svg viewBox="0 0 16 16"><path d="M2 12h4M2 8h6M2 4h8"/><path d="M12 13V3"/><path d="M9.5 5.5 12 3l2.5 2.5"/></svg></button></div>
+            <span class="edit-bar-sep"></span>
+            <div class="edit-bar-group"><button class="le-tool" aria-label="Select all"><svg viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M5.2 8.2 7.1 10.1 11 5.8"/></svg></button></div>
+            <span class="edit-bar-sep"></span>
+            <div class="edit-bar-group" role="group" aria-label="Category">
+              <button id="le-category" class="le-tool is-open" aria-label="Category" title="Category" aria-expanded="true"><svg viewBox="0 0 16 16"><path d="M2.5 3h11M2.5 6.5h7M2.5 10h9M2.5 13.5h5"/></svg></button>
+            </div>
+            <span class="edit-bar-sep"></span>
+            <div class="edit-bar-group"><button class="le-tool" aria-label="Mark done"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2"/><path d="M5.2 8.2 7.1 10.1 11 5.8"/></svg></button><button class="le-tool" aria-label="Delete"><svg viewBox="0 0 16 16"><path d="M3 4h10M6 4V2.5h4V4"/><path d="M4.5 4l.6 9.5h5.8L11.5 4"/></svg></button></div>
+          </div>
+          <div class="le-rows">
+            <div class="le-row is-category is-selected"><div class="le-cell"><span class="le-select"></span><span class="le-mark is-category"></span><span class="le-text">Bug</span></div></div>
+            <div class="le-row"><div class="le-cell"><span class="le-select"></span><span class="le-mark">1.</span><span class="le-text">Serialization failed: Top-level reorder refused</span></div></div>
+            <div class="le-row"><div class="le-cell"><span class="le-select"></span><span class="le-mark">2.</span><span class="le-text">Voice input caret in the middle of a word</span></div></div>
+            <div class="le-row is-category"><div class="le-cell"><span class="le-select"></span><span class="le-mark is-category"></span><span class="le-text">Features</span></div></div>
+            <div class="le-row"><div class="le-cell"><span class="le-select"></span><span class="le-done" aria-checked="false"></span><span class="le-text">Add a lab icons options for page icons</span></div></div>
+            <div class="le-row is-category"><div class="le-cell"><span class="le-select"></span><span class="le-mark is-category"></span><span class="le-text">Done</span></div></div>
+            <div class="le-row"><div class="le-cell"><span class="le-select"></span><span class="le-done" aria-checked="true"></span><span class="le-text">Mouse middle click on tab bar item closes the tab</span></div></div>
+          </div>
+          <div class="le-category-picker" role="dialog" aria-label="Set category">
+            <div class="le-category-scope">Current row</div>
+            <div class="le-category-form">
+              <input class="le-category-field is-focus" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Category title" aria-label="Category title" aria-describedby="le-category-hint" value="Bug">
+              <button class="btn primary" type="button" disabled>Apply</button>
+            </div>
+            <div class="le-category-hint" id="le-category-hint" aria-live="polite"></div>
+            <div class="le-picker-foot">
+              <button class="btn" type="button">Remove category</button>
+            </div>
+          </div>
+        </div>
+        <div class="caption">Category rows have no checkbox/ordinal; the neutral mark sits in the mark slot. Picker on a category: prefilled, Apply disabled (no change), Remove enabled.</div>
+      </div>
+    </section>
+
+    <!-- 5. List editor light: convert a normal row -->
+    <section class="board" data-theme="light">
+      <div class="board-head"><b>List editor — convert a row</b><span>light · §3.3</span></div>
+      <div class="board-body">
+        <div class="le-modal">
+          <div class="le-head">Edit list</div>
+          <div id="le-toolbar" class="edit-bar-toolbar">
+            <div class="edit-bar-group"><button class="le-tool is-focus" aria-label="Category" title="Category" aria-expanded="true"><svg viewBox="0 0 16 16"><path d="M2.5 3h11M2.5 6.5h7M2.5 10h9M2.5 13.5h5"/></svg></button></div>
+          </div>
+          <div class="le-rows">
+            <div class="le-row is-selected"><div class="le-cell"><span class="le-select"></span><span class="le-mark">1.</span><span class="le-text">New section</span></div></div>
+            <div class="le-row"><div class="le-cell"><span class="le-select"></span><span class="le-mark">2.</span><span class="le-text">An item that will follow it</span></div></div>
+          </div>
+          <div class="le-category-picker" role="dialog" aria-label="Set category">
+            <div class="le-category-scope">Current row</div>
+            <div class="le-category-form">
+              <input class="le-category-field is-focus" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Category title" aria-label="Category title" aria-describedby="le-category-hint" value="New section">
+              <button class="btn primary" type="button">Apply</button>
+            </div>
+            <div class="le-category-hint" id="le-category-hint" aria-live="polite">Saved as **-- Title --**. Up to 60 characters.</div>
+            <div class="le-picker-foot">
+              <button class="btn" type="button" disabled>Remove category</button>
+            </div>
+          </div>
+        </div>
+        <div class="caption">Converting a normal row: field prefilled with its valid text, Apply enabled, Remove disabled.</div>
+      </div>
+    </section>
+
+    <!-- 6. Invalid picker -->
+    <section class="board" data-theme="dark">
+      <div class="board-head"><b>List editor — invalid title</b><span>dark · §3.2, §3.3</span></div>
+      <div class="board-body">
+        <div class="le-modal">
+          <div class="le-rows">
+            <div class="le-row is-category is-selected"><div class="le-cell"><span class="le-select"></span><span class="le-mark is-category"></span><span class="le-text">Bug</span></div></div>
+          </div>
+          <div class="le-category-picker" style="position:static;margin:0 16px 16px" role="dialog" aria-label="Set category">
+            <div class="le-category-scope">Current row</div>
+            <div class="le-category-form">
+              <input class="le-category-field" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Category title" aria-label="Category title" aria-describedby="le-category-hint" aria-invalid="true" value="Bug -- fix">
+              <button class="btn primary" type="button" disabled>Apply</button>
+            </div>
+            <div class="le-category-hint is-error" id="le-category-hint" role="alert">Use 1–60 characters on one line, without --.</div>
+            <div class="le-picker-foot">
+              <button class="btn" type="button">Remove category</button>
+            </div>
+          </div>
+        </div>
+        <div class="caption"><code>Bug -- fix</code> is invalid: <code>aria-invalid</code>, error hint, Apply disabled.</div>
+      </div>
+    </section>
+
+    <!-- 7. Trigger states -->
+    <section class="board" data-theme="dark">
+      <div class="board-head"><b>Category trigger states</b><span>dark · §3.1</span></div>
+      <div class="board-body">
+        <div id="le-toolbar" class="edit-bar-toolbar" style="border:1px solid var(--border);border-radius:6px">
+          <div class="edit-bar-group" role="group" aria-label="Category">
+            <button class="le-tool" aria-label="Category" title="Category" aria-expanded="false"><svg viewBox="0 0 16 16"><path d="M2.5 3h11M2.5 6.5h7M2.5 10h9M2.5 13.5h5"/></svg></button>
+            <button class="le-tool is-open" aria-label="Category" title="Category" aria-expanded="true"><svg viewBox="0 0 16 16"><path d="M2.5 3h11M2.5 6.5h7M2.5 10h9M2.5 13.5h5"/></svg></button>
+            <button class="le-tool is-focus" aria-label="Category" title="Category"><svg viewBox="0 0 16 16"><path d="M2.5 3h11M2.5 6.5h7M2.5 10h9M2.5 13.5h5"/></svg></button>
+            <button class="le-tool" aria-label="Category" title="Category" disabled><svg viewBox="0 0 16 16"><path d="M2.5 3h11M2.5 6.5h7M2.5 10h9M2.5 13.5h5"/></svg></button>
+          </div>
+        </div>
+        <div class="caption">Rest, open, focus, disabled (stale / multi-root / locked / ol). 32 px desktop / 44 px at ≤520.</div>
+      </div>
+    </section>
+
+    <!-- 8. Phone reader -->
+    <section class="board" data-theme="dark">
+      <div class="board-head"><b>Reader — 390 phone</b><span>dark · §1</span></div>
+      <div class="board-body">
+        <div class="phone note">
+          <ul>
+            <li data-nb-category="1"><span class="nb-list-category-title" data-nb-list-category="1">Bug</span></li>
+            <li>Serialization failed: Top-level reorder refused in edit mode</li>
+            <li>Voice input caret in the middle of a word</li>
+            <li data-nb-category="1"><span class="nb-list-category-title" data-nb-list-category="1">Features</span></li>
+            <li>Add a about page in settings</li>
+          </ul>
+        </div>
+        <div class="caption">Band at prose size; no horizontal scroll.</div>
+      </div>
+    </section>
+
+    <!-- 9. Phone list editor -->
+    <section class="board" data-theme="dark">
+      <div class="board-head"><b>List editor — 390 phone</b><span>dark · §3.2, U-AC9</span></div>
+      <div class="board-body">
+        <div class="le-modal le-phone">
+          <div class="le-head">Edit list</div>
+          <div id="le-toolbar" class="edit-bar-toolbar">
+            <div class="edit-bar-group"><button class="le-tool" aria-label="Select all">☑</button></div>
+            <div class="edit-bar-group" role="group" aria-label="Category">
+              <button class="le-tool is-open" aria-label="Category" title="Category" aria-expanded="true"><svg viewBox="0 0 16 16"><path d="M2.5 3h11M2.5 6.5h7M2.5 10h9M2.5 13.5h5"/></svg></button>
+            </div>
+            <div class="edit-bar-group"><button class="le-tool" aria-label="Delete">🗑</button></div>
+          </div>
+          <div class="le-rows">
+            <div class="le-row is-category is-selected"><div class="le-cell"><span class="le-select"></span><span class="le-mark is-category"></span><span class="le-text">Bug</span></div></div>
+          </div>
+          <div class="le-category-picker" style="position:static;margin:0 12px 12px;width:auto" role="dialog" aria-label="Set category">
+            <div class="le-category-scope">Current row</div>
+            <div class="le-category-form">
+              <input class="le-category-field" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Category title" aria-label="Category title" aria-describedby="le-category-hint" value="Bug">
+              <button class="btn primary" type="button" disabled>Apply</button>
+            </div>
+            <div class="le-category-hint" id="le-category-hint" aria-live="polite"></div>
+            <div class="le-picker-foot">
+              <button class="btn" type="button">Remove category</button>
+            </div>
+          </div>
+        </div>
+        <div class="caption">44 px controls, 16 px field, picker fits the sheet with no horizontal scroll.</div>
+      </div>
+    </section>
+  </div>
+</body>
+</html>

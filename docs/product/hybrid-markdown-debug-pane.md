@@ -109,7 +109,10 @@ would Save write now", not "what did the last save write".
 
 If `domToMarkdown()` throws, the pane shows one line,
 `⚠ Serialization failed: <message>`, and the session continues; a diagnostic
-must never be able to break editing or saving. This branch is a safety net with
+must never be able to break editing or saving. Explicit save/exit paths handle
+the same throw with a confirm offering discard of unsaved edits and revert to
+the saved note, or Cancel to keep editing (`../architecture/layout-editor.md`
+§3.1); the pane only reports it. This branch is a safety net with
 no test seam, and it is marked unverified. It is not the missing-library path:
 `domToMarkdown` does not throw when turndown is absent.
 
@@ -146,7 +149,7 @@ no test seam, and it is marked unverified. It is not the missing-library path:
 | E6 | Pane open, the file changes on disk and the user reloads | Pane shows the reloaded content's serialization |
 | E7 | Pane open, window narrowed below 1140 px | Pane and toggle hide; the page takes the full width. Widening restores the pane in its open state |
 | E8 | Pane open, window resized within the desktop range | Both columns resize; the pane keeps its scroll offset where the content still has that height, and the next scroll re-syncs |
-| E9 | Serializer throws | One line in the pane; editing, saving, and exiting still work. Safety net only: no seam can force the throw, so it is unverified |
+| E9 | Serializer throws | One line in the pane; editing still works, and save/exit offer discard-and-revert instead of trapping the session. Safety net only: no seam can force the throw, so it is unverified |
 | E10 | A construct the serializer cannot express (a `tfoot`, a caption, a blank run) | The pane shows what is actually written; no warning, no repair |
 | E11 | Pane open, a plugin block (Mermaid, table chip) is being edited inline | The pane updates when the block commits, which is the moment the DOM changes |
 | E12 | Pane open while a table or list drag is armed | Drag chrome is transient; the toggle is not reachable mid-drag. No new state |

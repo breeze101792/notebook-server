@@ -1695,3 +1695,19 @@ deliberately does not treat this as a small addition to `table-editor.js`
 (the `hybrid-editing.md:655-659` sizing rule for §4.7.2 applies here too);
 nothing is shared with the table beyond the shell macros, `NB.editWindow`,
 `NB.dialog`, and the hybrid list API that already exists.
+
+## Amendment — list categories (2026-12-29)
+
+Normative: [`list-categories.md`](list-categories.md) §4 and
+[`../ui/list-categories.md`](../ui/list-categories.md). The row model gains
+`category` (`NB.listCategories.read(node)`), the plan gains a `categories` map, the
+signature and history snapshot include it, and `commitPlan` calls
+`NB.listCategories.set` for changed rows before prose/done/moves. Category rows have
+`done = null` (never tasks), no checkbox, and a title span edited through the model
+(F2 commit sets `row.category`, not `writeRun`). New verbs `setCategory(title)` and
+`clearCategory()` target the focused row or one selected root; the toolbar gains a
+sixth group `Category` with `#le-category` and picker `#list-editor-category-picker`.
+Sort sorts within sections, done-to-bottom moves done items within their section,
+mark-done skips category rows, and `open()` refuses a container inside
+[`data-hybrid-raw-html`]. Nothing else in this blueprint changes: the live-row model,
+wrapper reuse, staleness, Apply order and test seams stay as written.

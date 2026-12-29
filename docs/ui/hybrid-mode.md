@@ -95,11 +95,12 @@ block moves down by the bar plus 4 px of page padding: 38 px at 1920 / 1440 / 12
 
 | Path | Writes? | Prompt | Source |
 |---|---|---|---|
-| Edit-bar **Close** / **Done** | saves if the serialized bytes differ | `Save them before exiting WYSIWYG mode?` OK = save then exit; Cancel = discard and exit | `hybrid.js` `onClose()` → `closeSession()` |
-| Save fails during that prompt | no exit | `alert("Save failed: …")`, editor stays | `hybrid.js` `closeSession()` |
-| Topbar `#edit-toggle` while a mode is active | saves when the bytes differ **if autosave is on** | autosave on: none. Off: `Save them before exiting WYSIWYG mode?` — OK saves then exits, **Cancel stays in WYSIWYG** (`exitForModeChange`) | `viewer.js` `toggleEditMode()` → `NB.hybrid.exitForModeChange()` |
+| Edit-bar **Close** / **Done** | saves if the serialized bytes differ | `You have unsaved changes in "path".` `OK: save and exit.` / `Cancel: discard unsaved changes, revert to the saved note, and exit.` | `hybrid.js` `onClose()` → `closeSession()` |
+| Save fails during that prompt (POST/network) | no exit | `alert("Save failed: …")`, editor stays with edits intact | `hybrid.js` `closeSession()` |
+| Serialization fails (Save, Close/Done, mode change, tab switch) | no write; confirm shows the failure (e.g. `Top-level reorder refused: …`) and notes Ctrl/Cmd+Z may undo the last structural change | OK = discard unsaved changes, revert to the saved note, and exit; Cancel = keep editing; an accepted discard proceeds with a tab switch | `hybrid.js` `handleSerializeFailure()` → `discardAndExit()` |
+| Topbar `#edit-toggle` while a mode is active | saves when the bytes differ **if autosave is on** | autosave on: none. Off: `You have unsaved changes in "path".` `OK: save and exit.` / `Cancel: keep editing.` — OK saves then exits, **Cancel stays in WYSIWYG** (`exitForModeChange`) | `viewer.js` `toggleEditMode()` → `NB.hybrid.exitForModeChange()` |
 | `Mod+E` | same as the topbar button | same | `shortcuts.js` → `toggleEditMode("hybrid")` |
-| `Mod+Shift+E` / Source (plain) chord (switch to source) | same as the topbar button | same; a failed save or Cancel keeps WYSIWYG open | `viewer.js` `toggleEditMode()` → `NB.hybrid.exitForModeChange()` |
+| `Mod+Shift+E` / Source (plain) chord (switch to source) | same as the topbar button | same; a failed POST save or Cancel keeps WYSIWYG open; a serialization confirm's OK discards and exits | `viewer.js` `toggleEditMode()` → `NB.hybrid.exitForModeChange()` |
 | Edit-bar **Done** (phone) | saves when the bytes differ **if autosave is on** | the Close prompt when autosave is off | `hybrid.js` `onClose()` |
 | Tab close / tab switch | see §6.4 | — | `hybrid.js` `commitForTabSwitch()` |
 
@@ -416,7 +417,8 @@ Copy stays available while the fence is edited. Clicking it does not commit the 
 | Close button | `.unsaved`: `--accent` text and border, plus a 9 px `●` after the label | `hybrid.js:6486`; `style.css:1150-1160` |
 | Tab | 8 px `--accent` dot before the label | `style.css:1207-1216` |
 | Phone | tab bar is hidden; Save + the Done dot are the only dirty signals | `style.css:7085` |
-| Save failure | `alert("Save failed: …")`; edits stay | `hybrid.js:7234-7236`, `:7258-7261` |
+| Save failure (POST/network) | `alert("Save failed: …")`; edits stay | `hybrid.js:10594-10596`, `:10622-10624`, `:10684-10686`, `:10747-10748`, `:10802-10804` |
+| Serialization failure (Save, Close/Done, mode change, tab switch) | confirm with the failure and a `Ctrl/Cmd+Z` hint; OK discards unsaved edits, reverts to the saved note, and exits; Cancel keeps editing | `hybrid.js:10552-10561`, `:10517-10546` |
 
 Dirty is cleared on a successful write, on a no-op save, and on exit
 (`hybrid.js:6494-6501`, `:7223-7226`).
@@ -425,27 +427,42 @@ Dirty is cleared on a successful write, on a no-op save, and on exit
 
 | Path | Behaviour | Source |
 |---|---|---|
-| Save button (`💾`) | serializes, skips the POST when the bytes are unchanged, writes otherwise, then `notify("Saved")` | `hybrid.js:7243-7262` |
+| Save button (`💾`) | serializes, skips the POST when the bytes are unchanged, writes otherwise, then `notify("Saved")`; `viewer.js` yields to hybrid's own listener so one click never runs both save paths | `hybrid.js:10578-10625`; `viewer.js:2101-2105` |
 | `Mod+S` | `viewer.save()` delegates to `hybrid.save()` | `viewer.js:1063-1064` |
-| Autosave on (default) | silent save after the configured quiet period, default 5 s; 60 s hard cap; hidden tab flushes immediately | `hybrid.js:6634-6652`, `:6689-6729`; `app.js:130-137` |
-| Autosave failure | `console.warn` only; no interruption, no toast | `hybrid.js:6717-6721` |
-| Autosave off | only the Save button, `Mod+S`, the Close prompt, and the tab-switch draft path | `hybrid.js:6671-6673` |
+| Autosave on (default) | silent save after the configured quiet period, default 5 s; 60 s hard cap; hidden tab flushes immediately | `hybrid.js:9234-9244`, `:9280-9287`; `app.js:130-137` |
+| Autosave failure (serialization) | `console.warn`; one toast `Autosave paused — this change can't be saved. Close to revert.` per poisoned state; no prompt, no retry timer | `hybrid.js:9250-9263` |
+| Autosave failure (POST/network) | `console.warn` only; no interruption, no toast | `hybrid.js:9275-9279` |
+| Autosave off | only the Save button, `Mod+S`, the Close prompt, and the tab-switch draft path | `hybrid.js` `autosaveEnabled()` |
 
 Autosave produces no spinner, no toast and no button state. The tab dot's disappearance is
 the only persistent proof.
 
 ### 6.3 Exit with unsaved work
 
-The Close / Done path asks once: `You have unsaved changes in "path". Save them before
-exiting WYSIWYG mode?` OK saves then exits; Cancel discards and exits (the shipped
-comment says "as before", `hybrid.js:7286-7289`). A failed save keeps the editor open with
-the buffer intact (`hybrid.js:7290-7295`).
+The Close / Done path asks once: `You have unsaved changes in "path".` `OK: save and exit.`
+Cancel discards unsaved changes, reverts to the saved note, and exits (behavior unchanged,
+`hybrid.js:10677-10680`). A POST/network save failure alerts `Save failed: …` and keeps the
+editor open with the buffer intact (`hybrid.js:10684-10686`).
+
+When serialization itself throws (`TopLevelReorderError` or any serializer failure), the
+explicit save and exit paths show a native confirm with the failure message and a note that
+Ctrl/Cmd+Z may undo the last structural change. OK discards unsaved changes, reverts to the
+note as currently saved on disk, and exits edit mode; Cancel keeps editing. Revert runs
+`discardAndExit()` (`hybrid.js:10517-10546`): it cancels pending timers, awaits an in-flight
+autosave, GETs the current file bytes (falling back to the viewer's cached `savedContent`,
+then the session baseline), closes the table editor modal, sets the viewer cache baseline
+without opening a watcher self-save window, clears the exit render notice, and calls
+`exit(false)`. It never serializes and never POSTs. Edits already autosaved remain; only
+unsaved edits are discarded. The same confirm serves Save, Close/Done, `exitForModeChange`,
+and `commitForTabSwitch`; an accepted discard during a tab switch/phone back proceeds with
+the switch (`hybrid.js:10786-10791`). Autosave never prompts: it shows the one-time
+`Autosave paused — this change can't be saved. Close to revert.` toast per poisoned state.
 
 The desktop topbar button and the three mode chords use `exitForModeChange`: silent when
-autosave is on; with autosave off they prompt, and **Cancel stays in WYSIWYG with the buffer
-intact** (OK saves then exits). Switching to a source mode takes that path too
-([`edit-modes.md`](edit-modes.md) §2.2, §3.1). The edit-bar Close/Done prompt above is the
-separate discard-and-exit path.
+autosave is on; with autosave off they prompt `OK: save and exit.` / `Cancel: keep editing.`,
+and **Cancel stays in WYSIWYG with the buffer intact** (OK saves then exits). Switching to a
+source mode takes that path too ([`edit-modes.md`](edit-modes.md) §2.2, §3.1). The edit-bar
+Close/Done prompt above is the separate discard-and-exit path.
 
 A clean session also exits without a click: `viewer.js` leaves edit mode after
 `cfg.autoExitEditDelay` minutes without input when `cfg.autoExitEdit` is on (Settings →
@@ -459,6 +476,7 @@ unsaved WYSIWYG edit; after autosave or an explicit save it starts again.
 | Clean | exits to preview | `hybrid.js:7336-7339` |
 | Dirty, autosave on | saves silently, then exits | `hybrid.js:7340-7351` |
 | Dirty, autosave off | stashes the serialized buffer in the viewer cache as a hybrid draft, then exits | `hybrid.js:7352-7360` |
+| Serialization fails | confirm; OK discards unsaved edits, reverts to the saved note, exits, and proceeds with the switch; Cancel keeps editing (returns `false`) | `hybrid.js:10786-10791` |
 | Draft shown | only in preview: `#draft-bar`, fixed bottom centre, `Unsaved changes in "name" from before the switch.` | `viewer.js:63-76`; `style.css:7791-7807` |
 | Recover | enters hybrid on the saved bytes, swaps in the draft, records one undo step | `hybrid.js:7367-7375`; `viewer.js:83-97` |
 | Discard | drops the draft and reloads the saved bytes | `viewer.js:108-113` |

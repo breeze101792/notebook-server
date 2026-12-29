@@ -300,4 +300,4 @@ needed.
 - No solver, no hue/saturation ranges, no automatic value.
 - No colour form inside `NB.menu`.
 - No Settings palette, no Settings row, and no Settings write to tag state.
-- No second dot size, no chip, no badge. The marks stay 8 px in the panel and 2 px in the tab band.
+- No second dot size, no chip, no badge. The marks stay 8 px in the panel and 2 px in the tab band. (List categories in [`list-categories.md`](list-categories.md) are a separate surface with no colour in phase 1; they consume no tag token and change no tag mark.)

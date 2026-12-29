@@ -2036,3 +2036,57 @@ Two cross-doc notes for the owners, recorded here because this document cannot e
 into reassembled wrappers — U6 replaces that. `docs/ui/hybrid-editing.md` §4.7.2 still says
 there is no separate list editor; the settled decision overrides it.
 
+---
+
+## Amendment — list categories (2026-12-29)
+
+Normative: [`list-categories.md`](list-categories.md). Phase 1 has **no colour**.
+This window gains:
+
+- **Category row (§2):** category rows show a neutral `#` marker in the `.le-mark` slot
+  (no checkbox/ordinal/done toggle), the title in `.le-text` at weight 600 at the
+  standard text edge, canonical `.le-cell` (no new column, no title-edge exception). A category is never a task (`done = null`). F2 uses a **category edit
+  branch** (detected before the sanitized-run guard; plain title field, not
+  `runCapture`/`writeRun`): valid changed title updates the model; empty or invalid
+  demotes to a normal item with that text (`row.category=null` plus a prose edit);
+  one history step. Picker Apply still refuses invalid titles.
+- **Toolbar (§3):** sixth group **Category**, between Select and State, one
+  `#le-category` `.le-tool` button with no chord. Opens the non-modal popover
+  `#list-editor-category-picker` (300 px; a child of `.settings-modal`, positioned by
+  measuring `#le-category`, not inside the clipping toolbar) with a 60-char title
+  field, Apply, Remove category, hint and scope line. Disabled when stale; when more
+  than one selection root is selected or the focused row is locked
+  (`Select one row to set a category.`); or when the target is in an `<ol>`
+  (`Categories are for bullet lists.`). Focus moves to the field, Tab walks controls
+  and leaving closes, Esc closes before the window and returns focus to `#le-category`;
+  the window ignores keys originating inside it and `NB.editWindow` `ownsKey` is false
+  while it is open so Ctrl/Cmd+Z is the field's native undo; stale-while-open closes
+  the picker and focuses `#list-editor-cancel`.
+- **Model (§4–§7):** `setCategory(title)` / `clearCategory()` target the focused row
+  when unlocked and at most one selection root; `setCategory` clears `row.done` and any
+  pending `state.edits`; `clearCategory` clears pending edits; both refused in an
+  `<ol>`. `plan.categories` and the signature include the category; history snapshots
+  include it; commit applies category changes first, then done, prose, moves/wrappers,
+  then `onContentChange`; an unchanged window stays a no-op.
+- **Sections (§4):** `sortRows` computes a **complete new level order** (each section
+  sorted independently, category rows in place, descendants with parents) and passes
+  it to the reorder machinery — never a partial list (`reorderLevel` drops omitted
+  rows). No change → no history step; sort is enabled only when some section has ≥2
+  non-category rows; status counts non-category rows. `doneToBottom` moves done items to
+  the end of their own section at every level (block-walk keeps descendants); category
+  rows stay. `markDone` skips category rows; counts, status strings and `typeBadge`
+  exclude them (a category list is still "Bulleted list"). Move, indent/outdent, drag
+  and delete keep existing rules; deleting a category deletes its nested children as
+  any row delete, and its following sibling items are not deleted.
+- **U15 / own text:** a category row's own text is its title; the title span is kept.
+- **Toolbar counts (§4.1–§4.3):** five groups → six; fourteen `.le-tool` buttons →
+  fifteen; recompute width/fit tables; insert Category as #12 and renumber 12–15;
+  `aria-keyshortcuts` only where a chord exists; the "no tool opens a menu" rule is
+  amended for this popover; add the Category disabled/stale reasons.
+- **Keyboard/ARIA (§8.1–§8.3):** focus order adds the picker; trigger has
+  `aria-expanded`; picker is `role="dialog"` without `aria-modal`; field labelled +
+  `aria-describedby`; hint `aria-live`/`role="alert"`; stale-while-open focus rule.
+- **Canonical classes (§10.1):** `le-category-picker`, `le-category-scope`,
+  `le-category-field`, `le-category-hint`; sprite adds `nb-icon-category`.
+- **Raw HTML:** `open()` refuses a container inside `[data-hybrid-raw-html]` and the
+  hybrid **Edit list…** entry hides for such an item.

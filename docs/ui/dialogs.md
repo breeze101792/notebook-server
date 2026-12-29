@@ -165,7 +165,7 @@ shipped `.settings-footer` value and the form class is what a form dialog actual
 | Session | same `.auth-modal` | same | `index.html:671` |
 | Tag | same `.auth-modal` | same | `tag-dialog.md` §2 |
 | Link | same `.auth-modal` | same | `link-dialog.md` §2 |
-| Export | `min(520px, 92vw)` | `auto`, capped `92vh` | `.export-modal`, `:5755-5759` |
+| Export | `min(520px, 92vw)` | `auto`, capped `92vh` | `.export-modal`, `:7382-7387` |
 | Settings (chrome owned by `edit-window.md`; out of this scope) | `min(--settings-modal-width, 96vw)` default `75vw` | `min(--settings-modal-height, 92vh)` default `85vh` | `:1824-1825` |
 
 The shipped `.settings-modal` default is a 75 vw × 80 vh window. `.auth-modal` and

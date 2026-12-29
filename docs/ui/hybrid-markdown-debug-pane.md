@@ -152,7 +152,7 @@ before a save, it is the file the next save produces.
 | Editing | none. No `contenteditable`, no listener that writes it |
 | Refresh | text is replaced with `textContent`; the pane's `scrollTop` is captured before the write and restored after (the browser clamps it to the new height). The sync guard (§4.2) is held across the write **and** the restore, because the clamp fires a `scroll` event; it clears on the next frame, so neither side moves because of a refresh |
 | Empty | only when the pane has no text node at all: `#hybrid-debug-source:empty::before { content: "Empty note"; color: var(--text-muted) }`. The selector is `:empty`, not a bare `::before`, or the word would paint over a full document |
-| Error | one line, `⚠ Serialization failed: <message>` in `--danger` (the only red in the surface); a safety net for a thrown serializer, marked `unverified` |
+| Error | one line, `⚠ Serialization failed: <message>` in `--danger` (the only red in the surface); a safety net for a thrown serializer, marked `unverified`. The pane only reports it; explicit save/exit callers route the same throw to the discard/revert confirm (`../architecture/layout-editor.md` §3.1) |
 
 Wrapping is deliberate: at 45% of the content area a Markdown paragraph line is
 wider than the column, and a horizontal scrollbar inside a scrollable column is

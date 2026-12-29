@@ -657,7 +657,16 @@
     resetHeadingIds(viewerContentEl);
     if (window.marked) {
       viewerContentEl.innerHTML = marked.parse(src, { gfm: true, breaks: false });
+      // Mark authored raw blocks before the category pass so a raw-HTML
+      // list stays frozen; the category pass skips the marker, then the
+      // marker is stripped so the reader DOM carries no hybrid bookkeeping.
+      if (NB.hybrid && NB.hybrid.markRawBlockProvenance) {
+        NB.hybrid.markRawBlockProvenance(viewerContentEl);
+      }
       stripTaskItemSpaces(viewerContentEl);
+      if (NB.listCategories) NB.listCategories.apply(viewerContentEl);
+      viewerContentEl.querySelectorAll("[data-hybrid-raw-html]")
+        .forEach((el) => el.removeAttribute("data-hybrid-raw-html"));
     } else {
       viewerContentEl.innerHTML = "<p>marked.js failed to load.</p>";
       NB.evt.emit("viewer:rendered", { path: active, live: false });
@@ -1653,6 +1662,12 @@
         const entered = await enterHybridMode(t, baseline, carried);
         if (!entered) {
           if (draft) { t.draft = draft; updateDraftBar(); }
+          // A source-to-hybrid switch folded the dirty source buffer out of
+          // t.editMode; keep it recoverable instead of dropping it.
+          if (carried !== null && current && isSourceMode(current)) {
+            viewer.setDraft(path, { content: carried, mode: current });
+            updateDraftBar();
+          }
           return false;
         }
         if (draft) {
@@ -1981,6 +1996,31 @@
       NB.evt.emit("viewer:dirty-changed", { path, dirty: false });
     },
 
+    /* The saved bytes known for `path`, or null when the path is not
+     * cached. Hybrid's revert path falls back to this when a fresh read of
+     * the file fails. */
+    getSavedContent(path) {
+      const t = cache.get(path);
+      return t ? t.savedContent : null;
+    },
+
+    /* Re-seat a cache entry on freshly read saved bytes without claiming a
+     * write (unlike noteSaved): no self-save window, just the baseline, the
+     * watcher's mtime, and a clean dirty state. */
+    setSavedBaseline(path, content, mtime) {
+      const t = cache.get(path);
+      if (!t) return false;
+      t.content = content;
+      t.savedContent = content;
+      if (mtime != null) t.mtime = mtime;
+      delete t.draft;
+      if (path === active) hideDraftBar();
+      if (NB.watcher && mtime != null) NB.watcher.noteOpened(path, mtime);
+      NB.evt.emit("viewer:dirty-changed", { path, dirty: false });
+      NB.evt.emit("viewer:conflict", { path, conflict: false });
+      return true;
+    },
+
     /* Reading position, for tabs.js. flushReadPos() forces the active tab's
      * offset now, which it must do before the active session changes: the
      * scope is resolved from that session. cancelReadPosRestore() stands a
@@ -2075,6 +2115,10 @@
   if (draftRecoverBtn) draftRecoverBtn.addEventListener("click", () => recoverDraft());
   if (draftDiscardBtn) draftDiscardBtn.addEventListener("click", discardDraft);
   saveBtn.addEventListener("click", () => {
+    // Hybrid wires its own Save listener on this button; one click must not
+    // run both save paths (and show two prompts on a serialization failure).
+    if (NB.hybrid && typeof NB.hybrid.isActive === "function" &&
+        NB.hybrid.isActive()) return;
     Promise.resolve(NB.viewer.save()).catch((err) => {
       // A read-only viewer role makes POST /api/file reject; without this
       // catch the toolbar click left an unhandled rejection and no

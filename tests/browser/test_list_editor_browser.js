@@ -1644,6 +1644,142 @@ async function main() {
         readNote(BLOCK_NOTE));
     }
 
+    // --- list categories (docs/ui/list-categories.md §2, §3) ---------
+    {
+      const CAT_NOTE = "notes/list-categories.md";
+      const CAT_SOURCE =
+        "- **-- Bug --**\n" +
+        "- [ ] one\n" +
+        "- [x] two\n" +
+        "- **-- Done --**\n" +
+        "- three\n";
+      writeNote(CAT_NOTE, CAT_SOURCE);
+      await page.goto(BASE + "/?file=" + encodeURIComponent(CAT_NOTE));
+      await page.waitForSelector("#viewer-content ul", { timeout: 15000 });
+      check("real browser list categories: open resolves the category list",
+        await openWindow(page, CAT_NOTE, "#viewer-content ul li:first-child"));
+      const catRows = await page.evaluate(() => {
+        const rows = Array.from(document.querySelectorAll("#list-editor-grid .le-row"));
+        const r0 = rows[0];
+        const r1 = rows[1];
+        return {
+          count: rows.length,
+          r0Category: r0.classList.contains("is-category"),
+          r0Mark: !!r0.querySelector(".le-mark.is-category") &&
+            r0.querySelector(".le-mark.is-category").textContent === "",
+          r0Done: !!r0.querySelector(".le-done"),
+          r0Text: r0.querySelector(".le-text").textContent,
+          r1Done: !!r1.querySelector(".le-done"),
+          badge: document.getElementById("list-editor-type").textContent,
+          status: document.getElementById("list-editor-status").textContent,
+        };
+      });
+      check("real browser list categories AC10: category row is a non-task header",
+        catRows.count === 5 && catRows.r0Category && catRows.r0Mark &&
+        !catRows.r0Done && catRows.r0Text === "Bug" && catRows.r1Done &&
+        catRows.badge === "Bulleted list" &&
+        /^3 items · 0 selected · 0 done/.test(catRows.status),
+        JSON.stringify(catRows));
+
+      // Category picker: child of the modal, measured under the trigger.
+      await page.click("#le-category");
+      await page.waitForSelector("#list-editor-category-picker:not([hidden])",
+        { timeout: 3000 });
+      const picker = await page.evaluate(() => {
+        const p = document.getElementById("list-editor-category-picker");
+        const modal = document.querySelector("#list-editor-overlay .settings-modal");
+        const trigger = document.getElementById("le-category");
+        const pr = p.getBoundingClientRect();
+        const tr = trigger.getBoundingClientRect();
+        const field = document.getElementById("le-category-field");
+        const apply = document.getElementById("le-category-apply");
+        const remove = document.getElementById("le-category-remove");
+        return {
+          inModal: p.parentElement.closest(".settings-modal") === modal,
+          notInToolbar: !p.closest("#le-toolbar"),
+          width: Math.round(pr.width),
+          below: pr.top >= tr.bottom - 1,
+          expanded: trigger.getAttribute("aria-expanded"),
+          focused: document.activeElement === field,
+          value: field.value,
+          applyDisabled: apply.disabled,
+          removeDisabled: remove.disabled,
+          hint: document.getElementById("le-category-hint").textContent,
+        };
+      });
+      check("real browser list categories AC14/U-AC6: picker is a modal-child popover",
+        picker.inModal && picker.notInToolbar &&
+        picker.width >= 280 && picker.width <= 310 &&
+        picker.below && picker.expanded === "true" &&
+        picker.focused && picker.value === "Bug" &&
+        picker.applyDisabled && !picker.removeDisabled &&
+        picker.hint === "",
+        JSON.stringify(picker));
+      await page.fill("#le-category-field", "Bug -- fix");
+      const invalid = await page.evaluate(() => ({
+        applyDisabled: document.getElementById("le-category-apply").disabled,
+        hint: document.getElementById("le-category-hint").textContent,
+        role: document.getElementById("le-category-hint").getAttribute("role"),
+        invalid: document.getElementById("le-category-field")
+          .getAttribute("aria-invalid"),
+      }));
+      check("real browser list categories AC11: invalid title copy and disabled Apply",
+        invalid.applyDisabled &&
+        invalid.hint === "Use 1–60 characters on one line, without --." &&
+        invalid.role === "alert" && invalid.invalid === "true",
+        JSON.stringify(invalid));
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(60);
+      const escaped = await page.evaluate(() => ({
+        pickerHidden: document.getElementById("list-editor-category-picker").hidden,
+        overlayHidden: document.getElementById("list-editor-overlay").hidden,
+        focusTrigger: document.activeElement === document.getElementById("le-category"),
+      }));
+      check("real browser list categories AC14: Esc closes only the picker",
+        escaped.pickerHidden && !escaped.overlayHidden && escaped.focusTrigger,
+        JSON.stringify(escaped));
+
+      // Category rows stay put on sort; done-to-bottom keeps sections.
+      await page.click("#le-sort-asc");
+      await page.waitForTimeout(80);
+      const sorted = await gridTexts(page);
+      check("real browser list categories AC13: sort keeps category rows in place",
+        sorted[0] === "Bug" && sorted[3] === "Done",
+        JSON.stringify(sorted));
+      await page.click("#list-editor-cancel");
+      await page.waitForFunction(
+        () => document.getElementById("list-editor-overlay").hidden,
+        null, { timeout: 4000 });
+
+      // Raw HTML list: Edit list… hidden and open() refuses.
+      const RAW_NOTE = "notes/raw-list.md";
+      writeNote(RAW_NOTE,
+        "<div>\n<ul>\n<li><strong>-- Raw --</strong></li>\n<li>x</li>\n</ul>\n</div>\n");
+      await page.goto(BASE + "/?file=" + encodeURIComponent(RAW_NOTE));
+      await page.waitForSelector("#viewer-content ul", { timeout: 15000 });
+      await enterHybrid(page);
+      const rawCheck = await page.evaluate(() => {
+        const ul = document.querySelector("#viewer-content ul");
+        const li = ul && ul.querySelector("li");
+        return {
+          converted: !!ul.querySelector("[data-nb-category]"),
+          openRefused: li ? window.NB.listEditor.open(li) === false : false,
+        };
+      });
+      await page.click("#viewer-content ul li", { button: "right" });
+      await page.waitForSelector("#nb-menu:not([hidden])", { timeout: 4000 });
+      const rawLabels = await page.evaluate(() =>
+        Array.from(document.querySelectorAll("#nb-menu button"))
+          .map((b) => b.textContent.trim()));
+      check("real browser list categories AC18: raw HTML list not converted, refused, menu hidden",
+        !rawCheck.converted && rawCheck.openRefused &&
+        rawLabels.indexOf("Edit list…") === -1,
+        JSON.stringify(rawCheck) + "/" + JSON.stringify(rawLabels));
+      await page.click("#close-edit-btn");
+      await page.waitForFunction(() => !window.NB.hybrid.isActive(),
+        null, { timeout: 8000 });
+    }
+
     check("real browser: no page errors", pageErrors.length === 0,
       pageErrors.join(" | "));
 

@@ -58,6 +58,9 @@ const EXPORT_SRC = [
   "",
   "Intro paragraph for the exported note.",
   "",
+  "- **-- Bug --**",
+  "- section item",
+  "",
   "```js",
   'console.log("audit");',
   "```",
@@ -983,6 +986,11 @@ async function main() {
       check("HTML export embeds the long-prose wrap rule",
         /\.markdown-body\{overflow-wrap:break-word\}/.test(htmlText) &&
         /-webkit-box-decoration-break:clone/.test(htmlText));
+      check("HTML export carries the neutral category band and its stylesheet",
+        /<li data-nb-category="1"><span class="nb-list-category-title" data-nb-list-category="1">Bug<\/span><\/li>/.test(htmlText) &&
+        /\.markdown-body li\[data-nb-category\]\{list-style:none;margin:8px 0 4px\}/.test(htmlText) &&
+        /\.markdown-body \.nb-list-category-title\{/.test(htmlText) &&
+        !/<li[^>]*><input[^>]*checkbox/.test(htmlText.split("Bug")[0].slice(-200)));
     }
     if (dlPath) {
       const page2 = await ctx.newPage();
