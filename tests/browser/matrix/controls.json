@@ -209,16 +209,16 @@
    },
    "edit-bar": {
     "source": {
-     "min": 71,
-     "max": 71
+     "min": 72,
+     "max": 72
     },
     "hybrid": {
-     "min": 71,
-     "max": 71
+     "min": 72,
+     "max": 72
     },
     "hybrid-dirty": {
-     "min": 71,
-     "max": 71
+     "min": 72,
+     "max": 72
     }
    },
    "table-editor": {
@@ -417,7 +417,7 @@
    "name:#dw-alert:button:\"Dismiss error\"",
    "name:#outline-view:button:\"Close panel\""
   ],
-  "built": "2026-12-22"
+  "built": "2026-12-29"
  },
  "rows": [
   {
@@ -7289,6 +7289,23 @@
    "destructive": false,
    "reversible": false,
    "behaviour": "C3"
+  },
+  {
+   "id": "edit-bar.revert-edit-btn",
+   "surface": "edit-bar",
+   "state": "hybrid",
+   "key": "id:revert-edit-btn",
+   "kind": "action",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": {
+    "dom": "!#edit-bar"
+   },
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C3",
+   "layoutChange": true
   },
   {
    "id": "edit-bar.save-btn",

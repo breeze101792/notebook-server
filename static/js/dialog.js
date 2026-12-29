@@ -132,6 +132,13 @@
     return !!(active && active.overlay.isConnected && !active.overlay.hidden);
   }
 
+  // Whether this overlay is the one NB.dialog currently owns. open() on a
+  // different overlay replaces the active one without closing the old, so a
+  // surface checks this before it hides and calls close().
+  function isOwner(overlay) {
+    return !!(active && active.overlay === overlay);
+  }
+
   // A back gesture asks the surface to close itself through its own path, so
   // the overlay stays owned by whoever opened it. True only when it closed:
   // no closer, or a closer that declined, returns false.
@@ -140,5 +147,5 @@
     return active.onCloseRequest() === true;
   }
 
-  NB.dialog = { open, close, isOpen, requestClose };
+  NB.dialog = { open, close, isOpen, isOwner, requestClose };
 })();

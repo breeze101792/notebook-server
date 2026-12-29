@@ -105,7 +105,10 @@
  * viewer.js, so installed workers must refresh list-categories.js, viewer.js,
  * hybrid.js, export.js, list-editor.js, index.html and style.css. */
 /* Bumped v52 -> v53: the site icon picker is grouped and adds twelve site-icon SVGs, so installed workers must refresh index.html, settings.js, app.js, style.css and the icon files. */
-const CACHE = "notebook-v53";
+/* Bumped v53 -> v54: the hybrid edit-exit dialog joins the precache, so an
+ * installed worker refreshes the shell, edit-exit-dialog.js, dialog.js,
+ * hybrid.js, tabs.js, viewer.js, mobile.js and style.css. */
+const CACHE = "notebook-v54";
 // Only the assets needed to boot are precached. The heavy on-demand
 // renderer bundles (mermaid, graphviz, CodeMirror, KaTeX, WaveDrom) are
 // deliberately NOT listed: precaching 6.8MB at install would make the
@@ -185,6 +188,7 @@ const PRECACHE = [
   "/static/js/tags.js",
   "/static/js/tag-dialog.js",
   "/static/js/link-dialog.js",
+  "/static/js/edit-exit-dialog.js",
   "/static/js/tabs-view.js",
   "/static/js/tags-view.js",
   "/static/js/tabs.js",

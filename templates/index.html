@@ -538,6 +538,9 @@
                     aria-label="Preview" aria-pressed="false"><svg class="icon" aria-hidden="true"
                     focusable="false"><use href="#nb-icon-eye"/></svg></button>
             <button id="save-btn"    class="eb eb-primary" title="Save current file" hidden>Save</button>
+            <button id="revert-edit-btn" class="eb" type="button" data-act="revert" hidden
+                    title="Revert unsaved changes and exit edit mode"
+                    aria-label="Revert unsaved changes and exit edit mode"><svg class="icon" aria-hidden="true" focusable="false"><use href="#nb-icon-refresh"/></svg></button>
             <button id="close-edit-btn" class="eb" title="Exit edit mode">Close</button>
           </span>
         </div>
@@ -1014,6 +1017,34 @@
           <button class="settings-action settings-action--primary" type="submit" id="link-submit">Add link</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Hybrid edit-exit dialog: one overlay, three modes (exit, failure,
+       revert). Body-level like #link-dialog so NB.dialog contains it.
+       docs/ui/edit-exit-dialog.md is the spec. -->
+  <div id="edit-exit-dialog" class="settings-overlay" hidden>
+    <div class="settings-modal auth-modal" role="dialog" aria-modal="true"
+         aria-labelledby="edit-exit-dialog-title" aria-describedby="edit-exit-dialog-help" tabindex="-1">
+      <div class="settings-header">
+        <h2 id="edit-exit-dialog-title">Unsaved changes</h2>
+        <div class="settings-header-actions">
+          <button id="edit-exit-dialog-close" class="icon-btn" type="button" title="Close" aria-label="Close">×</button>
+        </div>
+      </div>
+      <div class="settings-body auth-form">
+        <div id="edit-exit-dialog-help">
+          <p class="auth-help" id="edit-exit-lead"></p>
+          <p class="auth-help edit-exit-reason" id="edit-exit-reason" hidden></p>
+          <p class="auth-help" id="edit-exit-hint" hidden>Ctrl/Cmd+Z may undo the last structural change.</p>
+          <p class="auth-help" id="edit-exit-effect"></p>
+        </div>
+        <div class="settings-form-actions">
+          <button class="settings-action" type="button" id="edit-exit-keep">Keep editing</button>
+          <button class="settings-action" type="button" id="edit-exit-discard">Discard and revert</button>
+          <button class="settings-action settings-action--primary" type="button" id="edit-exit-save">Save and exit</button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -2658,6 +2689,7 @@
   <script src="/static/js/tags.js?v={{ asset_v }}" defer></script>
   <script src="/static/js/tag-dialog.js?v={{ asset_v }}" defer></script>
   <script src="/static/js/link-dialog.js?v={{ asset_v }}" defer></script>
+  <script src="/static/js/edit-exit-dialog.js?v={{ asset_v }}" defer></script>
   <script src="/static/js/tabs.js?v={{ asset_v }}" defer></script>
   <script src="/static/js/windows.js?v={{ asset_v }}" defer></script>
   <script src="/static/js/settings.js?v={{ asset_v }}" defer></script>

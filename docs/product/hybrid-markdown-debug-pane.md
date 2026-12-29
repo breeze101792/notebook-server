@@ -110,11 +110,12 @@ would Save write now", not "what did the last save write".
 If `domToMarkdown()` throws, the pane shows one line,
 `⚠ Serialization failed: <message>`, and the session continues; a diagnostic
 must never be able to break editing or saving. Explicit save/exit paths handle
-the same throw with a confirm offering discard of unsaved edits and revert to
-the saved note, or Cancel to keep editing (`../architecture/layout-editor.md`
-§3.1); the pane only reports it. This branch is a safety net with
-no test seam, and it is marked unverified. It is not the missing-library path:
-`domToMarkdown` does not throw when turndown is absent.
+the same throw with the `#edit-exit-dialog` failure mode: the reason, a
+Ctrl/Cmd+Z hint, Save unavailable, and the choices Discard and revert or Keep
+editing ([`../ui/edit-exit-dialog.md`](../ui/edit-exit-dialog.md),
+`../architecture/layout-editor.md` §3.1); the pane only reports it. This branch
+is a safety net with no test seam, and it is marked unverified. It is not the
+missing-library path: `domToMarkdown` does not throw when turndown is absent.
 
 ## 5. Scope
 

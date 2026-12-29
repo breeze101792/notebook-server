@@ -59,6 +59,7 @@
   let booted = false;
   let bootDone = false;
   let lastMode = null;
+  let syncedMode = null;
   let resizeTimer = 0;
   let serverOnline = true;
   let authLocked = false;
@@ -127,13 +128,9 @@
     if (mode === "phone" && previousMode && previousMode !== "phone" && bootDone) {
       seedPhoneHistory();
       // A desktop WYSIWYG session that rotates into the phone shell needs
-      // its back layer and the phone-only toolbar actions.
+      // its back layer (syncChrome relabels the action group).
       if (NB.hybrid && NB.hybrid.isActive && NB.hybrid.isActive()) {
         setLayer("edit");
-        const save = document.getElementById("save-btn");
-        if (save) save.hidden = false;
-        const done = document.getElementById("close-edit-btn");
-        if (done) done.textContent = "Done";
       }
     }
     return mode;
@@ -1707,6 +1704,12 @@
 
   function syncChrome() {
     const on = isOn();
+    const modeChanged = syncedMode !== on;
+    syncedMode = on;
+    if (modeChanged && NB.hybrid && NB.hybrid.isActive && NB.hybrid.isActive() &&
+        NB.hybrid.refreshActionLabels) {
+      NB.hybrid.refreshActionLabels();
+    }
     setTitle(activePath());
     updateCaptureButton();
     const status = drawerStatusEl;

@@ -415,24 +415,49 @@ does **not** return `null` into `domToMarkdown()`'s whole-DOM fallback
 move; and if any later serialize detects a permutation whose candidate cannot
 be verified, `domToMarkdown()` raises a typed `TopLevelReorderError`. Every
 explicit save/exit caller treats it as a failed serialize and routes it to
-`handleSerializeFailure()` (`hybrid.js:10552-10561`): a native confirm shows
-the failure and notes Ctrl/Cmd+Z may undo the last structural change; OK
-discards unsaved changes, reverts to the note as currently saved on disk, and
-exits edit mode; Cancel keeps editing. That covers `save()`/`onSave`
-(`hybrid.js:10598-10604`), Close/Done `closeSession()` (`:10660-10665`),
-mode change `exitForModeChange()` (`:10724-10729`, `:10751-10755`), and
-`commitForTabSwitch()` (`:10786-10791`, which proceeds after an accepted
-discard). Revert runs `discardAndExit()` (`hybrid.js:10517-10546`) with no
+`handleSerializeFailure()` (`hybrid.js:10801-10811`), which opens the body
+dialog `#edit-exit-dialog` (`static/js/edit-exit-dialog.js`, `NB.editExitDialog`)
+in its `failure` mode: the refusal reason (e.g. `Top-level reorder refused: …`)
+is shown, Save is unavailable, and the user gets Discard and revert or Keep
+editing. Mechanism: [hybrid-editing.md](hybrid-editing.md) §5.6.1; surface and
+copy: [`../ui/edit-exit-dialog.md`](../ui/edit-exit-dialog.md).
+
+Discard and revert runs `discardAndExit()` (`hybrid.js:10758-10795`) with no
 serialization and no POST: it cancels pending timers, awaits an in-flight
 autosave, GETs the current file bytes (falling back to the viewer's cached
 `savedContent`, then the session baseline), closes the table editor, sets the
 viewer baseline without a watcher self-save window, clears the exit render
 notice, and calls `exit(false)`. Autosaved edits remain; only unsaved edits
-are discarded. `flushAutosave()` (`hybrid.js:9250-9263`) warns, leaves dirty,
-does not re-arm a timer, and shows one toast `Autosave paused — this change
-can't be saved. Close to revert.` per poisoned state; the debug pane shows
-`⚠ Serialization failed: ...`. `rebaseSession` runs only when the live DOM and
-the source it is handed describe the same document, so it never raises. No
+are discarded. Keep editing closes the dialog and returns focus and the saved
+caret range to `#viewer-content`, so the Ctrl/Cmd+Z the copy names is live
+(hybrid's undo listener is the note's keydown, `hybrid.js:10182`).
+
+| Caller that routes the throw | Site |
+| --- | --- |
+| `save()` (`onSave` at `:10813-10821`) | `hybrid.js:10852` |
+| Close/Done `closeSession()` | `:10913`, `:10942` |
+| `exit()` save path | `:10241` |
+| mode change `exitForModeChange()` | `:10978`, `:11004` |
+| `commitForTabSwitch()` | `:11039-11040` |
+
+Two invariants the dialog depends on ([hybrid-editing.md](hybrid-editing.md)
+§5.6.1):
+
+- **Autosave suspension.** While the failure dialog is open,
+  `autosaveSuspended` is true: `armAutosave()` (`hybrid.js:9466`) and
+  `flushAutosave()` (`:9479`) return at their first guard, so no autosave fires
+  while the dialog waits and **no `doSave` starts between the throw and the
+  answer**. Without it an autosave would write the poisoned DOM's bytes and
+  `discardAndExit()` would then GET back whatever landed.
+- **Single flight.** `exitFlow` is held from the flow's entry until it finishes,
+  so a second Close, Save, mode switch, tab switch or `revert()` returns its
+  declined value without serializing, POSTing or opening a second dialog.
+
+`flushAutosave()` (`hybrid.js:9477-9518`) warns, leaves dirty, does not re-arm
+a timer, and shows one toast `Autosave paused — this change can't be saved. Use
+Revert to discard it.` (`:9433-9434`, `:9488-9491`) per poisoned state; the debug pane
+shows `⚠ Serialization failed: ...`. `rebaseSession` runs only when the live DOM
+and the source it is handed describe the same document, so it never raises. No
 POST and no canonicalized write can happen from a refused reorder.
 
 ### 3.2 Detection and matching (identity tie-break, ambiguity refuses)

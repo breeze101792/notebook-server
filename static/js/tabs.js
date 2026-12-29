@@ -1026,20 +1026,19 @@
     // Hybrid (WYSIWYG) edits live in the contentEditable DOM, not the
     // viewer cache, so viewer.isDirty() can't see them. Hybrid always
     // edits the ACTIVE tab's file (enter() grabs viewer.getPath()), so
-    // when that tab is being closed, fold hybrid's dirty flag into the
-    // confirm and exit hybrid mode -- otherwise the edits vanish with
-    // no prompt and the hybrid listeners + contenteditable attribute
-    // leak onto whatever file opens next.
+    // when that tab is being closed, route through the hybrid exit flow
+    // instead of the source confirm: the flow's exit dialog asks (or a
+    // clean session exits synchronously) and the drop runs in onClosed.
     const hybridEditing = (activePath === path && NB.hybrid &&
                             NB.hybrid.isActive && NB.hybrid.isActive());
     const activeEditMode = (activePath === path && NB.viewer &&
       NB.viewer.getEditMode) ? NB.viewer.getEditMode() : null;
     const sourceEditing = !!(activeEditMode && activeEditMode !== "hybrid");
     // Confirm before discarding unsaved edits (skipped for force-close on
-    // delete, and for special tabs which have no edit state).
-    if (!opts.force && !isSpecial(path) &&
-        (NB.viewer.isDirty(path) ||
-         (hybridEditing && NB.hybrid.isDirty && NB.hybrid.isDirty()))) {
+    // delete, for special tabs with no edit state, and for hybrid which
+    // asks in the edit-exit dialog).
+    if (!opts.force && !isSpecial(path) && !hybridEditing &&
+        NB.viewer.isDirty(path)) {
       if (!confirm('Close "' + baseName(path) + '"? Unsaved changes will be lost.')) return;
     }
     if (sourceEditing) {
@@ -1048,41 +1047,49 @@
       // and disables both Vim layers before the cache entry is dropped.
       if (NB.viewer.forceCloseEdit) NB.viewer.forceCloseEdit();
     }
-    if (hybridEditing) {
-      // Discard-mode exit. The user already confirmed (or this is a
-      // force close); exit unwires the listeners + contenteditable
-      // synchronously. exit's trailing re-activate sees the tab still
-      // open and re-renders this file in preview mode, then the close
-      // proceeds below as usual.
-      NB.hybrid.exit(false);
-    }
-    const idx = ordered.indexOf(path);
-    const wasActive = (activePath === path);
-    // Capture the survivors' pre-close widths for the reflow animation. After
-    // the confirms (a cancelled close arms nothing) and before dropTab (the
-    // old nodes are the "from" widths). Skipped for an active-tab close:
-    // activate(next) lands a second render() that would kill the animation, so
-    // that path stays instant. captureCloseReflow self-returns null when frozen.
-    // A ghost close (pointer inside the bar, motion allowed) also skips the
-    // reflow: the ghost holds the slot, so there is nothing to slide yet.
-    const ghostClose = frozenWidths !== null && !prefersReducedMotion();
-    const reflow = (wasActive || ghostClose) ? null : captureCloseReflow(path);
-    if (ghostClose) addGhost(path, idx);   // measure the node before dropTab
-    dropTab(path);
+    const finishClose = () => {
+      const idx = ordered.indexOf(path);
+      const wasActive = (activePath === path);
+      // Capture the survivors' pre-close widths for the reflow animation. After
+      // the confirms (a cancelled close arms nothing) and before dropTab (the
+      // old nodes are the "from" widths). Skipped for an active-tab close:
+      // activate(next) lands a second render() that would kill the animation, so
+      // that path stays instant. captureCloseReflow self-returns null when frozen.
+      // A ghost close (pointer inside the bar, motion allowed) also skips the
+      // reflow: the ghost holds the slot, so there is nothing to slide yet.
+      const ghostClose = frozenWidths !== null && !prefersReducedMotion();
+      const reflow = (wasActive || ghostClose) ? null : captureCloseReflow(path);
+      if (ghostClose) addGhost(path, idx);   // measure the node before dropTab
+      dropTab(path);
 
-    if (wasActive) {
-      const next = pickNeighbor(idx);
-      activePath = null;
-      // The ghost is DATA, so it survives the activate(next) render below.
-      render();            // immediately drop the closed tab + clear active
-      emitChanged();
-      if (next) { activate(next); }   // async: load + re-render neighbor
-      else { NB.viewer.showSessionEmpty(); }
-    } else {
-      render();
-      if (!ghostClose) animateReflow(reflow);
-      emitChanged();
+      if (wasActive) {
+        const next = pickNeighbor(idx);
+        activePath = null;
+        // The ghost is DATA, so it survives the activate(next) render below.
+        render();            // immediately drop the closed tab + clear active
+        emitChanged();
+        if (next) { activate(next); }   // async: load + re-render neighbor
+        else { NB.viewer.showSessionEmpty(); }
+      } else {
+        render();
+        if (!ghostClose) animateReflow(reflow);
+        emitChanged();
+      }
+    };
+    if (hybridEditing) {
+      if (opts.force) {
+        // Force close (delete, bulk close): silent, no dialog.
+        NB.hybrid.exit(false);
+        finishClose();
+      } else {
+        // `close()` stays synchronous: a clean session exits and calls
+        // onClosed synchronously; a dirty one opens the exit dialog and
+        // onClosed runs the drop once the flow exits.
+        NB.hybrid.requestExit({ silent: false, onClosed: finishClose });
+      }
+      return;
     }
+    finishClose();
   }
 
   /* Re-key every member of a Set whose path is `from` or below it. */
@@ -1659,7 +1666,10 @@
    * of the targets is dirty, then force-closes them. */
   function closeMany(paths) {
     if (!paths.length) return;
-    const dirty = paths.filter(p => NB.viewer.isDirty(p));
+    const hybridDirty = !!(NB.hybrid && NB.hybrid.hasUnsaved &&
+      NB.hybrid.hasUnsaved());
+    const dirty = paths.filter(p => NB.viewer.isDirty(p) ||
+      (hybridDirty && p === activePath));
     if (dirty.length) {
       const names = dirty.map(baseName).join(", ");
       if (!confirm("Close " + paths.length + " tab(s)? Unsaved changes in: " + names)) return;

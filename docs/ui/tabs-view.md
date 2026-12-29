@@ -192,7 +192,7 @@ its row, because the tab keeps its cached content — also the strip's rule (`ta
 | Gesture | Result |
 |---|---|
 | Click, `Enter`, `Space` | Activate the file (or the special tab) and reveal it in the reader |
-| Click the close `×` | Close; a dirty file keeps the shipped confirm or draft stash path (`tabs.js:977-1031`) |
+| Click the close `×` | Close. An active dirty hybrid tab opens the `#edit-exit-dialog` `exit` mode ([`edit-exit-dialog.md`](edit-exit-dialog.md) §1); a source/viewer-dirty file keeps the native confirm; a non-dirty file closes at once (`tabs.js:1023-1060`) |
 | Middle-click, unpinned | Close, and suppress the browser's autoscroll on `mousedown` (`tab-bar.md` §5.1) |
 | Right-click, `Shift+F10`, Menu key | Open the tab context menu at the row (§5) |
 

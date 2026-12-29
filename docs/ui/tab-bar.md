@@ -374,8 +374,8 @@ There is no confirmation and none is needed: the file is still open.
 
 | Path | Confirmation | Animation |
 |---|---|---|
-| `×`, middle-click, menu `Close`, `Delete` | A dirty tab prompts (or stashes, in the app's current flow) | Ghost if the pointer is inside the bar and motion is allowed (§6.1); otherwise the survivor reflow |
-| Menu `Close others` / `right` / `left` | One `confirm` listing the dirty names, only when one is dirty (`tabs.js:1339-1347`) | Per tab |
+| `×`, middle-click, menu `Close`, `Delete` | An active dirty hybrid tab opens the `#edit-exit-dialog` `exit` mode ([`edit-exit-dialog.md`](edit-exit-dialog.md) §1, §4.2); a source/viewer-dirty file prompts with the native confirm | Ghost if the pointer is inside the bar and motion is allowed (§6.1); otherwise the survivor reflow |
+| Menu `Close others` / `right` / `left` | One native `confirm` listing the dirty names, only when one is dirty; the filter counts a dirty hybrid session (`NB.hybrid.hasUnsaved()`, `tabs.js:1660-1669`) | Per tab |
 | `clearAll()` (auth lock) | none | No ghost; `finishGhosts()` (`tabs.js:1374`) |
 
 Bulk close skips pinned tabs and disables its item when the filtered set is empty

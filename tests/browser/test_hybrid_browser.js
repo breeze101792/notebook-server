@@ -140,6 +140,42 @@ async function saveAndExit(page) {
   await page.click("#close-edit-btn");
 }
 
+/* Close the hybrid edit bar. A clean session exits at once; a dirty session
+ * opens #edit-exit-dialog (docs/ui/edit-exit-dialog.md), where the caller's
+ * chosen answer is clicked. A native window.confirm on this path is a
+ * failure, so the helper records and dismisses any it sees and asserts zero.
+ * Returns whether the dialog opened. */
+async function closeEditBar(page, action, label) {
+  const seen = [];
+  const onDlg = async (d) => {
+    seen.push(d.type() + ": " + d.message());
+    await d.dismiss();
+  };
+  page.on("dialog", onDlg);
+  try {
+    await page.click("#close-edit-btn");
+    await page.waitForFunction(
+      () => !window.NB.hybrid.isActive() ||
+        !document.getElementById("edit-exit-dialog").hidden,
+      null, { timeout: 8000 });
+    const opened = await page.evaluate(() =>
+      !document.getElementById("edit-exit-dialog").hidden);
+    const answer = action || "discard";
+    if (opened) {
+      await page.click("#edit-exit-" + answer);
+      if (answer !== "keep") {
+        await page.waitForFunction(
+          () => !window.NB.hybrid.isActive(), null, { timeout: 8000 });
+      }
+    }
+    check((label || "close edit bar") + ": no native dialog on the hybrid exit path",
+      seen.length === 0, JSON.stringify(seen));
+    return opened;
+  } finally {
+    page.off("dialog", onDlg);
+  }
+}
+
 // Open a note and wait until the SPA has actually made it the active tab.
 // A `?file=` navigation is a full page load, but boot is asynchronous: it
 // restores the saved session first, then applies the deep link. Waiting for a
@@ -852,9 +888,9 @@ async function main() {
     check("real browser menu: a More action closes More and restores page focus",
       afterMenuAct.closed && afterMenuAct.focusedPage && afterMenuAct.hasRule,
       JSON.stringify(afterMenuAct));
-    await page.click("#close-edit-btn");
-    await page.waitForFunction(
-      () => !window.NB.hybrid.isActive(), null, { timeout: 8000 });
+    const hrExitAsked = await closeEditBar(page, "discard", "real browser menu");
+    check("real browser menu: a dirty Close now asks in the exit dialog",
+      hrExitAsked === true, "opened=" + hrExitAsked);
 
     // --- the topbar pencil and Mod+E never discard unsaved work ------
     // Both used to leave through exit(false), dropping the buffer with no
@@ -865,12 +901,22 @@ async function main() {
     const TOGGLE_BASE = "Toggle base.\n";
     const readToggle = () => fs.readFileSync(togglePath, "utf8");
     const dialogs = [];
-    let acceptNext = false;
     const onDialog = async (d) => {
       dialogs.push(d.type() + ": " + d.message());
-      if (acceptNext) await d.accept(); else await d.dismiss();
+      await d.dismiss();
     };
     page.on("dialog", onDialog);
+    const waitExitDialog = () => page.waitForSelector(
+      "#edit-exit-dialog:not([hidden])", { timeout: 8000 });
+    const dialogCopy = () => page.evaluate(() => ({
+      title: document.getElementById("edit-exit-dialog-title").textContent,
+      lead: document.getElementById("edit-exit-lead").textContent,
+      keep: document.getElementById("edit-exit-keep").textContent,
+      discard: document.getElementById("edit-exit-discard").textContent,
+      save: document.getElementById("edit-exit-save").textContent,
+      saveHidden: document.getElementById("edit-exit-save").hidden,
+      focus: document.activeElement && document.activeElement.id,
+    }));
     const enterToggle = async () => {
       await page.click("#edit-toggle");
       await page.waitForFunction(
@@ -932,29 +978,82 @@ async function main() {
         dialogs.length === 0 && !hybridAfterSource && /kept-g/.test(readToggle()),
         JSON.stringify({ dialogs, hybridAfterSource, file: readToggle() }));
 
-      // Autosave off: the toggle asks. Cancel stays in WYSIWYG with the
-      // buffer intact (exit-modes.md §2.2/§3.1); a mode change never
-      // discards edits.
+      // Autosave off: the toggle opens the exit dialog, never a native
+      // confirm. Keep editing stays in WYSIWYG with the buffer intact
+      // (exit-modes.md §2.2/§3.1); a mode change never discards edits.
       dialogs.length = 0;
       await startToggleCase(" kept-c", false);
       await page.click("#edit-toggle");
-      await page.waitForTimeout(350);
-      const stayedAfterCancel = await page.evaluate(() => window.NB.hybrid.isActive());
-      check("real browser toggle: autosave off asks; Cancel stays in WYSIWYG",
-        dialogs.length === 1 && /unsaved changes/.test(dialogs[0]) &&
-        stayedAfterCancel && readToggle() === TOGGLE_BASE,
-        JSON.stringify({ dialogs, stayed: stayedAfterCancel, file: readToggle() }));
+      await waitExitDialog();
+      const cancelCopy = await dialogCopy();
+      check("real browser toggle: autosave off opens the exit dialog, no native prompt",
+        dialogs.length === 0 &&
+        cancelCopy.title === "Unsaved changes" &&
+        cancelCopy.lead === 'You have unsaved changes in "' + TOGGLE_NOTE + '".' &&
+        cancelCopy.keep === "Keep editing" &&
+        cancelCopy.discard === "Discard and revert" &&
+        cancelCopy.save === "Save and exit" &&
+        cancelCopy.saveHidden === false &&
+        cancelCopy.focus === "edit-exit-keep",
+        JSON.stringify({ dialogs, copy: cancelCopy }));
+      // A second toggle pressed while the dialog waits starts nothing new.
+      await page.evaluate(() => { document.getElementById("edit-toggle").click(); });
+      await page.waitForTimeout(200);
+      const stillAsking = await page.evaluate(() => ({
+        open: !document.getElementById("edit-exit-dialog").hidden,
+        active: window.NB.hybrid.isActive(),
+      }));
+      check("real browser toggle: a second toggle during the dialog opens no second dialog",
+        stillAsking.open && stillAsking.active && dialogs.length === 0,
+        JSON.stringify(stillAsking));
+      await page.click("#edit-exit-keep");
+      await page.waitForFunction(
+        () => document.getElementById("edit-exit-dialog").hidden &&
+          window.NB.hybrid.isActive(), null, { timeout: 8000 });
+      await page.waitForTimeout(250);
+      check("real browser toggle: Keep editing stays in WYSIWYG with the buffer intact",
+        dialogs.length === 0 &&
+        await page.evaluate(() => window.NB.hybrid.isActive()) &&
+        await page.evaluate(() => /kept-c/.test(
+          document.getElementById("viewer-content").textContent)) &&
+        readToggle() === TOGGLE_BASE,
+        JSON.stringify({ dialogs, file: readToggle() }));
 
-      // Autosave off, prompt accepted: the edit reaches the file.
+      // Autosave off, Save and exit: the edit reaches the file and the
+      // mode change proceeds.
       dialogs.length = 0;
       await startToggleCase(" kept-d", false);
-      acceptNext = true;
       await page.click("#edit-toggle");
+      await waitExitDialog();
+      await page.click("#edit-exit-save");
       await waitToggleExit();
-      acceptNext = false;
-      check("real browser toggle: accepting the prompt saves the edit",
-        dialogs.length === 1 && /kept-d/.test(readToggle()),
+      check("real browser toggle: Save and exit saves the edit and enters the target mode",
+        dialogs.length === 0 && /kept-d/.test(readToggle()),
         JSON.stringify({ dialogs, file: readToggle() }));
+
+      // AC7: autosave off through the source-mode chord: the same exit
+      // dialog asks, Discard and revert drops the edit and then switches.
+      dialogs.length = 0;
+      await startToggleCase(" kept-h", false);
+      await page.keyboard.press("Control+Shift+E");
+      await waitExitDialog();
+      const chordCopy = await dialogCopy();
+      await page.click("#edit-exit-discard");
+      await page.waitForFunction(
+        () => document.getElementById("edit-toggle").classList.contains("editing") &&
+          window.NB.viewer.getEditMode() === "source-vim",
+        null, { timeout: 8000 });
+      const afterChordDiscard = await page.evaluate(() => ({
+        hybrid: window.NB.hybrid.isActive(),
+        mode: window.NB.viewer.getEditMode(),
+      }));
+      check("real browser toggle: autosave off source chord asks; Discard reverts then enters source",
+        dialogs.length === 0 && chordCopy.title === "Unsaved changes" &&
+        chordCopy.saveHidden === false &&
+        !afterChordDiscard.hybrid && afterChordDiscard.mode === "source-vim" &&
+        readToggle() === TOGGLE_BASE,
+        JSON.stringify({ dialogs, copy: chordCopy, after: afterChordDiscard,
+          file: readToggle() }));
 
       // A clean toggle stays a one-press flip: no prompt.
       dialogs.length = 0;
@@ -1509,9 +1608,7 @@ async function main() {
       check("real browser heading merge: rejoined title text keeps the heading size",
         Math.abs(maxFs - baseFs) < 0.5,
         "heading=" + baseFs + " maxDescendant=" + maxFs);
-      await page.click("#close-edit-btn");
-      await page.waitForFunction(
-        () => !window.NB.hybrid.isActive(), null, { timeout: 8000 });
+      await closeEditBar(page, "discard", "real browser heading merge");
       check("real browser heading merge: the join still preserves the file bytes",
         readNote("notes/headmerge.md") === "## Title Middle End\n\nbody\n",
         JSON.stringify(readNote("notes/headmerge.md")));
@@ -3431,9 +3528,7 @@ async function main() {
       check("real browser table-nav: ArrowDown inside a multi-line cell moves a line",
         lineB > lineA && stillCell && stillCell.row === 1 && stillCell.col === 1,
         JSON.stringify(stillCell) + " lines " + lineA + "->" + lineB);
-      await page.click("#close-edit-btn");
-      await page.waitForFunction(
-        () => !window.NB.hybrid.isActive(), null, { timeout: 8000 });
+      await closeEditBar(page, "discard", "real browser table-nav");
     }
 
     check("real browser: no uncaught page errors after table navigation",
@@ -3744,9 +3839,7 @@ async function main() {
         gone.ul === 0 && gone.p && gone.text === "hello" &&
         gone.task === 0 && gone.cb === 0, JSON.stringify(gone));
     }
-    await page.click("#close-edit-btn");
-    await page.waitForFunction(
-      () => !window.NB.hybrid.isActive(), null, { timeout: 8000 });
+    await closeEditBar(page, "discard", "real browser task button");
     check("real browser task button: no uncaught page errors",
       pageErrors.length === 0, pageErrors.join(" | "));
 
@@ -3805,9 +3898,7 @@ async function main() {
       check("real browser reselect: selection stays inside the new ul",
         s.ul && s.collapsed === false && s.inside === true, JSON.stringify(s));
     }
-    await page.click("#close-edit-btn");
-    await page.waitForFunction(
-      () => !window.NB.hybrid.isActive(), null, { timeout: 8000 });
+    await closeEditBar(page, "discard", "real browser reselect");
     check("real browser reselect: no uncaught page errors",
       pageErrors.length === 0, pageErrors.join(" | "));
 
@@ -4465,9 +4556,7 @@ async function main() {
         JSON.stringify(await ownOrder()) === JSON.stringify(["a", "b"]) &&
         readNote("notes/listtouch.md") === "- a\n- b\n",
         JSON.stringify(readNote("notes/listtouch.md")));
-      await page.click("#close-edit-btn");
-      await page.waitForFunction(
-        () => !window.NB.hybrid.isActive(), null, { timeout: 8000 });
+      await closeEditBar(page, "discard", "real browser list drag");
 
       check("real browser list drag: no uncaught page errors",
         pageErrors.length === 0, pageErrors.join(" | "));
@@ -6640,9 +6729,7 @@ async function main() {
     // A new chord matched on e.code: Ctrl+Shift+7 (Shift makes e.key "&")
     // must make an ordered list and type no "&".
     writeNote("notes/chordlist.md", "alpha\n");
-    await page.click("#close-edit-btn");
-    await page.waitForFunction(
-      () => !window.NB.hybrid.isActive(), null, { timeout: 8000 });
+    await closeEditBar(page, "discard", "real browser chords");
     await gotoNote(page, "notes/chordlist.md");
     await page.waitForSelector("#viewer-content p", { timeout: 15000 });
     await page.click("#edit-toggle");
@@ -7510,8 +7597,295 @@ async function main() {
         demoted.text === "Bug" && demoted.inList,
         JSON.stringify(demoted));
 
+      await closeEditBar(page, "discard", "real browser category");
+    }
+
+    // --- edit-exit dialog: AC12 tab close, AC15/AC16 Revert, AC18 paint ---
+    // docs/ui/edit-exit-dialog.md. jsdom covers the branch matrix; here the
+    // real contentEditable exit path, the tab-close flow, the paint contract
+    // and the Revert control are driven through real clicks.
+    {
+      const ED_NOTE = "notes/exit-dialog.md";
+      const ED_BASE = "# Exit dialog\n\nbase paragraph.\n";
+      writeNote(ED_NOTE, ED_BASE);
+      await gotoNote(page, ED_NOTE);
+      await page.waitForSelector("#viewer-content p", { timeout: 15000 });
+      await page.evaluate(() => NB.app.setAutosave(false));
+      const nativeSeen = [];
+      const onNative = async (d) => {
+        nativeSeen.push(d.type() + ": " + d.message());
+        await d.dismiss();
+      };
+      page.on("dialog", onNative);
+      const waitExitDialog = () => page.waitForSelector(
+        "#edit-exit-dialog:not([hidden])", { timeout: 8000 });
+      const dialogState = () => page.evaluate(() => ({
+        title: document.getElementById("edit-exit-dialog-title").textContent,
+        lead: document.getElementById("edit-exit-lead").textContent,
+        focus: document.activeElement && document.activeElement.id,
+        saveHidden: document.getElementById("edit-exit-save").hidden,
+        active: window.NB.hybrid.isActive(),
+      }));
+      const enterEdHybrid = async () => {
+        await page.click("#edit-toggle");
+        await page.waitForFunction(
+          () => window.NB.hybrid.isActive(), null, { timeout: 8000 });
+      };
+      const typeAtEnd = async (text) => {
+        await caretInBlock(page, "#viewer-content p", 0);
+        await page.keyboard.press("End");
+        await page.keyboard.type(text);
+        await page.waitForTimeout(120);
+      };
+      try {
+        // AC2/AC6: dirty Close opens the dialog; Enter on the initial focus
+        // (Keep editing) keeps the session.
+        await enterEdHybrid();
+        await typeAtEnd(" unsaved-one");
+        await page.click("#close-edit-btn");
+        await waitExitDialog();
+        const st = await dialogState();
+        check("real browser edit-exit: dirty Close opens the exit dialog, no native confirm",
+          nativeSeen.length === 0 && st.title === "Unsaved changes" &&
+          st.lead === 'You have unsaved changes in "' + ED_NOTE + '".' &&
+          st.focus === "edit-exit-keep" && st.saveHidden === false,
+          JSON.stringify(st) + " native=" + JSON.stringify(nativeSeen));
+        await page.keyboard.press("Enter");
+        await page.waitForFunction(
+          () => document.getElementById("edit-exit-dialog").hidden, null,
+          { timeout: 5000 });
+        check("real browser edit-exit AC6: Enter on the initial focus keeps editing",
+          await page.evaluate(() => NB.hybrid.isActive() &&
+            /unsaved-one/.test(document.getElementById("viewer-content").textContent)) &&
+          nativeSeen.length === 0,
+          JSON.stringify(nativeSeen));
+
+        // AC18: keyboard focus ring offset and the danger hover ring.
+        await page.click("#close-edit-btn");
+        await waitExitDialog();
+        await page.keyboard.press("Tab");
+        const ring = await page.evaluate(() => {
+          const el = document.activeElement;
+          const cs = getComputedStyle(el);
+          return { id: el && el.id, style: cs.outlineStyle,
+            offset: cs.outlineOffset, width: cs.outlineWidth };
+        });
+        check("real browser edit-exit AC18: keyboard focus ring is offset 1px",
+          ring.style !== "none" && ring.offset === "1px",
+          JSON.stringify(ring));
+        await page.hover("#edit-exit-discard");
+        const hover = await page.evaluate(() => {
+          const tmp = document.createElement("span");
+          tmp.style.color = "var(--danger)";
+          document.body.appendChild(tmp);
+          const danger = getComputedStyle(tmp).color;
+          tmp.remove();
+          const cs = getComputedStyle(
+            document.getElementById("edit-exit-discard"));
+          return { shadow: cs.boxShadow, danger, bg: cs.backgroundColor };
+        });
+        check("real browser edit-exit AC18: Discard hover carries the --danger inset ring",
+          /inset/.test(hover.shadow) && hover.danger &&
+          hover.shadow.includes(hover.danger),
+          JSON.stringify(hover));
+        await page.click("#edit-exit-keep");
+        await page.waitForFunction(
+          () => document.getElementById("edit-exit-dialog").hidden, null,
+          { timeout: 5000 });
+
+        // AC15/AC16: the Revert control in a real click.
+        const revertBtn = await page.evaluate(() => {
+          const b = document.getElementById("revert-edit-btn");
+          const save = document.getElementById("save-btn");
+          const close = document.getElementById("close-edit-btn");
+          const order = Array.from(b.parentNode.children)
+            .map((el) => el.id);
+          return {
+            visible: !b.hidden && b.offsetParent !== null,
+            label: b.getAttribute("aria-label"),
+            title: b.title,
+            icon: !!b.querySelector('use[href="#nb-icon-refresh"]'),
+            order: order.slice(order.indexOf("save-btn"),
+              order.indexOf("close-edit-btn") + 1),
+          };
+        });
+        check("real browser edit-exit AC15: Revert sits between Save and Close and is visible in hybrid",
+          revertBtn.visible &&
+          revertBtn.label === "Revert unsaved changes and exit edit mode" &&
+          revertBtn.title === "Revert unsaved changes and exit edit mode" &&
+          revertBtn.icon &&
+          revertBtn.order.join(",") ===
+            "save-btn,revert-edit-btn,close-edit-btn",
+          JSON.stringify(revertBtn));
+        await page.click("#revert-edit-btn");
+        await waitExitDialog();
+        const revSt = await dialogState();
+        check("real browser edit-exit AC16: Revert on a dirty session opens revert mode, Save hidden",
+          revSt.title === "Revert changes?" && revSt.saveHidden === true &&
+          revSt.active && nativeSeen.length === 0,
+          JSON.stringify(revSt));
+        await page.click("#edit-exit-keep");
+        await page.waitForFunction(
+          () => document.getElementById("edit-exit-dialog").hidden, null,
+          { timeout: 5000 });
+        check("real browser edit-exit AC16: revert Keep editing focuses the note",
+          await page.evaluate(() =>
+            document.activeElement === document.getElementById("viewer-content")),
+          await page.evaluate(() => document.activeElement &&
+            document.activeElement.id));
+        await page.click("#revert-edit-btn");
+        await waitExitDialog();
+        await page.click("#edit-exit-discard");
+        await page.waitForFunction(
+          () => !window.NB.hybrid.isActive(), null, { timeout: 8000 });
+        await page.waitForTimeout(150);
+        check("real browser edit-exit AC16: Revert discard restores the disk bytes and exits",
+          readNote(ED_NOTE) === ED_BASE &&
+          await page.evaluate(() => !/unsaved-one/.test(
+            document.getElementById("viewer-content").textContent)) &&
+          await page.evaluate(() =>
+            document.getElementById("revert-edit-btn").hidden),
+          JSON.stringify(readNote(ED_NOTE)));
+
+        // AC12: closing the active dirty hybrid tab asks in the dialog.
+        await enterEdHybrid();
+        await typeAtEnd(" dirty-tab-discard");
+        await page.locator('.tab[data-path="' + ED_NOTE + '"] .tab-close').click();
+        await waitExitDialog();
+        const tabDlg = await dialogState();
+        check("real browser edit-exit AC12: closing a dirty hybrid tab opens the exit dialog",
+          tabDlg.title === "Unsaved changes" && tabDlg.saveHidden === false &&
+          await page.evaluate((p) => NB.tabs.isOpen(p), ED_NOTE) &&
+          nativeSeen.length === 0,
+          JSON.stringify(tabDlg));
+        await page.click("#edit-exit-discard");
+        await page.waitForFunction(
+          (p) => !NB.tabs.isOpen(p) && !NB.hybrid.isActive(), ED_NOTE,
+          { timeout: 8000 });
+        await page.waitForTimeout(150);
+        check("real browser edit-exit AC12: Discard reverts and closes the tab",
+          readNote(ED_NOTE) === ED_BASE &&
+          await page.evaluate((p) => !NB.tabs.isOpen(p), ED_NOTE),
+          JSON.stringify(readNote(ED_NOTE)));
+
+        // AC12 save branch: Save and exit writes then closes the tab.
+        await gotoNote(page, ED_NOTE);
+        await page.waitForSelector("#viewer-content p", { timeout: 15000 });
+        await enterEdHybrid();
+        await typeAtEnd(" dirty-tab-save");
+        await page.locator('.tab[data-path="' + ED_NOTE + '"] .tab-close').click();
+        await waitExitDialog();
+        await page.click("#edit-exit-save");
+        await page.waitForFunction(
+          (p) => !NB.tabs.isOpen(p) && !NB.hybrid.isActive(), ED_NOTE,
+          { timeout: 8000 });
+        await page.waitForTimeout(200);
+        check("real browser edit-exit AC12: Save and exit writes the edit and closes the tab",
+          /dirty-tab-save/.test(readNote(ED_NOTE)) &&
+          nativeSeen.length === 0,
+          JSON.stringify(readNote(ED_NOTE)));
+      } finally {
+        page.off("dialog", onNative);
+        await page.evaluate(() => NB.app.setAutosave(true)).catch(() => {});
+        await page.waitForTimeout(400);
+      }
+    }
+
+    // --- phone AC14: dialog geometry, wrapped footer, back gesture -------
+    {
+      const ctxPhone = await browser.newContext({
+        viewport: { width: 390, height: 844 },
+        isMobile: true,
+        hasTouch: true,
+        deviceScaleFactor: 2,
+        serviceWorkers: "block",
+      });
+      const page = await ctxPhone.newPage();
+      const phoneErrors = [];
+      page.on("pageerror", (e) => phoneErrors.push(String(e)));
+      writeNote("notes/exit-phone.md", "# Phone exit\n\nphone body.\n");
+      await page.goto(BASE + "/?file=" + encodeURIComponent("notes/exit-phone.md"));
+      await page.waitForFunction(
+        () => window.NB && window.NB.mobile && window.NB.tabs, null,
+        { timeout: 20000 });
+      await page.waitForFunction(
+        () => /phone body/.test(
+          document.getElementById("viewer-content").textContent),
+        null, { timeout: 10000 });
+      await page.evaluate(() => window.NB.app.setAutosave(false));
+      await page.evaluate(() => window.NB.hybrid.enter());
+      await page.waitForFunction(
+        () => document.getElementById("viewer-content")
+          .getAttribute("contenteditable") === "true", null, { timeout: 8000 });
+      await caretInBlock(page, "#viewer-content p", 0);
+      await page.keyboard.press("End");
+      await page.keyboard.type(" unsaved");
+      await page.waitForTimeout(150);
       await page.click("#close-edit-btn");
-      await waitLeave();
+      await page.waitForSelector("#edit-exit-dialog:not([hidden])", { timeout: 8000 });
+      const geo = await page.evaluate(() => {
+        const overlay = document.getElementById("edit-exit-dialog");
+        const modal = overlay.querySelector(".settings-modal");
+        const actions = overlay.querySelector(".settings-form-actions");
+        const btns = [...actions.querySelectorAll("button")].map((b) => ({
+          id: b.id,
+          h: b.getBoundingClientRect().height,
+          top: Math.round(b.getBoundingClientRect().top),
+          right: b.getBoundingClientRect().right,
+        }));
+        const mr = modal.getBoundingClientRect();
+        const ar = actions.getBoundingClientRect();
+        return {
+          width: mr.width,
+          modalScrollW: modal.scrollWidth, modalClientW: modal.clientWidth,
+          actionsScrollW: actions.scrollWidth, actionsClientW: actions.clientWidth,
+          overlayScrollW: overlay.scrollWidth, overlayClientW: overlay.clientWidth,
+          maxRight: Math.max(...btns.map((b) => b.right)),
+          actionsRight: ar.right,
+          btns,
+          rows: [...new Set(btns.map((b) => b.top))].length,
+          editOpen: document.body.classList.contains("edit-open"),
+        };
+      });
+      check("real browser edit-exit AC14: the phone dialog is 358.8 px wide at 390",
+        Math.abs(geo.width - 358.8) <= 0.5,
+        JSON.stringify(geo));
+      check("real browser edit-exit AC14: no horizontal overflow in the box or footer",
+        geo.modalScrollW <= geo.modalClientW &&
+        geo.actionsScrollW <= geo.actionsClientW &&
+        geo.overlayScrollW <= geo.overlayClientW &&
+        geo.maxRight <= geo.actionsRight + 0.5,
+        JSON.stringify(geo));
+      check("real browser edit-exit AC14: every dialog button is at least 44 px high",
+        geo.btns.length === 3 && geo.btns.every((b) => b.h >= 43.5),
+        JSON.stringify(geo.btns));
+      check("real browser edit-exit AC14: the footer wraps the three buttons on the phone",
+        geo.rows >= 2, "rows=" + geo.rows);
+      check("real browser edit-exit AC14: the phone edit layer is up behind the dialog",
+        geo.editOpen === true);
+
+      // The back gesture closes the dialog (Keep editing), not the edit layer.
+      await page.goBack();
+      await page.waitForFunction(
+        () => document.getElementById("edit-exit-dialog").hidden, null,
+        { timeout: 5000 });
+      const afterBack = await page.evaluate(() => ({
+        active: window.NB.hybrid.isActive(),
+        phone: window.NB.mobile.isOn(),
+        editOpen: document.body.classList.contains("edit-open"),
+        overlayOpen: !!document.querySelector(
+          "body > .settings-overlay:not([hidden])"),
+        text: document.getElementById("viewer-content").textContent,
+      }));
+      check("real browser edit-exit AC14: the back gesture closes the dialog as Keep editing, not the edit layer",
+        afterBack.active && afterBack.phone && afterBack.editOpen &&
+        !afterBack.overlayOpen && /unsaved/.test(afterBack.text),
+        JSON.stringify(afterBack));
+      await page.evaluate(() => window.NB.app.setAutosave(true));
+      await page.waitForTimeout(400);
+      check("real browser edit-exit AC14: no uncaught page errors on the phone",
+        phoneErrors.length === 0, phoneErrors.join(" | "));
+      await ctxPhone.close();
     }
 
     check("real browser I10: no uncaught page errors",

@@ -453,6 +453,9 @@ const html = `<!DOCTYPE html><html><head>
                     aria-label="Preview" aria-pressed="false"><svg class="icon" aria-hidden="true"
                     focusable="false"><use href="#nb-icon-eye"/></svg></button>
             <button id="save-btn"    class="eb eb-primary" title="Save current file" hidden>Save</button>
+            <button id="revert-edit-btn" class="eb" type="button" data-act="revert" hidden
+                    title="Revert unsaved changes and exit edit mode"
+                    aria-label="Revert unsaved changes and exit edit mode"><svg class="icon" aria-hidden="true" focusable="false"><use href="#nb-icon-refresh"/></svg></button>
             <button id="close-edit-btn" class="eb" title="Exit edit mode">Close</button>
           </span>
         </div>
@@ -675,6 +678,34 @@ const html = `<!DOCTYPE html><html><head>
           <button class="settings-action settings-action--primary" type="submit" id="link-submit">Add link</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Hybrid edit-exit dialog: one overlay, three modes (exit, failure,
+       revert). Body-level like #link-dialog so NB.dialog contains it.
+       docs/ui/edit-exit-dialog.md is the spec. -->
+  <div id="edit-exit-dialog" class="settings-overlay" hidden>
+    <div class="settings-modal auth-modal" role="dialog" aria-modal="true"
+         aria-labelledby="edit-exit-dialog-title" aria-describedby="edit-exit-dialog-help" tabindex="-1">
+      <div class="settings-header">
+        <h2 id="edit-exit-dialog-title">Unsaved changes</h2>
+        <div class="settings-header-actions">
+          <button id="edit-exit-dialog-close" class="icon-btn" type="button" title="Close" aria-label="Close">×</button>
+        </div>
+      </div>
+      <div class="settings-body auth-form">
+        <div id="edit-exit-dialog-help">
+          <p class="auth-help" id="edit-exit-lead"></p>
+          <p class="auth-help edit-exit-reason" id="edit-exit-reason" hidden></p>
+          <p class="auth-help" id="edit-exit-hint" hidden>Ctrl/Cmd+Z may undo the last structural change.</p>
+          <p class="auth-help" id="edit-exit-effect"></p>
+        </div>
+        <div class="settings-form-actions">
+          <button class="settings-action" type="button" id="edit-exit-keep">Keep editing</button>
+          <button class="settings-action" type="button" id="edit-exit-discard">Discard and revert</button>
+          <button class="settings-action settings-action--primary" type="button" id="edit-exit-save">Save and exit</button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -3326,6 +3357,7 @@ evalIn(read("static/js/graph.js"));
 evalIn(read("static/js/tags.js"));
 evalIn(read("static/js/tag-dialog.js"));
 evalIn(read("static/js/link-dialog.js"));
+evalIn(read("static/js/edit-exit-dialog.js"));
 evalIn(read("static/js/tabs.js"));
 evalIn(read("static/js/windows.js"));
 evalIn(read("static/js/settings.js"));
@@ -10725,9 +10757,21 @@ function typeKey(target, text, key) {
     await tick(500);
     check("hybrid: table Shift+Enter then exit is dirty",
       window.NB.hybrid.isDirty());
-    // Exit via the Exit button; confirm() is stubbed true, so it saves.
+    // Exit via the Close button: a dirty session opens the exit dialog and
+    // Save and exit writes. No native confirm anywhere on this path.
+    let tblCloseConfirms = 0;
+    const tblCloseConfirmOrig = window.confirm;
+    window.confirm = () => { tblCloseConfirms++; return true; };
     $("close-edit-btn").dispatchEvent(new window.Event("click", { bubbles: true }));
+    await tick(20);
+    check("hybrid: table Shift+Enter Close opens the exit dialog, not confirm",
+      $("edit-exit-dialog").hidden === false &&
+      $("edit-exit-dialog-title").textContent === "Unsaved changes" &&
+      tblCloseConfirms === 0,
+      "hidden=" + $("edit-exit-dialog").hidden + " confirms=" + tblCloseConfirms);
+    click("edit-exit-save");
     await tick(80);
+    window.confirm = tblCloseConfirmOrig;
     check("hybrid: exiting after a table Shift+Enter saves",
       fetchLog.filter((x) => x.startsWith("POST /api/file")).length - tblSaveBefore === 1,
       "delta=" + (fetchLog.filter((x) => x.startsWith("POST /api/file")).length - tblSaveBefore));
@@ -11964,8 +12008,21 @@ function typeKey(target, text, key) {
     vc.dispatchEvent(new window.Event("input", { bubbles: true }));
     const deBefore = fetchLog.filter((x) => x.startsWith("POST /api/file")).length;
     const deConfirm = window.confirm;
-    window.confirm = () => true;                      // "save them"
+    let deConfirms = 0;
+    window.confirm = () => { deConfirms++; return true; };
     $("close-edit-btn").dispatchEvent(new window.Event("click", { bubbles: true }));
+    await tick(20);
+    check("hybrid: Close inside the input debounce opens the exit dialog, not confirm",
+      $("edit-exit-dialog").hidden === false && deConfirms === 0 &&
+      $("edit-exit-lead").textContent ===
+        'You have unsaved changes in "notes/a.md".' &&
+      $("edit-exit-keep").textContent === "Keep editing" &&
+      $("edit-exit-discard").textContent === "Discard and revert" &&
+      $("edit-exit-save").textContent === "Save and exit" &&
+      $("edit-exit-save").hidden === false,
+      "hidden=" + $("edit-exit-dialog").hidden + " confirms=" + deConfirms +
+      " lead=" + $("edit-exit-lead").textContent);
+    click("edit-exit-save");                           // "save them"
     await tick(80);
     window.confirm = deConfirm;
     const deAfter = fetchLog.filter((x) => x.startsWith("POST /api/file")).length;
@@ -20561,12 +20618,32 @@ function typeKey(target, text, key) {
     await tick(100);
     check("hybrid close: dirty before close", window.NB.hybrid.isDirty());
     let confirmCount = 0;
-    window.confirm = () => { confirmCount++; return true; };   // discard edits
+    const hybridCloseConfirmOrig = window.confirm;
+    window.confirm = () => { confirmCount++; return true; };
     window.NB.tabs.close(hybridPath);                          // close the ACTIVE hybrid tab
+    await tick(20);
+    check("hybrid close: close asks in the exit dialog, not window.confirm",
+      confirmCount === 0 && $("edit-exit-dialog").hidden === false &&
+      $("edit-exit-dialog-title").textContent === "Unsaved changes" &&
+      $("edit-exit-lead").textContent ===
+        'You have unsaved changes in "' + hybridPath + '".',
+      "confirm calls=" + confirmCount +
+      " hidden=" + $("edit-exit-dialog").hidden +
+      " lead=" + $("edit-exit-lead").textContent);
+    check("hybrid close: the tab stays open while the dialog waits",
+      window.NB.tabs.getOpen().indexOf(hybridPath) !== -1 &&
+      window.NB.hybrid.isActive(),
+      "open=" + JSON.stringify(window.NB.tabs.getOpen()));
+    click("edit-exit-discard");
     await tick(40);
-    window.confirm = () => true;
-    check("hybrid close: close prompted about the WYSIWYG edits",
-      confirmCount === 1, "confirm calls=" + confirmCount);
+    window.confirm = hybridCloseConfirmOrig;
+    check("hybrid close: discard and revert closes the tab and exits",
+      $("edit-exit-dialog").hidden === true &&
+      window.NB.tabs.getOpen().indexOf(hybridPath) === -1 &&
+      confirmCount === 0,
+      "hidden=" + $("edit-exit-dialog").hidden +
+      " open=" + JSON.stringify(window.NB.tabs.getOpen()) +
+      " confirms=" + confirmCount);
     check("hybrid close: hybrid mode exited",
       !window.NB.hybrid.isActive());
     check("hybrid close: contenteditable removed",
@@ -26122,23 +26199,41 @@ function typeKey(target, text, key) {
         !!thrown && thrown.name === "TopLevelReorderError" &&
         thrown.reason === "duplicate-ambiguous",
         thrown ? thrown.name + ":" + thrown.reason : "no throw");
-      // The serialization failure save path prompts to discard/revert; this
-      // test asserts the refusal itself, so decline the prompt and stay.
+      // The serialization failure path opens the exit dialog in failure
+      // mode; this test asserts the refusal itself, so Keep editing and stay.
       const prevConfirm = window.confirm;
-      let saveConfirm = null;
-      window.confirm = (msg) => { saveConfirm = String(msg); return false; };
+      let saveConfirms = 0;
+      window.confirm = () => { saveConfirms++; return false; };
       const posts = postFile();
       const before = FILES[LY_PATH];
-      await window.NB.hybrid.save();
+      const saveP = window.NB.hybrid.save();
+      await tick(20);
+      check("layout editor write: a refused duplicate reorder opens failure mode",
+        $("edit-exit-dialog").hidden === false &&
+        $("edit-exit-dialog-title").textContent === "Can’t save this note" &&
+        $("edit-exit-lead").textContent ===
+          "The note can’t be saved as it stands, so Save isn’t offered." &&
+        $("edit-exit-reason").hidden === false &&
+        /^Top-level reorder refused: duplicate-ambiguous$/.test(
+          $("edit-exit-reason").textContent) &&
+        $("edit-exit-hint").hidden === false &&
+        $("edit-exit-save").hidden === true &&
+        saveConfirms === 0,
+        "hidden=" + $("edit-exit-dialog").hidden +
+        " title=" + $("edit-exit-dialog-title").textContent +
+        " reason=" + JSON.stringify($("edit-exit-reason").textContent) +
+        " saveHidden=" + $("edit-exit-save").hidden +
+        " confirms=" + saveConfirms);
+      click("edit-exit-keep");
+      await saveP;
       await tick(40);
       window.confirm = prevConfirm;
       check("layout editor write: a refused duplicate reorder writes nothing",
         postFile() === posts && FILES[LY_PATH] === before &&
-        window.NB.hybrid.isActive() && !!saveConfirm &&
-        /Top-level reorder refused/.test(saveConfirm),
+        window.NB.hybrid.isActive() && saveConfirms === 0 &&
+        $("edit-exit-dialog").hidden === true,
         "posts=" + (postFile() - posts) + " file=" +
-        JSON.stringify(FILES[LY_PATH]) + " confirm=" +
-        JSON.stringify(saveConfirm));
+        JSON.stringify(FILES[LY_PATH]) + " confirms=" + saveConfirms);
       await lyLeave();
     }
     {
@@ -26378,6 +26473,23 @@ function typeKey(target, text, key) {
         await sfLeave();
       }
 
+      const dlgOpen = () => $("edit-exit-dialog").hidden === false;
+      const dlgTitle = () => $("edit-exit-dialog-title").textContent;
+      const dlgLead = () => $("edit-exit-lead").textContent;
+      const dlgReason = () => $("edit-exit-reason").textContent;
+      const dlgHint = () => $("edit-exit-hint").textContent;
+      const dlgEffect = () => $("edit-exit-effect").textContent;
+      const FAIL_LEAD =
+        "The note can\u2019t be saved as it stands, so Save isn\u2019t offered.";
+      const FAIL_HINT =
+        "Ctrl/Cmd+Z may undo the last structural change.";
+      const FAIL_EFFECT =
+        "Discard and revert restores the note as saved on disk and leaves " +
+        "edit mode. Keep editing, undo the last change, and save to keep " +
+        "your edits.";
+      const FAIL_REASON =
+        "Top-level reorder refused: duplicate-ambiguous";
+
       // --- 1: Close (requestExit/onClose) -----------------------------
       {
         let vc = await sfEnter(SF_SOURCE);
@@ -26388,30 +26500,48 @@ function typeKey(target, text, key) {
         const postsBefore = postCount();
         const fileBefore = FILES[SF_PATH];
         alerts.length = 0;
-        const confirms = [];
-        window.confirm = (m) => { confirms.push(String(m)); return true; };
-        await window.NB.hybrid.requestExit();
+        let confirms = 0;
+        window.confirm = () => { confirms++; return false; };
+        const exitP = window.NB.hybrid.requestExit();
+        await tick(20);
+        check("serialization escape: Close opens failure mode, no native confirm",
+          dlgOpen() && confirms === 0 &&
+          dlgTitle() === "Can\u2019t save this note" &&
+          dlgLead() === FAIL_LEAD &&
+          $("edit-exit-reason").hidden === false &&
+          dlgReason() === FAIL_REASON &&
+          $("edit-exit-hint").hidden === false &&
+          dlgHint() === FAIL_HINT &&
+          dlgEffect() === FAIL_EFFECT &&
+          $("edit-exit-save").hidden === true &&
+          $("edit-exit-keep").textContent === "Keep editing" &&
+          $("edit-exit-discard").textContent === "Discard and revert",
+          "open=" + dlgOpen() + " confirms=" + confirms +
+          " title=" + JSON.stringify(dlgTitle()) +
+          " reason=" + JSON.stringify(dlgReason()) +
+          " lead=" + JSON.stringify(dlgLead()) +
+          " saveHidden=" + $("edit-exit-save").hidden);
+        check("serialization escape: failure mode prints the reason verbatim",
+          dlgReason() === FAIL_REASON &&
+          $("edit-exit-reason").classList.contains("edit-exit-reason") &&
+          $("edit-exit-reason").classList.contains("auth-help"),
+          JSON.stringify(dlgReason()));
+        click("edit-exit-discard");
+        await exitP;
         await tick(40);
-        check("serialization escape: Close accept exits on the saved note, no POST",
-          confirms.length === 1 && !window.NB.hybrid.isActive() &&
+        check("serialization escape: Close discard exits on the saved note, no POST",
+          confirms === 0 && !window.NB.hybrid.isActive() &&
           !window.NB.hybrid.isDirty() &&
           vc.getAttribute("contenteditable") === null &&
           vc.querySelectorAll("ul").length === 2 &&
           /Tail/.test(vc.textContent) &&
           window.NB.viewer.getSavedContent(SF_PATH) === SF_SOURCE &&
           postCount() === postsBefore && FILES[SF_PATH] === fileBefore &&
-          alerts.length === 0,
-          "confirms=" + confirms.length + " active=" +
+          alerts.length === 0 && !dlgOpen(),
+          "confirms=" + confirms + " active=" +
           window.NB.hybrid.isActive() + " dirty=" + window.NB.hybrid.isDirty() +
           " posts=" + (postCount() - postsBefore) + " alerts=" +
           JSON.stringify(alerts));
-        check("serialization escape: failure confirm names the reason and escape",
-          confirms.length === 1 && /Save failed:/.test(confirms[0]) &&
-          /Top-level reorder refused: duplicate-ambiguous/.test(confirms[0]) &&
-          /discard unsaved changes/i.test(confirms[0]) &&
-          /revert to the saved note/i.test(confirms[0]) &&
-          /leave WYSIWYG mode/i.test(confirms[0]),
-          confirms[0]);
         await sfLeave();
       }
 
@@ -26422,17 +26552,24 @@ function typeKey(target, text, key) {
         const htmlBefore = vc.innerHTML;
         const postsBefore = postCount();
         alerts.length = 0;
-        const confirms = [];
-        window.confirm = (m) => { confirms.push(String(m)); return false; };
-        await window.NB.hybrid.requestExit();
+        let confirms = 0;
+        window.confirm = () => { confirms++; return false; };
+        const exitP = window.NB.hybrid.requestExit();
+        await tick(20);
+        check("serialization escape: Close decline opens failure mode",
+          dlgOpen() && confirms === 0,
+          "open=" + dlgOpen() + " confirms=" + confirms);
+        click("edit-exit-keep");
+        await exitP;
         await tick(40);
         check("serialization escape: Close decline stays in edit mode unchanged",
-          confirms.length === 1 && window.NB.hybrid.isActive() &&
+          confirms === 0 && window.NB.hybrid.isActive() &&
           window.NB.hybrid.isDirty() &&
           vc.getAttribute("contenteditable") === "true" &&
           vc.innerHTML === htmlBefore && alerts.length === 0 &&
-          postCount() === postsBefore && FILES[SF_PATH] === SF_SOURCE,
-          "confirms=" + confirms.length + " active=" +
+          postCount() === postsBefore && FILES[SF_PATH] === SF_SOURCE &&
+          !dlgOpen(),
+          "confirms=" + confirms + " active=" +
           window.NB.hybrid.isActive() + " dirty=" + window.NB.hybrid.isDirty() +
           " sameDom=" + (vc.innerHTML === htmlBefore));
         await sfLeave();
@@ -26444,27 +26581,39 @@ function typeKey(target, text, key) {
         await sfPoison();
         const htmlBefore = vc.innerHTML;
         alerts.length = 0;
-        let confirms = [];
-        window.confirm = (m) => { confirms.push(String(m)); return false; };
-        const declined = await window.NB.hybrid.exitForModeChange();
+        let confirms = 0;
+        window.confirm = () => { confirms++; return false; };
+        let declineP = window.NB.hybrid.exitForModeChange();
+        await tick(20);
+        check("serialization escape: mode-switch opens failure mode",
+          dlgOpen() && confirms === 0 && dlgTitle() === "Can\u2019t save this note",
+          "open=" + dlgOpen() + " confirms=" + confirms +
+          " title=" + JSON.stringify(dlgTitle()));
+        click("edit-exit-keep");
+        const declined = await declineP;
         await tick(20);
         check("serialization escape: mode-switch decline resolves false and stays",
-          declined === false && confirms.length === 1 &&
+          declined === false && confirms === 0 &&
           window.NB.hybrid.isActive() && vc.innerHTML === htmlBefore,
-          "res=" + declined + " confirms=" + confirms.length +
+          "res=" + declined + " confirms=" + confirms +
           " active=" + window.NB.hybrid.isActive());
-        confirms = [];
         const postsBefore = postCount();
-        window.confirm = (m) => { confirms.push(String(m)); return true; };
-        const accepted = await window.NB.hybrid.exitForModeChange();
+        window.confirm = () => { confirms++; return false; };
+        const acceptP = window.NB.hybrid.exitForModeChange();
+        await tick(20);
+        check("serialization escape: mode-switch accept asks in failure mode",
+          dlgOpen() && confirms === 0,
+          "open=" + dlgOpen() + " confirms=" + confirms);
+        click("edit-exit-discard");
+        const accepted = await acceptP;
         await tick(40);
-        check("serialization escape: mode-switch accept resolves true and exits",
-          accepted === true && confirms.length === 1 &&
+        check("serialization escape: mode-switch discard resolves true and exits",
+          accepted === true && confirms === 0 &&
           !window.NB.hybrid.isActive() && !window.NB.hybrid.isDirty() &&
           vc.getAttribute("contenteditable") === null &&
           /Tail/.test(vc.textContent) &&
-          postCount() === postsBefore && alerts.length === 0,
-          "res=" + accepted + " confirms=" + confirms.length +
+          postCount() === postsBefore && alerts.length === 0 && !dlgOpen(),
+          "res=" + accepted + " confirms=" + confirms +
           " active=" + window.NB.hybrid.isActive() +
           " posts=" + (postCount() - postsBefore));
         await sfLeave();
@@ -26476,28 +26625,38 @@ function typeKey(target, text, key) {
         await sfPoison();
         const htmlBefore = vc.innerHTML;
         alerts.length = 0;
-        let confirms = [];
-        window.confirm = (m) => { confirms.push(String(m)); return false; };
-        const declined = await window.NB.hybrid.commitForTabSwitch();
+        let confirms = 0;
+        window.confirm = () => { confirms++; return false; };
+        const declineP = window.NB.hybrid.commitForTabSwitch();
+        await tick(20);
+        check("serialization escape: tab-switch opens failure mode",
+          dlgOpen() && confirms === 0 && dlgTitle() === "Can\u2019t save this note",
+          "open=" + dlgOpen() + " confirms=" + confirms);
+        click("edit-exit-keep");
+        const declined = await declineP;
         await tick(20);
         check("serialization escape: tab-switch decline resolves false and stays",
-          declined === false && confirms.length === 1 &&
-          /Could not keep the unsaved edits:/.test(confirms[0]) &&
+          declined === false && confirms === 0 &&
+          dlgReason() === FAIL_REASON &&
           window.NB.hybrid.isActive() && vc.innerHTML === htmlBefore,
-          "res=" + declined + " confirms=" + confirms.length +
-          " msg=" + confirms[0]);
-        confirms = [];
+          "res=" + declined + " confirms=" + confirms +
+          " reason=" + JSON.stringify(dlgReason()));
         const postsBefore = postCount();
-        window.confirm = (m) => { confirms.push(String(m)); return true; };
-        const accepted = await window.NB.hybrid.commitForTabSwitch();
+        const acceptP = window.NB.hybrid.commitForTabSwitch();
+        await tick(20);
+        check("serialization escape: tab-switch accept asks in failure mode",
+          dlgOpen() && confirms === 0,
+          "open=" + dlgOpen() + " confirms=" + confirms);
+        click("edit-exit-discard");
+        const accepted = await acceptP;
         await tick(40);
-        check("serialization escape: tab-switch accept resolves true and exits",
-          accepted === true && confirms.length === 1 &&
+        check("serialization escape: tab-switch discard resolves true and exits",
+          accepted === true && confirms === 0 &&
           !window.NB.hybrid.isActive() && !window.NB.hybrid.isDirty() &&
           vc.getAttribute("contenteditable") === null &&
           /Tail/.test(vc.textContent) &&
-          postCount() === postsBefore && alerts.length === 0,
-          "res=" + accepted + " confirms=" + confirms.length +
+          postCount() === postsBefore && alerts.length === 0 && !dlgOpen(),
+          "res=" + accepted + " confirms=" + confirms +
           " active=" + window.NB.hybrid.isActive() +
           " posts=" + (postCount() - postsBefore));
         await sfLeave();
@@ -26510,30 +26669,46 @@ function typeKey(target, text, key) {
         const htmlBefore = vc.innerHTML;
         alerts.length = 0;
         const postsBefore = postCount();
-        let confirms = [];
-        window.confirm = (m) => { confirms.push(String(m)); return false; };
-        await window.NB.hybrid.save();
+        let confirms = 0;
+        window.confirm = () => { confirms++; return false; };
+        const saveP = window.NB.hybrid.save();
         await tick(20);
-        check("serialization escape: save() decline prompts once and stays",
-          confirms.length === 1 && window.NB.hybrid.isActive() &&
+        const first = {
+          title: dlgTitle(), reason: dlgReason(), saveHidden: $("edit-exit-save").hidden,
+        };
+        click("edit-exit-keep");
+        await saveP;
+        await tick(20);
+        check("serialization escape: save() decline opens failure mode once and stays",
+          first.title === "Can\u2019t save this note" &&
+          first.reason === FAIL_REASON && first.saveHidden === true &&
+          confirms === 0 && window.NB.hybrid.isActive() &&
           window.NB.hybrid.isDirty() && vc.innerHTML === htmlBefore &&
-          postCount() === postsBefore && alerts.length === 0,
-          "confirms=" + confirms.length + " active=" +
-          window.NB.hybrid.isActive());
+          postCount() === postsBefore && alerts.length === 0 && !dlgOpen(),
+          "confirms=" + confirms + " active=" +
+          window.NB.hybrid.isActive() + " title=" + JSON.stringify(first.title));
         // The Save button has two listeners; the viewer path must stand down
-        // while hybrid is active so one click yields one prompt.
-        confirms = [];
-        window.confirm = (m) => { confirms.push(String(m)); return true; };
+        // while hybrid is active so one click yields one dialog.
+        let saveDialogs = 0;
         $("save-btn").dispatchEvent(new window.Event("click", { bubbles: true }));
+        await tick(20);
+        if (dlgOpen()) {
+          saveDialogs += 1;
+          check("serialization escape: Save button click opens failure mode",
+            dlgTitle() === "Can\u2019t save this note" &&
+            $("edit-exit-save").hidden === true && confirms === 0,
+            "title=" + JSON.stringify(dlgTitle()));
+          click("edit-exit-discard");
+        }
         await tick(50);
-        check("serialization escape: Save button click prompts once, reverts and exits",
-          confirms.length === 1 && !window.NB.hybrid.isActive() &&
+        check("serialization escape: Save button click discards once, reverts and exits",
+          saveDialogs === 1 && confirms === 0 && !window.NB.hybrid.isActive() &&
           !window.NB.hybrid.isDirty() &&
           vc.getAttribute("contenteditable") === null &&
           /Tail/.test(vc.textContent) &&
-          postCount() === postsBefore && alerts.length === 0,
-          "confirms=" + confirms.length + " active=" +
-          window.NB.hybrid.isActive() + " posts=" +
+          postCount() === postsBefore && alerts.length === 0 && !dlgOpen(),
+          "dialogs=" + saveDialogs + " confirms=" + confirms +
+          " active=" + window.NB.hybrid.isActive() + " posts=" +
           (postCount() - postsBefore));
         await sfLeave();
       }
@@ -26543,8 +26718,8 @@ function typeKey(target, text, key) {
         const vc = await sfEnter(SF_SOURCE);
         await sfPoison();
         alerts.length = 0;
-        const confirms = [];
-        window.confirm = (m) => { confirms.push(String(m)); return true; };
+        let confirms = 0;
+        window.confirm = () => { confirms++; return false; };
         const origGetFile = window.NB.api.getFile;
         const fresh = "# Deferred\n\nlate disk bytes\n";
         let releaseGet = null;
@@ -26560,14 +26735,23 @@ function typeKey(target, text, key) {
         try {
           exitPromise = window.NB.hybrid.requestExit();
           await tick(10);
-          // A second explicit serialization path must not prompt again
-          // while the discard's getFile await is still pending.
-          await window.NB.hybrid.save();
+          check("serialization escape: overlapping discard opens the failure dialog",
+            dlgOpen() && confirms === 0, "open=" + dlgOpen());
+          click("edit-exit-discard");
           await tick(10);
-          check("serialization escape: overlapping save during discard prompts once",
-            confirms.length === 1 && window.NB.hybrid.isActive() &&
-            getCalls === 1,
-            "confirms=" + confirms.length + " gets=" + getCalls);
+          // The discard's getFile is held: the note is read-only and a
+          // second explicit serialization path must not open a second dialog.
+          const roDuringGet =
+            vc.getAttribute("contenteditable") === "false";
+          const secondSave = await window.NB.hybrid.save();
+          await tick(10);
+          check("serialization escape: overlapping save during discard asks once",
+            confirms === 0 && secondSave === false && !dlgOpen() &&
+            window.NB.hybrid.isActive() && getCalls === 1 &&
+            roDuringGet,
+            "confirms=" + confirms + " save=" + secondSave +
+            " open=" + dlgOpen() + " gets=" + getCalls +
+            " ro=" + roDuringGet);
           if (releaseGet) releaseGet();
           await exitPromise;
           await tick(30);
@@ -26575,9 +26759,10 @@ function typeKey(target, text, key) {
           window.NB.api.getFile = origGetFile;
         }
         check("serialization escape: deferred discard exits when its read lands",
-          !window.NB.hybrid.isActive() &&
+          !window.NB.hybrid.isActive() && confirms === 0 &&
           window.NB.viewer.getSavedContent(SF_PATH) === fresh &&
-          /late disk bytes/.test(vc.textContent) && alerts.length === 0,
+          /late disk bytes/.test(vc.textContent) && alerts.length === 0 &&
+          !dlgOpen(),
           "active=" + window.NB.hybrid.isActive() + " saved=" +
           JSON.stringify(window.NB.viewer.getSavedContent(SF_PATH)) +
           " alerts=" + JSON.stringify(alerts));
@@ -26600,14 +26785,15 @@ function typeKey(target, text, key) {
         } finally {
           window.NB.api.saveFile = origSaveFile;
         }
-        check("save POST failure: alerts Save failed, no discard prompt, stays dirty",
+        check("save POST failure: alerts Save failed, no discard dialog, stays dirty",
           alerts.length === 1 && /^Save failed: disk full/.test(alerts[0]) &&
-          confirmCount === 0 && window.NB.hybrid.isActive() &&
+          confirmCount === 0 && !dlgOpen() &&
+          window.NB.hybrid.isActive() &&
           window.NB.hybrid.isDirty() &&
           /post-fail edit/.test(vc.textContent) &&
           postCount() === postsBefore,
           "alerts=" + JSON.stringify(alerts) + " confirms=" + confirmCount +
-          " active=" + window.NB.hybrid.isActive() +
+          " open=" + dlgOpen() + " active=" + window.NB.hybrid.isActive() +
           " dirty=" + window.NB.hybrid.isDirty());
         await sfLeave();
       }
@@ -26620,13 +26806,19 @@ function typeKey(target, text, key) {
         FILES[SF_PATH] = fresh;
         MTIMES[SF_PATH] = (MTIMES[SF_PATH] || 0) + 5;
         alerts.length = 0;
-        const confirms = [];
-        window.confirm = (m) => { confirms.push(String(m)); return true; };
+        let confirms = 0;
+        window.confirm = () => { confirms++; return false; };
         const postsBefore = postCount();
-        await window.NB.hybrid.requestExit();
+        const exitP = window.NB.hybrid.requestExit();
+        await tick(20);
+        check("serialization escape: revert-path failure opens failure mode",
+          dlgOpen() && confirms === 0 && dlgReason() === FAIL_REASON,
+          "open=" + dlgOpen() + " reason=" + JSON.stringify(dlgReason()));
+        click("edit-exit-discard");
+        await exitP;
         await tick(50);
         check("serialization escape: revert reads the current file bytes from disk",
-          confirms.length === 1 && !window.NB.hybrid.isActive() &&
+          confirms === 0 && !dlgOpen() && !window.NB.hybrid.isActive() &&
           window.NB.viewer.getSavedContent(SF_PATH) === fresh &&
           window.NB.viewer.getContent() === fresh &&
           /fresh disk marker/.test(vc.textContent) &&
@@ -26638,39 +26830,67 @@ function typeKey(target, text, key) {
         await sfLeave();
       }
 
-      // --- 7: normal prompt wording -----------------------------------
+      // --- 7: normal exit-dialog wording and choices -------------------
       {
         const vc = await sfEnter("Close prompt base.\n");
         await addDirtyParagraph(vc, "dirty close");
-        let confirms = [];
-        window.confirm = (m) => { confirms.push(String(m)); return false; };
-        await window.NB.hybrid.requestExit();
-        await tick(30);
-        check("Close prompt: OK saves, Cancel discards and reverts",
-          confirms.length === 1 && !window.NB.hybrid.isActive() &&
-          /OK: save and exit\./i.test(confirms[0]) &&
-          /Cancel: discard unsaved changes, revert to the saved note, and exit\./i
-            .test(confirms[0]),
-          confirms[0]);
+        let confirms = 0;
+        window.confirm = () => { confirms++; return false; };
+        const exitP = window.NB.hybrid.requestExit();
+        await tick(20);
+        check("Close dialog: exit mode copy names the note and the three buttons",
+          dlgOpen() && confirms === 0 &&
+          dlgTitle() === "Unsaved changes" &&
+          dlgLead() === 'You have unsaved changes in "' + SF_PATH + '".' &&
+          $("edit-exit-reason").hidden === true &&
+          $("edit-exit-hint").hidden === true &&
+          dlgEffect() === "Save and exit writes them first. Discard and revert " +
+            "restores the note as saved on disk and leaves edit mode." &&
+          $("edit-exit-keep").textContent === "Keep editing" &&
+          $("edit-exit-discard").textContent === "Discard and revert" &&
+          $("edit-exit-save").textContent === "Save and exit" &&
+          $("edit-exit-save").hidden === false,
+          "open=" + dlgOpen() + " title=" + JSON.stringify(dlgTitle()) +
+          " lead=" + JSON.stringify(dlgLead()) +
+          " confirms=" + confirms);
+        click("edit-exit-save");
+        await exitP;
+        await tick(40);
+        check("Close dialog: Save and exit writes the dirty bytes then exits",
+          confirms === 0 && !dlgOpen() && !window.NB.hybrid.isActive() &&
+          /dirty close/.test(FILES[SF_PATH] || "") &&
+          !window.NB.hybrid.isDirty(),
+          "confirms=" + confirms + " active=" + window.NB.hybrid.isActive() +
+          " file=" + JSON.stringify(FILES[SF_PATH]));
         await sfLeave();
       }
       {
         const vc = await sfEnter("Switch prompt base.\n");
         await addDirtyParagraph(vc, "dirty switch");
-        let confirms = [];
-        window.confirm = (m) => { confirms.push(String(m)); return false; };
-        const res = await window.NB.hybrid.exitForModeChange();
+        let confirms = 0;
+        window.confirm = () => { confirms++; return false; };
+        const switchP = window.NB.hybrid.exitForModeChange();
         await tick(20);
-        check("mode-switch prompt: OK saves, Cancel keeps editing",
-          res === false && confirms.length === 1 &&
+        check("mode-switch dialog: exit mode copy and Keep editing",
+          dlgOpen() && confirms === 0 &&
+          dlgTitle() === "Unsaved changes" &&
+          dlgLead() === 'You have unsaved changes in "' + SF_PATH + '".' &&
+          $("edit-exit-save").hidden === false,
+          "open=" + dlgOpen() + " title=" + JSON.stringify(dlgTitle()));
+        click("edit-exit-keep");
+        const res = await switchP;
+        await tick(20);
+        check("mode-switch dialog: Keep editing stays in WYSIWYG",
+          res === false && confirms === 0 && !dlgOpen() &&
           window.NB.hybrid.isActive() &&
-          /OK: save and exit\./i.test(confirms[0]) &&
-          /Cancel: keep editing\./i.test(confirms[0]),
-          confirms[0]);
+          window.NB.viewer.getEditMode() === "hybrid",
+          "res=" + res + " confirms=" + confirms +
+          " active=" + window.NB.hybrid.isActive());
         await sfLeave();
       }
 
-      // --- 8: open table editor closes on revert -----------------------
+      // --- 8: the open table editor owns NB.dialog; handleSerializeFailure
+      // closes it first so the failure dialog can show and Discard can run.
       {
         const vc = await sfEnter(SF_SOURCE);
         await sfPoison();
@@ -26681,15 +26901,27 @@ function typeKey(target, text, key) {
         vc.appendChild(tbl);
         window.NB.hybrid.flattenTheads();
         const opened = window.NB.tableEditor.open(tbl);
-        const confirms = [];
-        window.confirm = (m) => { confirms.push(String(m)); return true; };
-        await window.NB.hybrid.requestExit();
+        let confirms = 0;
+        window.confirm = () => { confirms++; return false; };
+        const exitP = window.NB.hybrid.requestExit();
+        await tick(20);
+        check("serialization escape: failure dialog opens over the closed table editor",
+          opened === true && !window.NB.tableEditor.isOpen() &&
+          dlgOpen() && confirms === 0 &&
+          dlgTitle() === "Can\u2019t save this note" &&
+          dlgReason() === "Top-level reorder refused: duplicate-ambiguous" &&
+          $("edit-exit-save").hidden === true,
+          "opened=" + opened + " teOpen=" + window.NB.tableEditor.isOpen() +
+          " dlg=" + dlgOpen() + " title=" + JSON.stringify(dlgTitle()) +
+          " reason=" + JSON.stringify(dlgReason()));
+        click("edit-exit-discard");
+        await exitP;
         await tick(40);
-        check("serialization escape: discard closes the open table editor",
-          opened === true && confirms.length === 1 &&
+        check("serialization escape: discard closes the open table editor and exits",
+          opened === true && confirms === 0 &&
           !window.NB.tableEditor.isOpen() &&
-          !window.NB.hybrid.isActive(),
-          "opened=" + opened + " teOpen=" +
+          !window.NB.hybrid.isActive() && !dlgOpen(),
+          "opened=" + opened + " confirms=" + confirms + " teOpen=" +
           window.NB.tableEditor.isOpen() + " active=" +
           window.NB.hybrid.isActive());
         await sfLeave();
@@ -26701,20 +26933,26 @@ function typeKey(target, text, key) {
         cfg.autosaveDelay = 1;
         const vc = await sfEnter(SF_SOURCE);
         await sfPoison();
+        const AUTOSAVE_PAUSED_TEXT =
+          "Autosave paused \u2014 this change can't be saved. Use Revert to discard it.";
         let notices = [];
         const origNotify = window.NB.app.notify;
         window.NB.app.notify = (m) => { notices.push(String(m)); };
         try {
           window.NB.hybrid.onContentChange();
           await tick(1200);
-          const first = notices.filter((n) => /Autosave paused/.test(n)).length;
+          const first = notices.filter((n) => n === AUTOSAVE_PAUSED_TEXT).length;
           window.NB.hybrid.onContentChange();
           await tick(1200);
-          const all = notices.filter((n) => /Autosave paused/.test(n)).length;
+          const all = notices.filter((n) => n === AUTOSAVE_PAUSED_TEXT).length;
           check("autosave serialization failure: one toast across retries",
             first === 1 && all === 1,
             "first=" + first + " all=" + all +
             " notices=" + JSON.stringify(notices));
+          check("autosave serialization failure: toast names Revert",
+            notices.filter((n) => /Autosave paused/.test(n))
+              .every((n) => n === AUTOSAVE_PAUSED_TEXT),
+            JSON.stringify(notices));
         } finally {
           window.NB.app.notify = origNotify;
         }
@@ -60552,41 +60790,64 @@ function typeKey(target, text, key) {
       vc.dispatchEvent(new window.Event("input", { bubbles: true }));
       await tick(180);
       check("AC5: hybrid dirty precondition", window.NB.hybrid.isDirty() === true);
-      window.confirm = () => false;
-      const cancelled = await V.toggleEditMode("source-vim");
+      let ac5Confirms = 0;
+      window.confirm = () => { ac5Confirms++; return false; };
+      const cancelP = V.toggleEditMode("source-vim");
       await tick(30);
-      check("AC5: hybrid -> source Cancel stays in hybrid with the buffer intact",
-        cancelled === false && window.NB.hybrid.isActive() && modeOf() === "hybrid" &&
+      const cancelDlg = $("edit-exit-dialog").hidden === false;
+      check("AC5: hybrid -> source opens the exit dialog, not window.confirm",
+        cancelDlg && ac5Confirms === 0 &&
+        $("edit-exit-dialog-title").textContent === "Unsaved changes" &&
+        $("edit-exit-lead").textContent ===
+          'You have unsaved changes in "' + tmpA + '".' &&
+        $("edit-exit-save").hidden === false,
+        "open=" + cancelDlg + " confirms=" + ac5Confirms +
+        " title=" + JSON.stringify($("edit-exit-dialog-title").textContent));
+      click("edit-exit-keep");
+      const cancelled = await cancelP;
+      await tick(30);
+      check("AC5: hybrid -> source Keep editing stays in hybrid with the buffer intact",
+        cancelled === false && ac5Confirms === 0 && cancelDlg === true &&
+        $("edit-exit-dialog").hidden === true &&
+        window.NB.hybrid.isActive() && modeOf() === "hybrid" &&
         window.NB.hybrid.domToMarkdown().indexOf("H-DIRTY") !== -1,
-        "res=" + cancelled + " mode=" + modeOf());
+        "res=" + cancelled + " mode=" + modeOf() + " confirms=" + ac5Confirms);
       // Failed save stays.
       const origSaveFile = window.NB.api.saveFile;
       let alertCount = 0;
       let alertMsg = "";
-      let confirmCount = 0;
-      let confirmMsg = "";
       window.NB.api.saveFile = async () => { throw new Error("disk full"); };
       window.alert = (m) => { alertCount++; alertMsg = String(m); };
-      window.confirm = (m) => { confirmCount++; confirmMsg = String(m); return true; };
-      const failed = await V.toggleEditMode("source-vim");
+      const failP = V.toggleEditMode("source-vim");
+      await tick(30);
+      const failDlg = $("edit-exit-dialog").hidden === false;
+      check("AC5: failed-save case still asks in the exit dialog",
+        failDlg && ac5Confirms === 0,
+        "open=" + failDlg + " confirms=" + ac5Confirms);
+      click("edit-exit-save");
+      const failed = await failP;
       await tick(30);
       check("AC5: failed save on hybrid -> source stays in hybrid",
-        failed === false && window.NB.hybrid.isActive() && modeOf() === "hybrid" &&
+        failed === false && failDlg && ac5Confirms === 0 &&
+        window.NB.hybrid.isActive() && modeOf() === "hybrid" &&
         alertCount === 1 && /Save failed/.test(alertMsg) &&
-        confirmCount === 1 && /keep editing/.test(confirmMsg) &&
-        !/discard unsaved/i.test(confirmMsg),
+        $("edit-exit-dialog").hidden === true,
         "res=" + failed + " alerts=" + alertCount + " alert=" + alertMsg +
-        " confirms=" + confirmCount);
+        " confirms=" + ac5Confirms);
       window.NB.api.saveFile = origSaveFile;
       window.alert = originalAlert;
-      window.confirm = () => true;
-      const switched = await V.toggleEditMode("source-vim");
+      const switchP = V.toggleEditMode("source-vim");
+      await tick(30);
+      const switchDlg = $("edit-exit-dialog").hidden === false;
+      click("edit-exit-save");
+      const switched = await switchP;
       await tick(50);
-      check("AC5: hybrid -> source OK saves then enters source on saved content",
-        switched === true && !window.NB.hybrid.isActive() &&
+      check("AC5: hybrid -> source Save and exit saves then enters source on saved content",
+        switched === true && switchDlg && ac5Confirms === 0 &&
+        !window.NB.hybrid.isActive() &&
         modeOf() === "source-vim" && FILES[tmpA].indexOf("H-DIRTY") !== -1 &&
         cmGetValue() === FILES[tmpA],
-        "res=" + switched + " mode=" + modeOf());
+        "res=" + switched + " mode=" + modeOf() + " confirms=" + ac5Confirms);
       cfgObj.autosave = autosaveWas;
       window.confirm = originalConfirm;
       await hardExit();
@@ -61372,6 +61633,1447 @@ function typeKey(target, text, key) {
       window.NB.viewer.getEditMode() === null &&
       (await window.NB.viewer.toggleEditMode("hybrid")) === false &&
       (await window.NB.viewer.enterEditMode("hybrid")) === false);
+  }
+
+  console.log("== edit-exit dialog (AC1-AC23) ==");
+  // docs/ui/edit-exit-dialog.md + docs/architecture/hybrid-editing.md §5.6.1.
+  // One body dialog, three modes (exit, failure, revert), driven through the
+  // real buttons and the real NB.editExitDialog module; zero window.confirm
+  // on any hybrid path. The native confirms that stay (external change, source
+  // close, bulk close) are asserted alongside.
+  {
+    const EP = "notes/exit-dialog.md";
+    const EP2 = "notes/exit-dialog-b.md";
+    const vc = $("viewer-content");
+    const dlg = () => $("edit-exit-dialog");
+    const dlgOpen = () => dlg().hidden === false;
+    const title = () => $("edit-exit-dialog-title").textContent;
+    const lead = () => $("edit-exit-lead").textContent;
+    const effect = () => $("edit-exit-effect").textContent;
+    const reason = () => $("edit-exit-reason").textContent;
+    const hint = () => $("edit-exit-hint").textContent;
+    const origConfirm = window.confirm;
+    const origAlert = window.alert;
+    const origGetFile = window.NB.api.getFile;
+    const origSaveFile = window.NB.api.saveFile;
+    const origGetTree = window.NB.sidebar.getTree;
+    const cfg = window.NB.app.getCfg();
+    const autosaveWas = cfg.autosave;
+    const autosaveDelayWas = cfg.autosaveDelay;
+    let confirms = 0;
+    let alerts = [];
+    window.confirm = () => { confirms++; return false; };
+    window.alert = (m) => { alerts.push(String(m)); };
+    const resetSpies = () => { confirms = 0; alerts.length = 0; };
+    const postCount = () =>
+      fetchLog.filter((x) => x.startsWith("POST /api/file")).length;
+    const getCount = () => fetchLog.filter((x) => x === "GET /api/file").length;
+    const exitLead = (p) => 'You have unsaved changes in "' + p + '".';
+    const EXIT_EFFECT = "Save and exit writes them first. Discard and revert " +
+      "restores the note as saved on disk and leaves edit mode.";
+    const FAIL_TITLE = "Can\u2019t save this note";
+    const FAIL_LEAD = "The note can\u2019t be saved as it stands, so Save " +
+      "isn\u2019t offered.";
+    const FAIL_HINT = "Ctrl/Cmd+Z may undo the last structural change.";
+    const FAIL_EFFECT = "Discard and revert restores the note as saved on " +
+      "disk and leaves edit mode. Keep editing, undo the last change, and " +
+      "save to keep your edits.";
+    const REVERT_TITLE = "Revert changes?";
+    const REVERT_EFFECT = "Discard and revert restores the note as saved on " +
+      "disk and leaves edit mode.";
+    const REVERT_LABEL = "Revert unsaved changes and exit edit mode";
+
+    const leaveEd = async (paths) => {
+      if (window.NB.layoutEditor && window.NB.layoutEditor.isOpen()) {
+        window.NB.layoutEditor.close({ clean: true });
+      }
+      if (window.NB.tableEditor && window.NB.tableEditor.isOpen()) {
+        window.NB.tableEditor.close();
+      }
+      if (dlgOpen()) click("edit-exit-keep");
+      if (window.NB.hybrid.isActive()) await window.NB.hybrid.exit(false);
+      await tick(20);
+      (paths || [EP, EP2]).forEach((p) => {
+        if (window.NB.tabs.isOpen(p)) window.NB.tabs.close(p, { force: true });
+      });
+      await tick(15);
+    };
+    const enterEd = async (source, pathP) => {
+      const p = pathP || EP;
+      await leaveEd([p]);
+      FILES[p] = source;
+      MTIMES[p] = (MTIMES[p] || 1) + 1;
+      window.NB.viewer.close(p);
+      await window.NB.tabs.open(p);
+      await tick(20);
+      if (window.NB.tabs.getActive() !== p) {
+        await window.NB.tabs.activate(p);
+        await tick(20);
+      }
+      await window.NB.hybrid.enter();
+      await tick(20);
+      return vc;
+    };
+    const addDirty = async (text) => {
+      const p = window.document.createElement("p");
+      p.textContent = text || "dialog edit";
+      vc.appendChild(p);
+      vc.dispatchEvent(new window.Event("input", { bubbles: true }));
+      await tick(20);
+      return p;
+    };
+    const selectIn = (node, from, to) => {
+      const r = window.document.createRange();
+      r.setStart(node, from);
+      r.setEnd(node, to);
+      const s = window.getSelection();
+      s.removeAllRanges();
+      s.addRange(r);
+    };
+    const selNow = () => {
+      const s = window.getSelection();
+      return { rangeCount: s.rangeCount, anchorNode: s.anchorNode,
+        anchorOffset: s.anchorOffset, focusNode: s.focusNode,
+        focusOffset: s.focusOffset };
+    };
+    const poisonDom = async () => {
+      const ly = window.NB.layoutEditor;
+      ly.open();
+      ly._select(2);
+      ly.moveRowsToEdge("top");
+      ly._apply();
+      await tick(20);
+      vc.dispatchEvent(new window.KeyboardEvent("keydown",
+        { key: "z", ctrlKey: true, bubbles: true, cancelable: true }));
+      await tick(20);
+      vc.dispatchEvent(new window.KeyboardEvent("keydown",
+        { key: "z", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
+      await tick(20);
+      let err = null;
+      try { window.NB.hybrid.domToMarkdown(); } catch (e) { err = e; }
+      return err;
+    };
+
+    try {
+      window.NB.tabs.clearAll();
+      cfg.autosave = false;
+      resetSpies();
+
+      // --- AC1: shell, DOM order, injected frame chrome, wiring ---------
+      {
+        const idx = read("templates/index.html");
+        const css = read("static/css/style.css");
+        const sw = read("static/sw.js");
+        const kids = Array.from(window.document.body.children);
+        check("edit-exit dialog AC1: overlay is a body child after #link-dialog and before #settings-overlay",
+          kids.indexOf(dlg()) > kids.indexOf($("link-dialog")) &&
+          kids.indexOf(dlg()) < kids.indexOf($("settings-overlay")) &&
+          dlg().classList.contains("settings-overlay") &&
+          !!dlg().querySelector(".settings-modal.auth-modal[role=\"dialog\"][aria-modal=\"true\"]"),
+          "idx=" + kids.indexOf(dlg()));
+        check("edit-exit dialog AC1: index.html puts the overlay after #link-dialog and before #settings-overlay",
+          idx.indexOf('id="edit-exit-dialog"') > idx.indexOf('id="link-dialog"') &&
+          idx.indexOf('id="edit-exit-dialog"') < idx.indexOf('id="settings-overlay"'));
+        check("edit-exit dialog AC1: index loads edit-exit-dialog.js after link-dialog.js",
+          /link-dialog\.js[\s\S]*edit-exit-dialog\.js/.test(idx));
+        check("edit-exit dialog AC1: sw.js precaches the module",
+          sw.includes('"/static/js/edit-exit-dialog.js"'));
+        const modal = dlg().querySelector(".settings-modal");
+        check("edit-exit dialog AC1: labelled/described box, h2 title, x close, injected maximize + grip",
+          modal.getAttribute("aria-labelledby") === "edit-exit-dialog-title" &&
+          modal.getAttribute("aria-describedby") === "edit-exit-dialog-help" &&
+          modal.getAttribute("tabindex") === "-1" &&
+          $("edit-exit-dialog-title").tagName === "H2" &&
+          $("edit-exit-dialog-close").classList.contains("icon-btn") &&
+          $("edit-exit-dialog-close").getAttribute("aria-label") === "Close" &&
+          $("edit-exit-dialog-close").getAttribute("title") === "Close" &&
+          !!dlg().querySelector(".win-max") &&
+          !!dlg().querySelector(".resize-grip") &&
+          modal.dataset.windowsWired === "1",
+          "wired=" + modal.dataset.windowsWired);
+        check("edit-exit dialog AC1: body is the copy wrapper plus the footer, no form fields",
+          !!$("edit-exit-dialog-help") &&
+          $("edit-exit-dialog-help").querySelectorAll("p.auth-help").length === 4 &&
+          dlg().querySelectorAll("input, select, textarea").length === 0 &&
+          $("edit-exit-dialog-help").parentNode.classList.contains("settings-body") &&
+          $("edit-exit-dialog-help").parentNode.classList.contains("auth-form"));
+        check("edit-exit dialog AC1: overlay gets z-index 2000 from the shared body-child rule",
+          /--z-modal:\s*2000;/.test(css) &&
+          /:where\(body\) > \.settings-overlay \{[^}]*z-index:\s*2000;/.test(css));
+      }
+
+      // --- AC2/AC5/AC6: the module, driven directly (no hybrid session) --
+      {
+        const results = [];
+        const opened = window.NB.editExitDialog.open({
+          mode: "exit", path: "notes/a.md",
+          onResult: (r) => results.push(r),
+        });
+        check("edit-exit dialog AC2: open(exit) returns true with the exit copy",
+          opened === true && dlgOpen() &&
+          title() === "Unsaved changes" &&
+          lead() === exitLead("notes/a.md") &&
+          effect() === EXIT_EFFECT &&
+          $("edit-exit-reason").hidden === true &&
+          $("edit-exit-hint").hidden === true &&
+          $("edit-exit-save").hidden === false &&
+          $("edit-exit-keep").textContent === "Keep editing" &&
+          $("edit-exit-discard").textContent === "Discard and revert" &&
+          $("edit-exit-save").textContent === "Save and exit" &&
+          $("edit-exit-save").classList.contains("settings-action--primary") &&
+          results.length === 0,
+          "open=" + opened + " title=" + JSON.stringify(title()) +
+          " lead=" + JSON.stringify(lead()));
+        const btnIds = Array.from(
+          dlg().querySelectorAll(".settings-form-actions button"))
+          .map((b) => b.id);
+        check("edit-exit dialog AC2: button order is Keep editing, Discard and revert, Save and exit",
+          btnIds.join(",") === "edit-exit-keep,edit-exit-discard,edit-exit-save",
+          JSON.stringify(btnIds));
+        check("edit-exit dialog AC6: default focus is #edit-exit-keep",
+          window.document.activeElement === $("edit-exit-keep"),
+          "focus=" + (window.document.activeElement &&
+            window.document.activeElement.id));
+        click("edit-exit-keep");
+        check("edit-exit dialog AC5: Keep editing answers cancel once and hides",
+          results.length === 1 && results[0] === "cancel" && !dlgOpen() &&
+          !window.NB.dialog.isOpen(),
+          JSON.stringify(results));
+
+        // Esc stops at the dialog and answers cancel.
+        const escResults = [];
+        window.NB.editExitDialog.open({
+          mode: "exit", path: "notes/a.md",
+          onResult: (r) => escResults.push(r),
+        });
+        let reachedDocument = 0;
+        const docSpy = () => { reachedDocument++; };
+        window.document.addEventListener("keydown", docSpy);
+        const keepBtn = $("edit-exit-keep");
+        keepBtn.dispatchEvent(new window.KeyboardEvent("keydown",
+          { key: "Escape", bubbles: true, cancelable: true }));
+        window.document.removeEventListener("keydown", docSpy);
+        check("edit-exit dialog AC5: Esc answers cancel and stops propagation",
+          escResults.length === 1 && escResults[0] === "cancel" &&
+          !dlgOpen() && reachedDocument === 0,
+          JSON.stringify(escResults) + " reached=" + reachedDocument);
+
+        // The header × answers cancel.
+        const xResults = [];
+        window.NB.editExitDialog.open({
+          mode: "exit", path: "notes/a.md",
+          onResult: (r) => xResults.push(r),
+        });
+        click("edit-exit-dialog-close");
+        check("edit-exit dialog AC5: the x button answers cancel",
+          xResults.length === 1 && xResults[0] === "cancel" && !dlgOpen(),
+          JSON.stringify(xResults));
+
+        // A backdrop click answers cancel.
+        const bdResults = [];
+        window.NB.editExitDialog.open({
+          mode: "exit", path: "notes/a.md",
+          onResult: (r) => bdResults.push(r),
+        });
+        dlg().dispatchEvent(new window.Event("click", { bubbles: true }));
+        check("edit-exit dialog AC5: a backdrop click answers cancel",
+          bdResults.length === 1 && bdResults[0] === "cancel" && !dlgOpen(),
+          JSON.stringify(bdResults));
+
+        // The phone back gesture goes through NB.dialog.requestClose().
+        const backResults = [];
+        window.NB.editExitDialog.open({
+          mode: "exit", path: "notes/a.md",
+          onResult: (r) => backResults.push(r),
+        });
+        const backClosed = window.NB.dialog.requestClose();
+        check("edit-exit dialog AC5: the back gesture answers cancel once",
+          backClosed === true && backResults.length === 1 &&
+          backResults[0] === "cancel" && !dlgOpen(),
+          "closed=" + backClosed + " results=" + JSON.stringify(backResults));
+        check("edit-exit dialog AC5: requestClose after close is false",
+          window.NB.dialog.requestClose() === false);
+
+        // Failure mode copy and hidden Save.
+        const failResults = [];
+        const openedFail = window.NB.editExitDialog.open({
+          mode: "failure", path: "notes/a.md",
+          reason: "Top-level reorder refused: render-mismatch",
+          onResult: (r) => failResults.push(r),
+        });
+        check("edit-exit dialog AC8: failure mode copy, reason verbatim, Save hidden",
+          openedFail === true &&
+          title() === FAIL_TITLE &&
+          lead() === FAIL_LEAD &&
+          $("edit-exit-reason").hidden === false &&
+          reason() === "Top-level reorder refused: render-mismatch" &&
+          $("edit-exit-hint").hidden === false &&
+          hint() === FAIL_HINT &&
+          effect() === FAIL_EFFECT &&
+          $("edit-exit-save").hidden === true &&
+          $("edit-exit-keep").hidden === false &&
+          $("edit-exit-discard").hidden === false &&
+          window.document.activeElement === $("edit-exit-keep"),
+          "title=" + JSON.stringify(title()) + " reason=" + JSON.stringify(reason()));
+        click("edit-exit-keep");
+        check("edit-exit dialog AC8: failure Keep editing answers cancel",
+          failResults.length === 1 && failResults[0] === "cancel" && !dlgOpen(),
+          JSON.stringify(failResults));
+
+        // Revert mode copy and hidden Save.
+        const revResults = [];
+        window.NB.editExitDialog.open({
+          mode: "revert", path: "notes/a.md",
+          onResult: (r) => revResults.push(r),
+        });
+        check("edit-exit dialog AC16: revert mode copy and hidden Save",
+          title() === REVERT_TITLE && lead() === exitLead("notes/a.md") &&
+          effect() === REVERT_EFFECT &&
+          $("edit-exit-reason").hidden === true &&
+          $("edit-exit-hint").hidden === true &&
+          $("edit-exit-save").hidden === true &&
+          $("edit-exit-keep").textContent === "Keep editing" &&
+          $("edit-exit-discard").textContent === "Discard and revert",
+          "title=" + JSON.stringify(title()));
+        click("edit-exit-keep");
+        check("edit-exit dialog AC16: revert Keep editing answers cancel",
+          revResults.length === 1 && revResults[0] === "cancel" && !dlgOpen(),
+          JSON.stringify(revResults));
+
+        // A second open while visible is refused; Save is never offered in
+        // failure/revert modes.
+        const onceResults = [];
+        window.NB.editExitDialog.open({
+          mode: "revert", path: "notes/a.md",
+          onResult: (r) => onceResults.push(r),
+        });
+        const secondOpen = window.NB.editExitDialog.open({
+          mode: "exit", path: "notes/a.md",
+          onResult: () => onceResults.push("second"),
+        });
+        check("edit-exit dialog AC9: a second open while visible is refused",
+          secondOpen === false && onceResults.length === 0 &&
+          title() === REVERT_TITLE,
+          "second=" + secondOpen + " title=" + JSON.stringify(title()));
+        click("edit-exit-discard");
+        check("edit-exit dialog AC5: Discard and revert answers discard once",
+          onceResults.length === 1 && onceResults[0] === "discard" &&
+          !dlgOpen(), JSON.stringify(onceResults));
+      }
+
+      // --- AC6: Tab cycle wraps inside the dialog ----------------------
+      {
+        const origOffset = Object.getOwnPropertyDescriptor(
+          window.HTMLElement.prototype, "offsetParent");
+        const fakeRects = () => [{ width: 10, height: 10 }];
+        Object.defineProperty(window.HTMLElement.prototype, "offsetParent", {
+          configurable: true,
+          get() {
+            if (!this.isConnected) return null;
+            if (this.hidden || this.closest("[hidden]")) return null;
+            return window.document.body;
+          },
+        });
+        try {
+          window.NB.editExitDialog.open({ mode: "exit", path: "notes/a.md" });
+          const focusIds = Array.from(dlg().querySelectorAll("button"))
+            .map((b) => b.id || (b.classList.contains("win-max") ? "win-max" : "?"));
+          check("edit-exit dialog AC6: focusables run maximize, x, Keep, Discard, Save",
+            focusIds.join(",") ===
+              "win-max,edit-exit-dialog-close,edit-exit-keep,edit-exit-discard,edit-exit-save",
+            JSON.stringify(focusIds));
+          $("edit-exit-save").focus();
+          $("edit-exit-save").dispatchEvent(new window.KeyboardEvent("keydown",
+            { key: "Tab", bubbles: true, cancelable: true }));
+          check("edit-exit dialog AC6: Tab on Save and exit wraps to the header",
+            window.document.activeElement === dlg().querySelector(".win-max"),
+            "focus=" + (window.document.activeElement &&
+              (window.document.activeElement.id ||
+               window.document.activeElement.className)));
+          $("edit-exit-keep").focus();
+          dlg().querySelector(".settings-modal").focus();
+          dlg().querySelector(".settings-modal").dispatchEvent(
+            new window.KeyboardEvent("keydown",
+              { key: "Tab", bubbles: true, cancelable: true }));
+          check("edit-exit dialog AC6: Tab on the dialog container focuses the first control",
+            window.document.activeElement === dlg().querySelector(".win-max"),
+            "focus=" + (window.document.activeElement &&
+              window.document.activeElement.className));
+          $("edit-exit-save").focus();
+          const last = window.document.activeElement;
+          // Shift+Tab from the first control wraps to the last.
+          dlg().querySelector(".win-max").focus();
+          dlg().querySelector(".win-max").dispatchEvent(
+            new window.KeyboardEvent("keydown",
+              { key: "Tab", shiftKey: true, bubbles: true, cancelable: true }));
+          check("edit-exit dialog AC6: Shift+Tab on the first control wraps to Save and exit",
+            window.document.activeElement === last &&
+            window.document.activeElement === $("edit-exit-save"),
+            "focus=" + (window.document.activeElement &&
+              window.document.activeElement.id));
+        } finally {
+          if (dlgOpen()) click("edit-exit-keep");
+          if (origOffset) {
+            Object.defineProperty(window.HTMLElement.prototype, "offsetParent", origOffset);
+          } else {
+            delete window.HTMLElement.prototype.offsetParent;
+          }
+        }
+        check("edit-exit dialog AC6: offsetParent stub restored",
+          dlg().offsetParent === null &&
+          window.document.body.offsetParent === null);
+      }
+
+      // --- AC2/AC3: Close on a dirty session opens the dialog and Save --
+      {
+        await enterEd("# Exit dialog\n\nbase line\n");
+        resetSpies();
+        const postsBefore = postCount();
+        await addDirty("saved through the dialog");
+        click("close-edit-btn");
+        await tick(20);
+        check("edit-exit dialog AC2: Close on a dirty hybrid session opens exit mode, zero confirms",
+          dlgOpen() && confirms === 0 &&
+          title() === "Unsaved changes" &&
+          lead() === exitLead(EP) &&
+          effect() === EXIT_EFFECT &&
+          $("edit-exit-reason").hidden === true &&
+          $("edit-exit-hint").hidden === true &&
+          $("edit-exit-save").hidden === false &&
+          window.document.activeElement === $("edit-exit-keep") &&
+          window.NB.hybrid.isActive(),
+          "open=" + dlgOpen() + " confirms=" + confirms +
+          " title=" + JSON.stringify(title()) +
+          " focus=" + (window.document.activeElement &&
+            window.document.activeElement.id));
+        // Typed while the dialog waits: Save and exit serializes after the
+        // answer, so the late bytes are in the one POST.
+        await addDirty("typed while the dialog waited");
+        click("edit-exit-save");
+        await tick(80);
+        check("edit-exit dialog AC3: Save and exit writes the live DOM after the answer and exits",
+          confirms === 0 && !dlgOpen() && !window.NB.hybrid.isActive() &&
+          postCount() - postsBefore === 1 &&
+          /saved through the dialog/.test(FILES[EP] || "") &&
+          /typed while the dialog waited/.test(FILES[EP] || ""),
+          "posts=" + (postCount() - postsBefore) + " confirms=" + confirms +
+          " active=" + window.NB.hybrid.isActive());
+        await leaveEd();
+      }
+
+      // --- AC3: POST failure on Save and exit alerts and keeps editing --
+      {
+        await enterEd("# Exit dialog post fail\n\nbase\n");
+        resetSpies();
+        await addDirty("post fail exit edit");
+        window.NB.api.saveFile = async () => { throw new Error("disk full"); };
+        try {
+          click("close-edit-btn");
+          await tick(20);
+          click("edit-exit-save");
+          await tick(40);
+        } finally {
+          window.NB.api.saveFile = origSaveFile;
+        }
+        check("edit-exit dialog AC3: a failed exit POST alerts Save failed and keeps the session",
+          alerts.length === 1 && /^Save failed: disk full/.test(alerts[0]) &&
+          window.NB.hybrid.isActive() && window.NB.hybrid.isDirty() &&
+          !dlgOpen() && confirms === 0 &&
+          /post fail exit edit/.test(vc.textContent),
+          "alerts=" + JSON.stringify(alerts) +
+          " active=" + window.NB.hybrid.isActive());
+        await leaveEd();
+      }
+
+      // --- AC4: Discard and revert re-reads disk, no POST ----------------
+      {
+        await enterEd("# Discard note\n\nbase\n");
+        await addDirty("local unsaved edit");
+        const fresh = "# Discard note\n\nfresh disk copy\n";
+        FILES[EP] = fresh;
+        MTIMES[EP] = (MTIMES[EP] || 0) + 7;
+        resetSpies();
+        const postsBefore = postCount();
+        const getsBefore = getCount();
+        click("close-edit-btn");
+        await tick(20);
+        click("edit-exit-discard");
+        await tick(60);
+        check("edit-exit dialog AC4: Discard and revert reads disk, sends no POST, and exits",
+          confirms === 0 && !dlgOpen() && !window.NB.hybrid.isActive() &&
+          postCount() === postsBefore && getCount() > getsBefore &&
+          window.NB.viewer.getSavedContent(EP) === fresh &&
+          window.NB.viewer.getContent() === fresh &&
+          /fresh disk copy/.test(vc.textContent) &&
+          !/local unsaved edit/.test(vc.textContent) &&
+          FILES[EP] === fresh,
+          "posts=" + (postCount() - postsBefore) +
+          " gets=" + (getCount() - getsBefore) +
+          " saved=" + JSON.stringify(window.NB.viewer.getSavedContent(EP)));
+        await leaveEd();
+      }
+
+      // --- AC5: Keep editing in a hybrid flow keeps the DOM byte-identical,
+      // focuses the note and restores the saved range; Esc does not exit ---
+      {
+        await enterEd("# Keep editing\n\nAlpha beta gamma.\n");
+        const para = vc.querySelector("p");
+        para.textContent = "Alpha beta gamma edited.";
+        vc.dispatchEvent(new window.Event("input", { bubbles: true }));
+        await tick(20);
+        const htmlBefore = vc.innerHTML;
+        selectIn(para.firstChild, 6, 10);
+        const selBefore = selNow();
+        resetSpies();
+        click("close-edit-btn");
+        await tick(20);
+        check("edit-exit dialog AC5: Close opens with focus on Keep editing",
+          dlgOpen() && window.document.activeElement === $("edit-exit-keep"),
+          "focus=" + (window.document.activeElement &&
+            window.document.activeElement.id));
+        // Esc on the dialog must not reach any outer handler or exit hybrid.
+        $("edit-exit-keep").dispatchEvent(new window.KeyboardEvent("keydown",
+          { key: "Escape", bubbles: true, cancelable: true }));
+        await tick(40);
+        const selAfter = selNow();
+        check("edit-exit dialog AC5: Keep editing (Esc) leaves the DOM byte-identical and hybrid active",
+          !dlgOpen() && confirms === 0 && window.NB.hybrid.isActive() &&
+          window.NB.hybrid.isDirty() &&
+          vc.innerHTML === htmlBefore &&
+          window.NB.viewer.getEditMode() === "hybrid",
+          "active=" + window.NB.hybrid.isActive() +
+          " sameDom=" + (vc.innerHTML === htmlBefore));
+        check("edit-exit dialog AC5: focus and the saved caret range return to the note",
+          window.document.activeElement === vc &&
+          selAfter.rangeCount === 1 &&
+          selAfter.anchorNode === selBefore.anchorNode &&
+          selAfter.anchorOffset === selBefore.anchorOffset &&
+          selAfter.focusNode === selBefore.focusNode &&
+          selAfter.focusOffset === selBefore.focusOffset,
+          "focus=" + (window.document.activeElement &&
+            window.document.activeElement.id) +
+          " anchor=" + selAfter.anchorNode + ":" + selAfter.anchorOffset +
+          " want=" + selBefore.anchorNode + ":" + selBefore.anchorOffset);
+        await leaveEd();
+      }
+
+      // --- AC8: serialization failure through save() --------------------
+      {
+        await enterEd("* a\n\n- a\n\nTail\n");
+        const err = await poisonDom();
+        check("edit-exit dialog AC8 precondition: the poisoned DOM throws",
+          !!err && err.name === "TopLevelReorderError",
+          err ? err.name + ":" + err.reason : "no throw");
+        resetSpies();
+        const postsBefore = postCount();
+        const saveP = window.NB.hybrid.save();
+        await tick(20);
+        check("edit-exit dialog AC8: save() opens failure mode with the reason verbatim",
+          dlgOpen() && confirms === 0 &&
+          title() === FAIL_TITLE && lead() === FAIL_LEAD &&
+          reason() === "Top-level reorder refused: duplicate-ambiguous" &&
+          hint() === FAIL_HINT && effect() === FAIL_EFFECT &&
+          $("edit-exit-save").hidden === true,
+          "open=" + dlgOpen() + " title=" + JSON.stringify(title()) +
+          " reason=" + JSON.stringify(reason())+ " confirms=" + confirms);
+        click("edit-exit-keep");
+        await saveP;
+        await tick(20);
+        check("edit-exit dialog AC8: failure Keep editing stays poisoned and dirty",
+          window.NB.hybrid.isActive() && window.NB.hybrid.isDirty() &&
+          confirms === 0 && postCount() === postsBefore && !dlgOpen(),
+          "active=" + window.NB.hybrid.isActive() +
+          " confirms=" + confirms);
+        const saveP2 = window.NB.hybrid.save();
+        await tick(20);
+        click("edit-exit-discard");
+        await saveP2;
+        await tick(50);
+        check("edit-exit dialog AC8: failure Discard and revert exits without a POST",
+          !dlgOpen() && !window.NB.hybrid.isActive() &&
+          confirms === 0 && postCount() === postsBefore &&
+          window.NB.viewer.getSavedContent(EP) === "* a\n\n- a\n\nTail\n",
+          "posts=" + (postCount() - postsBefore) +
+          " saved=" + JSON.stringify(window.NB.viewer.getSavedContent(EP)));
+        await leaveEd();
+      }
+
+      // --- AC9: open() refused while another NB.dialog overlay owns it --
+      {
+        $("link-dialog").hidden = false;
+        window.NB.dialog.open($("link-dialog"));
+        const refused = [];
+        const accepted = window.NB.editExitDialog.open({
+          mode: "exit", path: "notes/a.md",
+          onResult: (r) => refused.push(r),
+        });
+        check("edit-exit dialog AC9: open() returns false while #link-dialog owns NB.dialog",
+          accepted === false && !dlgOpen() && refused.length === 0 &&
+          window.NB.dialog.isOwner($("link-dialog")),
+          "open=" + accepted + " visible=" + dlgOpen() +
+          " results=" + JSON.stringify(refused));
+        $("link-dialog").hidden = true;
+        window.NB.dialog.close($("link-dialog"));
+        // The flow treats a refusal as Keep editing and releases exitFlow.
+        await enterEd("# Refused dialog\n\nbase\n");
+        await addDirty("refused dirty edit");
+        resetSpies();
+        $("link-dialog").hidden = false;
+        window.NB.dialog.open($("link-dialog"));
+        const postsBefore = postCount();
+        click("close-edit-btn");
+        await tick(30);
+        check("edit-exit dialog AC9: a refused flow stays in WYSIWYG with the buffer intact",
+          !dlgOpen() && confirms === 0 && window.NB.hybrid.isActive() &&
+          window.NB.hybrid.isDirty() &&
+          /refused dirty edit/.test(vc.textContent) &&
+          postCount() === postsBefore,
+          "open=" + dlgOpen() + " active=" + window.NB.hybrid.isActive() +
+          " confirms=" + confirms);
+        $("link-dialog").hidden = true;
+        window.NB.dialog.close($("link-dialog"));
+        click("close-edit-btn");
+        await tick(20);
+        check("edit-exit dialog AC9: after the refusal ends, Close asks in the dialog again",
+          dlgOpen() && confirms === 0,
+          "open=" + dlgOpen() + " title=" + JSON.stringify(title()));
+        click("edit-exit-keep");
+        await tick(20);
+        await leaveEd();
+      }
+
+      // --- AC10: a displaced dialog answers cancel, never the click ------
+      {
+        const results = [];
+        window.NB.editExitDialog.open({
+          mode: "exit", path: "notes/a.md",
+          onResult: (r) => results.push(r),
+        });
+        $("link-dialog").hidden = false;
+        window.NB.dialog.open($("link-dialog"));
+        click("edit-exit-discard");
+        check("edit-exit dialog AC10: a displaced dialog hides and answers cancel",
+          results.length === 1 && results[0] === "cancel" &&
+          !dlgOpen() && window.NB.dialog.isOwner($("link-dialog")) &&
+          window.NB.dialog.isOpen(),
+          JSON.stringify(results));
+        $("link-dialog").hidden = true;
+        window.NB.dialog.close($("link-dialog"));
+        // Flow-level: displace the exit dialog and click Discard; no discard runs.
+        await enterEd("# Displaced dialog\n\nbase\n");
+        await addDirty("displaced dirty edit");
+        resetSpies();
+        const postsBefore = postCount();
+        const getsBefore = getCount();
+        click("close-edit-btn");
+        await tick(20);
+        const htmlBefore = vc.innerHTML;
+        $("link-dialog").hidden = false;
+        window.NB.dialog.open($("link-dialog"));
+        click("edit-exit-discard");
+        await tick(40);
+        check("edit-exit dialog AC10: clicking Discard on a displaced dialog discards nothing",
+          !dlgOpen() && confirms === 0 && window.NB.hybrid.isActive() &&
+          window.NB.hybrid.isDirty() && vc.innerHTML === htmlBefore &&
+          postCount() === postsBefore && getCount() === getsBefore &&
+          window.NB.dialog.isOwner($("link-dialog")),
+          "active=" + window.NB.hybrid.isActive() +
+          " posts=" + (postCount() - postsBefore) +
+          " gets=" + (getCount() - getsBefore));
+        $("link-dialog").hidden = true;
+        window.NB.dialog.close($("link-dialog"));
+        await leaveEd();
+      }
+
+      // --- AC11: teardown closes the dialog silently and abandons the flow -
+      {
+        await enterEd("# Teardown\n\nbase\n");
+        await addDirty("teardown dirty edit");
+        resetSpies();
+        const results = [];
+        window.NB.editExitDialog.open({
+          mode: "exit", path: EP,
+          onResult: (r) => results.push(r),
+        });
+        const postsBefore = postCount();
+        const getsBefore = getCount();
+        const exitP = window.NB.hybrid.exit(false);
+        check("edit-exit dialog AC11: exit() hides the dialog in its synchronous head",
+          $("edit-exit-dialog").hidden === true,
+          "hidden=" + dlg().hidden);
+        await exitP;
+        await tick(40);
+        check("edit-exit dialog AC11: teardown abandons the dialog (no onResult, no POST/GET)",
+          !window.NB.hybrid.isActive() && results.length === 0 &&
+          !dlgOpen() && postCount() === postsBefore &&
+          getCount() === getsBefore,
+          "results=" + JSON.stringify(results) +
+          " posts=" + (postCount() - postsBefore) +
+          " gets=" + (getCount() - getsBefore));
+        // Flow-level: the waiting requestExit promise never resolves.
+        await enterEd("# Teardown flow\n\nbase\n");
+        await addDirty("teardown flow edit");
+        let settled = false;
+        const flowP = window.NB.hybrid.requestExit();
+        flowP.then(() => { settled = true; }, () => { settled = true; });
+        await tick(20);
+        check("edit-exit dialog AC11: the flow's dialog is up before teardown",
+          dlgOpen() && window.NB.hybrid.isActive(),
+          "open=" + dlgOpen());
+        const syncExit = window.NB.hybrid.exit(false);
+        check("edit-exit dialog AC11: exit() closes the flow dialog before its first await",
+          dlg().hidden === true);
+        await syncExit;
+        await tick(50);
+        check("edit-exit dialog AC11: the torn-down waiting flow is not answered",
+          settled === false && !window.NB.hybrid.isActive() && !dlgOpen(),
+          "settled=" + settled);
+        await leaveEd();
+      }
+
+      // --- AC12: tab close per branch -----------------------------------
+      {
+        // Save and exit writes then closes the tab.
+        await enterEd("# Tab close save\n\nbase\n");
+        await addDirty("tab close save edit");
+        resetSpies();
+        const postsBefore = postCount();
+        window.NB.tabs.close(EP);
+        await tick(20);
+        check("edit-exit dialog AC12: tab close on a dirty hybrid tab opens the exit dialog",
+          dlgOpen() && confirms === 0 && title() === "Unsaved changes" &&
+          lead() === exitLead(EP) &&
+          window.NB.tabs.isOpen(EP) && window.NB.hybrid.isActive(),
+          "open=" + dlgOpen() + " confirms=" + confirms +
+          " openTabs=" + JSON.stringify(window.NB.tabs.getOpen()));
+        click("edit-exit-save");
+        await tick(80);
+        check("edit-exit dialog AC12: Save and exit writes the edit and closes the tab",
+          !dlgOpen() && confirms === 0 && !window.NB.hybrid.isActive() &&
+          postCount() - postsBefore === 1 &&
+          /tab close save edit/.test(FILES[EP] || "") &&
+          !window.NB.tabs.isOpen(EP),
+          "posts=" + (postCount() - postsBefore) +
+          " open=" + window.NB.tabs.isOpen(EP));
+        await leaveEd();
+
+        // Discard and revert drops the tab with no POST.
+        await enterEd("# Tab close discard\n\nbase\n");
+        await addDirty("tab close discard edit");
+        const fresh = "# Tab close discard\n\nfresh disk\n";
+        FILES[EP] = fresh;
+        MTIMES[EP] = (MTIMES[EP] || 0) + 3;
+        resetSpies();
+        const posts2 = postCount();
+        const gets2 = getCount();
+        window.NB.tabs.close(EP);
+        await tick(20);
+        click("edit-exit-discard");
+        await tick(60);
+        check("edit-exit dialog AC12: Discard and revert reverts and closes the tab, no POST",
+          !dlgOpen() && confirms === 0 && !window.NB.hybrid.isActive() &&
+          postCount() === posts2 && getCount() > gets2 &&
+          FILES[EP] === fresh && !window.NB.tabs.isOpen(EP),
+          "posts=" + (postCount() - posts2) +
+          " gets=" + (getCount() - gets2) +
+          " open=" + window.NB.tabs.isOpen(EP));
+        await leaveEd();
+
+        // Keep editing leaves the tab open and hybrid active.
+        await enterEd("# Tab close keep\n\nbase\n");
+        await addDirty("tab close keep edit");
+        resetSpies();
+        const posts3 = postCount();
+        window.NB.tabs.close(EP);
+        await tick(20);
+        click("edit-exit-keep");
+        await tick(40);
+        check("edit-exit dialog AC12: Keep editing leaves the tab open and hybrid active",
+          !dlgOpen() && confirms === 0 && window.NB.hybrid.isActive() &&
+          window.NB.hybrid.isDirty() &&
+          window.NB.tabs.isOpen(EP) &&
+          window.NB.tabs.getActive() === EP &&
+          postCount() === posts3,
+          "active=" + window.NB.hybrid.isActive() +
+          " open=" + window.NB.tabs.isOpen(EP) +
+          " posts=" + (postCount() - posts3));
+        await leaveEd();
+
+        // A clean hybrid tab exits and closes synchronously (no dialog).
+        FILES[EP2] = "# Clean hybrid tab\n\nbase\n";
+        MTIMES[EP2] = (MTIMES[EP2] || 1) + 1;
+        window.NB.viewer.close(EP2);
+        await window.NB.tabs.open(EP2);
+        await tick(20);
+        await window.NB.hybrid.enter();
+        await tick(20);
+        check("edit-exit dialog AC12: clean hybrid tab precondition",
+          window.NB.hybrid.isActive() && !window.NB.hybrid.isDirty());
+        resetSpies();
+        window.NB.tabs.close(EP2);
+        check("edit-exit dialog AC12: a clean hybrid tab closes synchronously with no dialog",
+          !window.NB.tabs.isOpen(EP2) && !dlgOpen() && confirms === 0,
+          "open=" + window.NB.tabs.isOpen(EP2) + " dlg=" + dlgOpen());
+        await tick(30);
+        check("edit-exit dialog AC12: the clean hybrid exit leaves edit mode",
+          !window.NB.hybrid.isActive());
+        await leaveEd();
+
+        // Source-dirty / non-hybrid tab keeps the native confirm.
+        FILES[EP2] = "# Source tab\n\nbase\n";
+        MTIMES[EP2] = (MTIMES[EP2] || 1) + 1;
+        window.NB.viewer.close(EP2);
+        await window.NB.tabs.open(EP2);
+        await tick(20);
+        await window.NB.viewer.enterEditMode("source-plain");
+        await tick(20);
+        cmSetValue("# Source tab\n\nDIRTY SOURCE\n");
+        cmFireInput();
+        await tick(20);
+        resetSpies();
+        window.confirm = () => { confirms++; return false; };
+        window.NB.tabs.close(EP2);
+        await tick(20);
+        check("edit-exit dialog AC12: a source-dirty tab keeps the native confirm",
+          confirms === 1 && !dlgOpen() && window.NB.tabs.isOpen(EP2) &&
+          window.NB.viewer.getEditMode() === "source-plain",
+          "confirms=" + confirms + " open=" + window.NB.tabs.isOpen(EP2));
+        window.confirm = () => { confirms++; return true; };
+        window.NB.tabs.close(EP2);
+        await tick(30);
+        check("edit-exit dialog AC12: the source confirm still closes on accept",
+          !window.NB.tabs.isOpen(EP2) && !window.NB.hybrid.isActive(),
+          "open=" + window.NB.tabs.isOpen(EP2));
+        await leaveEd();
+
+        // Deep-link path: a full tab set with a clean hybrid tab closes it
+        // synchronously and opens the target (app.js openDeepLink).
+        await enterEd("# Deep link clean\n\nbase\n");
+        const fillers = [];
+        for (let i = 0; i < 39; i++) {
+          const p = "notes/cap-fill-" + i + ".md";
+          fillers.push(p);
+          FILES[p] = "# filler " + i + "\n";
+          MTIMES[p] = (MTIMES[p] || 1) + 1;
+          await window.NB.tabs.open(p, { activate: false });
+        }
+        await tick(20);
+        window.NB.sidebar.getTree = () =>
+          [{ name: "Welcome.md", type: "file", path: "Welcome.md" }];
+        resetSpies();
+        const deepOk = await window.NB.app.openDeepLink({ file: "Welcome.md", heading: null });
+        await tick(40);
+        check("edit-exit dialog AC12: deep link into a full tab set closes a clean hybrid tab and opens",
+          deepOk === true && !window.NB.hybrid.isActive() &&
+          !window.NB.tabs.isOpen(EP) &&
+          window.NB.tabs.isOpen("Welcome.md") &&
+          window.NB.tabs.getActive() === "Welcome.md" && confirms === 0,
+          "ok=" + deepOk + " active=" + window.NB.tabs.getActive() +
+          " open=" + JSON.stringify(window.NB.tabs.getOpen().slice(-3)));
+        window.NB.sidebar.getTree = origGetTree;
+        window.NB.tabs.clearAll();
+        await tick(20);
+      }
+
+      // --- AC13: bulk close counts a dirty hybrid session; native prompts -
+      {
+        FILES[EP2] = "# Bulk neighbor\n\nbase\n";
+        MTIMES[EP2] = (MTIMES[EP2] || 1) + 1;
+        window.NB.viewer.close(EP2);
+        await window.NB.tabs.open(EP2);
+        await tick(20);
+        await enterEd("# Bulk close\n\nbase\n");
+        await addDirty("bulk hybrid edit");
+        resetSpies();
+        // Dismiss first: the tab and the session stay.
+        window.confirm = () => { confirms++; return false; };
+        window.NB.tabs.closeOthers(EP2);
+        await tick(20);
+        check("edit-exit dialog AC13: bulk close counts a dirty hybrid session and prompts once",
+          confirms === 1 && !dlgOpen() && window.NB.hybrid.isActive() &&
+          window.NB.tabs.isOpen(EP),
+          "confirms=" + confirms + " open=" + window.NB.tabs.isOpen(EP));
+        // Accept: force-close, no dialog, session exited.
+        window.confirm = () => { confirms++; return true; };
+        window.NB.tabs.closeOthers(EP2);
+        await tick(40);
+        check("edit-exit dialog AC13: accepted bulk close force-closes the hybrid session silently",
+          confirms === 2 && !dlgOpen() && !window.NB.hybrid.isActive() &&
+          !window.NB.tabs.isOpen(EP) && window.NB.tabs.isOpen(EP2),
+          "confirms=" + confirms + " active=" + window.NB.hybrid.isActive() +
+          " open=" + JSON.stringify(window.NB.tabs.getOpen()));
+        await leaveEd();
+
+        // The external-change prompt stays native on a dirty hybrid session.
+        await enterEd("# External native\n\nbase\n");
+        await addDirty("external native edit");
+        resetSpies();
+        const extDoc = "# External native\n\nexternal while dirty\n";
+        window.confirm = () => { confirms++; return false; };
+        window.NB.evt.emit("file:external-change", {
+          path: EP,
+          data: { path: EP, content: extDoc, mtime: (MTIMES[EP] || 1) + 9,
+            size: extDoc.length },
+        });
+        await tick(60);
+        check("edit-exit dialog AC13: the external-change prompt stays a native confirm",
+          confirms === 1 && !dlgOpen() && window.NB.hybrid.isActive() &&
+          /external native edit/.test(vc.textContent),
+          "confirms=" + confirms + " open=" + dlgOpen());
+        await leaveEd();
+      }
+
+      // --- AC15: #revert-edit-btn placement, visibility and labels -------
+      {
+        const idx = read("templates/index.html");
+        check("edit-exit dialog AC15: index.html places #revert-edit-btn between #save-btn and #close-edit-btn",
+          idx.indexOf('id="save-btn"') < idx.indexOf('id="revert-edit-btn"') &&
+          idx.indexOf('id="revert-edit-btn"') < idx.indexOf('id="close-edit-btn"') &&
+          /<button id="revert-edit-btn" class="eb" type="button" data-act="revert" hidden/.test(idx) &&
+          /id="revert-edit-btn"[\s\S]{0,320}#nb-icon-refresh/.test(idx));
+        const rb = $("revert-edit-btn");
+        const order = Array.from(rb.parentNode.children).map((el) => el.id);
+        check("edit-exit dialog AC15: #revert-edit-btn sits in .eb-actions between Save and Close",
+          rb.parentNode.classList.contains("eb-actions") &&
+          order.indexOf("save-btn") < order.indexOf("revert-edit-btn") &&
+          order.indexOf("revert-edit-btn") < order.indexOf("close-edit-btn"),
+          JSON.stringify(order));
+        check("edit-exit dialog AC15: the Revert action is in EDIT_BAR_HYBRID_ACTS, not the More menu",
+          read("static/js/hybrid.js").includes('"layout", "revert"') &&
+          !(window.NB.editbar.actions && window.NB.editbar.actions.revert) &&
+          rb.closest(".eb-more") === null);
+
+        // Hidden in preview and in source mode.
+        await leaveEd();
+        check("edit-exit dialog AC15: Revert is hidden in preview", rb.hidden === true);
+        await enterEd("# Revert button\n\nbase\n");
+        check("edit-exit dialog AC15: Revert is visible in a clean hybrid session",
+          rb.hidden === false &&
+          rb.title === REVERT_LABEL &&
+          rb.getAttribute("aria-label") === REVERT_LABEL &&
+          rb.getAttribute("aria-pressed") === null &&
+          !!rb.querySelector('use[href="#nb-icon-refresh"]') &&
+          rb.textContent === "" &&
+          $("close-edit-btn").querySelector('use[href="#nb-icon-close"]') &&
+          $("save-btn").hidden === true,
+          "hidden=" + rb.hidden + " title=" + rb.title);
+        await addDirty("revert button dirty");
+        check("edit-exit dialog AC15: Revert stays visible in a dirty hybrid session",
+          rb.hidden === false);
+        // Phone flip relabels all three in both directions.
+        const root = window.document.documentElement;
+        root.dataset.uiMode = "phone";
+        window.NB.mobile.refreshMode();
+        await tick(20);
+        check("edit-exit dialog AC15: phone flip relabels Revert to text and Done/Save",
+          rb.textContent === "Revert" && !rb.querySelector("use") &&
+          rb.title === REVERT_LABEL &&
+          rb.getAttribute("aria-label") === REVERT_LABEL &&
+          $("close-edit-btn").textContent === "Done" &&
+          $("save-btn").hidden === false,
+          "revert=" + JSON.stringify(rb.textContent) +
+          " close=" + JSON.stringify($("close-edit-btn").textContent));
+        root.dataset.uiMode = "desktop";
+        window.NB.mobile.refreshMode();
+        await tick(20);
+        check("edit-exit dialog AC15: desktop flip restores the icons and hides a clean Save",
+          rb.textContent === "" &&
+          !!rb.querySelector('use[href="#nb-icon-refresh"]') &&
+          !!$("close-edit-btn").querySelector('use[href="#nb-icon-close"]') &&
+          $("close-edit-btn").textContent === "",
+          "revert=" + JSON.stringify(rb.textContent) +
+          " close=" + JSON.stringify($("close-edit-btn").textContent));
+        root.dataset.uiMode = "desktop";
+        window.NB.mobile.refreshMode();
+        await leaveEd();
+        await window.NB.viewer.enterEditMode("source-plain");
+        await tick(20);
+        check("edit-exit dialog AC15: Revert is hidden in source mode", rb.hidden === true);
+        window.NB.viewer.exitEditMode();
+        await tick(20);
+        check("edit-exit dialog AC15: Revert is hidden in preview after source mode",
+          rb.hidden === true);
+      }
+
+      // --- AC16: the Revert control, dirty and clean ---------------------
+      {
+        await enterEd("# Revert control\n\nbase\n");
+        const para = vc.querySelector("p");
+        para.textContent = "Revert edited line.";
+        vc.dispatchEvent(new window.Event("input", { bubbles: true }));
+        await tick(20);
+        const htmlBefore = vc.innerHTML;
+        selectIn(para.firstChild, 7, 13);
+        const selBefore = selNow();
+        resetSpies();
+        const postsBefore = postCount();
+        click("revert-edit-btn");
+        await tick(20);
+        check("edit-exit dialog AC16: Revert on a dirty session opens revert mode, no confirm",
+          dlgOpen() && confirms === 0 &&
+          title() === REVERT_TITLE && lead() === exitLead(EP) &&
+          effect() === REVERT_EFFECT &&
+          $("edit-exit-save").hidden === true &&
+          $("edit-exit-reason").hidden === true &&
+          $("edit-exit-hint").hidden === true &&
+          window.NB.hybrid.isActive(),
+          "open=" + dlgOpen() + " title=" + JSON.stringify(title()) +
+          " confirms=" + confirms);
+        click("edit-exit-keep");
+        await tick(40);
+        const selAfter = selNow();
+        check("edit-exit dialog AC16: revert Keep editing restores focus and range to the note",
+          !dlgOpen() && confirms === 0 && window.NB.hybrid.isActive() &&
+          vc.innerHTML === htmlBefore &&
+          window.document.activeElement === vc &&
+          selAfter.rangeCount === 1 &&
+          selAfter.anchorNode === selBefore.anchorNode &&
+          selAfter.anchorOffset === selBefore.anchorOffset &&
+          selAfter.focusOffset === selBefore.focusOffset,
+          "focus=" + (window.document.activeElement &&
+            window.document.activeElement.id) +
+          " anchor=" + selAfter.anchorNode + ":" + selAfter.anchorOffset);
+        // Discard reverts and exits.
+        click("revert-edit-btn");
+        await tick(20);
+        click("edit-exit-discard");
+        await tick(60);
+        check("edit-exit dialog AC16: revert Discard and revert reverts the note and exits",
+          !dlgOpen() && confirms === 0 && !window.NB.hybrid.isActive() &&
+          postCount() === postsBefore &&
+          window.NB.viewer.getSavedContent(EP) === "# Revert control\n\nbase\n" &&
+          /base/.test(vc.textContent) && !/Revert edited line/.test(vc.textContent),
+          "active=" + window.NB.hybrid.isActive() +
+          " dom=" + JSON.stringify(vc.textContent.slice(0, 40)));
+        await leaveEd();
+
+        // Clean session: no dialog, exits like a clean Close.
+        await enterEd("# Revert clean\n\nbase\n");
+        const realOpen = window.NB.editExitDialog.open;
+        let openCalls = 0;
+        window.NB.editExitDialog.open = function (o) {
+          openCalls += 1;
+          return realOpen.call(window.NB.editExitDialog, o);
+        };
+        resetSpies();
+        let reverted = null;
+        try {
+          reverted = await window.NB.hybrid.revert();
+          await tick(30);
+        } finally {
+          window.NB.editExitDialog.open = realOpen;
+        }
+        check("edit-exit dialog AC16: Revert on a clean session opens no dialog and exits",
+          reverted === true && openCalls === 0 && !dlgOpen() &&
+          !window.NB.hybrid.isActive() && confirms === 0,
+          "res=" + reverted + " openCalls=" + openCalls);
+        await leaveEd();
+      }
+
+      // --- AC18: the CSS block is the only new paint, all via tokens -----
+      {
+        const css = read("static/css/style.css");
+        const start = css.indexOf(
+          "/* ---------- Edit-exit dialog (docs/ui/edit-exit-dialog.md");
+        const block = start === -1 ? "" : css.slice(start);
+        check("edit-exit dialog AC18: the CSS block exists at the end of style.css",
+          start !== -1 && block.length > 200 && block.length < 2500,
+          "len=" + block.length);
+        check("edit-exit dialog AC18: no hex literals or new tokens in the block",
+          !/#[0-9a-fA-F]{3,8}\b/.test(block) &&
+          !/--[a-z-]+\s*:/.test(block),
+          JSON.stringify((block.match(/#[0-9a-fA-F]{3,8}\b/g) || [])));
+        check("edit-exit dialog AC18: focus ring is offset 1px (EE1) and reason is --danger",
+          /#edit-exit-dialog \.settings-modal :focus-visible \{ outline: var\(--focus-ring\); outline-offset: 1px; \}/.test(block) &&
+          /#edit-exit-dialog \.edit-exit-reason \{ color: var\(--danger\); \}/.test(block));
+        check("edit-exit dialog AC18: Discard hover ring uses --danger (EE2), not a filled button",
+          /#edit-exit-dialog #edit-exit-discard:hover:not\(:disabled\) \{[^}]*background: var\(--surface-raised\);[^}]*border-color: var\(--border-strong\);[^}]*box-shadow: inset 0 0 0 var\(--stroke-1\) var\(--danger\);[^}]*\}/.test(block));
+        check("edit-exit dialog AC18: phone rule wraps the footer and uses 44px touch targets (EE3)",
+          /@media \(max-width: 860px\), \(\(pointer: coarse\) and \(max-width: 1023px\)\) \{[\s\S]*#edit-exit-dialog \.settings-action \{ min-height: var\(--control-h-touch\); \}[\s\S]*#edit-exit-dialog \.settings-form-actions \{ flex-wrap: wrap; \}[\s\S]*\}/.test(block));
+        check("edit-exit dialog AC18: the copy wraps anywhere and the body scrolls (EE4)",
+          /#edit-exit-dialog \.auth-help \{ overflow-wrap: anywhere; \}/.test(block) &&
+          /#edit-exit-dialog \.auth-form \{ touch-action: auto; max-height: calc\(92vh - 130px\); overflow-y: auto; \}/.test(block));
+        check("edit-exit dialog AC18: Revert declares no CSS of its own",
+          block.indexOf("revert-edit-btn") === -1);
+        check("edit-exit dialog AC18: the block is the tail of style.css",
+          css.trimEnd().endsWith("}") &&
+          /#edit-exit-dialog \.settings-form-actions \{ flex-wrap: wrap; \}[\s\S]*\}\s*$/.test(css.trimEnd()));
+      }
+
+      // --- AC20: no path that leaves the session active strands autosave --
+      {
+        cfg.autosaveDelay = 1;
+        cfg.autosave = true;
+        // Keep editing releases the suspension and re-arms autosave.
+        await enterEd("# Autosave keep\n\nbase\n");
+        await addDirty("autosave dirty one");
+        click("close-edit-btn");
+        await tick(20);
+        check("edit-exit dialog AC20: autosave is suspended while the dialog waits",
+          dlgOpen());
+        resetSpies();
+        const postsWhile = postCount();
+        await addDirty("edited while the dialog waited");
+        window.document.dispatchEvent(new window.Event("mousemove", { bubbles: true }));
+        await tick(1150);
+        check("edit-exit dialog AC20: no autosave fires while the dialog is up",
+          postCount() === postsWhile && dlgOpen(),
+          "posts=" + (postCount() - postsWhile));
+        click("edit-exit-keep");
+        await tick(20);
+        await addDirty("later idle edit");
+        await tick(1150);
+        check("edit-exit dialog AC20: after Keep editing a later idle edit autosaves",
+          postCount() - postsWhile === 1 &&
+          /later idle edit/.test(FILES[EP] || "") &&
+          window.NB.hybrid.isActive(),
+          "posts=" + (postCount() - postsWhile) +
+          " file=" + JSON.stringify(FILES[EP] || "").slice(-60));
+        cfg.autosave = false;
+        await leaveEd();
+
+        // A POST-failure Save failed alert on Close releases the suspension.
+        await enterEd("# Autosave close fail\n\nbase\n");
+        await addDirty("close fail edit");
+        window.NB.api.saveFile = async () => { throw new Error("disk full"); };
+        try {
+          click("close-edit-btn");
+          await tick(20);
+          click("edit-exit-save");
+          await tick(40);
+        } finally {
+          window.NB.api.saveFile = origSaveFile;
+        }
+        check("edit-exit dialog AC20: Close POST failure alerts and keeps the session",
+          /^Save failed: disk full/.test(alerts[0] || "") &&
+          window.NB.hybrid.isActive() && window.NB.hybrid.isDirty(),
+          JSON.stringify(alerts));
+        cfg.autosave = true;
+        resetSpies();
+        const postsClose = postCount();
+        await addDirty("after close fail edit");
+        await tick(1150);
+        check("edit-exit dialog AC20: after a Close POST failure an edit autosaves again",
+          postCount() - postsClose === 1 &&
+          /after close fail edit/.test(FILES[EP] || ""),
+          "posts=" + (postCount() - postsClose));
+        cfg.autosave = false;
+        await leaveEd();
+
+        // A POST-failure alert on a mode change releases the suspension too.
+        await enterEd("# Autosave mode fail\n\nbase\n");
+        await addDirty("mode fail edit");
+        window.NB.api.saveFile = async () => { throw new Error("disk full"); };
+        let modeFailed = null;
+        try {
+          const mp = window.NB.hybrid.exitForModeChange();
+          await tick(20);
+          click("edit-exit-save");
+          modeFailed = await mp;
+          await tick(30);
+        } finally {
+          window.NB.api.saveFile = origSaveFile;
+        }
+        check("edit-exit dialog AC20: mode-change POST failure alerts and stays in WYSIWYG",
+          modeFailed === false &&
+          /^Save failed: disk full/.test(alerts[alerts.length - 1] || "") &&
+          window.NB.hybrid.isActive(),
+          "res=" + modeFailed + " alerts=" + JSON.stringify(alerts));
+        cfg.autosave = true;
+        resetSpies();
+        const postsMode = postCount();
+        await addDirty("after mode fail edit");
+        await tick(1150);
+        check("edit-exit dialog AC20: after a mode-change POST failure an edit autosaves again",
+          postCount() - postsMode === 1 &&
+          /after mode fail edit/.test(FILES[EP] || ""),
+          "posts=" + (postCount() - postsMode));
+        cfg.autosave = false;
+        await leaveEd();
+
+        // A refused dialog releases the suspension too.
+        await enterEd("# Autosave refused\n\nbase\n");
+        await addDirty("refused autosave edit");
+        $("link-dialog").hidden = false;
+        window.NB.dialog.open($("link-dialog"));
+        click("close-edit-btn");
+        await tick(30);
+        $("link-dialog").hidden = true;
+        window.NB.dialog.close($("link-dialog"));
+        cfg.autosave = true;
+        resetSpies();
+        const postsRefused = postCount();
+        await addDirty("after refused edit");
+        await tick(1150);
+        check("edit-exit dialog AC20: after a refused dialog an edit autosaves again",
+          postCount() - postsRefused === 1 &&
+          /after refused edit/.test(FILES[EP] || ""),
+          "posts=" + (postCount() - postsRefused));
+        cfg.autosave = false;
+        await leaveEd();
+        cfg.autosaveDelay = autosaveDelayWas;
+      }
+
+      // --- AC21: an external change while the dialog waits ----------------
+      {
+        await enterEd("# External wait\n\nbase\n");
+        await addDirty("external wait edit");
+        resetSpies();
+        click("close-edit-btn");
+        await tick(20);
+        const htmlBefore = vc.innerHTML;
+        const extDoc = "# External wait\n\nchanged on disk\n";
+        window.NB.evt.emit("file:external-change", {
+          path: EP,
+          data: { path: EP, content: extDoc, mtime: (MTIMES[EP] || 1) + 5,
+            size: extDoc.length },
+        });
+        await tick(60);
+        check("edit-exit dialog AC21: a watcher tick while the dialog waits opens no prompt and re-renders nothing",
+          confirms === 0 && dlgOpen() && vc.innerHTML === htmlBefore &&
+          title() === "Unsaved changes" && alerts.length === 0,
+          "confirms=" + confirms + " open=" + dlgOpen() +
+          " sameDom=" + (vc.innerHTML === htmlBefore));
+        click("edit-exit-keep");
+        await tick(60);
+        check("edit-exit dialog AC21: after Keep editing the deferred change runs its native prompt",
+          confirms === 1 && !dlgOpen() && window.NB.hybrid.isActive() &&
+          vc.innerHTML === htmlBefore,
+          "confirms=" + confirms);
+        await leaveEd();
+
+        // Accepted reload while the dialog waits: Save and exit serializes
+        // after the answer, sees the fresh baseline and POSTs nothing.
+        await enterEd("# External accept\n\nbase\n");
+        await addDirty("external accept edit");
+        resetSpies();
+        const postsBefore = postCount();
+        click("close-edit-btn");
+        await tick(20);
+        const fresh = "# External accept\n\naccepted reload\n";
+        // The accepted-reload effect (re-render, rebase, resetDirty and the
+        // viewer cache update) via the public ai:applied seam, which reuses
+        // the same refreshFromContent path a reload supplies its bytes to.
+        window.NB.evt.emit("ai:applied", {
+          path: EP,
+          data: { content: fresh, mtime: (MTIMES[EP] || 1) + 2 },
+        });
+        await tick(30);
+        click("edit-exit-save");
+        await tick(60);
+        check("edit-exit dialog AC21: Save and exit after an accepted reload POSTs nothing and exits on the fresh bytes",
+          confirms === 0 && !dlgOpen() && !window.NB.hybrid.isActive() &&
+          postCount() === postsBefore &&
+          window.NB.viewer.getSavedContent(EP) === fresh &&
+          /accepted reload/.test(vc.textContent) &&
+          !/external accept edit/.test(vc.textContent),
+          "posts=" + (postCount() - postsBefore) +
+          " saved=" + JSON.stringify(window.NB.viewer.getSavedContent(EP)));
+        await leaveEd();
+      }
+
+      // --- AC22: reload from disk runs the hybrid exit flow first ---------
+      {
+        // Clean session: exits synchronously and reloads.
+        await enterEd("# Reload clean\n\nold body\n");
+        const fresh = "# Reload clean\n\nnewer disk body\n";
+        FILES[EP] = fresh;
+        MTIMES[EP] = (MTIMES[EP] || 0) + 4;
+        resetSpies();
+        const reloaded = await window.NB.viewer.reload();
+        await tick(30);
+        check("edit-exit dialog AC22: reload on a clean hybrid session exits and reloads, no dialog",
+          reloaded === true && !dlgOpen() && confirms === 0 &&
+          !window.NB.hybrid.isActive() &&
+          window.NB.viewer.getContent() === fresh &&
+          /newer disk body/.test(vc.textContent),
+          "reloaded=" + reloaded + " active=" + window.NB.hybrid.isActive() +
+          " text=" + JSON.stringify(vc.textContent.slice(0, 40)));
+        await leaveEd();
+
+        // Dirty + Keep editing: no reload, buffer kept.
+        await enterEd("# Reload keep\n\nbase body\n");
+        await addDirty("reload keep edit");
+        const disk2 = "# Reload keep\n\ndisk changed\n";
+        FILES[EP] = disk2;
+        MTIMES[EP] = (MTIMES[EP] || 0) + 4;
+        resetSpies();
+        const htmlBefore = vc.innerHTML;
+        const rp = window.NB.viewer.reload();
+        await tick(20);
+        check("edit-exit dialog AC22: reload on a dirty hybrid session opens the exit dialog",
+          dlgOpen() && confirms === 0 && window.NB.hybrid.isActive() &&
+          title() === "Unsaved changes" && vc.innerHTML === htmlBefore,
+          "open=" + dlgOpen() + " confirms=" + confirms);
+        click("edit-exit-keep");
+        const keepRes = await rp;
+        await tick(60);
+        check("edit-exit dialog AC22: reload Keep editing reloads nothing and keeps the buffer",
+          keepRes === false && !dlgOpen() && window.NB.hybrid.isActive() &&
+          window.NB.hybrid.isDirty() && vc.innerHTML === htmlBefore &&
+          /reload keep edit/.test(vc.textContent),
+          "res=" + keepRes + " active=" + window.NB.hybrid.isActive());
+        await leaveEd();
+
+        // Dirty + Save and exit: writes then reloads.
+        await enterEd("# Reload save\n\nbase body\n");
+        await addDirty("reload save edit");
+        resetSpies();
+        const postsBefore = postCount();
+        window.NB.viewer.reload();
+        await tick(20);
+        click("edit-exit-save");
+        await tick(80);
+        check("edit-exit dialog AC22: reload Save and exit writes the edit then reloads",
+          !dlgOpen() && confirms === 0 && !window.NB.hybrid.isActive() &&
+          postCount() - postsBefore === 1 &&
+          /reload save edit/.test(FILES[EP] || "") &&
+          /reload save edit/.test(vc.textContent),
+          "posts=" + (postCount() - postsBefore) +
+          " active=" + window.NB.hybrid.isActive());
+        await leaveEd();
+
+        // Dirty + Discard and revert: reverts then reloads the fresh disk bytes.
+        await enterEd("# Reload discard\n\nbase body\n");
+        await addDirty("reload discard edit");
+        const disk3 = "# Reload discard\n\nfresh disk body\n";
+        FILES[EP] = disk3;
+        MTIMES[EP] = (MTIMES[EP] || 0) + 4;
+        resetSpies();
+        const posts3 = postCount();
+        window.NB.viewer.reload();
+        await tick(20);
+        click("edit-exit-discard");
+        await tick(80);
+        check("edit-exit dialog AC22: reload Discard and revert reverts then reloads, no POST",
+          !dlgOpen() && confirms === 0 && !window.NB.hybrid.isActive() &&
+          postCount() === posts3 &&
+          window.NB.viewer.getContent() === disk3 &&
+          /fresh disk body/.test(vc.textContent) &&
+          !/reload discard edit/.test(vc.textContent),
+          "posts=" + (postCount() - posts3) +
+          " content=" + JSON.stringify(window.NB.viewer.getContent()));
+        await leaveEd();
+      }
+
+      // --- AC23: the note is read-only for the discard GET, and a failed
+      // discard restores editability and focus ----------------------------
+      {
+        await enterEd("# Read only discard\n\nbase\n");
+        await addDirty("read only discard edit");
+        resetSpies();
+        const fresh = "# Read only discard\n\nfresh after held GET\n";
+        let releaseGet = null;
+        let heldGets = 0;
+        window.NB.api.getFile = (p) => {
+          if (p !== EP) return origGetFile(p);
+          heldGets += 1;
+          return new Promise((resolve) => {
+            releaseGet = () => resolve({ path: EP, content: fresh, mtime: 42 });
+          });
+        };
+        const postsBefore = postCount();
+        let revertP = null;
+        try {
+          revertP = window.NB.hybrid.revert();
+          await tick(20);
+          click("edit-exit-discard");
+          await tick(15);
+          check("edit-exit dialog AC23: #viewer-content is read-only while the discard GET is held",
+            vc.getAttribute("contenteditable") === "false" &&
+            window.NB.hybrid.isActive() && !dlgOpen() && heldGets === 1 &&
+            postCount() === postsBefore,
+            "ce=" + vc.getAttribute("contenteditable") +
+            " gets=" + heldGets);
+          if (releaseGet) releaseGet();
+          const reverted = await revertP;
+          await tick(40);
+          check("edit-exit dialog AC23: the held discard exits on the fresh bytes",
+            reverted === true && !window.NB.hybrid.isActive() &&
+            vc.getAttribute("contenteditable") === null &&
+            window.NB.viewer.getSavedContent(EP) === fresh &&
+            postCount() === postsBefore,
+            "res=" + reverted + " ce=" + vc.getAttribute("contenteditable"));
+        } finally {
+          window.NB.api.getFile = origGetFile;
+        }
+        await leaveEd();
+
+        // A discard that fails leaves the session active: editability,
+        // focus and the caret range are restored.
+        await enterEd("# Failed discard\n\nbase\n");
+        const para = vc.querySelector("p");
+        para.textContent = "Failed discard edited.";
+        vc.dispatchEvent(new window.Event("input", { bubbles: true }));
+        await tick(20);
+        selectIn(para.firstChild, 3, 8);
+        const selBefore = selNow();
+        resetSpies();
+        const origSetBaseline = window.NB.viewer.setSavedBaseline;
+        window.NB.viewer.setSavedBaseline = () => {
+          throw new Error("baseline probe");
+        };
+        let outcome = null;
+        try {
+          const fp = window.NB.hybrid.revert().catch((e) => "rejected:" + e.message);
+          await tick(20);
+          click("edit-exit-discard");
+          outcome = await fp;
+          await tick(40);
+        } finally {
+          window.NB.viewer.setSavedBaseline = origSetBaseline;
+        }
+        const selAfter = selNow();
+        check("edit-exit dialog AC23: a failed discard restores contenteditable, focus and the range",
+          window.NB.hybrid.isActive() && window.NB.hybrid.isDirty() &&
+          vc.getAttribute("contenteditable") === "true" &&
+          window.document.activeElement === vc &&
+          selAfter.rangeCount === 1 &&
+          selAfter.anchorNode === selBefore.anchorNode &&
+          selAfter.anchorOffset === selBefore.anchorOffset &&
+          selAfter.focusOffset === selBefore.focusOffset &&
+          !dlgOpen() && confirms === 0,
+          "outcome=" + outcome + " active=" + window.NB.hybrid.isActive() +
+          " ce=" + vc.getAttribute("contenteditable") +
+          " focus=" + (window.document.activeElement &&
+            window.document.activeElement.id));
+        await leaveEd();
+      }
+    } finally {
+      if (window.NB.layoutEditor && window.NB.layoutEditor.isOpen()) {
+        window.NB.layoutEditor.close({ clean: true });
+      }
+      if (window.NB.tableEditor && window.NB.tableEditor.isOpen()) {
+        window.NB.tableEditor.close();
+      }
+      if (window.NB.linkDialog && window.NB.linkDialog.close) {
+        window.NB.linkDialog.close(true);
+      }
+      if (dlgOpen()) window.NB.editExitDialog.close(true);
+      if (window.NB.hybrid.isActive()) await window.NB.hybrid.exit(false);
+      await tick(20);
+      window.NB.api.getFile = origGetFile;
+      window.NB.api.saveFile = origSaveFile;
+      window.NB.sidebar.getTree = origGetTree;
+      window.NB.app.getCfg().autosave = autosaveWas;
+      window.NB.app.getCfg().autosaveDelay = autosaveDelayWas;
+      const root = window.document.documentElement;
+      root.dataset.uiMode = "desktop";
+      window.NB.mobile.refreshMode();
+      window.confirm = origConfirm;
+      window.alert = origAlert;
+      delete FILES[EP];
+      delete FILES[EP2];
+      delete MTIMES[EP];
+      delete MTIMES[EP2];
+      for (let i = 0; i < 39; i++) {
+        delete FILES["notes/cap-fill-" + i + ".md"];
+        delete MTIMES["notes/cap-fill-" + i + ".md"];
+      }
+      window.NB.tabs.clearAll();
+      await tick(20);
+      window.NB.viewer.refreshTopbar();
+    }
   }
 
   console.log("== list categories ==");

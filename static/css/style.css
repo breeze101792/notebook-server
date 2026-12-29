@@ -12977,3 +12977,26 @@ details.ai-tool-trace .ai-tool-out { display: block; margin-top: 4px; }
   #link-dialog .settings-text-input { font-size: 16px; min-height: var(--control-h-touch); }
   #link-dialog .settings-action { min-height: var(--control-h-touch); }
 }
+
+/* ---------- Edit-exit dialog (docs/ui/edit-exit-dialog.md §7) ---------- */
+/* dialogs.md §10.2 E3/E7/E8 and the guidelines §2 hover-danger rule, scoped
+ * to this dialog: the dialogs.md selectors name only the shipped overlay ids. */
+#edit-exit-dialog .settings-modal :focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
+#edit-exit-dialog .settings-action {
+  height: var(--control-h-md);
+  padding: 0 var(--space-3);
+  font-size: var(--text-ui);
+  line-height: var(--lh-flat);
+}
+#edit-exit-dialog .auth-help { overflow-wrap: anywhere; }
+#edit-exit-dialog .edit-exit-reason { color: var(--danger); }
+#edit-exit-dialog #edit-exit-discard:hover:not(:disabled) {
+  background: var(--surface-raised);
+  border-color: var(--border-strong);
+  box-shadow: inset 0 0 0 var(--stroke-1) var(--danger);
+}
+#edit-exit-dialog .auth-form { touch-action: auto; max-height: calc(92vh - 130px); overflow-y: auto; }
+@media (max-width: 860px), ((pointer: coarse) and (max-width: 1023px)) {
+  #edit-exit-dialog .settings-action { min-height: var(--control-h-touch); }
+  #edit-exit-dialog .settings-form-actions { flex-wrap: wrap; }
+}

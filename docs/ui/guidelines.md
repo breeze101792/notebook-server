@@ -178,6 +178,7 @@ Rules:
 | Settings content | [`settings-modal.md`](settings-modal.md) | edit-window (chrome) |
 | Auth, workspace, session, export | [`dialogs.md`](dialogs.md) | edit-window (chrome) |
 | Link dialog (hybrid link entry) | [`link-dialog.md`](link-dialog.md) | dialogs (frame), hybrid-mode |
+| Edit-exit dialog and the edit bar's Revert control | [`edit-exit-dialog.md`](edit-exit-dialog.md) | dialogs (frame), hybrid-mode, edit-bar-density |
 | Full-screen viewers | [`lightboxes.md`](lightboxes.md) | controls |
 | Source editor | [`source-editor.md`](source-editor.md) | shell-frame, reader |
 | WYSIWYG mode | [`hybrid-mode.md`](hybrid-mode.md) | reader, content-blocks |
@@ -214,7 +215,7 @@ footer content. Settings and the dialogs reference it; they do not redefine its 
 | Modal box | `min(1320px, 96vw) × min(85vh, 92vh)` |
 | Menu panel, flyout | A `#nb-menu` panel opens right/down from the pointer and flips left/up when that side does not fit. A flyout overlaps its parent item by 4 px (`--space-1`) — never a positive gap — opens away from its owning panel, and flips when that side does not fit. Every `#nb-menu` panel and flyout stays 10 px inside the window (`context-menus.md` §5.3); the edit-bar flyout keeps the seam only |
 | Settings box | `min(75vw, 96vw) × min(85vh, 92vh)` |
-| Dialog boxes | 420 (auth/workspace/session), 520 (export) |
+| Dialog boxes | 420 (auth/workspace/session/link/edit-exit), 520 (export) |
 | Phone drawer | `min(86vw, 340px)` |
 | Phone sheet | 72 dvh cap, 560 max, radius 16 top |
 | Phone rail | 48 + inset, first five views of the saved order + More, 12 px gutter each side |
@@ -236,7 +237,8 @@ recording the decision.
 | Search + Recent | Cursor row is a listbox option, wash + `--text-primary` without weight or bar | A transient keyboard cursor is not a selection |
 | Markdown edit bar | +1 px focus offset | The rows sit 2 px apart, so the shared 2 px outset ring reaches the gap and meets the row below |
 | Markdown edit bar, small text size | 33 px row against a 30.6 px tab bar at `--font-scale: 0.9` | The 30 px control + 1 px padding + 1 px seam is the floor; the ladder has no smaller rung that fits |
-| Auth / workspace / session / export / link | +1 px focus offset | The dialog body pads by 14–18 px; an outset 2 px ring would touch the seam |
+| Auth / workspace / session / export / link / edit-exit | +1 px focus offset | The dialog body pads by 14–18 px; an outset 2 px ring would touch the seam (`edit-exit-dialog.md` §7.1 EE1) |
+| Edit-exit dialog | `Discard and revert` hover: face unchanged, inset 1 px `--danger` ring (the §2 hover-danger rule); 44 px buttons and a wrapped footer on the phone | The action discards unsaved edits but is not the primary; a filled danger button fails 2.78:1 (`edit-exit-dialog.md` §7.1 EE2, EE3) |
 | Edit-window bar | 44 px line; 32 px tools | Modal chrome |
 | List editor | 44 px bar tools and 44 px rows at ≤520 | Coarse-pointer floor; the table editor's precedent (`list-editor.md` E1, E2) |
 | Layout editor | 44 px bar tools and 44 px rows, grip hidden at ≤520 | Coarse-pointer floor; the list editor's precedent (`layout-editor.md` E1, E2) |

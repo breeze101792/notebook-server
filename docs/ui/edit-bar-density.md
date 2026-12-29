@@ -148,9 +148,16 @@ Width budget at the 704 px column (1280 window, both panels open; measured):
 
 | Mode | Controls total | Fits 688 px inner width? |
 |---|---|---|
-| Hybrid (clean) | ≈ 570 px | yes, ≈ 118 px slack |
-| Source, dirty (Preview icon, Save + Close labels) | ≈ 670 px | yes, ≈ 18 px slack |
+| Hybrid (clean) | ≈ 570 px + `#revert-edit-btn` 30 px + 2 px gap = ≈ 602 px (derived; unmeasured) | yes, ≈ 86 px slack |
+| Source, dirty (Preview icon, Save + Close labels) | ≈ 670 px | yes, ≈ 18 px slack; Revert is hidden in source mode |
 | Coarse pointer ≥ 1024 | 44 px controls | wraps; accepted touch first (`guidelines.md` §5) |
+
+The `#revert-edit-btn` control ([`edit-exit-dialog.md`](edit-exit-dialog.md) §4.4) joins the
+action group in hybrid only: a 30 px `.eb` (`--control-h-md`) plus the group's 2 px gap, so the
+hybrid row grows by 32 px — the clean figure moves from ≈ 118 px to ≈ 86 px of slack at the
+704 px column. Both numbers are derived from the measured 570 px row, not re-measured; verify
+at 1280 when landing (AC16). Source mode, coarse pointer and phone are unchanged in height;
+the phone's sticky action group widens by one button (unmeasured; the strip scrolls).
 
 ---
 
@@ -171,7 +178,7 @@ Width budget at the 704 px column (1280 window, both panels open; measured):
 | Lists | `•`, `1.`, task, quote, list actions `☰` | `•` and `1.` are glyph-only 30 px buttons with `aria-label` `Bulleted list` / `Numbered list`; the list actions trigger (`list-menu`) carries Move item up/down in its own small menu (both disabled off a list line) |
 | Insert | link, image, emoji | emoji panel unchanged |
 | More | `⋯` trigger → overflow menu | hidden when empty; shown only when inline controls do not fit (§4.2) |
-| Actions | Preview, Save, Close | Preview becomes the 30 px `#nb-icon-eye` button with `aria-label="Preview"` (keeps `#preview-btn`, adds live `aria-pressed`, `.editing`); in source mode Save and Close keep their text labels; hybrid keeps its existing `✕` Close icon and floppy Save icon |
+| Actions | Preview, Save, Revert, Close | Preview becomes the 30 px `#nb-icon-eye` button with `aria-label="Preview"` (keeps `#preview-btn`, adds live `aria-pressed`, `.editing`); in source mode Save and Close keep their text labels; hybrid keeps its existing `✕` Close icon and floppy Save icon and gains `#revert-edit-btn` between Save and Close (30 px icon `#nb-icon-refresh`, visible whenever hybrid is active, clean or dirty, hidden in source mode and preview; phone text `Revert`; [`edit-exit-dialog.md`](edit-exit-dialog.md) §4.4) |
 
 **Overflow candidates.** After the emoji group sit seven controls in DOM order: List actions (`☰`, its Move up/down flyout), Code block, Examples ▾, Horizontal rule, Table, Clear formatting, and the hybrid-only Markdown source (`#hybrid-debug-btn`). Each is inline by default; none is removed.
 
@@ -238,7 +245,7 @@ More).
     <button data-act="more-menu">⋯</button>
     <div class="eb-menu eb-more-menu" role="menu" hidden></div>  <!-- filled by reflowOverflow -->
   </span>
-  <span class="eb-actions"> Preview (eye) Save Close </span>
+  <span class="eb-actions"> layout Preview (eye) Save #revert-edit-btn (hybrid only) Close </span>
 </div>
 ```
 
@@ -322,6 +329,7 @@ two rows (47 px one row, 93 px two rows: 2·1 + 1 + rows·44 + (rows−1)·2).
 | Examples / Table / List flyouts | Inline wrappers open their panel down-left like any bar menu; when `reflowOverflow()` moves the wrapper into More, the same panel becomes a right-side flyout (`.eb-more-menu .eb-overflow > .eb-menu`), one at a time. The example list is flattened: Mermaid's eight charts are rows in the same flyout in registry order. Hybrid's old menu-trigger cases are removed; `example-block`, `table-*` and `list-move-*` still arrive at hybrid's action switch. |
 | Hybrid debug toggle | The More row keeps `id="hybrid-debug-btn"`, `type="button"`, `aria-controls="hybrid-debug-pane"`, `title`, and uses `role="menuitemcheckbox"` with `aria-checked` (not `aria-pressed`); CSS becomes `#edit-bar #hybrid-debug-btn[aria-checked="true"]`. Its click closes More via the capture listener and toggles the pane as today (`hybrid.js:8824-8828`); shown only in hybrid and at 1140 px+ (`hybrid.js:8896`, `:8989`). |
 | Source Preview | `#preview-btn` keeps its click handler and `.editing` class; the template carries `aria-pressed="false"`, and `viewer.js` sets `aria-pressed` beside every `.editing` toggle (`viewer.js:962`, `:1619-1621`). The eye icon is 16 px, `aria-label="Preview"`, title unchanged. |
+| Hybrid Revert | `#revert-edit-btn` is owned by `hybrid.js`: `data-act="revert"` in `EDIT_BAR_HYBRID_ACTS` (`hybrid.js:8393-8405`), routed by `onEditBarClick` to `NB.hybrid.revert()`; `hidden` in the template, shown in `enter()` and hidden in `exit()`; the phone flip relabels it with Save/Done (`mobile.js:127-138`). It is never an overflow candidate, so `reflowOverflow()` never moves it into More. |
 | Removed | Nothing from the user-facing control set: every pre-D-34 control remains, inline when it fits and in More when it does not. |
 | Phone | Geometry stays 52 / 44 / 24 with sticky actions, `flex: 0 0 auto` and the 4 px actions gap. `reflowOverflow()` moves overflow candidates into More until the strip fits; emoji, List actions and the Examples/Table flyout rows are hidden by the phone query (as before), leaving Code block / Horizontal rule / Clear formatting as fixed-menu rows. Because `overflow-x: auto` clips absolute descendants, `.eb-menu` is `position: fixed` on phone and `positionPanel()` writes `left`/`top` from the trigger rect, clamped to the viewport and flipping above near the bottom; it clears inline offsets before every layout so a phone-to-desktop resize returns to CSS anchors. H1–H6 and overflowed controls become menu rows on phone — recorded in AC4. |
 
@@ -383,7 +391,7 @@ whole. Verify on the 34 px board.
 
 | Thing | Value stays | Source |
 |---|---|---|
-| Phone strip | 52 px bar, 44 px controls, 24 px separators, 4 px actions gap, `nowrap`, sticky actions, sideways scroll; emoji and the More flyout rows hidden; Heading/More menus open as fixed overlays (one visible phone change: controls become menu rows) | `style.css:8807-8857`; §4.5 |
+| Phone strip | 52 px bar, 44 px controls, 24 px separators, 4 px actions gap, `nowrap`, sticky actions (Save, Revert, Done in hybrid — Revert is text there, 44 px), sideways scroll; emoji and the More flyout rows hidden; Heading/More menus open as fixed overlays (one visible phone change: controls become menu rows) | `style.css:9799-9820`; §4.5; `edit-exit-dialog.md` §6 |
 | Coarse-pointer target | 44 px at 1024 px and wider; wraps at narrow columns (47 px one row, 93 px two rows) | `style.css:970-975` |
 | `flex: 0 0 auto` | bar never shrinks in a short column | `style.css:927` |
 | Coarse/narrow overflow | `flex-wrap: wrap` | `controls.md` §2.3 |
@@ -405,9 +413,9 @@ whole. Verify on the 34 px board.
 | **AC1** | On a fine pointer, in **hybrid and source mode**, every inline `#edit-bar .eb` (outside `.eb-menu`) is the 30 px `md` tier | At 1280 × 800 every inline `#edit-bar .eb` computes `height: 30px`, `border-radius: 6px`, `min-width ≥ 30`; menu rows stay 28 px: `tests/browser/test_hybrid_browser.js` `editBarGeometry()` reads `--control-h-md` and filters `:scope` rows; repeat in source mode |
 | **AC2** | At default panes and `--font-scale: 1`, the bar's one row equals the tab bar's height | At 1920, 1440 and 1280 × 800 (editor pane 1344 / 864 / 704) the bar is 1 row, `#edit-bar` height equals `#tab-bar` height (34 px), and equals `max(34, 2·padY + seam + rows·30 + (rows−1)·2)`; no control leaves the bar; `#viewer-content` top == bar bottom. In hybrid and source |
 | **AC3** | The fallback below 1280 is two rows | At 1100 and 861 × 800, scale 1, the bar is 2 rows and 65 px (hybrid and source); no clipping; the page starts at the bar. At xlarge (1.3) or with a widened side panel the bar may wrap to two rows; no clipping and the page still starts at the bar |
-| **AC4** | The phone strip keeps its geometry and its controls stay reachable | 390 × 844 and 844 × 390: 52 px bar, 44 px controls, 24 px separators, 4 px actions gap, sticky actions left; opening Heading and More shows fixed-position panels inside the viewport (unclipped, `left`/`top` from the trigger, flips above near the bottom), H1–H6 and the More rows can be activated; emoji and the two flyout rows are hidden (`test_mobile_browser.js`) |
+| **AC4** | The phone strip keeps its geometry and its controls stay reachable | 390 × 844 and 844 × 390: 52 px bar, 44 px controls, 24 px separators, 4 px actions gap, sticky actions left — Save 💾, Revert (text), Done in hybrid; opening Heading and More shows fixed-position panels inside the viewport (unclipped, `left`/`top` from the trigger, flips above near the bottom), H1–H6 and the More rows can be activated; emoji and the two flyout rows are hidden (`test_mobile_browser.js`) |
 | **AC5** | A coarse pointer gets 44 px at 1024 and wider | At 1200 × 800 with `isMobile: true, hasTouch: true`, `(pointer: coarse)` matches and every inline `.eb` is 44 px; the bar's height follows the formula (47 px one row, 93 px two rows — default panes wrap to two) with no clipping (`test_mobile_browser.js`) |
-| **AC6** | Every control survives, once, and More is overflow-only | Heading rows H1–H6 open from `heading-menu`; List menu holds move-up/down; the seven overflow candidates (List actions, codeblock, examples, hr, table, clear, debug) are inline when they fit and move into More only until the bar fits; at 1920 / 1440 default panes More is hidden and all candidates inline; every pre-change `data-act` appears exactly once |
+| **AC6** | Every control survives, once, and More is overflow-only | Heading rows H1–H6 open from `heading-menu`; List menu holds move-up/down; the seven overflow candidates (List actions, codeblock, examples, hr, table, clear, debug) are inline when they fit and move into More only until the bar fits; at 1920 / 1440 default panes More is hidden and all candidates inline; every pre-change `data-act` appears exactly once, plus `#revert-edit-btn` (`data-act="revert"`, hybrid only, never in More) as the fourth visible control of `.eb-actions` with Layout, Save and Close (Preview is hidden in hybrid) |
 | **AC7** | Menus follow the bar-menu contract | `role="menu"` per panel with `role="menuitem"` on direct visible rows only (`menuitemcheckbox` + `aria-checked` on the debug row); focus moves to the first enabled row on open; Arrow/Home/End walk direct rows and skip CSS-hidden rows on phone; ArrowRight/Enter opens a flyout, ArrowLeft/Esc returns; Esc closes and returns focus to the trigger; Tab closes all; outside click closes; one menu/flyout/emoji open at a time; `aria-expanded` tracks state; `fitPopoverToBar` shifts by `translateX` and keeps the anchors inside the bar |
 | **AC8** | An item click closes its menu before acting, in both modes | In hybrid, clicking `H2` inside Heading applies the heading, closes the menu, keeps the caret; clicking an example or table row in a More flyout applies it and closes both levels; clicking a non-menu bar control (bold, undo) while a menu is open closes it in both modes; hiding the bar closes every menu |
 | **AC9** | List move rows are disabled off a list, visibly | Opening More with the caret in a paragraph sets `disabled` + `aria-disabled="true"` and paints opacity .45, `cursor: not-allowed`, no hover wash; on a list item both enabled; clicking moves the item in both modes; in hybrid the state comes from `caretListItem()` |
@@ -417,6 +425,7 @@ whole. Verify on the 34 px board.
 | **AC13** | Markdown debug toggle still drives the pane | Its inline icon / More row carries `role=menuitemcheckbox` + `aria-checked`, toggles `#hybrid-debug-pane` and `.hybrid-debug`, closes More on click when overflowed, returns focus to the page, and is hidden outside hybrid and below 1140 px |
 | **AC14** | `Preview` exposes its state | The source-mode eye button's `aria-pressed` matches the split state after each toggle (`viewer.js`), starting `false` |
 | **AC15** | At small font scale the bar's floor is stated, not hidden | At `--font-scale: 0.9` one row is 33 px against a 30.6 px tab bar (exception `guidelines.md` §6); no clipping |
+| **AC16** | The hybrid bar stays one row at 1280 with `#revert-edit-btn` in the action group | At 1280 × 800, `--font-scale: 1`, default panes: hybrid clean is one 34 px row with Revert shown and `#save-btn` hidden, the hybrid row ≈ 602 px of the 688 px inner width (unmeasured; verify — AC6 of `edit-exit-dialog.md`); a dirty hybrid row (Save + Revert + Close) still fits one row; Revert never appears in More or in source mode |
 
 ---
 
@@ -451,6 +460,9 @@ whole. Verify on the 34 px board.
 | `tests/browser/test_mobile_browser.js` | compact 36 px comment/check `:2916-2926`; phone bar checks | base 30 px; coarse 44 px; phone geometry plus fixed-overlay menu reachability and 4 px actions gap (AC4) |
 | `viewer.js`, `hybrid.js`, `editbar.js` | preview-toggle class writes (`viewer.js:962`, `:1619-1621`); `EDIT_BAR_HYBRID_ACTS`, menu cases and capture listener (`hybrid.js:7306-7324`, `:7360-7500`, `:8824-8828`, `:8974`); `fitPopoverToBar`, `wireMenu`, `refresh` (`editbar.js:47-59`, `:1027-1036`, `:1085-1096`, `:1113-1140`) | `aria-pressed` on Preview; menu state moves to `editbar.js`, `hybrid.js` stops claiming triggers and owns no menu state; capture close; shift-clamp fit; phone fixed-menu coordinates; close menus in `refresh` |
 | `docs/testing/hybrid-regression-checklist.md` | B11 | Restate: 30 px controls in the 34 px tab-bar row; one row 1280+; 2 rows 65 below; phone geometry unchanged with fixed-overlay menus |
+| `edit-exit-dialog.md` | §4.4 Revert control, §6 phone, §9 AC15 | Adds `#revert-edit-btn` between `#save-btn` and `#close-edit-btn` (30 px icon desktop, `Revert` 44 px phone, hybrid only); §3 budget and AC16 here record the 32 px growth |
+| `hybrid-mode.md` | §1.2 Revert row, §8 Revert row, §9 edit-bar row | Revert listed in the action group; Save/Done/Revert sticky on the phone |
+| `tests/browser/matrix/controls*.json` | enumerate the bar's buttons | regenerate after `#revert-edit-btn` lands |
 
 Not in scope: the modal `.edit-bar` (`edit-window.md`); `archive/` is frozen.
 `tests/browser/matrix/controls.json` enumerates the bar's buttons and must be regenerated

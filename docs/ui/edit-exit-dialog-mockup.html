@@ -1,0 +1,715 @@
+<!doctype html>
+<html lang="en" class="theme-dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Edit-exit dialog — mockup</title>
+<style>
+
+:root,.theme-dark{
+  --bg:#1a1b1f;--bg-panel:#22232a;--bg-elev:#2a2b34;--fg:#e6e6ea;--fg-muted:#9799a4;
+  --accent:#7c9cff;--accent-soft:rgba(124,156,255,.18);--accent-fg:#14151a;
+  --border:#383a45;--border-strong:#7b8194;--surface-well:#14151a;
+  --surface-page:var(--bg);--surface-panel:var(--bg-panel);--surface-raised:var(--bg-elev);
+  --text-primary:var(--fg);--text-muted:var(--fg-muted);--text-on-accent:var(--accent-fg);
+  --danger:#ff6b6b;--danger-soft:rgba(255,107,107,.15);
+  --font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  --font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --text-xs:.72rem;--text-sm:.8rem;--text-ui:.86rem;--text-ui-lg:.93rem;--text-body:1rem;
+  --lh-normal:1.5;--lh-tight:1.2;--lh-snug:1.35;--lh-flat:1;
+  --space-hair:2px;--space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-5:20px;--space-6:24px;
+  --radius-xs:4px;--radius-sm:6px;--radius-md:8px;--radius-lg:12px;--radius-pill:999px;
+  --stroke-1:1px;--stroke-2:2px;--stroke-3:3px;
+  --control-h-sm:24px;--control-h-md:30px;--control-h-lg:36px;--control-h-touch:44px;--m-hit:44px;
+  --icon-sm:14px;--icon-md:16px;
+  --focus-ring:2px solid var(--accent);--focus-offset:2px;--focus-offset-inset:-2px;
+  --shadow-pop:0 6px 24px rgba(0,0,0,.35);--shadow-modal:0 20px 60px rgba(0,0,0,.5);
+  --overlay-scrim:rgba(0,0,0,.5);
+  --font-scale:1;
+}
+.theme-light{
+  --bg:#ffffff;--bg-panel:#f6f7f9;--bg-elev:#eceef2;--fg:#1f2330;--fg-muted:#5d6470;
+  --accent:#2f5fd0;--accent-soft:rgba(47,95,208,.12);--accent-fg:#ffffff;
+  --border:#d8dde4;--border-strong:#78828f;--surface-well:#f0f2f5;
+  --surface-page:var(--bg);--surface-panel:var(--bg-panel);--surface-raised:var(--bg-elev);
+  --text-primary:var(--fg);--text-muted:var(--fg-muted);--text-on-accent:var(--accent-fg);
+  --danger:#c0392b;--danger-soft:rgba(192,57,43,.12);
+  --shadow-pop:0 6px 24px rgba(0,0,0,.16);
+  --shadow-modal:0 20px 60px rgba(0,0,0,.22);
+}
+
+*{box-sizing:border-box}html{font-size:14px}
+body{margin:0;background:#0b0c10;color:var(--text-primary);font:400 .86rem/1.5 var(--font-ui);padding:28px}
+.page{max-width:1120px;margin:0 auto}
+h1{font-size:24px;margin:0 0 6px}
+.lede{color:#9aa0ad;margin:0 0 22px;max-width:82ch}
+.sec{margin:0 0 32px}
+.sec > h2{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#8b90a0;margin:0 0 12px;font-weight:600}
+.gallery{display:flex;flex-wrap:wrap;gap:28px;align-items:flex-start}
+.cap{color:#8b90a0;font-size:12px;margin:10px 0 0;max-width:440px}
+.cap b{color:#b9bfcc;font-weight:600}
+code{font-family:var(--font-mono);font-size:.92em;color:#c3c9d6}
+.theme-light code{color:#4a5160}
+kbd{font-family:var(--font-mono);font-size:11px;border:1px solid #3a3d48;border-radius:4px;padding:1px 5px;color:#c3c9d6}
+.theme-light kbd{border-color:#cfd5de;color:#39404d}
+.theme-light .cap{color:#5d6470}
+.theme-light .cap b{color:#1f2330}
+.theme-light .sec > h2{color:#5d6470}
+
+/* --- the dialog: .settings-overlay + .settings-modal.auth-modal -----------
+   Frame numbers: dialogs.md §1 / §1.2–§1.6; edit-exit-dialog.md §2. Box
+   min(420px, 92vw), height to content capped 92vh, radius --radius-lg,
+   --shadow-modal; header 14px 18px; body 14px 18px 18px; footer
+   .settings-form-actions inside the .auth-form body — padding 6px 0, gap 8,
+   right aligned, no separator, side padding from the body's 18px.            */
+.overlay{position:relative;display:inline-block}
+.stage{width:520px;min-height:250px;border:1px solid #2a2c35;border-radius:10px;background:
+  repeating-linear-gradient(45deg,#12131a 0 10px,#111219 10px 20px);position:relative;
+  display:flex;align-items:center;justify-content:center;padding:18px}
+.stage.phone{width:390px;min-height:330px;padding:15px}
+.theme-light .stage{border-color:#dfe3ea;background:repeating-linear-gradient(45deg,#f1f3f7 0 10px,#eceff4 10px 20px)}
+.backdrop{position:absolute;inset:0;background:var(--overlay-scrim);border-radius:9px}
+.dialog{position:relative;width:min(420px,92vw);max-height:92vh;background:var(--surface-panel);
+  border:1px solid var(--border);border-radius:var(--radius-lg);box-shadow:var(--shadow-modal);
+  display:flex;flex-direction:column;overflow:hidden}
+/* 390 × 92vw = 358.8 px (dialogs.md §9.1) — not a sheet. */
+.stage.phone .dialog{width:358.8px;max-width:358.8px;left:auto}
+.settings-header{display:flex;align-items:center;justify-content:space-between;flex-shrink:0;
+  padding:14px 18px;border-bottom:1px solid var(--border);cursor:move}
+.settings-header h2{margin:0;font-size:1.14rem;font-weight:600;letter-spacing:.3px}
+.settings-header-actions{display:flex;gap:2px;flex-shrink:0;margin-left:auto}
+.icon-btn{padding:4px 8px;border:0;border-radius:var(--radius-sm);background:transparent;
+  color:var(--text-muted);font:inherit;font-size:1.3rem;line-height:1;cursor:pointer}
+.icon-btn:hover{background:var(--accent-soft);color:var(--text-primary)}
+.icon-btn svg{display:block}
+/* edit-exit-dialog.md §7 / §7.1 EE1: the ring every shipped surface uses, at
+   1px offset because the dialog body pads by 18px. */
+.dialog :focus-visible{outline:var(--focus-ring);outline-offset:1px}
+.mock-ring{outline:var(--focus-ring);outline-offset:1px}
+.win-max{padding:4px 6px}
+.win-max[aria-pressed="true"]{color:var(--accent);background:var(--accent-soft)}
+.settings-body{display:flex;flex-direction:column;gap:0;padding:14px 18px 18px}
+/* the shipped .auth-form .auth-help (style.css:3264-3268): --text-muted, .93rem,
+   margin 4px 0 12px; §7 adds overflow-wrap:anywhere. */
+.auth-help{margin:4px 0 12px;color:var(--text-muted);font-size:var(--text-ui-lg);
+  line-height:var(--lh-snug);overflow-wrap:anywhere}
+.auth-help[hidden]{display:none}
+/* §7.1: the failure reason line is --danger on the box face (5.07 dark / 4.68
+   light on raised; the panel sits between, so it clears 4.5:1 in both). */
+.edit-exit-reason{color:var(--danger)}
+/* dialogs.md §1.5 / §2.1: the footer is .settings-form-actions inside the form
+   body — padding 6px 0, gap 8, right aligned, no separator. */
+.settings-form-actions{display:flex;justify-content:flex-end;align-items:center;gap:var(--space-2);
+  padding:6px 0;flex-shrink:0}
+.settings-action{height:var(--control-h-md);padding:0 var(--space-3);border-radius:var(--radius-sm);
+  border:1px solid var(--border-strong);background:var(--surface-raised);
+  color:var(--text-primary);font:inherit;font-size:var(--text-ui);line-height:1;
+  cursor:pointer;white-space:nowrap}
+.settings-action:hover{background:var(--accent-soft);border-color:var(--accent)}
+.settings-action--primary{background:var(--accent);border-color:var(--accent);
+  color:var(--text-on-accent);font-weight:600}
+.settings-action--primary:hover{background:var(--accent);border-color:var(--accent);
+  box-shadow:0 0 0 var(--stroke-3) var(--accent-soft)}
+.settings-action[hidden]{display:none}
+/* §7.1 EE2: Discard and revert hover — face unchanged, inset 1px --danger ring
+   (guidelines.md §2 hover-danger rule). No filled danger button, no danger text. */
+#edit-exit-discard:hover,.mock-hover-danger{background:var(--surface-raised);
+  border-color:var(--border-strong);box-shadow:inset 0 0 0 var(--stroke-1) var(--danger)}
+/* phone: §7.1 EE3 — 44px targets and a wrapped footer at 358.8px. */
+.stage.phone .settings-action{min-height:var(--control-h-touch)}
+.stage.phone .settings-form-actions{flex-wrap:wrap}
+
+/* --- the window chrome every .settings-modal gets (dialogs.md §1.3, §1.7) --- */
+.dialog::after{content:"";position:absolute;right:2px;bottom:2px;width:18px;height:18px;
+  border-right:2px solid var(--text-muted);border-bottom:2px solid var(--text-muted);
+  border-radius:0 0 10px 0;opacity:.55;pointer-events:none}
+
+/* --- the edit bar: edit-bar-density.md §2 / §4.4 ------------------------ */
+.editbar{display:flex;align-items:center;flex-wrap:nowrap;gap:var(--space-hair);
+  min-height:calc(34px * var(--font-scale));padding:1px var(--space-2);
+  background:var(--surface-panel);border:1px solid var(--border);border-radius:8px}
+.eb{display:inline-flex;align-items:center;justify-content:center;min-width:var(--control-h-md);
+  height:var(--control-h-md);padding:0 6px;background:transparent;color:var(--text-muted);
+  border:1px solid transparent;border-radius:var(--radius-sm);font:inherit;font-size:.93rem;
+  line-height:1;cursor:pointer;flex:0 0 auto;position:relative}
+.eb:hover{color:var(--text-primary);background:var(--accent-soft)}
+.eb.primary{color:var(--accent);font-weight:600}
+.eb.primary:hover{background:var(--accent);color:var(--text-on-accent)}
+.eb.unsaved{color:var(--accent);border-color:var(--accent)}
+.eb.unsaved::after{content:"●";margin-left:4px;color:var(--accent);font-size:9px;vertical-align:middle}
+.eb svg{display:block;width:var(--icon-md);height:var(--icon-md)}
+.eb-sep{display:inline-block;width:1px;height:var(--space-5);margin:0 var(--space-hair);
+  background:var(--border);flex:0 0 auto}
+.eb-actions{display:flex;align-items:center;gap:var(--space-hair);margin-left:auto}
+/* guidelines.md §6: +1 px focus offset on the edit bar. */
+.editbar .eb:focus-visible,.mock-ring-eb{outline:var(--focus-ring);outline-offset:1px}
+
+/* phone strip: 52 px bar, 44 px controls, sticky actions at the left. */
+.strip{display:flex;flex-wrap:nowrap;align-items:center;gap:2px;height:52px;width:390px;
+  padding:4px 6px;overflow:hidden;background:var(--surface-panel);
+  border:1px solid var(--border);border-radius:8px}
+.strip .eb{flex:0 0 auto;min-width:44px;height:44px;padding:0 12px;font-size:15px}
+.strip .eb-actions{order:-1;position:sticky;left:0;z-index:2;flex:0 0 auto;margin-left:0;
+  padding-right:6px;background:var(--surface-panel);box-shadow:6px 0 8px -6px rgba(0,0,0,.45);
+  gap:var(--space-1)}
+.strip .eb.primary{background:var(--accent);color:var(--accent-fg)}
+
+/* --- the demo controls --------------------------------------------------- */
+.controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 14px}
+.controls button{height:32px;padding:0 12px;border-radius:6px;border:1px solid #343642;
+  background:#1d1e25;color:#d8dbe4;font:inherit;font-size:13px;cursor:pointer}
+.controls button:hover{border-color:#4b4f60;background:#242631}
+.status{margin:10px 0 0;color:#8b90a0;font-size:12px;max-width:440px}
+.status b{color:#b9bfcc}
+.hint{margin:14px 0 0;color:#8b90a0;font-size:12px;line-height:1.7;max-width:86ch}
+.hint b{color:#b9bfcc}
+.boardlabel{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#70768a;margin:0 0 6px}
+</style>
+</head>
+<body>
+
+<!-- the two sprite glyphs these boards draw (index.html:216-218, :210-212) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="nb-icon-refresh" viewBox="0 0 16 16">
+    <path d="M12.8 6.1A5 5 0 1 0 13 9.6M13 3.2v3h-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="nb-icon-close" viewBox="0 0 16 16">
+    <path d="M4.2 4.2l7.6 7.6M11.8 4.2l-7.6 7.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="win-max-glyph" viewBox="0 0 16 16">
+    <rect x="3" y="3" width="10" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/>
+  </symbol>
+</svg>
+
+<div class="page">
+  <h1>Edit-exit dialog — mockup</h1>
+  <p class="lede">One body dialog for every hybrid (WYSIWYG) exit: <b>Keep editing</b> · <b>Discard and
+  revert</b> · <b>Save and exit</b>. Three modes share it — <code>exit</code> (Close/Done, mode switch with
+  autosave off, tab close), <code>failure</code> (a serialization throw: the reason verbatim, a
+  <kbd>Ctrl/Cmd+Z</kbd> hint, Save unavailable) and <code>revert</code> (the edit bar's Revert button).
+  The frame is the shared dialog frame (<code>dialogs.md</code> §1); <code>docs/ui/edit-exit-dialog.md</code>
+  is normative. No token is added; every value below is a token or a shipped literal named in §7. The
+  mechanism (autosave suspension, single flight, <code>discardAndExit()</code>) is
+  <code>docs/architecture/hybrid-editing.md</code> §5.6.1 and is not drawn.</p>
+
+  <section class="sec">
+    <h2>1 · The desktop edit bar with Revert — dark</h2>
+    <div class="gallery">
+      <div>
+        <p class="boardlabel">Hybrid, clean</p>
+        <div class="editbar" role="toolbar" aria-label="Edit bar, hybrid clean">
+          <button class="eb" title="Bold (Ctrl+B)"><b>B</b></button>
+          <button class="eb" title="Italic (Ctrl+I)"><i>I</i></button>
+          <span class="eb-sep"></span>
+          <button class="eb" title="Link">↗</button>
+          <span class="eb-actions">
+            <button class="eb" id="bar-revert" type="button"
+                    title="Revert unsaved changes and exit edit mode"
+                    aria-label="Revert unsaved changes and exit edit mode">
+              <svg class="icon" aria-hidden="true" focusable="false"><use href="#nb-icon-refresh"/></svg>
+            </button>
+            <button class="eb" title="Exit edit mode" aria-label="Exit WYSIWYG mode">
+              <svg class="icon" aria-hidden="true" focusable="false"><use href="#nb-icon-close"/></svg>
+            </button>
+          </span>
+        </div>
+        <p class="cap"><b>Clean.</b> <code>#revert-edit-btn</code> is visible whenever hybrid is active —
+        not dirty-gated — so it is here with no Save and no unsaved dot. Desktop label is the
+        <code>#nb-icon-refresh</code> icon in a 30 px <code>.eb</code> (<code>--control-h-md</code>); its name
+        is <code>Revert unsaved changes and exit edit mode</code> (§4.4). The action group's gap is 2 px
+        (<code>--space-hair</code>), so Revert adds 30 + 2 = 32 px to the row.</p>
+      </div>
+
+      <div>
+        <p class="boardlabel">Hybrid, dirty + Revert focused</p>
+        <div class="editbar" role="toolbar" aria-label="Edit bar, hybrid dirty">
+          <button class="eb" title="Bold (Ctrl+B)"><b>B</b></button>
+          <button class="eb" title="Italic (Ctrl+I)"><i>I</i></button>
+          <span class="eb-sep"></span>
+          <button class="eb" title="Link">↗</button>
+          <span class="eb-actions">
+            <button class="eb primary" title="Save current file" aria-label="Save current file">💾</button>
+            <button class="eb mock-ring-eb" type="button"
+                    title="Revert unsaved changes and exit edit mode"
+                    aria-label="Revert unsaved changes and exit edit mode">
+              <svg class="icon" aria-hidden="true" focusable="false"><use href="#nb-icon-refresh"/></svg>
+            </button>
+            <button class="eb unsaved" title="Exit WYSIWYG mode" aria-label="Exit WYSIWYG mode">
+              <svg class="icon" aria-hidden="true" focusable="false"><use href="#nb-icon-close"/></svg>
+            </button>
+          </span>
+        </div>
+        <p class="cap"><b>Dirty + keyboard focus on Revert.</b> DOM order in <code>.eb-actions</code> is
+        <code>#layout-editor-btn</code>, <code>#preview-btn</code> (hidden in hybrid),
+        <code>#save-btn</code>, <code>#revert-edit-btn</code>, <code>#close-edit-btn</code> (§4.4). The ring
+        is <code>var(--focus-ring)</code> at <code>outline-offset: 1px</code> — the edit bar's
+        <code>+1 px</code> exception (<code>guidelines.md</code> §6). Close keeps its
+        <code>.unsaved</code> accent border and 9 px dot (<code>hybrid-mode.md</code> §6.1).</p>
+      </div>
+    </div>
+
+    <div class="gallery" style="margin-top:22px">
+      <div>
+        <p class="boardlabel">Revert: rest · hover · focus (states)</p>
+        <div class="editbar" style="gap:14px">
+          <button class="eb" type="button" title="Revert unsaved changes and exit edit mode"
+                  aria-label="Revert unsaved changes and exit edit mode">
+            <svg class="icon" aria-hidden="true" focusable="false"><use href="#nb-icon-refresh"/></svg></button>
+          <button class="eb" type="button" aria-label="Revert unsaved changes and exit edit mode"
+                  style="color:var(--text-primary);background:var(--accent-soft)">
+            <svg class="icon" aria-hidden="true" focusable="false"><use href="#nb-icon-refresh"/></svg></button>
+          <button class="eb mock-ring-eb" type="button" aria-label="Revert unsaved changes and exit edit mode">
+            <svg class="icon" aria-hidden="true" focusable="false"><use href="#nb-icon-refresh"/></svg></button>
+        </div>
+        <p class="cap"><b>Rest · hover · focus.</b> Rest is the icon button at <code>--text-muted</code>
+        on a transparent face; hover is the ladder's ghost hover (<code>--accent-soft</code> face,
+        <code>--text-primary</code> glyph); focus is the +1 px ring. No pressed state: the button is an
+        action, not a toggle (<code>aria-pressed</code> is not used).</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <h2>2 · The phone edit strip with Revert — 390 px, dark</h2>
+    <div class="gallery">
+      <div>
+        <div class="strip" role="toolbar" aria-label="Phone edit strip, hybrid dirty">
+          <span class="eb-actions">
+            <button class="eb primary" aria-label="Save current file">💾</button>
+            <button class="eb" type="button" aria-label="Revert unsaved changes and exit edit mode"
+                    title="Revert unsaved changes and exit edit mode">Revert</button>
+            <button class="eb" aria-label="Exit WYSIWYG mode" title="Exit WYSIWYG mode">Done</button>
+          </span>
+          <span class="eb-sep"></span>
+          <button class="eb" title="Undo (Ctrl+Z)">↶</button>
+          <button class="eb" title="Redo (Ctrl+Y)">↷</button>
+          <span class="eb-sep"></span>
+          <button class="eb" title="Bold (Ctrl+B)"><b>B</b></button>
+          <button class="eb" title="Italic (Ctrl+I)"><i>I</i></button>
+          <button class="eb" title="Strikethrough"><s>S</s></button>
+        </div>
+        <p class="cap" style="max-width:390px"><b>Phone strip.</b> The sticky <code>.eb-actions</code> group
+        (<code>order: -1</code>, 6 px right shadow) now holds three controls: Save 💾, <b>Revert</b>,
+        <b>Done</b>. Every control is <code>--control-h-touch</code> 44 in the 52 px strip; Revert is the
+        text label, not the icon (§6). The strip scrolls sideways; the actions never scroll away. The 390
+        board is illustrative of the group; the strip continues past the right edge.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="live-sec">
+    <h2>3 · Live — the three modes (dark)</h2>
+    <div class="controls">
+      <button id="btn-exit">Close, dirty (exit)</button>
+      <button id="btn-failure">Serialization failure (failure)</button>
+      <button id="btn-revert">Revert button, dirty (revert)</button>
+    </div>
+    <div class="gallery">
+      <div class="overlay">
+        <div class="stage">
+          <div class="backdrop"></div>
+          <div class="dialog" id="exit-dialog" role="dialog" aria-modal="true"
+               aria-labelledby="exit-dialog-title" aria-describedby="exit-dialog-help" tabindex="-1">
+            <div class="settings-header">
+              <h2 id="exit-dialog-title">Unsaved changes</h2>
+              <div class="settings-header-actions">
+                <button class="icon-btn win-max" type="button" title="Maximize" aria-label="Maximize" aria-pressed="false"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><use href="#win-max-glyph"/></svg></button>
+                <button class="icon-btn" id="exit-dialog-close" type="button" title="Close" aria-label="Close">×</button>
+              </div>
+            </div>
+            <div class="settings-body auth-form">
+              <div id="exit-dialog-help">
+                <p class="auth-help" id="exit-lead">You have unsaved changes in "notes/a.md".</p>
+                <p class="auth-help edit-exit-reason" id="exit-reason" hidden></p>
+                <p class="auth-help" id="exit-hint" hidden>Ctrl/Cmd+Z may undo the last structural change.</p>
+                <p class="auth-help" id="exit-effect">Save and exit writes them first. Discard and revert restores the note as saved on disk and leaves edit mode.</p>
+              </div>
+              <div class="settings-form-actions">
+                <button class="settings-action mock-ring" type="button" id="edit-exit-keep">Keep editing</button>
+                <button class="settings-action" type="button" id="edit-exit-discard">Discard and revert</button>
+                <button class="settings-action settings-action--primary" type="button" id="edit-exit-save">Save and exit</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="cap" id="live-note"><b>Open on exit mode, with the focus ring drawn.</b>
+        <code>initialFocus</code> is <code>#edit-exit-keep</code> — Keep editing — never Discard and revert
+        (§2.1). The ring is <code>var(--focus-ring)</code> at 1 px offset (§7.1 EE1). Copy is §4.1 row
+        <code>exit</code>; DOM order of the footer is Keep editing → Discard and revert → Save and exit,
+        right aligned in <code>.settings-form-actions</code> (<code>padding: 6px 0</code>, gap 8). Box
+        <code>min(420px, 92vw)</code>, header 14/18, body 14/18/18, buttons 30 px
+        (<code>--control-h-md</code>).</p>
+      </div>
+
+      <div>
+        <p class="boardlabel">Footer buttons: Discard and revert, rest · hover</p>
+        <div class="stage" style="min-height:auto;padding:26px 18px;align-items:flex-start">
+          <div style="display:flex;flex-direction:column;gap:16px;width:300px">
+            <div style="display:flex;justify-content:flex-end;gap:8px">
+              <button class="settings-action" type="button">Keep editing</button>
+              <button class="settings-action" type="button">Discard and revert</button>
+            </div>
+            <div style="display:flex;justify-content:flex-end;gap:8px">
+              <button class="settings-action" type="button">Keep editing</button>
+              <button class="settings-action mock-hover-danger" type="button">Discard and revert</button>
+            </div>
+          </div>
+        </div>
+        <p class="cap"><b>Destructive, not primary.</b> Rest: the secondary button. Hover: face and border
+        unchanged, an inset 1 px <code>--danger</code> ring — the <code>guidelines.md</code> §2 hover-danger
+        rule (§7.1 EE2). There is no danger-filled Discard and no danger-coloured text: white on
+        <code>--danger</code> fails 2.78:1 (<code>dialogs.md</code> §13).</p>
+      </div>
+    </div>
+    <p class="status" id="live-status"><b>No answer yet.</b> The buttons answer once, after the dialog
+    closes; the flow runs the result (<code>discardAndExit()</code> etc., §4.2).</p>
+  </section>
+
+  <section class="sec">
+    <h2>4 · Light — the three modes</h2>
+    <div class="gallery">
+      <div class="theme-light" style="background:#fff;border-radius:10px;padding:0">
+        <div class="overlay">
+          <div class="stage">
+            <div class="backdrop"></div>
+            <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="l1t" aria-describedby="l1h" tabindex="-1">
+              <div class="settings-header">
+                <h2 id="l1t">Unsaved changes</h2>
+                <div class="settings-header-actions">
+                  <button class="icon-btn win-max" type="button" title="Maximize" aria-label="Maximize" aria-pressed="false"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><use href="#win-max-glyph"/></svg></button>
+                  <button class="icon-btn" type="button" title="Close" aria-label="Close">×</button>
+                </div>
+              </div>
+              <div class="settings-body auth-form">
+                <div id="l1h">
+                  <p class="auth-help">You have unsaved changes in "notes/a.md".</p>
+                  <p class="auth-help">Save and exit writes them first. Discard and revert restores the note as saved on disk and leaves edit mode.</p>
+                </div>
+                <div class="settings-form-actions">
+                  <button class="settings-action mock-ring" type="button">Keep editing</button>
+                  <button class="settings-action" type="button">Discard and revert</button>
+                  <button class="settings-action settings-action--primary" type="button">Save and exit</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <p class="cap" style="padding:0 14px 16px"><b>Light · exit mode.</b> Same copy, light tokens; the
+          primary Save and exit is <code>--accent</code> with <code>--text-on-accent</code>; focus ring on
+          Keep editing.</p>
+        </div>
+      </div>
+
+      <div class="theme-light" style="background:#fff;border-radius:10px;padding:0">
+        <div class="overlay">
+          <div class="stage">
+            <div class="backdrop"></div>
+            <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="l2t" aria-describedby="l2h" tabindex="-1">
+              <div class="settings-header">
+                <h2 id="l2t">Can’t save this note</h2>
+                <div class="settings-header-actions">
+                  <button class="icon-btn win-max" type="button" title="Maximize" aria-label="Maximize" aria-pressed="false"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><use href="#win-max-glyph"/></svg></button>
+                  <button class="icon-btn" type="button" title="Close" aria-label="Close">×</button>
+                </div>
+              </div>
+              <div class="settings-body auth-form">
+                <div id="l2h">
+                  <p class="auth-help">The note can’t be saved as it stands, so Save isn’t offered.</p>
+                  <p class="auth-help edit-exit-reason">Top-level reorder refused: render-mismatch</p>
+                  <p class="auth-help">Ctrl/Cmd+Z may undo the last structural change.</p>
+                  <p class="auth-help">Discard and revert restores the note as saved on disk and leaves edit mode. Keep editing, undo the last change, and save to keep your edits.</p>
+                </div>
+                <div class="settings-form-actions">
+                  <button class="settings-action mock-ring" type="button">Keep editing</button>
+                  <button class="settings-action" type="button">Discard and revert</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <p class="cap" style="padding:0 14px 16px"><b>Light · failure mode.</b> Two buttons; no Save.
+          The reason is the serializer's message verbatim in <code>--danger</code> (§4.1 rule 3).</p>
+        </div>
+      </div>
+
+      <div class="theme-light" style="background:#fff;border-radius:10px;padding:0">
+        <div class="overlay">
+          <div class="stage">
+            <div class="backdrop"></div>
+            <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="l3t" aria-describedby="l3h" tabindex="-1">
+              <div class="settings-header">
+                <h2 id="l3t">Revert changes?</h2>
+                <div class="settings-header-actions">
+                  <button class="icon-btn win-max" type="button" title="Maximize" aria-label="Maximize" aria-pressed="false"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><use href="#win-max-glyph"/></svg></button>
+                  <button class="icon-btn" type="button" title="Close" aria-label="Close">×</button>
+                </div>
+              </div>
+              <div class="settings-body auth-form">
+                <div id="l3h">
+                  <p class="auth-help">You have unsaved changes in "notes/a.md".</p>
+                  <p class="auth-help">Discard and revert restores the note as saved on disk and leaves edit mode.</p>
+                </div>
+                <div class="settings-form-actions">
+                  <button class="settings-action mock-ring" type="button">Keep editing</button>
+                  <button class="settings-action" type="button">Discard and revert</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <p class="cap" style="padding:0 14px 16px"><b>Light · revert mode.</b> Opened by Revert on a dirty
+          session; two buttons, no Save and exit. A clean session never opens the dialog: Revert exits like
+          a clean Close (§4.4).</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <h2>5 · The failure mode, dark — a real reason</h2>
+    <div class="gallery">
+      <div class="overlay">
+        <div class="stage">
+          <div class="backdrop"></div>
+          <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="f1t" aria-describedby="f1h" tabindex="-1">
+            <div class="settings-header">
+              <h2 id="f1t">Can’t save this note</h2>
+              <div class="settings-header-actions">
+                <button class="icon-btn win-max" type="button" title="Maximize" aria-label="Maximize" aria-pressed="false"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><use href="#win-max-glyph"/></svg></button>
+                <button class="icon-btn" type="button" title="Close" aria-label="Close">×</button>
+              </div>
+            </div>
+            <div class="settings-body auth-form">
+              <div id="f1h">
+                <p class="auth-help">The note can’t be saved as it stands, so Save isn’t offered.</p>
+                <p class="auth-help edit-exit-reason">Top-level reorder refused: render-mismatch</p>
+                <p class="auth-help">Ctrl/Cmd+Z may undo the last structural change.</p>
+                <p class="auth-help">Discard and revert restores the note as saved on disk and leaves edit mode. Keep editing, undo the last change, and save to keep your edits.</p>
+              </div>
+              <div class="settings-form-actions">
+                <button class="settings-action mock-ring" type="button">Keep editing</button>
+                <button class="settings-action" type="button">Discard and revert</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="cap"><b>Failure, dark.</b> The reason line is <code>#edit-exit-reason</code>, the
+        serializer's message verbatim (<code>hybrid.js:10803</code>) with no prefix and no added period.
+        <code>#edit-exit-hint</code> is the shipped <kbd>Ctrl/Cmd+Z</kbd> sentence. Save is
+        <code>hidden</code>, not disabled (§4.1). Focus stays on Keep editing; on a cancel the flow
+        returns focus and the caret range to <code>#viewer-content</code>, which is what makes the
+        <kbd>Ctrl/Cmd+Z</kbd> hint live (§2.1).</p>
+      </div>
+
+      <div>
+        <p class="boardlabel">Tab close uses exit mode verbatim</p>
+        <div class="overlay">
+          <div class="stage" style="min-height:auto">
+            <div class="backdrop"></div>
+            <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="f2t" aria-describedby="f2h" tabindex="-1">
+              <div class="settings-header">
+                <h2 id="f2t">Unsaved changes</h2>
+                <div class="settings-header-actions">
+                  <button class="icon-btn win-max" type="button" title="Maximize" aria-label="Maximize" aria-pressed="false"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><use href="#win-max-glyph"/></svg></button>
+                  <button class="icon-btn" type="button" title="Close" aria-label="Close">×</button>
+                </div>
+              </div>
+              <div class="settings-body auth-form">
+                <div id="f2h">
+                  <p class="auth-help">You have unsaved changes in "notes/a.md".</p>
+                  <p class="auth-help">Save and exit writes them first. Discard and revert restores the note as saved on disk and leaves edit mode.</p>
+                </div>
+                <div class="settings-form-actions">
+                  <button class="settings-action mock-ring" type="button">Keep editing</button>
+                  <button class="settings-action mock-hover-danger" type="button">Discard and revert</button>
+                  <button class="settings-action settings-action--primary" type="button">Save and exit</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="cap"><b>Tab close.</b> No fourth mode: closing the active dirty hybrid tab opens the
+        <code>exit</code> mode with the tab's path (§1, §4.2). Save and exit writes then the tab closes;
+        Discard and revert reverts then closes; Keep editing leaves the tab open. The board also shows the
+        hover ring on Discard and revert (§7.1 EE2).</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <h2>6 · Phone — the dialog at 390 px</h2>
+    <div class="gallery">
+      <div class="overlay">
+        <div class="stage phone">
+          <div class="backdrop"></div>
+          <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="p1t" aria-describedby="p1h" tabindex="-1">
+            <div class="settings-header">
+              <h2 id="p1t">Unsaved changes</h2>
+              <div class="settings-header-actions">
+                <button class="icon-btn win-max" type="button" title="Maximize" aria-label="Maximize" aria-pressed="false"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><use href="#win-max-glyph"/></svg></button>
+                <button class="icon-btn" type="button" title="Close" aria-label="Close">×</button>
+              </div>
+            </div>
+            <div class="settings-body auth-form">
+              <div id="p1h">
+                <p class="auth-help">You have unsaved changes in "notes/a.md".</p>
+                <p class="auth-help">Save and exit writes them first. Discard and revert restores the note as saved on disk and leaves edit mode.</p>
+              </div>
+              <div class="settings-form-actions">
+                <button class="settings-action mock-ring" type="button">Keep editing</button>
+                <button class="settings-action" type="button">Discard and revert</button>
+                <button class="settings-action settings-action--primary" type="button">Save and exit</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="cap"><b>Phone, exit mode.</b> The same <code>.settings-modal.auth-modal</code>, not a
+        sheet: <code>min(420px, 92vw)</code> = <b>358.8 px</b> at 390, a scrim strip each side (§6). Buttons
+        take <code>min-height: 44px</code> (<code>--control-h-touch</code>) and the footer
+        <code>flex-wrap: wrap</code>s because the three labels do not fit the 320.8 px content box: the
+        wrapped rows stay right aligned. The header <code>×</code> stays its shipped 26 px; the back
+        gesture answers Keep editing (§2.1). The keyboard-up overlap is the shared dialog gap.</p>
+      </div>
+
+      <div class="overlay">
+        <div class="stage phone">
+          <div class="backdrop"></div>
+          <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="p2t" aria-describedby="p2h" tabindex="-1">
+            <div class="settings-header">
+              <h2 id="p2t">Can’t save this note</h2>
+              <div class="settings-header-actions">
+                <button class="icon-btn win-max" type="button" title="Maximize" aria-label="Maximize" aria-pressed="false"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><use href="#win-max-glyph"/></svg></button>
+                <button class="icon-btn" type="button" title="Close" aria-label="Close">×</button>
+              </div>
+            </div>
+            <div class="settings-body auth-form">
+              <div id="p2h">
+                <p class="auth-help">The note can’t be saved as it stands, so Save isn’t offered.</p>
+                <p class="auth-help edit-exit-reason">Top-level reorder refused: render-mismatch</p>
+                <p class="auth-help">Ctrl/Cmd+Z may undo the last structural change.</p>
+                <p class="auth-help">Discard and revert restores the note as saved on disk and leaves edit mode. Keep editing, undo the last change, and save to keep your edits.</p>
+              </div>
+              <div class="settings-form-actions">
+                <button class="settings-action mock-ring" type="button">Keep editing</button>
+                <button class="settings-action" type="button">Discard and revert</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="cap"><b>Phone, failure mode.</b> Two buttons fit on one row at 44 px; the long reason
+        line wraps inside the body (<code>overflow-wrap: anywhere</code>, §7). The dialog is content-height,
+        capped 92vh; the body scrolls if it ever exceeds the cap.</p>
+      </div>
+    </div>
+  </section>
+
+  <p class="hint"><b>Notes.</b> The live board is a drawing, not the app: its buttons set the mode's copy
+  and visibility from §4.1 and print the result an <code>onResult</code> would receive, once. It draws the
+  focus ring with a class instead of <code>:focus-visible</code> so the ring is visible on a static board.
+  Geometry in every board: box <code>min(420px, 92vw)</code>, <code>--radius-lg</code>,
+  <code>--shadow-modal</code>; header 14px 18px; body 14px 18px 18px; copy <code>.auth-help</code>
+  (<code>--text-muted</code>, <code>.93rem</code>, <code>margin: 4px 0 12px</code>); buttons
+  <code>--control-h-md</code> 30 px with <code>--border-strong</code> secondary faces and an
+  <code>--accent</code> primary; footer <code>.settings-form-actions</code> inside the form body —
+  <code>padding: 6px 0</code>, gap 8, right aligned, no separator (§7 block, §7.1 EE1–EE4). No token is
+  added and no hex literal appears outside the theme blocks above. The dialog's window chrome — header
+  drag, maximize, resize grip, geometry persistence under <code>edit-exit-dialog</code> — is the shared
+  frame (<code>dialogs.md</code> §1.7) and is drawn, not wired.</p>
+</div>
+
+<script>
+(function () {
+  var titleEl = document.getElementById("exit-dialog-title");
+  var leadEl = document.getElementById("exit-lead");
+  var reasonEl = document.getElementById("exit-reason");
+  var hintEl = document.getElementById("exit-hint");
+  var effectEl = document.getElementById("exit-effect");
+  var keepBtn = document.getElementById("edit-exit-keep");
+  var discardBtn = document.getElementById("edit-exit-discard");
+  var saveBtn = document.getElementById("edit-exit-save");
+  var closeBtn = document.getElementById("exit-dialog-close");
+  var note = document.getElementById("live-note");
+  var status = document.getElementById("live-status");
+
+  var PATH = "notes/a.md";
+  var REASON = "Top-level reorder refused: render-mismatch";
+
+  /* edit-exit-dialog.md §4.1 — the copy table, verbatim. */
+  var COPY = {
+    exit: {
+      title: "Unsaved changes",
+      lead: 'You have unsaved changes in "' + PATH + '".',
+      reason: null,
+      hint: null,
+      effect: "Save and exit writes them first. Discard and revert restores the note as saved on disk and leaves edit mode.",
+      save: true
+    },
+    failure: {
+      title: "Can\u2019t save this note",
+      lead: "The note can\u2019t be saved as it stands, so Save isn\u2019t offered.",
+      reason: REASON,
+      hint: "Ctrl/Cmd+Z may undo the last structural change.",
+      effect: "Discard and revert restores the note as saved on disk and leaves edit mode. Keep editing, undo the last change, and save to keep your edits.",
+      save: false
+    },
+    revert: {
+      title: "Revert changes?",
+      lead: 'You have unsaved changes in "' + PATH + '".',
+      reason: null,
+      hint: null,
+      effect: "Discard and revert restores the note as saved on disk and leaves edit mode.",
+      save: false
+    }
+  };
+
+  var NOTES = {
+    exit: "<b>exit mode.</b> The lead keeps the shipped sentence verbatim; the effect states what " +
+      "discard leaves (§4.1 rule 2). Three buttons, Save and exit primary. <code>initialFocus</code> " +
+      "is Keep editing (§2.1).",
+    failure: "<b>failure mode.</b> The reason is verbatim in <code>#edit-exit-reason</code> " +
+      "(<code>--danger</code>); the hint is the shipped Ctrl/Cmd+Z sentence; <code>#edit-exit-save</code> " +
+      "is hidden, not disabled (§4.1). Only <code>\"discard\"</code> and <code>\"cancel\"</code> are offered.",
+    revert: "<b>revert mode.</b> Opened by <code>#revert-edit-btn</code> on a dirty session: two buttons, " +
+      "no Save and exit. Keep editing restores focus and the caret range to <code>#viewer-content</code> " +
+      "(§2.1); Discard and revert runs <code>discardAndExit()</code>."
+  };
+
+  var current = "exit";
+  var answered = false;
+
+  function show(mode) {
+    current = mode;
+    var c = COPY[mode];
+    titleEl.textContent = c.title;
+    leadEl.textContent = c.lead;
+    reasonEl.textContent = c.reason || "";
+    reasonEl.hidden = !c.reason;
+    hintEl.textContent = c.hint || "";
+    hintEl.hidden = !c.hint;
+    effectEl.textContent = c.effect;
+    saveBtn.hidden = !c.save;
+    answered = false;
+    keepBtn.classList.add("mock-ring");
+    note.innerHTML = NOTES[mode];
+    status.innerHTML = "<b>No answer yet.</b> Press a button: it answers once, after the dialog closes.";
+  }
+
+  function answer(result) {
+    if (answered) return;
+    answered = true;
+    keepBtn.classList.remove("mock-ring");
+    status.innerHTML = "<b>onResult(\"" + result + "\")</b> \u2014 called once, after the dialog closed" +
+      " (demo only; the flow runs the result, §4.2).";
+  }
+
+  keepBtn.addEventListener("click", function () { answer("cancel"); });
+  discardBtn.addEventListener("click", function () { answer("discard"); });
+  saveBtn.addEventListener("click", function () { if (current === "exit") answer("save"); });
+  closeBtn.addEventListener("click", function () { answer("cancel"); });
+
+  document.getElementById("btn-exit").addEventListener("click", function () { show("exit"); });
+  document.getElementById("btn-failure").addEventListener("click", function () { show("failure"); });
+  document.getElementById("btn-revert").addEventListener("click", function () { show("revert"); });
+
+  show("exit");
+})();
+</script>
+</body>
+</html>

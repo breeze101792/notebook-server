@@ -1423,12 +1423,14 @@ blocks, whose bytes are carried raw. The rule, stated once:
   drift) is refused at the window's entry instead of falling back to whole-DOM
   serialization; duplicate keys are matched by node identity and unresolved
   ambiguity refuses (`TopLevelReorderError`). Explicit save/exit callers route
-  that throw to `handleSerializeFailure()`, which offers discarding unsaved
-  edits, reverting to the saved note, and exiting, or Cancel to keep editing;
-  autosave pauses with one toast per poisoned state
-  ([layout-editor.md](layout-editor.md) §3.1). Non-reorder edits keep the
-  existing same-count and `structuralSplice` paths unchanged. Mechanism:
-  [layout-editor.md](layout-editor.md) §3.
+  that throw to `handleSerializeFailure()` (`hybrid.js:10801-10811`), which
+  opens the exit dialog in its `failure` mode: the reason is shown, Save is
+  unavailable, Discard and revert runs `discardAndExit()`, and Keep editing
+  returns focus and the caret range to the note (§5.6.1). Autosave pauses with
+  one toast per poisoned state ([layout-editor.md](layout-editor.md) §3.1).
+  Non-reorder edits keep the existing same-count and `structuralSplice` paths
+  unchanged. Mechanism: [layout-editor.md](layout-editor.md) §3, and §5.6.1
+  here for the dialog that carries the escape.
 
 ### 5.6 No-op, exit, and undo
 
@@ -1437,23 +1439,29 @@ blocks, whose bytes are carried raw. The rule, stated once:
 - A serialization throw (`TopLevelReorderError` or any serializer failure) on an
   explicit save/exit path is a recoverable failure, not a trap: `save()`/`onSave`,
   `onClose`/`closeSession`, `exitForModeChange`, and `commitForTabSwitch` route to
-  `handleSerializeFailure()` (`hybrid.js:10552-10561`). The native confirm shows the
-  failure (e.g. `Top-level reorder refused: …`) and notes Ctrl/Cmd+Z may undo the
-  last structural change; OK discards unsaved changes, reverts to the note as
-  currently saved on disk, and exits; Cancel keeps editing. Revert runs
-  `discardAndExit()` (`hybrid.js:10517-10546`), which never serializes and never
-  POSTs: it cancels pending timers, awaits an in-flight autosave, GETs the current
-  file bytes (falling back to `NB.viewer.getSavedContent(path)`, then
-  `diskBaselineBytes()`), closes the table editor modal, sets the viewer cache
-  baseline with `NB.viewer.setSavedBaseline(path, content, mtime)` (no watcher
-  self-save window), clears `exitRenderNotice`, and calls `exit(false)`. Edits
-  already autosaved remain; only unsaved edits are discarded. `commitForTabSwitch`
+  `handleSerializeFailure()` (`hybrid.js:10801-10811`), which opens the exit
+  dialog's `failure` mode (§5.6.1). It shows the failure (e.g. `Top-level reorder
+  refused: …`) and notes Ctrl/Cmd+Z may undo the last structural change, with Save
+  unavailable; Discard and revert discards unsaved changes, reverts to the note as
+  currently saved on disk, and exits; Keep editing keeps editing and returns focus
+  and the caret range to the note. Revert runs `discardAndExit()`
+  (`hybrid.js:10758-10795`), which never serializes and never POSTs: it cancels
+  pending timers, awaits an in-flight autosave, GETs the current file bytes
+  (falling back to `NB.viewer.getSavedContent(path)`, then `diskBaselineBytes()`),
+  closes the table editor modal, sets the viewer cache baseline with
+  `NB.viewer.setSavedBaseline(path, content, mtime)` (no watcher self-save window),
+  clears `exitRenderNotice`, and calls `exit(false)`. Edits already autosaved
+  remain; only unsaved edits are discarded. Every exit prompt is the body dialog
+  `#edit-exit-dialog` (§5.6.1), not `window.confirm()`. `commitForTabSwitch`
   proceeds with the switch after an accepted discard and returns `false` on
-  Cancel. A POST/network save failure still alerts `Save failed: …` and keeps the
-  editor dirty with edits intact; it never offers discard. `flushAutosave` does not
-  prompt: a serialization throw warns and shows one toast `Autosave paused — this
-  change can't be saved. Close to revert.` per poisoned state (`hybrid.js:9250-9263`),
-  while a POST failure warns silently (`:9275-9279`).
+  Keep editing. A POST/network save failure still alerts `Save failed: …` and keeps
+  the editor dirty with edits intact; it never offers discard. `flushAutosave` does
+  not prompt: a serialization throw warns and shows one toast `Autosave paused —
+  this change can't be saved. Use Revert to discard it.` per poisoned state
+  (the copy is owned by [`../ui/edit-exit-dialog.md`](../ui/edit-exit-dialog.md)
+  §4.6)
+  (`hybrid.js:9433-9434`, `:9488-9491`), while a POST failure warns silently
+  (`:9506-9510`).
 - `enter()` rolls back to preview (`exit(false)`) if baseline/serialization setup
   throws, instead of leaving a half-initialized active editor. `exit()` closes the
   table editor modal if open.
@@ -1465,9 +1473,10 @@ blocks, whose bytes are carried raw. The rule, stated once:
   or tab switch clicked between a keystroke and that debounce therefore still
   writes (or stashes) the edit. `onClose` re-serializes after each successful
   write and writes again for bytes typed during the POST, up to
-  `EXIT_SAVE_MAX_ATTEMPTS`. Close/Done's prompt is OK = save and exit; Cancel =
-  discard unsaved changes, revert to the saved note, and exit. Mode switch with
-  autosave off prompts OK = save and exit; Cancel = keep editing (stays).
+  `EXIT_SAVE_MAX_ATTEMPTS`. Close/Done asks in the exit dialog (§5.6.1): Save
+  and exit, Discard and revert, Keep editing. Mode switch with autosave off asks
+  the same three; with autosave on it saves and exits. A failed POST stays in the
+  editor with the edits intact.
 - `doSave` opens the watcher's self-save window before the POST and records the
   bytes in `writeInFlight` until it resolves. The external-change handler
   compares the fresh content against `sessionSource` and `writeInFlight` before
@@ -1485,6 +1494,320 @@ blocks, whose bytes are carried raw. The rule, stated once:
   re-seated only on enter, after a write, and on external change
   (`rebaseSession`); undo relies on the hash/count checks, not a
   rebase.
+
+### 5.6.1 The exit dialog: suspension, single flight, discard
+
+Hybrid's exit prompts move from native `window.confirm()` to one body dialog,
+`#edit-exit-dialog` (`static/js/edit-exit-dialog.js`, `NB.editExitDialog`), in
+the same overlay family as `#link-dialog` (§5.9): markup after `#link-dialog` in
+`templates/index.html`, a deferred script after `link-dialog.js`. The surface,
+its buttons and all copy are [`../ui/edit-exit-dialog.md`](../ui/edit-exit-dialog.md);
+this subsection is the mechanism only.
+
+A native confirm blocked the event loop while it was up: no timer fired, no
+listener ran, no second flow could start, and the prompt could only say yes/no.
+An async body dialog blocks nothing. While the user reads it, every hybrid timer
+still runs — the autosave idle timer and the hard-dirty cap
+(`armAutosave` `hybrid.js:9465-9475`), the history coalesce
+(`:9308-9315`), the input debounce, the rule timer — the document-capture
+activity listeners re-arm autosave on every event (`:9535-9537`), and a second
+Close, Save or Ctrl+S can arrive. Three mechanisms replace what blocking gave
+for free: **autosave suspension**, **one single-flight guard**, **one discard
+implementation**. Everything else in §5.6 is unchanged.
+
+```mermaid
+stateDiagram-v2
+  [*] --> Flow: save / Close / mode switch / tab close / revert
+  Flow --> Exit: clean session (no dialog)
+  Flow --> Dialog: dirty or serialization throw<br/>suspend autosave, hold exitFlow
+  Dialog --> Exit: "save" ("exit" mode only) → doSave → exit
+  Dialog --> Discard: "discard"
+  Dialog --> Flow: "cancel" → resume autosave, restore range, release exitFlow
+  Discard --> Exit: discardAndExit() → GET → setSavedBaseline → exit(false)
+  Exit --> [*]
+```
+
+**The module contract.**
+
+| Mode | Opened by | Buttons | `onResult` values offered |
+| --- | --- | --- | --- |
+| `exit` | Close/Done, mode switch with autosave off, tab close | Save and exit / Discard and revert / Keep editing | `"save"`, `"discard"`, `"cancel"` |
+| `failure` | `handleSerializeFailure()` (`hybrid.js:10801-10811`) | reason shown, Save unavailable / Discard and revert / Keep editing | `"discard"`, `"cancel"` |
+| `revert` | `#revert-edit-btn` → `NB.hybrid.revert()` | Discard and revert / Keep editing | `"discard"`, `"cancel"` |
+
+`NB.editExitDialog.open({ mode, path, reason, onResult })` resolves by calling
+`onResult(result)` **exactly once**, with `result ∈ {"save", "discard", "cancel"}`;
+`close(silent)` is the teardown call. `open()` returns `false` (and calls nothing)
+when it refuses to open (see §4). Every `onResult` handler's first statement
+re-checks `active && activePath === path` (§4).
+
+**1. Autosave suspension.**
+
+| Step | `autosaveSuspended` | Timers | Where |
+| --- | --- | --- | --- |
+| Session idle | `false` | idle timer re-armed by every activity event (`hybrid.js:9535-9537`) | — |
+| Flow opens the dialog | `true`, in the same synchronous block as `open()` — no `await` between the flag write and the dialog being visible | `clearAutosaveTimers()` (`:9458-9463`) | the flow's open helper; `suspendAutosave()` |
+| Dialog open | `true` | none; `armAutosave()` returns at its new first guard (`:9466`), `flushAutosave()` at its first guard after `clearAutosaveTimers()` (`:9479`) | — |
+| User answers Keep editing, or the dialog is refused/displaced | `false` | `armAutosave()` when `active && dirty`, so a dirty session is not stranded without a timer | the flow, on `"cancel"` |
+| User answers Save and exit | stays `true` | `exit()` → `cancelAutosave()` (`:10219`); `resetDirty()` → `clearAutosaveTimers()` (`:9260`) | session ends; flag reset in `exit()` beside `autosavePausedNotified = false` (`:10322`) |
+| User answers Discard and revert | stays `true` | `cancelPendingEditWork()` (`:10764`, again `:10789`) | `discardAndExit()` → `exit(false)` |
+| A chosen result **does not end the session** (POST-failure alert `:10935` / `:10997`, exit retry loop exhausted `:11007`, `discardAndExit()` resolving `false` while `active` `:10760`, `:10791`) | `false` | `armAutosave()` when `active && dirty` | `endExitFlow()` in the flow's `finally` |
+| Flow that never opens a dialog (autosave-on silent save, draft stash with autosave off, force close) | `false` | unchanged | `commitForTabSwitch` `:11032-11067`, `exitForModeChange` with autosave on `:10985`, `tabs.close` `force` |
+
+**Clearing rule — no stranded session.** `autosaveSuspended` and `exitFlow` are
+not cleared by `"cancel"` alone. One helper, `endExitFlow()`, clears
+`autosaveSuspended`, re-arms autosave (`armAutosave()`, `:9465`) when
+`active && dirty`, and releases `exitFlow`. Every flow calls it in a `finally`
+for any path that leaves the session active: Keep editing; a refused or
+displaced open; a save that does not end the session (the POST-failure alerts at
+`:10935`, `:10997`, the exhausted exit retry loop at `:11007`, and a
+`discardAndExit()` that resolves `false` while `active`); and a failed
+mode-change save. `exit()` resets the flag unconditionally in its teardown
+(`:10322`). Invariant: a dirty, active session never has
+`autosaveSuspended === true` unless a dialog is open or a discard is in flight;
+otherwise the session has the gate at `:9466` and `:9479` with no timer and no
+save path at all.
+
+Where the gate must sit: **in `armAutosave()` and `flushAutosave()`**, not in
+the callers. The capture-phase activity listeners are registered on `document`
+for eight event types (`hybrid.js:9429-9432`, `:9535-9537`) and call `armAutosave`
+directly, so a gate in `onContentChange()` would be undone by the next
+`mousemove` while the dialog is up. `flushForHiddenTab()` (`:9523-9529`) reaches
+the same gate because it calls `flushAutosave()`.
+
+**Invariant: between the moment a flow sets `autosaveSuspended` and the moment
+it clears it or the session exits, no `doSave` starts.** `doSave`
+(`hybrid.js:10657`) has six callers: the autosave `flushAutosave` (`:9503`) and
+the explicit paths — `exit` (`:10251`), `save` (`:10866`), `closeSession`
+(`:10933`), `exitForModeChange` (`:10995`), `commitForTabSwitch` (`:11050`).
+The suspension gate closes the first; the single-flight guard (§2) closes the
+others. Without the first gate an autosave fired while the dialog waits writes
+the edits the user then chooses to discard, and `discardAndExit()`'s GET
+(`:10771`) reads back those just-written bytes: discarding becomes saving.
+
+A POST already in flight when the dialog opens is **not** cancelled:
+`awaitPendingAutosave()` (`:9551-9554`) settles it before any serialization or
+discard, and its bytes are on disk. That is the existing rule — edits already
+autosaved remain, only unsaved edits are discarded (§5.6).
+
+**2. Single flight.**
+
+| Flag | Declared | Set | Cleared | What it stops |
+| --- | --- | --- | --- | --- |
+| `exitFlow` (new) | beside `exitInFlight` (`hybrid.js:405`) | at each exit flow's entry, before its first `await` | the flow's `finally` | a second flow: no second dialog, no second serialize, no second POST |
+| `exitInFlight` (existing, `:405`) | | inside `onClose` (`:10887`) and `exitForModeChange` (`:10966`) | their `finally` | the same exit POSTed twice |
+| `discardInFlight` (existing, `:408`) | | `discardAndExit()` (`:10761`), synchronously before its first `await` | its `finally` (`:10793`) | a second discard, and `handleSerializeFailure()` (`:10802`) re-entering during a discard |
+
+`exitFlow` spans the whole flow, including the dialog wait and the discard's
+`NB.api.getFile()` await, so a Close or tab switch landing in the post-dialog
+window cannot serialize or save the DOM that is about to be discarded.
+
+| Caller | Guard today | New guard | Return when declined |
+| --- | --- | --- | --- |
+| `onSave` / `save()` (`hybrid.js:10813-10875`) | none | `if (!active \|\| exitFlow) return false;` — **checks only, does not hold `exitFlow` for its own POST** | `false` — no serialize, no POST, no alert |
+| `onClose` (`:10880-10893`) / `closeSession` (`:10895`) | `if (!active \|\| exitInFlight) return;` (`:10886`) | `\|\| exitFlow`, and `onClose` resolves `true` only when the session exited | `false` (session stays); `requestExit({ onClosed })` calls `onClosed` only on `true` |
+| `exitForModeChange()` (`:10963-11013`) | `exitInFlight` (`:10965`) | `\|\| exitFlow` | `false` |
+| `commitForTabSwitch()` (`:11032-11067`) | none | `if (exitFlow) return false;` | `false` — the switch aborts |
+| `revert()` (new) | — | `if (!active \|\| exitFlow) return false;` | `false` |
+
+`exitFlow` is set at flow entry (and by `handleSerializeFailure()` before it
+opens the failure dialog), not at dialog open, so a second `save()` landing while
+the failure dialog is up is declined before it serializes. `save()` itself never
+sets `exitFlow` for the duration of its POST: a Close/Done or tab switch clicked
+during an explicit Save keeps today's behaviour (it serializes the live DOM and
+its write is the last one; `exitForModeChange` and `closeSession` await
+`awaitPendingAutosave()` only, as before) — a new silent decline there would be
+a regression.
+
+**One prompt for overlapping requests stays one.** The existing contract —
+`tests/dom/test_dom.js:26627`, "overlapping save during discard prompts once" —
+held because `handleSerializeFailure()` returns `false` while `discardInFlight`
+(`hybrid.js:10802`). With `exitFlow` the overlapping `save()` returns at its
+first guard, so the flow opens one dialog and issues one `getFile`
+(`:10771`). `handleSerializeFailure`'s `discardInFlight` check stays as the
+inner backstop.
+
+**3. One discard implementation.** Every "Discard and revert" calls
+`discardAndExit()` (`hybrid.js:10758-10795`). None calls `exit(false)` straight
+from the viewer cache.
+
+| Trigger | Before | Now |
+| --- | --- | --- |
+| Close/Done, decline | confirm Cancel broke the save loop (`:10930`) and fell to `await exit(false)` (`:10947`) — preview re-rendered from the viewer cache | dialog `"discard"` → `discardAndExit()` |
+| Serialization failure, OK | `confirm` OK → `discardAndExit()` (`:10810`) | failure dialog `"discard"` → `discardAndExit()` |
+| `#revert-edit-btn` | — (new) | revert dialog `"discard"` → `discardAndExit()` |
+| Tab close, dirty hybrid tab | native confirm (`tabs.js:1043`), then `NB.hybrid.exit(false)` (`tabs.js:1057`) — cache render, no disk read | dialog `"discard"` → `discardAndExit()`, close proceeds only on `true` |
+| Tab switch with autosave off | draft stash (`:11061-11065`) — not a discard | unchanged |
+| Force close (`tabs.close` `force`, delete, bulk close `tabs.js:1668`, `clearAll` `tabs.js:1679`) | `exit(false)` | unchanged: silent, no dialog, no disk read |
+
+**Behaviour change.** Close's discard now re-reads disk. `discardAndExit()`
+GETs the file (`:10771`), falls back to `NB.viewer.getSavedContent(path)`
+(`:10779`) then `diskBaselineBytes()` (`:10782`), writes the cache baseline
+through `NB.viewer.setSavedBaseline` (`:10785`) with no watcher self-save window,
+clears `exitRenderNotice` and `pendingVerify` (`:10787-10788`), and calls
+`exit(false)` (`:10790`). A note changed externally while hybrid was open is now
+picked up by a Close-discard instead of being re-rendered from a stale cache.
+
+**Return value.** `discardAndExit()` resolves `!active` (`:10791`): `true` only
+after `exit(false)` has cleared `active` (`:10323`). A caller that continues a
+flow after a discard — tab switch (`:11039`), tab close, mode switch — proceeds
+only on `true`. Its `discardInFlight` early return (`:10760`) stays.
+
+**The note is read-only for the discard.** The dialog closes before the flow
+continues (`NB.dialog.close` clears inert synchronously), and `discardAndExit()`
+then awaits the file GET (`:10771`) before `exit(false)`. On `"discard"` the flow
+synchronously sets `contenteditable="false"` on `#viewer-content` before that
+first await; a keystroke landing in the GET window would otherwise be accepted
+into a DOM that `exit(false)` is about to replace, with `autosaveSuspended`
+preventing any save of it. `exit()` removes the attribute as today (`:10278`).
+When `discardAndExit()` resolves `false` while the session stays active, the
+flow restores `contenteditable="true"` and the range in `endExitFlow()` (the
+Keep editing path).
+
+**An external change is deferred while the dialog waits.** The watcher handler
+(`hybrid.js:13064-13108`) checks `exitFlow`/`autosaveSuspended` before prompting:
+a change detected while an exit flow holds the dialog or a discard is in flight
+is recorded as pending (no native confirm over the dialog, no re-render that
+would move the bytes under the dialog) and its normal prompt runs after
+`endExitFlow()` when the session stays active. On `"save"` the flow serializes
+**after** the answer, not before: `closeSession`, `exitForModeChange` and the tab
+close call `pendingMarkdown()` in the `"save"` branch. If the user meanwhile
+accepted an external reload (DOM re-rendered, dirty reset, `:13082-13089`), that
+call returns `null` and the flow exits on the reloaded bytes instead of POSTing
+the pre-dialog snapshot over the accepted change.
+
+**4. Dialog lifetime and teardown.**
+
+- **Closed before the first await.** `exit()` calls
+  `NB.editExitDialog.close(true)` in its synchronous head, beside
+  `closeTableEditorIfOpen()` (`hybrid.js:10211`) and `NB.linkDialog.close(true)`
+  (`:10212`), before `setDebugPane(false)` (`:10216`) and before
+  `await awaitPendingAutosave()` (`:10228`). Any path that tears the session down
+  therefore closes the dialog before awaiting: auth lock `tabs.clearAll()` →
+  `NB.hybrid.exit(false)` (`tabs.js:1679`), a special-tab activation
+  (`viewer.js:1193-1196`), a recover-failure rollback (`viewer.js:225-227`).
+- **Staleness and the session epoch.** `exit()` increments a `sessionEpoch`
+  counter in its synchronous head (before `close(true)`), and the flow captures
+  it at entry. Every `onResult` re-checks `active && activePath === path &&
+  sessionEpoch === captured`. This matters because `active` is **still true**
+  through most of `exit()`: `active = false` is only at `:10323`, after the
+  awaits. Teardown therefore does not rely on that re-check: see the next
+  bullet — the dialog is never answered on teardown.
+- **Ownership.** `NB.dialog` holds one active overlay, and `open()` on a
+  different overlay **replaces** it without closing the old one: it disconnects
+  the observer, removes the old overlay's keydown listener, clears inert, and
+  installs the new overlay (`dialog.js:88-99`). The displaced overlay stays
+  visible and is no longer the owner. Rules:
+  1. `open()` refuses while `NB.dialog.isOpen()` (`dialog.js:129-133`) is true
+     for a different overlay: it returns `false`, shows nothing and calls no
+     `onResult`; the flow treats that as Keep editing (resume autosave, release
+     `exitFlow`, return its declined value).
+  2. `NB.dialog` gains one accessor, `isOwner(overlay)` →
+     `!!(active && active.overlay === overlay)`, beside `isOpen()`
+     (`dialog.js:129-133`), because `isOpen()` cannot tell whose overlay is
+     active.
+  3. The module checks `NB.dialog.isOwner(overlay)` in its one exit
+     (`finish(result)`) **before** hiding the overlay. If it is false the
+     overlay was displaced: it hides, drops its callbacks, calls no
+     `NB.dialog.close` (`dialog.js:119` returns early for a non-active overlay),
+     and answers `"cancel"` — never the result the displaced click carried.
+
+| Outcome | Overlay | Callbacks | `onResult` |
+| --- | --- | --- | --- |
+| A button (save / discard / keep editing) | hidden, then `NB.dialog.close(overlay)` | cleared before the call | once, that button's result |
+| Esc, scrim click, phone back | same as Keep editing | | once, `"cancel"` |
+| Displaced (not owner) | hidden silently | dropped | once, `"cancel"` — only when the session is still live (`active && activePath === path && sessionEpoch === captured`) |
+| `close(true)` — teardown | hidden silently, `NB.dialog.close(overlay)` when owner | dropped | **not called.** The waiting flow's continuation never runs: no cancel handler, no focus/range restore, no `armAutosave()` mid-teardown |
+| A modal editor owns `NB.dialog` when `handleSerializeFailure()` runs (the table editor) | — | — | the editor is closed first (`closeTableEditorIfOpen()`), then the `failure` dialog opens; the discard runs against the live session as usual |
+| Tab close, `"discard"` | — | — | `onClosed` runs from the `onExited` hook synchronously after `active = false` and `resetDirty()`, before `exit()`'s post-exit re-activate, so the closing note is not re-rendered and re-activated just before it is dropped |
+| `close(true)` after the flow resolved | already hidden → no-op | — | not called |
+| Refused open (another overlay owns `NB.dialog`) | — | — | not called; the flow keeps editing |
+
+Because a torn-down session's flow is abandoned rather than answered,
+`close(true)` cannot run a handler while `exit()` is mid-teardown (where `active`
+is still true and `#viewer-content` may already be inert or re-rendered), and a
+throwing handler cannot abort `exit()` before it has unwired the session.
+`exit()` releases the flags itself (§1).
+
+The phone back gesture reaches the dialog through `NB.dialog.requestClose()`
+(`mobile.js:1876-1882`, `dialog.js:138-141`): the dialog supplies
+`onCloseRequest`, so the back step closes the dialog instead of leaving the edit
+session, the same wiring the link dialog uses (§5.9).
+
+**5. Focus and range.**
+
+| Step | What happens |
+| --- | --- |
+| Open | The flow clones the live selection range inside `#viewer-content` and keeps the original `startContainer`/`endContainer` (`hybrid.js:7610-7611` is the link-dialog shape; `savedNodesUsable` `:7466-7470` is the test). `NB.dialog.open` inerts `#viewer-content` (`dialog.js:100`) and moves focus into the dialog, so the native selection is not guaranteed to survive. |
+| `NB.dialog.open` options | `fallbackFocus: viewerContentEl`, so `NB.dialog.close`'s own focus return lands on the note (`dialog.js:125-126`; the option at `link-dialog.js:130`) when the range restore cannot run. |
+| Keep editing (`"cancel"`) | The dialog has already closed — `NB.dialog.close` clears inert synchronously (`dialog.js:122-126`), and focusing inside an inert subtree is a no-op — then `#viewer-content` is focused and the saved range re-added if `savedNodesUsable` passes (`restoreLinkRange`, `hybrid.js:7472-7482`). |
+| Save and exit / Discard and revert | No restore; the session ends. |
+
+Why the note and not the opener: hybrid's undo/redo listener is the note's
+`keydown` (`viewerContentEl.addEventListener("keydown", onEnterKey)`,
+`hybrid.js:10182`). Focus returned to `#revert-edit-btn` or an edit-bar button
+would make the Ctrl/Cmd+Z hint the failure copy prints inert. That is why the
+restore is part of the failure recovery, not a nicety.
+
+**6. Tab close and tab switch.**
+
+| Site | Now | With the dialog |
+| --- | --- | --- |
+| `tabs.close()` dirty hybrid tab (`tabs.js:1040-1044`) | native confirm, then `NB.hybrid.exit(false)` (`:1057`) | the `exit` mode dialog through `NB.hybrid.requestExit({ silent: false, onClosed })`: Save and exit writes then exits, Discard and revert runs `discardAndExit()`, Keep editing calls nothing and the tab stays. **`tabs.close()` stays synchronous**: for a clean hybrid tab `requestExit` exits synchronously and calls `onClosed()` before returning (the deep-link tab-cap path `app.js:1963-1976` calls `close()` without await and immediately `open()` — an async close would leave the tab open and fail the cap check); for a dirty tab `requestExit` opens the dialog, returns, and `onClosed()` later runs the existing drop logic. The `force` and non-hybrid branches are unchanged |
+| `tabs.closeMany()` (`tabs.js:1660-1669`) | dirty filter checks `NB.viewer.isDirty(p)` only (`:1662`) | add the active path when `NB.hybrid.hasUnsaved()` — hybrid's DOM edits are invisible to `viewer.isDirty` (the comment at `tabs.js:1026-1032` says so). The single bulk confirm (`:1665`) is unchanged, and the force-close loop (`:1668`) still closes the hybrid session silently |
+| `viewer.reload()` (`viewer.js:1877-1905`; the brand button `:2560-2562` and the phone note menu's Reload `mobile.js:1626`) | checks `viewer.isDirty(path)` only — false in hybrid (`viewer.js:1759-1766`) — then `render()` replaces `viewerContentEl.innerHTML` over the live edit and leaves the session active, dirty, with a stale baseline | when `NB.hybrid.isActive()` the reload is the hybrid exit flow first: `NB.hybrid.requestExit({ silent: false, onClosed })`, and the reload runs in `onClosed`. Clean: synchronous exit then reload. Dirty: the `exit` dialog; Save and exit writes then reloads, Discard and revert runs `discardAndExit()` then reloads, Keep editing reloads nothing. `viewer.reload()` returns before the reload on the dirty path (it is a button handler; no caller inspects the result) |
+| `tabs.clearAll()` (`tabs.js:1674-1699`) | `NB.hybrid.exit(false)` (`:1679`) | unchanged: silent, no dialog |
+| Tab switch (`tabs.js:883`, `:939`, `:1312`, `:1428` → `NB.viewer.commitForTabSwitch` → `NB.hybrid.commitForTabSwitch` `:11032`) | draft stash or silent save; the serialization prompt | the dialog only in `failure` mode; a `"discard"` proceeds only when `discardAndExit()` resolved `true` |
+
+**7. `NB.hybrid` public surface** (`NB.hybrid` is exported at
+`hybrid.js:13110-13180`).
+
+| Member | Change | Behaviour |
+| --- | --- | --- |
+| `revert()` | new | a dirty session opens the dialog in `revert` mode through the same guarded flow; a clean session takes the clean branch with no dialog; resolves `true` when the session exited, `false` when it stays (Keep editing, refused or displaced dialog, `exitFlow` already held) |
+| `hasUnsaved()` | new | `active && dirty` — the question `tabs.closeMany()` needs (`tabs.js:1662`) |
+| `requestExit(opts)` | accepts `opts` merged over `{silent: autosaveEnabled()}` plus an optional `onClosed` callback; **stays synchronous** | `onClosed()` is called exactly once when the session exited — synchronously for a clean session, later from the flow's accepted result for a dirty one; not called on Keep editing, refusal or teardown. `tabs.close()` and `viewer.reload()` pass `{silent: false, onClosed}`; the toggle's call (`hybrid.js:10955`) passes no `onClosed` and is unchanged |
+| `refreshActionLabels()` | new | sets `#save-btn`, `#revert-edit-btn` and `#close-edit-btn` from `isPhoneMode()`; called by `enter()` and by `mobile.js syncChrome()` on **every** mode change while hybrid is active (both the phone-entering block `:127-138` and the desktop branch) |
+| `exitForModeChange()`, `commitForTabSwitch()`, `save()`, `isActive()`, `isDirty()` | unchanged signatures | new `exitFlow` no-op per §2 |
+| `exit(save)` | unchanged | increments `sessionEpoch`, closes the dialog `close(true)` in its head (§4), resets the flags (§1) |
+
+Integration: `#revert-edit-btn` is always visible while hybrid is active (not
+dirty-gated), shown in `enter()` beside `#layout-editor-btn`
+(`hybrid.js:10057-10060`) and hidden in `exit()` beside it (`:10218`). A
+desktop↔phone flip relabels the action group in both directions — the shipped
+block at `mobile.js:127-138` runs only when *entering* phone and writes only
+Save and Done, and the desktop branch of `syncChrome()` (`:1729-1754`) writes
+none of the three — so `syncChrome()` calls `NB.hybrid.refreshActionLabels()`
+whenever the mode changed and hybrid is active. The button, its icon, and the
+dialog's copy live in [`../ui/edit-exit-dialog.md`](../ui/edit-exit-dialog.md).
+
+**8. Load order and the service worker.**
+
+- `static/js/edit-exit-dialog.js` is a deferred script after `link-dialog.js`
+  (`index.html:2665`); the `#edit-exit-dialog` overlay markup follows
+  `#link-dialog` in `index.html`.
+- `static/sw.js` gains `/static/js/edit-exit-dialog.js` in `PRECACHE` (beside
+  `/static/js/link-dialog.js`, `sw.js:187`) and a bumped `CACHE` with its
+  v53 → v54 comment — the convention of the link dialog's v49 → v50 note
+  (`sw.js:99-100`) and the layout editor's v47 → v48 note (`:97`). The DOM suite
+  pins only a floor on the cache number ([frontend.md](frontend.md) §6).
+
+**Rejected alternatives.**
+
+| Alternative | Why not |
+| --- | --- |
+| Keep `window.confirm()` | No reason panel, no Save-unavailable state, no always-visible revert entry; and it still cannot run the discard's `await` |
+| One dialog per path (exit / failure / revert) | Three overlays for one decision model; one overlay, three modes |
+| Gate autosave in the callers only | The document capture listeners (`hybrid.js:9535-9537`) re-arm on the next event while the dialog is up |
+| A second discard path for Close's decline | Two implementations that drift; the disk re-read is what Close-discard should do |
+| Let the exit dialog open over an existing `NB.dialog` overlay | `NB.dialog.open` replaces the active overlay without closing the old one (`dialog.js:88-99`), leaving a visible, uninert overlay behind |
+
+**Test seams.** The dialog is reached through its real ids and real DOM events;
+`NB.editExitDialog.open`'s `onResult` is the contract, so jsdom drives the whole
+flow without a `confirm` stub. The existing `serialization escape` block
+(`tests/dom/test_dom.js:26434-26637`, including "overlapping save during discard
+prompts once" `:26627`) moves from a `window.confirm` stub to the dialog's
+buttons; its one-prompt / one-`getFile` assertions stay.
 
 ### 5.7 The saved render equals the view
 
@@ -1705,8 +2028,8 @@ window widens. Measured at implementation, not asserted in CI.
 `⚠ Serialization failed: <message>`, into the pane. It never rethrows into the
 input path, so a diagnostic can never break editing or saving. This refresh only
 displays the error; explicit save/exit callers catch the same throw in
-`handleSerializeFailure()` (`hybrid.js:10552-10561`) and show the discard/revert
-confirm instead of alerting and trapping the user (see §5.6). The branch is a
+`handleSerializeFailure()` (`hybrid.js:10801-10811`) and open the exit dialog's
+failure mode instead of alerting and trapping the user (see §5.6, §5.6.1). The branch is a
 safety net with no test seam (the module keeps its own
 `domToMarkdown` binding, and the export at `:10181` is only a reference) and no
 AC claims it. Note what it is not: with a live splice, a missing turndown does
@@ -1833,6 +2156,9 @@ the `window.prompt` call in `linkAction()` (`hybrid.js:7376-7462`).
   and no snapshot is pushed. Any change calls `onContentChange()` once.
 - **Lifecycle.** The saved clone is cleared and the dialog closed in `exit()` /
   deactivate, beside the `savedToolbarRange` and `savedEmojiRange` resets. The
+  exit dialog (§5.6.1) is closed there too, `NB.editExitDialog.close(true)`
+  beside `NB.linkDialog.close(true)` (`hybrid.js:10211-10212`), before the first
+  `await`. The
   dialog is opened with `onCloseRequest`, so the phone back gesture closes it
   instead of exiting the edit session.
 

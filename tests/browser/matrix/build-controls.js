@@ -335,6 +335,9 @@ const ROW_OVERRIDES = {
   "edit-bar|id:save-btn": {
     expect: { disk: "~rich.md", request: "2xx POST /api/file" },
   },
+  /* Revert on a clean session exits edit mode with no dialog, exactly like
+   * Close; on a dirty one it opens the revert dialog (edit-exit-dialog.md). */
+  "edit-bar|id:revert-edit-btn": { expect: { dom: "!#edit-bar" } },
   "edit-bar|id:hybrid-debug-btn": { expect: { dom: "#hybrid-debug-pane" } },
   "edit-bar|id:preview-btn": { expect: null },
   "edit-bar|act:#edit-bar:emoji": { expect: { dom: ".eb-emoji-panel" } },
@@ -573,7 +576,7 @@ function isLayoutChange(surface, key) {
     /* the accessible graph list opens a note, which leaves the graph tab */
     /#graph-view-sr-list:/.test(key) ||
     /* leaving edit mode hides the bar that is the anchor */
-    /id:close-edit-btn$/.test(key);
+    /id:(close|revert)-edit-btn$/.test(key);
 }
 
 /* A hidden settings sub-form has no aria-controls wiring; the row names the

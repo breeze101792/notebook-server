@@ -45,7 +45,7 @@ cm-bridge → lightbox → blocks → menu → spellcheck → spelling-review �
 viz → htmlpreview → svg → copy-image → viewer → editbar → hybrid → table-edit →
 list-edit → table-view → table-select → edit-window → table-editor → list-editor →
 layout-editor → watcher → outline → sidebar →
-graph-2d → graph-3d → graph → tags → tabs → windows → settings → export → mermaid-designer →
+graph-2d → graph-3d → graph → tags → link-dialog → edit-exit-dialog → tabs → windows → settings → export → mermaid-designer →
 designer-shell → dot-designer → wavedrom-designer → vimnav → ai → activity →
 bookmarks → sessions → tags-view → tab-dialog → tabs-view → sessions-page → shortcuts → mobile → workspaces → app
 ```
@@ -179,6 +179,7 @@ implemented today.
 | `graph-2d.js` | 1138 | `NB.graph2d` | Original 2D neural renderer: force layout, pan/zoom, hover/selection, particles, edge pulses, glow. |
 | `graph-3d.js` | 2523 | `NB.graph3d` | 3D renderer: perspective orbit camera, canvas-2D projection, force physics, depth spread, hover/selection/filter states, loading/empty/error layers, optional particles. |
 | `graph.js` | 276 | `NB.graph` | `§graph` facade: tab/activity wiring, shared header chrome, 2D/3D mode switch, persisted `graphMode`, and the compatibility surface that delegates to the active renderer. |
+| `edit-exit-dialog.js` | — (new) | `NB.editExitDialog` | The hybrid exit dialog (`#edit-exit-dialog`, a static `.settings-overlay` after `#link-dialog`): one body overlay with three modes — `exit` (Save and exit / Discard and revert / Keep editing), `failure` (serialization reason shown, Save unavailable), `revert` (opened by the edit bar's `#revert-edit-btn`). `open({mode, path, reason, onResult})` calls `onResult` once with `"save" \| "discard" \| "cancel"`; `close(silent)` is the teardown. Owns no decision: hybrid runs the flow. Mechanism: [hybrid-editing.md](hybrid-editing.md) §5.6.1; surface: [ui/edit-exit-dialog.md](../ui/edit-exit-dialog.md). |
 | `tabs.js` | 2283 | `NB.tabs` | Top-bar file tabs, drag-reorder, pinning, bulk close, special-tab registry, and the **session model** (named tab groups sharing the workspace's pins). A dirty switch stashes the buffer instead of prompting. Owns the two-region split (`#tab-pinned` + `#tab-list`) and the width-freeze / release / ghost-close machinery (see [design/tab-equalization.md](../archive/architecture-design/tab-equalization.md), [design/tab-close-animation.md](../archive/architecture-design/tab-close-animation.md), and [sessions.md](sessions.md)). |
 | `sessions.js` | 1258 | `NB.sessions` | Sessions side-panel view: header, row list, row menu, New/Rename dialog, the `Move to session` submenu's handlers, and the `#sessions-page-btn` that opens the `§sessions` page. No tab data: reads `NB.tabs.getSessionList()` and writes only through `NB.tabs.*` (see [sessions.md](sessions.md) §12 and [ui/sessions.md](../archive/ui/sessions.md)). |
 | `sessions-page.js` | 940 | `§sessions` | The `§sessions` content page: one card per session with its tabs, the multi-select, the drag and the row menu that move tabs between sessions (`NB.tabs.moveSessionTabs`), and the jump that switches session and opens a tab. Builds `#sessions-page` at load; see [ui/sessions-page.md](../ui/sessions-page.md). |
@@ -409,7 +410,8 @@ Screen icon is `/static/icons/apple-touch-icon-v4.png` (180 px); the root
 probes those paths. Without them the SPA catch-all answered with HTML and iOS
 cached a broken icon.
 
-`static/sw.js` uses cache version `notebook-v36` (`sw.js:72`) with three
+`static/sw.js` uses cache version `notebook-v54` (`sw.js:108`), bumped from
+`v53` when `edit-exit-dialog.js` joined the precache. Three
 strategies:
 
 - **Pages and static assets**: network-first. A successful response is
@@ -422,9 +424,10 @@ strategies:
 
 `install` precaches the list and calls `skipWaiting`; `activate` deletes
 every cache whose name differs from the current one. The precache list has
-66 entries: `/`, the manifest, the favicon, the three-icon set, both
+95 entries: `/`, the manifest, the favicon, the three-icon set, both
 stylesheets, the five vendored base libraries (marked, highlight, purify,
-turndown, turndown-plugin-gfm), and all 53 app modules.
+turndown, turndown-plugin-gfm), and all 57 app modules (including
+`edit-exit-dialog.js`, listed beside `link-dialog.js`).
 
 The heavy renderer bundles (mermaid, graphviz, CodeMirror, KaTeX,
 WaveDrom, Paged.js) are deliberately **not** precached. Precaching them
@@ -565,14 +568,17 @@ active canvas is visible, and only the active renderer draws or listens.
 `viewer.commitForTabSwitch()` does not prompt on a normal dirty switch. With
 autosave off and a dirty source or hybrid session, it stores `{content, mode}`
 on the file's cache entry, leaves the tab marked dirty, and switches; the
-preview shows the saved bytes. A hybrid serialization throw is the one prompt:
-OK discards unsaved edits, reverts to the saved note, and proceeds; Cancel
-aborts the switch. On return, `#draft-bar` offers **Recover** and **Discard**.
+preview shows the saved bytes. A hybrid serialization throw opens the exit
+dialog's `failure` mode: Discard and revert discards unsaved edits, reverts to
+the saved note, and proceeds; Keep editing aborts the switch. On return,
+`#draft-bar` offers **Recover** and **Discard**.
 Source recovery loads the saved document first and applies the draft as one
 CodeMirror transaction, so Ctrl+Z returns to saved (Ctrl+Shift+Z re-applies);
 hybrid recovery enters on the saved baseline, swaps in the draft and records
 an undo snapshot. Discard deletes the draft and reloads saved bytes. Autosave
-on keeps the silent-save behavior, and closing a tab with a draft still warns.
+on keeps the silent-save behavior. Closing a tab still warns: a source buffer
+through the tab's own confirm (`tabs.js:1043`), a dirty hybrid session through
+the exit dialog's `exit` mode ([hybrid-editing.md](hybrid-editing.md) §5.6.1).
 
 ### Settings modal tabs
 
@@ -602,7 +608,12 @@ Hybrid mode makes `#viewer-content` `contentEditable` (`enter()` at
 Turndown round-trip: `restoreForMarkdown` swaps every rendered block back
 to its fenced source so the diagram survives. `table-view.js` tears down
 its view state at `hybrid:will-enter`, the last synchronous moment before
-the snapshot. The full contract is
+the snapshot. Exiting with unsaved changes asks in the body dialog
+`#edit-exit-dialog` (`edit-exit-dialog.js`, `NB.editExitDialog`) — `exit`,
+`failure` and `revert` modes, plus the always-visible edit-bar
+`#revert-edit-btn` — never `window.confirm()`; the autosave-suspension and
+single-flight rules that make an async dialog safe are
+[hybrid-editing.md](hybrid-editing.md) §5.6.1. The full contract is
 [hybrid-editing.md](hybrid-editing.md).
 
 ### Layout editor

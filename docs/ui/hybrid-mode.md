@@ -24,7 +24,10 @@ are [`../architecture/hybrid-editing.md`](../architecture/hybrid-editing.md); th
 document never restates them. The horizontal rule's two caret ends
 (`|---` / `---|`) are [`hybrid-rule-line.md`](hybrid-rule-line.md). Source mode is [`source-editor.md`](source-editor.md), and
 the edit windows are separate documents. The misspelling underline and the prose
-menu's Spelling block are [`spellcheck.md`](spellcheck.md).
+menu's Spelling block are [`spellcheck.md`](spellcheck.md). **Amended by
+[`edit-exit-dialog.md`](edit-exit-dialog.md):** every hybrid exit prompt is the body dialog
+`#edit-exit-dialog` (`exit`, `failure`, `revert`), and the edit bar carries
+`#revert-edit-btn`; §1.4, §6.3 and §8 follow that document.
 
 Paths: `style.css` is `static/css/style.css`; `index.html` is `templates/index.html`;
 `hybrid.js`, `list-edit.js`, `table-edit.js`, `table-select.js` and `copy-image.js` are in
@@ -62,8 +65,9 @@ menu's first item, is the only entry (`mobile.js` `openMore`; `mobile-shell.md` 
 | Button | `#edit-toggle.editing`: `background: var(--accent)`, `color: var(--text-on-accent)`, `aria-pressed="true"` | `edit-modes.md` §4.1; `style.css:3642-3647` |
 | Topbar | `.editing`: `--accent-soft` face, `--accent` bottom border | `style.css:2647-2651` |
 | Edit bar | shown in the `hybrid` context; the tab bar's 34 px row with 30 px controls — one row at 1920 / 1440 / 1280 (34 px), wrapping to 2 rows (65 px) at 1100 / 861; 44 px controls on a coarse pointer; Preview hidden, Save appears when dirty; overflow controls move into `⋯` only when the row is full (the Markdown source toggle is inline when it fits, otherwise a More row) | `hybrid.js:6964-6971`; `style.css:918-985`; `edit-bar-density.md` §4 |
-| Close | visible; text `✕` desktop, `Done` phone; `aria-label="Exit WYSIWYG mode"` | `hybrid.js:6972-6979` |
-| Save | hidden on desktop, visible on phone at entry; label `💾` while hybrid is active | `hybrid.js:46`, `:6980-6988` |
+| Close | visible; text `✕` desktop, `Done` phone; `aria-label="Exit WYSIWYG mode"` | `hybrid.js:10062-10070` |
+| Save | hidden on desktop while clean (shown once dirty), visible on phone at entry and while clean; label `💾` while hybrid is active; one helper (`syncSaveBtnVisibility`) sets it on dirty-clear and on a mode flip | `hybrid.js:46`, `:10071-10080` |
+| Revert | `#revert-edit-btn` in `.eb-actions`, between Save and Close; visible whenever hybrid is active, clean or dirty; icon `#nb-icon-refresh` desktop, text `Revert` phone; `aria-label` / `title` `Revert unsaved changes and exit edit mode` | [`edit-exit-dialog.md`](edit-exit-dialog.md) §4.4; `hybrid.js:10057-10080` |
 | Page | `contenteditable="true"`, `.hybrid-editing`, 2 px inset outline, 20 px top padding | `hybrid.js:6951-6960`; `style.css:2694-2701`, `:2737-2740` |
 | Scroll shell | `#viewer.hybrid-active #viewer-scroll { overflow-x: auto }` | `style.css:2730-2732` |
 | Focus | `viewerContentEl.focus()` — focus lands on the page | `hybrid.js:6991` |
@@ -93,16 +97,23 @@ block moves down by the bar plus 4 px of page padding: 38 px at 1920 / 1440 / 12
 
 ### 1.4 Exit
 
+Every prompt below is one body dialog, `#edit-exit-dialog`
+([`edit-exit-dialog.md`](edit-exit-dialog.md) §1, §4); no hybrid exit path calls
+`window.confirm` any more. A clean session exits with no dialog on every path.
+
 | Path | Writes? | Prompt | Source |
 |---|---|---|---|
-| Edit-bar **Close** / **Done** | saves if the serialized bytes differ | `You have unsaved changes in "path".` `OK: save and exit.` / `Cancel: discard unsaved changes, revert to the saved note, and exit.` | `hybrid.js` `onClose()` → `closeSession()` |
-| Save fails during that prompt (POST/network) | no exit | `alert("Save failed: …")`, editor stays with edits intact | `hybrid.js` `closeSession()` |
-| Serialization fails (Save, Close/Done, mode change, tab switch) | no write; confirm shows the failure (e.g. `Top-level reorder refused: …`) and notes Ctrl/Cmd+Z may undo the last structural change | OK = discard unsaved changes, revert to the saved note, and exit; Cancel = keep editing; an accepted discard proceeds with a tab switch | `hybrid.js` `handleSerializeFailure()` → `discardAndExit()` |
-| Topbar `#edit-toggle` while a mode is active | saves when the bytes differ **if autosave is on** | autosave on: none. Off: `You have unsaved changes in "path".` `OK: save and exit.` / `Cancel: keep editing.` — OK saves then exits, **Cancel stays in WYSIWYG** (`exitForModeChange`) | `viewer.js` `toggleEditMode()` → `NB.hybrid.exitForModeChange()` |
+| Edit-bar **Close** / **Done** | saves if the serialized bytes differ | dirty: the exit dialog — `Keep editing` · `Discard and revert` · `Save and exit` (copy: `edit-exit-dialog.md` §4.1) | `hybrid.js` `onClose()` → `closeSession()`; `edit-exit-dialog.md` §4.1–§4.2 |
+| Save and exit, POST/network failure | no exit | `alert("Save failed: …")`, editor stays with edits intact | `hybrid.js` `closeSession()`; `edit-exit-dialog.md` §4.2 |
+| **Revert** button (`#revert-edit-btn`) | no write | dirty: the `revert` dialog — `Keep editing` · `Discard and revert` (two buttons, no Save); clean: no dialog, exits like a clean Close | `NB.hybrid.revert()`; `edit-exit-dialog.md` §4.4 |
+| Serialization fails (Save, Close/Done, mode change, tab switch, exit save) | no write; the `failure` dialog shows the reason verbatim (e.g. `Top-level reorder refused: render-mismatch`), the Ctrl/Cmd+Z hint, and what discarding leaves; **Save is not offered** | Discard and revert = `discardAndExit()` (reverts to the note as saved on disk, leaves edit mode; an accepted discard proceeds with a tab switch); Keep editing = stay | `hybrid.js` `handleSerializeFailure()`; `edit-exit-dialog.md` §4.1–§4.2 |
+| Topbar `#edit-toggle` while a mode is active | saves when the bytes differ **if autosave is on** | autosave on: none. Off: the exit dialog — Save and exit saves then exits; Discard and revert reverts then exits; Keep editing **stays in WYSIWYG** (`exitForModeChange`) | `viewer.js` `toggleEditMode()` → `NB.hybrid.exitForModeChange()` |
 | `Mod+E` | same as the topbar button | same | `shortcuts.js` → `toggleEditMode("hybrid")` |
-| `Mod+Shift+E` / Source (plain) chord (switch to source) | same as the topbar button | same; a failed POST save or Cancel keeps WYSIWYG open; a serialization confirm's OK discards and exits | `viewer.js` `toggleEditMode()` → `NB.hybrid.exitForModeChange()` |
-| Edit-bar **Done** (phone) | saves when the bytes differ **if autosave is on** | the Close prompt when autosave is off | `hybrid.js` `onClose()` |
-| Tab close / tab switch | see §6.4 | — | `hybrid.js` `commitForTabSwitch()` |
+| `Mod+Shift+E` / Source (plain) chord (switch to source) | same as the topbar button | same; a failed POST save or Keep editing keeps WYSIWYG open; the exit dialog's Discard and revert reverts and exits | `viewer.js` `toggleEditMode()` → `NB.hybrid.exitForModeChange()` |
+| Edit-bar **Done** (phone) | saves when the bytes differ **if autosave is on** | the same Close dialog when autosave is off | `hybrid.js` `onClose()` |
+| Tab close on the active dirty hybrid tab | — | the exit dialog with the tab's path (`Save and exit` writes then the tab closes; `Discard and revert` reverts then closes; `Keep editing` leaves the tab open); `tabs.close()` stays synchronous and the clean-hybrid path closes before returning | `tabs.js` `close()` → `NB.hybrid.requestExit({ silent: false, onClosed })`; `edit-exit-dialog.md` §1, §4.2 |
+| Reload from disk (`#brand` reload, phone note menu Reload) on an active hybrid session | saves if the serialized bytes differ | clean: no dialog, exits then reloads; dirty: the exit dialog with the note's path; `Keep editing` reloads nothing | `viewer.reload()` → `NB.hybrid.requestExit({ silent: false, onClosed })`; `edit-exit-dialog.md` §1, §4.2 |
+| Tab switch | see §6.4 | the dialog only in `failure` mode; a switch with autosave off stashes a draft and asks nothing | `hybrid.js` `commitForTabSwitch()` |
 
 Exit removes `contenteditable`, `.hybrid-editing` and `.hybrid-active`, hides the edit bar,
 restores Preview and re-activates the tab so the note renders from cache
@@ -334,8 +345,9 @@ focus interaction (`list-edit.js:576-577`; `table-edit.js:169-170`).
 The dialogs that open from hybrid are not these layers: they are body-level dialogs framed by
 [`dialogs.md`](dialogs.md) §1 — the link dialog ([`link-dialog.md`](link-dialog.md), opened from
 `Mod+K`, the edit bar's Add link and Insert ▸ Link…; hybrid owns only the range pin and restore,
-[`../architecture/hybrid-editing.md`](../architecture/hybrid-editing.md) §5.9) and the edit
-windows. They sit outside `#viewer-content` and the undo snapshots.
+[`../architecture/hybrid-editing.md`](../architecture/hybrid-editing.md) §5.9), the edit-exit
+dialog ([`edit-exit-dialog.md`](edit-exit-dialog.md), opened by the exit flows and Revert) and
+the edit windows. They sit outside `#viewer-content` and the undo snapshots.
 
 ### 4.1 List drag chrome
 
@@ -418,7 +430,7 @@ Copy stays available while the fence is edited. Clicking it does not commit the 
 | Tab | 8 px `--accent` dot before the label | `style.css:1207-1216` |
 | Phone | tab bar is hidden; Save + the Done dot are the only dirty signals | `style.css:7085` |
 | Save failure (POST/network) | `alert("Save failed: …")`; edits stay | `hybrid.js:10594-10596`, `:10622-10624`, `:10684-10686`, `:10747-10748`, `:10802-10804` |
-| Serialization failure (Save, Close/Done, mode change, tab switch) | confirm with the failure and a `Ctrl/Cmd+Z` hint; OK discards unsaved edits, reverts to the saved note, and exits; Cancel keeps editing | `hybrid.js:10552-10561`, `:10517-10546` |
+| Serialization failure (Save, Close/Done, mode change, tab switch, exit save) | the `#edit-exit-dialog` `failure` mode: the reason verbatim, the `Ctrl/Cmd+Z` hint, Save not offered; Discard and revert reverts and exits, Keep editing stays ([`edit-exit-dialog.md`](edit-exit-dialog.md) §4.1) | `hybrid.js` `handleSerializeFailure()` (`:10801-10811`), `discardAndExit()` (`:10758-10795`) |
 
 Dirty is cleared on a successful write, on a no-op save, and on exit
 (`hybrid.js:6494-6501`, `:7223-7226`).
@@ -430,7 +442,7 @@ Dirty is cleared on a successful write, on a no-op save, and on exit
 | Save button (`💾`) | serializes, skips the POST when the bytes are unchanged, writes otherwise, then `notify("Saved")`; `viewer.js` yields to hybrid's own listener so one click never runs both save paths | `hybrid.js:10578-10625`; `viewer.js:2101-2105` |
 | `Mod+S` | `viewer.save()` delegates to `hybrid.save()` | `viewer.js:1063-1064` |
 | Autosave on (default) | silent save after the configured quiet period, default 5 s; 60 s hard cap; hidden tab flushes immediately | `hybrid.js:9234-9244`, `:9280-9287`; `app.js:130-137` |
-| Autosave failure (serialization) | `console.warn`; one toast `Autosave paused — this change can't be saved. Close to revert.` per poisoned state; no prompt, no retry timer | `hybrid.js:9250-9263` |
+| Autosave failure (serialization) | `console.warn`; one toast `Autosave paused — this change can't be saved. Use Revert to discard it.` per poisoned state; no prompt, no retry timer | `hybrid.js:9433-9434`, `:9490`; `edit-exit-dialog.md` §4.6 |
 | Autosave failure (POST/network) | `console.warn` only; no interruption, no toast | `hybrid.js:9275-9279` |
 | Autosave off | only the Save button, `Mod+S`, the Close prompt, and the tab-switch draft path | `hybrid.js` `autosaveEnabled()` |
 
@@ -439,30 +451,38 @@ the only persistent proof.
 
 ### 6.3 Exit with unsaved work
 
-The Close / Done path asks once: `You have unsaved changes in "path".` `OK: save and exit.`
-Cancel discards unsaved changes, reverts to the saved note, and exits (behavior unchanged,
-`hybrid.js:10677-10680`). A POST/network save failure alerts `Save failed: …` and keeps the
-editor open with the buffer intact (`hybrid.js:10684-10686`).
+The Close / Done path asks once, in `#edit-exit-dialog` `exit` mode: `Keep editing` ·
+`Discard and revert` · `Save and exit` ([`edit-exit-dialog.md`](edit-exit-dialog.md) §4.1).
+The lead keeps the shipped sentence `You have unsaved changes in "path".`. Save and exit
+writes the pending bytes and exits; Discard and revert runs `discardAndExit()` and exits;
+Keep editing (and `Esc`, `×`, a scrim click, the phone back) stays in WYSIWYG with the
+buffer intact — **the old confirm's Cancel that discarded is gone**. A POST/network save
+failure alerts `Save failed: …` and keeps the editor open with the buffer intact. The dialog
+closes before any save starts, so it shows no busy state.
 
 When serialization itself throws (`TopLevelReorderError` or any serializer failure), the
-explicit save and exit paths show a native confirm with the failure message and a note that
-Ctrl/Cmd+Z may undo the last structural change. OK discards unsaved changes, reverts to the
-note as currently saved on disk, and exits edit mode; Cancel keeps editing. Revert runs
-`discardAndExit()` (`hybrid.js:10517-10546`): it cancels pending timers, awaits an in-flight
-autosave, GETs the current file bytes (falling back to the viewer's cached `savedContent`,
-then the session baseline), closes the table editor modal, sets the viewer cache baseline
-without opening a watcher self-save window, clears the exit render notice, and calls
-`exit(false)`. It never serializes and never POSTs. Edits already autosaved remain; only
-unsaved edits are discarded. The same confirm serves Save, Close/Done, `exitForModeChange`,
-and `commitForTabSwitch`; an accepted discard during a tab switch/phone back proceeds with
-the switch (`hybrid.js:10786-10791`). Autosave never prompts: it shows the one-time
-`Autosave paused — this change can't be saved. Close to revert.` toast per poisoned state.
+explicit save and exit paths open the same dialog in `failure` mode: the reason verbatim
+(`Top-level reorder refused: render-mismatch`), the `Ctrl/Cmd+Z` hint, what discarding
+leaves, and no Save and exit. Discard and revert runs `discardAndExit()`
+(`hybrid.js:10758-10795`): it cancels pending timers, awaits an in-flight autosave, GETs the
+current file bytes (falling back to the viewer's cached `savedContent`, then the session
+baseline), closes the table editor modal, sets the viewer cache baseline without opening a
+watcher self-save window, clears the exit render notice, and calls `exit(false)`. It never
+serializes and never POSTs. Edits already autosaved remain; only unsaved edits are
+discarded. Keep editing closes the dialog and returns focus and the saved caret range to
+`#viewer-content`. The same dialog serves Save, Close/Done, `exitForModeChange`,
+`commitForTabSwitch` and tab close; an accepted discard during a tab switch/phone back
+proceeds with the switch. Autosave never prompts: it shows the one-time
+`Autosave paused — this change can't be saved. Use Revert to discard it.` toast per poisoned
+state. Mechanism (autosave suspension, single flight, teardown):
+[`../architecture/hybrid-editing.md`](../architecture/hybrid-editing.md) §5.6.1.
 
 The desktop topbar button and the three mode chords use `exitForModeChange`: silent when
-autosave is on; with autosave off they prompt `OK: save and exit.` / `Cancel: keep editing.`,
-and **Cancel stays in WYSIWYG with the buffer intact** (OK saves then exits). Switching to a
-source mode takes that path too ([`edit-modes.md`](edit-modes.md) §2.2, §3.1). The edit-bar
-Close/Done prompt above is the separate discard-and-exit path.
+autosave is on; with autosave off they open the same `exit` dialog, and **Keep editing stays
+in WYSIWYG with the buffer intact** (Save and exit saves then exits; Discard and revert
+reverts then exits). Switching to a source mode takes that path too
+([`edit-modes.md`](edit-modes.md) §2.2, §3.1). The edit-bar Close/Done path above is the same
+dialog; the only difference is where the flow resumes after the answer.
 
 A clean session also exits without a click: `viewer.js` leaves edit mode after
 `cfg.autoExitEditDelay` minutes without input when `cfg.autoExitEdit` is on (Settings →
@@ -476,7 +496,7 @@ unsaved WYSIWYG edit; after autosave or an explicit save it starts again.
 | Clean | exits to preview | `hybrid.js:7336-7339` |
 | Dirty, autosave on | saves silently, then exits | `hybrid.js:7340-7351` |
 | Dirty, autosave off | stashes the serialized buffer in the viewer cache as a hybrid draft, then exits | `hybrid.js:7352-7360` |
-| Serialization fails | confirm; OK discards unsaved edits, reverts to the saved note, exits, and proceeds with the switch; Cancel keeps editing (returns `false`) | `hybrid.js:10786-10791` |
+| Serialization fails | the `failure` dialog; Discard and revert reverts, exits, and proceeds with the switch; Keep editing stays (returns `false`) | `hybrid.js` `handleSerializeFailure()`; [`edit-exit-dialog.md`](edit-exit-dialog.md) §4.2 |
 | Draft shown | only in preview: `#draft-bar`, fixed bottom centre, `Unsaved changes in "name" from before the switch.` | `viewer.js:63-76`; `style.css:7791-7807` |
 | Recover | enters hybrid on the saved bytes, swaps in the draft, records one undo step | `hybrid.js:7367-7375`; `viewer.js:83-97` |
 | Discard | drops the draft and reloads the saved bytes | `viewer.js:108-113` |
@@ -502,8 +522,15 @@ the tab label (`tabs.js:678-684`; `style.css:1314-1318`). Its `title` is
 save or re-key clears it (`tabs.js:1670-1672`). Exception **E8** gives the glyph an
 accessible name.
 
-The prompt is the browser's `confirm`, not a custom dialog. Nothing in the page changes
-while it is open.
+This prompt is the browser's `confirm`, not a custom dialog, and stays so: it is the one
+hybrid prompt outside `#edit-exit-dialog` ([`edit-exit-dialog.md`](edit-exit-dialog.md)
+§4.7). Nothing in the page changes while it is open.
+
+While the exit dialog is up (or a discard is in flight) the external-change check is
+deferred: the change is recorded and its prompt runs after the session stays active, never
+over the dialog; `Save and exit` serializes after the answer, so an accepted reload is not
+overwritten ([`../architecture/hybrid-editing.md`](../architecture/hybrid-editing.md)
+§5.6.1 "An external change is deferred while the dialog waits").
 
 ---
 
@@ -551,6 +578,7 @@ the state does not exist or paints nothing.
 | `#edit-toggle` | inactive: transparent icon button, `--text-muted` glyph | `wash` face, `--text-primary` glyph | base `:where()` ring from controls §3.3 | active: `--accent` face, `--text-on-accent` glyph (E1) + ring; `aria-pressed="true"` | — | no note / special tab / viewer / phone |
 | Edit-bar Close | transparent, muted, `✕` | `wash` face, `--text-primary` | base ring | — | `--accent` text and border + 9 px dot | read mode |
 | Edit-bar Save | hidden | — | base ring | — | visible; `💾` in `--accent` 600; hover accent fill + `--text-on-accent` (E1b) | clean |
+| Edit-bar Revert (`#revert-edit-btn`) | transparent icon button, `--text-muted` glyph, 30 px; phone text `Revert`, 44 px | `wash` face, `--text-primary` glyph | +1 px ring | — | — | read mode, source mode |
 | List grip | not drawn | `wash` face, `--border` border, `--text-primary` | 2 px `--accent`, offset 1 | `--accent` face, `--text-on-accent` (E6), `grabbing` | — | pointer away, scroll, exit |
 | Table chip | not drawn | `wash` face, `--accent` border and glyph | 2 px `--accent`, offset 1 | — | — | pointer away, scroll, exit |
 | Language chip | dashed `--border`, raised face, muted | solid `--border`, `--text-primary` | `--accent` border, `--text-primary`, no outline | — | edit marks dirty on commit | fence not editing |
@@ -573,7 +601,7 @@ The mode switch is `@media (max-width: 860px), ((pointer: coarse) and (max-width
 |---|---|---|---|
 | `#edit-toggle` | 30 × 30 icon button | hidden | `edit-modes.md` §4.1, §8 |
 | Active button | accent fill, `aria-pressed="true"` | hidden | `edit-modes.md` §4.1 |
-| Edit bar | 34 px one row at 1280+ (65 px at 2 rows below), 30 px controls (44 on a coarse pointer), wraps below 1280, Heading/More menus carry the width, Save hidden until dirty | 52 strip, never shrinks (`flex: 0 0 auto`), horizontal scroll, Save/Done sticky left, order −1, 6 px right shadow, primary filled | `style.css:918-985`, `:8807-8857` |
+| Edit bar | 34 px one row at 1280+ (65 px at 2 rows below), 30 px controls (44 on a coarse pointer), wraps below 1280, Heading/More menus carry the width, Save hidden until dirty, Revert always visible (`edit-exit-dialog.md` §4.4) | 52 strip, never shrinks (`flex: 0 0 auto`), horizontal scroll, Save/Revert/Done sticky left, order −1, 6 px right shadow, primary filled | `style.css:918-985`, `:9799-9820` |
 | Flyout groups | present | hidden (Table, Examples, Emoji, List) | `style.css:7143-7146` |
 | Source edit entry | via the same `#edit-toggle` when its default is source, or a mode shortcut | hidden (`#cm-host`; the phone is Hybrid-only) | `edit-modes.md` §8; `style.css:7019`, `:7087` |
 | Rail, capture, more | present | hidden while `body.edit-open` | `style.css:7152-7154` |
@@ -869,6 +897,7 @@ Each is observable in the app or the mockup and names its file.
 | **AC17** | Reduced motion removes the copy fade | `style.css` | With reduce emulated, `.code-copy-btn` has no transition |
 | **AC18** | The mockup is self-contained | `docs/ui/hybrid-mode-mockup.html` | Opening it offline shows both themes and all ten boards with zero network requests |
 | **AC19** | Marker removal leaves a paragraph and keeps the text | `hybrid.js` | At T in a heading, list item or quote, Backspace leaves a `<p>` with the same text and the caret at its first character; Delete on a non-empty block stays a forward delete |
+| **AC20** | Every hybrid exit prompt is `#edit-exit-dialog`, never `window.confirm`; the edit bar shows `#revert-edit-btn` whenever hybrid is active | `hybrid.js`, `tabs.js`, `edit-exit-dialog.js`, `index.html` | Close/Done, mode switch with autosave off, tab close, Revert and the serialization failure open the dialog (`edit-exit-dialog.md` AC2–AC17); a `window.confirm` spy records zero calls on those paths; the external-change prompt at §6.5 still calls it |
 
 Tests that assert the shipped state today:
 
@@ -941,6 +970,8 @@ through `onClose`, which writes when autosave is on and asks when it is off.
 - **No new breakpoint or container query.** The phone query is the only mode switch.
 - **No source-mode chrome in hybrid.** Preview, split and CM6 controls stay hidden.
 - **No image resize handles, caption editor or alt-text editor.** None ship.
-- **No custom confirm dialog.** The external-change prompt is the browser's `confirm`.
+- **No custom confirm dialog for the external-change prompt.** It stays the browser's
+  `confirm`; the hybrid exit paths are the `#edit-exit-dialog`
+  ([`edit-exit-dialog.md`](edit-exit-dialog.md)), never a second prompt of their own.
 - **No `filter`, `opacity` or `color-mix()` as a state.** Only the shipped copy fade and
   drag opacity exist, and the fade gets a reduced-motion twin.

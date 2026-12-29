@@ -43,15 +43,24 @@
   const editBar        = document.getElementById("edit-bar");
   const editSplit      = document.getElementById("edit-split");
   const saveBtn        = document.getElementById("save-btn");
+  const revertBtn      = document.getElementById("revert-edit-btn");
   const closeEditBtn   = document.getElementById("close-edit-btn");
   const debugBtn       = document.getElementById("hybrid-debug-btn");
   const layoutBtn      = document.getElementById("layout-editor-btn");
   const debugPane      = document.getElementById("hybrid-debug-pane");
   const debugSource    = document.getElementById("hybrid-debug-source");
-  // Hybrid mode replaces the text labels with icons so the two mode
-  // actions read at a glance next to the formatting buttons.
+  // Hybrid mode replaces the text labels with icons so the mode actions
+  // read at a glance next to the formatting buttons.
   const HYBRID_SAVE_ICON = "nb-icon-save";
   const HYBRID_EXIT_ICON = "nb-icon-close";
+  const HYBRID_REVERT_ICON = "nb-icon-refresh";
+  const REVERT_LABEL = "Revert unsaved changes and exit edit mode";
+  const REVERT_TEXT = "Revert";
+  const DIALOG_MODE_EXIT = "exit";
+  const DIALOG_MODE_FAILURE = "failure";
+  const DIALOG_MODE_REVERT = "revert";
+  const DIALOG_RESULT_SAVE = "save";
+  const DIALOG_RESULT_DISCARD = "discard";
   // The emoji picker panel, owned by editbar.js; hybrid only listens for
   // the click that chooses an emoji (that panel lives outside the editable
   // region, so the insertion is done here, not by editbar.js).
@@ -406,6 +415,23 @@
   // True while a serializer-failure discard is running its awaits, so a
   // second request cannot prompt again or tear down a changed session.
   let discardInFlight = false;
+  // One exit flow at a time (dialog wait + discard GET included), so a
+  // second Close/Save/tab switch cannot serialize, POST or open a dialog
+  // while the first waits. Incremented by exit() in its synchronous head;
+  // a flow captured at entry is stale after a teardown.
+  let exitFlow = false;
+  let exitFlowEpoch = 0;
+  let sessionEpoch = 0;
+  // Saved selection/range to restore after endExitFlow() when the flow
+  // leaves the session active (Keep editing, refused/displaced dialog, a
+  // failed discard).
+  let exitFlowRestore = null;
+  // True while the exit dialog or a discard holds the session; armAutosave
+  // and flushAutosave refuse so no save lands under the dialog.
+  let autosaveSuspended = false;
+  // An external change seen while exitFlow/autosaveSuspended deferred its
+  // prompt and re-render until endExitFlow() releases the flow.
+  let pendingExternalChange = null;
   // The serialization of the DOM as it was at enter() time (and after
   // each successful write). The no-op comparison targets this rather
   // than sessionSource's raw bytes so a clean save on a file the
@@ -7481,6 +7507,28 @@
     }
   }
 
+  /* The live selection range inside the note, cloned for a dialog's wait
+   * (NB.dialog inerts the page and moves focus, so the native selection
+   * is not guaranteed to survive). Keeps the original boundary nodes for
+   * the staleness check, like the link dialog. */
+  function captureViewerRange() {
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount) return null;
+    const range = sel.getRangeAt(0);
+    if (!viewerContentEl.contains(range.startContainer) ||
+        !viewerContentEl.contains(range.endContainer)) return null;
+    return {
+      range: range.cloneRange(),
+      nodes: { start: range.startContainer, end: range.endContainer },
+    };
+  }
+
+  function restoreViewerFocus(saved) {
+    if (!viewerContentEl) return;
+    viewerContentEl.focus({ preventScroll: true });
+    if (saved && savedNodesUsable(saved.nodes)) restoreLinkRange(saved.range);
+  }
+
   /* Unwrap an existing <a> to its text, re-anchoring the selection on the
    * unwrapped content (the range must be cleared before the node detaches). */
   function unwrapLink(existing) {
@@ -8401,7 +8449,7 @@
     "table-row-above", "table-row-below", "table-row-delete",
     "table-col-left", "table-col-right", "table-col-delete",
     "table-header", "table-delete",
-    "undo", "redo", "clear", "layout",
+    "undo", "redo", "clear", "layout", "revert",
   ];
 
   /* A touch tap on the toolbar can move focus out of the contenteditable
@@ -8480,6 +8528,9 @@
     switch (act) {
       case "layout":
         if (NB.layoutEditor) NB.layoutEditor.open({ from: "bar" });
+        break;
+      case "revert":
+        void revert();
         break;
       case "bold":   execCommand("bold"); break;
       case "italic": execCommand("italic"); break;
@@ -9241,7 +9292,7 @@
     // A save can reset the flag before this timer fires; in that case the
     // UI must not re-mark the tab dirty with no write behind it.
     if (!dirty) return;
-    saveBtn.hidden = false;
+    syncSaveBtnVisibility();
     closeEditBtn.classList.add("unsaved");
     NB.evt.emit("viewer:dirty-changed", { path: activePath, dirty: true });
     armAutosave();
@@ -9253,11 +9304,20 @@
 
   function isDirty() { return dirty; }
 
+  /* Phone has no keyboard shortcut for Save, so the phone edit strip keeps
+   * it visible even on a clean session; desktop shows it only when dirty.
+   * Hidden whenever hybrid is inactive (enter/exit run this too). Revert
+   * stays visible for the whole hybrid session; enter/exit own its hidden
+   * state. */
+  function syncSaveBtnVisibility() {
+    if (saveBtn) saveBtn.hidden = !(active && (isPhoneMode() || dirty));
+  }
+
   /* Reset dirty after save. */
   function resetDirty() {
     dirty = false;
     clearAutosaveTimers();
-    saveBtn.hidden = true;
+    syncSaveBtnVisibility();
     closeEditBtn.classList.remove("unsaved");
     NB.evt.emit("viewer:dirty-changed", { path: activePath, dirty: false });
   }
@@ -9431,7 +9491,7 @@
     "wheel", "touchstart", "touchmove", "scroll",
   ];
   const AUTOSAVE_PAUSED_NOTICE =
-    "Autosave paused — this change can't be saved. Exit to revert.";
+    "Autosave paused — this change can't be saved. Use Revert to discard it.";
   let autosaveTimer = null;
   let maxDirtyTimer = null;
   let autosaveInFlight = null;
@@ -9463,6 +9523,7 @@
   }
 
   function armAutosave() {
+    if (autosaveSuspended) return;
     if (!active || !dirty || !autosaveEnabled()) return;
     clearTimeout(autosaveTimer);
     autosaveTimer = setTimeout(flushAutosave, autosaveDelayMs());
@@ -9474,8 +9535,14 @@
     }
   }
 
+  function suspendAutosave() {
+    autosaveSuspended = true;
+    clearAutosaveTimers();
+  }
+
   async function flushAutosave() {
     clearAutosaveTimers();
+    if (autosaveSuspended) return;
     if (!active || !dirty || !autosaveEnabled()) return;
     if (autosaveInFlight) return;   // exit()/save() settles this one first
     let md;
@@ -9991,6 +10058,37 @@
 
   /* --- public API ------------------------------------------------- */
 
+  /* Relabel the hybrid action group from the current UI mode. Called by
+   * enter() and by mobile.js on every desktop/phone flip while hybrid is
+   * active. */
+  function refreshActionLabels() {
+    if (closeEditBtn) {
+      if (isPhoneMode()) closeEditBtn.textContent = "Done";
+      else closeEditBtn.innerHTML = '<svg class="icon" aria-hidden="true" focusable="false"><use href="#' + HYBRID_EXIT_ICON + '"/></svg>';
+      closeEditBtn.title = "Exit WYSIWYG mode";
+      closeEditBtn.setAttribute("aria-label", "Exit WYSIWYG mode");
+    }
+    if (saveBtn) {
+      // Desktop relies on autosave + the exit dialog; Save appears once
+      // dirty. The phone toolbar has room and no keyboard shortcut.
+      syncSaveBtnVisibility();
+      saveBtn.innerHTML = '<svg class="icon" aria-hidden="true" focusable="false"><use href="#' + HYBRID_SAVE_ICON + '"/></svg>';
+      saveBtn.title = "Save current file";
+      saveBtn.setAttribute("aria-label", "Save current file");
+    }
+    if (revertBtn) {
+      if (isPhoneMode()) revertBtn.textContent = REVERT_TEXT;
+      else revertBtn.innerHTML = '<svg class="icon" aria-hidden="true" focusable="false"><use href="#' + HYBRID_REVERT_ICON + '"/></svg>';
+      revertBtn.title = REVERT_LABEL;
+      revertBtn.setAttribute("aria-label", REVERT_LABEL);
+    }
+    if (NB.editbar && NB.editbar.reflow) NB.editbar.reflow();
+  }
+
+  function hasUnsaved() {
+    return active && dirty;
+  }
+
   async function enter(path, opts) {
     if (active) return;
     // The CM6 source editor and the WYSIWYG surface must never be active
@@ -10026,6 +10124,12 @@
     active = true;
     dirty = false;
     autosavePausedNotified = false;
+    autosaveSuspended = false;
+    exitFlow = false;
+    exitFlowEpoch = 0;
+    exitFlowRestore = null;
+    pendingExternalChange = null;
+    exitInFlight = false;
     // Every session starts with the debug pane closed (it is also closed
     // on exit; this is the idempotent belt-and-suspenders).
     setDebugPane(false);
@@ -10058,26 +10162,9 @@
       const canWrite = !(NB.auth && NB.auth.canWrite) || NB.auth.canWrite();
       layoutBtn.hidden = !canWrite;
     }
-    if (NB.editbar && NB.editbar.reflow) NB.editbar.reflow();
-    if (closeEditBtn) {
-      closeEditBtn.hidden = false;
-      // The phone has no keyboard shortcut and icons alone are ambiguous;
-      // spell the exit out. Desktop keeps the compact ✕.
-      if (isPhoneMode()) closeEditBtn.textContent = "Done";
-      else closeEditBtn.innerHTML = '<svg class="icon" aria-hidden="true" focusable="false"><use href="#' + HYBRID_EXIT_ICON + '"/></svg>';
-      closeEditBtn.title = "Exit WYSIWYG mode";
-      closeEditBtn.setAttribute("aria-label", "Exit WYSIWYG mode");
-    }
-    if (saveBtn) {
-      // Desktop relies on autosave + the exit prompt, so Save stays out of
-      // the way. The phone toolbar has room and no keyboard shortcut, so
-      // the explicit Save stays visible next to Done.
-      saveBtn.hidden = !isPhoneMode();
-      if (NB.editbar && NB.editbar.reflow) NB.editbar.reflow();
-      saveBtn.innerHTML = '<svg class="icon" aria-hidden="true" focusable="false"><use href="#' + HYBRID_SAVE_ICON + '"/></svg>';
-      saveBtn.title = "Save current file";
-      saveBtn.setAttribute("aria-label", "Save current file");
-    }
+    if (revertBtn) revertBtn.hidden = false;
+    if (closeEditBtn) closeEditBtn.hidden = false;
+    refreshActionLabels();
 
     // Focus the content.
     viewerContentEl.focus();
@@ -10160,7 +10247,7 @@
       // as its no-op baseline.
       dirty = true;
       editGeneration += 1;
-      if (saveBtn) saveBtn.hidden = false;
+      syncSaveBtnVisibility();
       if (closeEditBtn) closeEditBtn.classList.add("unsaved");
       NB.evt.emit("viewer:dirty-changed", { path: activePath, dirty: true });
       armAutosave();
@@ -10206,9 +10293,29 @@
     }
   }
 
-  async function exit(save) {
+  /* exit() tears down some chrome in its synchronous head before it knows
+   * whether the DOM can serialize. A save attempt abandoned with the
+   * session still active (Keep editing) puts those controls back. */
+  function restoreExitHeadUi() {
+    if (debugBtn) debugBtn.hidden = false;
+    if (layoutBtn) {
+      const canWrite = !(NB.auth && NB.auth.canWrite) || NB.auth.canWrite();
+      layoutBtn.hidden = !canWrite;
+    }
+    if (revertBtn) revertBtn.hidden = false;
+    refreshActionLabels();
+    if (active && dirty) armAutosave();
+  }
+
+  async function exit(save, opts) {
     if (!active) return;
+    // Bump the session epoch before anything else: every waiting exit flow
+    // captured the old value and is stale now. Close the edit-exit dialog
+    // with silent close so an abandoned flow is never answered while this
+    // teardown runs (hybrid-editing.md §5.6.1 "4").
+    sessionEpoch += 1;
     closeTableEditorIfOpen();
+    if (NB.editExitDialog && NB.editExitDialog.close) NB.editExitDialog.close(true);
     if (NB.linkDialog && NB.linkDialog.close) NB.linkDialog.close(true);
     // Close the pane before the first await: the surface is re-rendered as
     // preview near the end of this function, and a frame scheduled by the
@@ -10216,6 +10323,7 @@
     setDebugPane(false);
     if (debugBtn) debugBtn.hidden = true;
     if (layoutBtn) layoutBtn.hidden = true;
+    if (revertBtn) revertBtn.hidden = true;
     cancelAutosave();
     clearTimeout(historyTimer);
     historyTimer = null;
@@ -10225,7 +10333,7 @@
     // land on the torn-down session -- await it here so it finishes
     // while the session is still intact (and its write -- of content
     // snapshotted at flush time -- is what the user just had on screen).
-    await awaitPendingAutosave();
+    if (autosaveInFlight) await awaitPendingAutosave();
     let md = null;
     if (save) {
       // The session ends here, so a dictation stream cannot continue past
@@ -10238,7 +10346,8 @@
       try {
         md = domToMarkdown();
       } catch (err) {
-        await handleSerializeFailure(err, "Save failed: ");
+        await handleSerializeFailure(err);
+        if (active) restoreExitHeadUi();
         return;
       }
       // Same no-op rule as every other save caller: an unchanged DOM
@@ -10320,6 +10429,12 @@
     clearCompositionCommit();
     composing = false;
     autosavePausedNotified = false;
+    autosaveSuspended = false;
+    exitFlow = false;
+    exitFlowEpoch = 0;
+    exitFlowRestore = null;
+    pendingExternalChange = null;
+    exitInFlight = false;
     active = false;
     const path = activePath;
     activePath = null;
@@ -10327,6 +10442,14 @@
     // The session is over: a deferred check has nothing left to reconcile,
     // and the notice below belongs to this exit.
     pendingVerify = false;
+    // A discard flow may need to notify its caller (drop a closing tab,
+    // start a reload) as soon as active is false, before the post-exit
+    // re-activate below decides whether to render this path again.
+    if (opts && typeof opts.onExited === "function") opts.onExited();
+
+    // Let a synchronous caller (requestExit onClosed) drop a closing tab
+    // before the preview re-render decides whether this path is still open.
+    await Promise.resolve();
 
     // Re-render the file as normal preview (from the cache, which
     // doSave updated if we saved; otherwise from the original content).
@@ -10755,7 +10878,7 @@
    * from the bytes it just wrote). Fresh bytes from the server come first;
    * the cache's saved baseline and the disk baseline are the offline
    * fallbacks. Returns true once the session has exited. */
-  async function discardAndExit() {
+  async function discardAndExit(onExited) {
     if (!active || !activePath) return false;
     if (discardInFlight) return !active;
     discardInFlight = true;
@@ -10787,32 +10910,161 @@
       exitRenderNotice = false;
       pendingVerify = false;
       cancelPendingEditWork();
-      await exit(false);
+      const exitOpts = typeof onExited === "function"
+        ? { onExited: onExited } : undefined;
+      await exit(false, exitOpts);
       return !active;
     } finally {
       discardInFlight = false;
     }
   }
 
+  /* --- exit flow helpers (hybrid-editing.md §5.6.1) --------------- */
+
+  function flowLive(path, epoch) {
+    return active && activePath === path && sessionEpoch === epoch;
+  }
+
+  function beginExitFlow() {
+    exitFlow = true;
+    exitFlowEpoch = sessionEpoch;
+    return exitFlowEpoch;
+  }
+
+  function onceCallback(fn) {
+    let called = false;
+    return function () {
+      if (called) return;
+      called = true;
+      if (typeof fn === "function") fn();
+    };
+  }
+
+  /* Remember the live range for a flow that may leave the session active
+   * (Keep editing, a refused/displaced dialog, a failed discard). */
+  function pinFlowRestore(path) {
+    const saved = captureViewerRange();
+    const prior = (exitFlowRestore && exitFlowRestore.path === path &&
+      exitFlowRestore.epoch === exitFlowEpoch) ? exitFlowRestore.saved : null;
+    exitFlowRestore = { saved: saved || prior, path: path, epoch: exitFlowEpoch };
+  }
+
+  /* Release the single-flight guard for any path that leaves the session
+   * active: clear the suspension, restore focus/range, re-arm autosave
+   * when still dirty, and run a deferred external-change prompt. A flow
+   * from an earlier session must not clear a newer session's flags: exit()
+   * already reset them in its teardown. */
+  function endExitFlow(flowEpoch) {
+    const epoch = flowEpoch === undefined ? exitFlowEpoch : flowEpoch;
+    if (sessionEpoch !== epoch) return;
+    const restore = exitFlowRestore;
+    exitFlowRestore = null;
+    if (active && restore) {
+      // A failed discard leaves the note read-only for its GET window.
+      if (viewerContentEl.getAttribute("contenteditable") === "false") {
+        viewerContentEl.setAttribute("contenteditable", "true");
+      }
+      if (activePath === restore.path && sessionEpoch === restore.epoch) {
+        restoreViewerFocus(restore.saved);
+      }
+    }
+    autosaveSuspended = false;
+    if (active && dirty) armAutosave();
+    exitFlow = false;
+    exitFlowEpoch = 0;
+    replayPendingExternalChange();
+  }
+
+  function replayPendingExternalChange() {
+    if (!pendingExternalChange) return;
+    if (exitFlow || autosaveSuspended) return;
+    const pending = pendingExternalChange;
+    pendingExternalChange = null;
+    if (!active || pending.path !== activePath) return;
+    void handleExternalChange(pending.path, pending.data);
+  }
+
+  /* Show the one edit-exit dialog and resolve with its result, or null
+   * when it refuses to open (or the session went stale while it waited). */
+  function askExitDialog(mode, path, reason) {
+    return new Promise((resolve) => {
+      if (!NB.editExitDialog || typeof NB.editExitDialog.open !== "function") {
+        resolve(null);
+        return;
+      }
+      const epoch = exitFlowEpoch;
+      suspendAutosave();
+      const opened = NB.editExitDialog.open({
+        mode: mode,
+        path: path,
+        reason: reason || "",
+        onResult: function (result) {
+          if (!flowLive(path, epoch)) {
+            resolve(null);
+            return;
+          }
+          resolve(result);
+        },
+      });
+      if (!opened) resolve(null);
+    });
+  }
+
+  /* Every "Discard and revert" goes through here: make the note read-only
+   * for the GET window and run the one discard implementation. The caller's
+   * callback runs as soon as active is false (inside exit()), before the
+   * post-exit re-activate/render can resurrect a closing tab. */
+  async function discardFromFlow(notifyClosed) {
+    viewerContentEl.setAttribute("contenteditable", "false");
+    let notified = false;
+    const onExited = typeof notifyClosed === "function" ? function () {
+      if (notified) return;
+      notified = true;
+      notifyClosed();
+    } : null;
+    const exited = await discardAndExit(onExited);
+    if (exited && onExited && !notified) onExited();
+    return exited;
+  }
+
+  /* Invoke exit(false) and notify once the session has exited. exit()'s
+   * synchronous head clears active when no autosave is in flight, so a
+   * clean exit notifies synchronously (tabs.close's deep-link path). */
+  async function exitAfterFlow(notifyClosed) {
+    const exiting = exit(false);
+    if (!active && notifyClosed) notifyClosed();
+    await exiting;
+    if (!active && notifyClosed) notifyClosed();
+    return !active;
+  }
+
   /* One shared handler for a serialization throw on an explicit save/exit
    * path. The DOM is unsaveable; offer the one escape that does not
    * serialize, and otherwise leave the editor untouched. Returns whether
    * the user discarded and the session exited. */
-  async function handleSerializeFailure(err, msgPrefix) {
+  async function handleSerializeFailure(err) {
     if (discardInFlight) return false;
-    const reason = err && err.message ? err.message : err;
-    const ok = confirm(
-      (msgPrefix || "") + reason + "\n\n" +
-      "Ctrl/Cmd+Z may undo the last structural change.\n\n" +
-      "OK: discard unsaved changes, revert to the saved note, and leave WYSIWYG mode.\n" +
-      "Cancel: keep editing.");
-    if (!ok) return false;
-    return await discardAndExit();
+    const ownedFlow = !exitFlow;
+    const ownedEpoch = ownedFlow ? beginExitFlow() : 0;
+    const path = activePath;
+    const reason = err && err.message ? err.message : String(err);
+    // The table editor owns NB.dialog while open, which would refuse the
+    // failure dialog; close it first so the failure can be shown and
+    // Discard and revert can run.
+    closeTableEditorIfOpen();
+    pinFlowRestore(path);
+    try {
+      const result = await askExitDialog(DIALOG_MODE_FAILURE, path, reason);
+      if (result !== DIALOG_RESULT_DISCARD) return false;
+      return await discardFromFlow();
+    } finally {
+      if (ownedFlow) endExitFlow(ownedEpoch);
+    }
   }
 
   async function onSave(e) {
     if (e) { e.stopPropagation(); e.preventDefault(); }
-    if (!active) return;
+    if (!active || exitFlow) return false;
     try {
       await save();
     } catch (err) {
@@ -10826,7 +11078,7 @@
    * written or the failure has been reported. Also shows a transient
    * "Saved" toast. */
   async function save() {
-    if (!active) return;
+    if (!active || exitFlow) return false;
     try {
       // Let an in-flight autosave finish first so this explicit save is
       // the last write to reach the file (see awaitPendingAutosave).
@@ -10849,7 +11101,7 @@
     try {
       md = domToMarkdown();
     } catch (err) {
-      await handleSerializeFailure(err, "Save failed: ");
+      await handleSerializeFailure(err);
       return;
     }
     autosavePausedNotified = false;
@@ -10880,23 +11132,29 @@
   async function onClose(e, opts) {
     if (e) { e.stopPropagation(); e.preventDefault(); }
     // A second ✎, Mod+E or Close during the exit save would serialize and
-    // POST the same bytes again, and would open a second prompt when
-    // autosave is off. `active` is only cleared at the end of the exit, so
-    // this flag is the guard that spans the awaits.
-    if (!active || exitInFlight) return;
+    // POST the same bytes again, and would open a second exit flow. The
+    // guard spans the awaits; `active` is only cleared at the end.
+    if (!active || exitInFlight || exitFlow) return false;
     exitInFlight = true;
+    const epoch = beginExitFlow();
     try {
-      await closeSession(opts);
+      return await closeSession(opts || {});
     } finally {
       exitInFlight = false;
+      endExitFlow(epoch);
     }
   }
 
   async function closeSession(opts) {
+    const notifyClosed = onceCallback(opts && opts.onClosed);
+    const path = activePath;
+    const epoch = exitFlowEpoch;
     // Settle an autosave that is already mid-write: its bytes are older
     // than the DOM serialized below, and the exit save must be the last
-    // write to reach the file.
-    await awaitPendingAutosave();
+    // write to reach the file. An async wait here is only needed when one
+    // exists; a clean session stays synchronous for requestExit.
+    if (autosaveInFlight) await awaitPendingAutosave();
+    if (!flowLive(path, epoch)) return false;
     // No dictated chunk can target this session after the user asked to
     // leave. End the stream and give bare root text its block BEFORE the
     // deferred check and the serialization read the DOM.
@@ -10910,62 +11168,92 @@
     try {
       md = pendingMarkdown();
     } catch (err) {
-      await handleSerializeFailure(err, "Save failed: ");
-      return;
+      const exited = await handleSerializeFailure(err);
+      if (exited) notifyClosed();
+      return exited;
     }
     // Nothing to write: the bytes on disk still have to match the view
-    // (AC18b/AC22). A mismatch is reported after the exit render.
-    const checkOnly = md == null;
-    let ask = !(opts && opts.silent);
+    // (AC18b/AC22); a mismatch is reported after the exit render.
+    if (md == null) {
+      verifySessionRender(true);
+      return await exitAfterFlow(notifyClosed);
+    }
+    if (!opts.silent) {
+      pinFlowRestore(path);
+      const result = await askExitDialog(DIALOG_MODE_EXIT, path, "");
+      if (result !== DIALOG_RESULT_SAVE && result !== DIALOG_RESULT_DISCARD) {
+        return false;
+      }
+      if (result === DIALOG_RESULT_DISCARD) {
+        return await discardFromFlow(notifyClosed);
+      }
+      // "Save and exit" serializes the live DOM AFTER the answer, so an
+      // external reload accepted while the dialog waited is not overwritten.
+      try {
+        md = pendingMarkdown();
+      } catch (err) {
+        const exited = await handleSerializeFailure(err);
+        if (exited) notifyClosed();
+        return exited;
+      }
+      if (!flowLive(path, epoch)) return false;
+      if (md == null) {
+        verifySessionRender(true);
+        return await exitAfterFlow(notifyClosed);
+      }
+    }
     let attempts = 0;
     // The loop covers bytes typed while a POST is in flight: doSave
     // re-seats the baseline on the written bytes, so the next
     // pendingMarkdown() returns only what landed after that snapshot.
     while (md != null && attempts < EXIT_SAVE_MAX_ATTEMPTS) {
-      if (ask) {
-        ask = false;
-        const ok = confirm('You have unsaved changes in "' + activePath + '".\n\n' +
-          'OK: save and exit.\n' +
-          'Cancel: discard unsaved changes, revert to the saved note, and exit.');
-        if (!ok) break;          // Cancel: discard and exit, as before
-      }
       try {
         await doSave(md, { onExit: true });
       } catch (err) {
         alert("Save failed: " + (err && err.message ? err.message : err));
-        return;                  // stay in the editor with the edits intact
+        return false;            // stay in the editor with the edits intact
       }
       attempts += 1;
+      if (!flowLive(path, epoch)) return false;
       try {
         md = pendingMarkdown();
       } catch (err) {
-        await handleSerializeFailure(err, "Save failed: ");
-        return;
+        const exited = await handleSerializeFailure(err);
+        if (exited) notifyClosed();
+        return exited;
       }
     }
-    if (checkOnly) verifySessionRender(true);
-    await exit(false);
+    // Remaining bytes after the retry cap: do not exit over them. Stay
+    // active with the edits; the flow's finally re-arms autosave.
+    if (md != null) return false;
+    return await exitAfterFlow(notifyClosed);
   }
 
   /* Leave without discarding: autosave on means the user already opted into
    * saving without a prompt (the rule commitForTabSwitch follows), so exit
-   * writes; autosave off asks, exactly like Close. Shared by the toggle and
-   * the source-mode switch, both of which used to drop the buffer. */
-  function requestExit() {
-    return onClose(null, { silent: autosaveEnabled() });
+   * writes; autosave off opens the exit dialog, exactly like Close. Shared
+   * by the toggle, tab close and reload; an optional onClosed runs once the
+   * session exited. Stays synchronous. */
+  function requestExit(opts) {
+    const o = opts || {};
+    const silent = o.silent === undefined ? autosaveEnabled() : !!o.silent;
+    return onClose(null, { silent: silent, onClosed: o.onClosed });
   }
 
   /* Exit for a mode change (top-bar button, mode chords, tab menu, source
    * switch): resolves true only after the session has exited. A clean
    * session exits at once; dirty saves when autosave is on; with autosave
-   * off one prompt asks to save, and Cancel (or a failed save) stays in
+   * off the exit dialog asks, and Keep editing (or a failed save) stays in
    * WYSIWYG with the buffer intact. */
   async function exitForModeChange() {
     if (!active) return true;
-    if (exitInFlight) return false;
+    if (exitInFlight || exitFlow) return false;
     exitInFlight = true;
+    const epoch = beginExitFlow();
+    const path = activePath;
     try {
-      await awaitPendingAutosave();
+      if (autosaveInFlight) await awaitPendingAutosave();
+      if (!flowLive(path, epoch)) return false;
       cancelRootTextWrap();
       endNonKeyboardInputStream();
       clearCompositionCommit();
@@ -10975,22 +11263,36 @@
       try {
         md = pendingMarkdown();
       } catch (err) {
-        return await handleSerializeFailure(err, "Save failed: ");
+        return await handleSerializeFailure(err);
       }
       if (md == null) {
         verifySessionRender(true);
         await exit(false);
         return !active;
       }
-      const ask = !autosaveEnabled();
+      if (!autosaveEnabled()) {
+        pinFlowRestore(path);
+        const result = await askExitDialog(DIALOG_MODE_EXIT, path, "");
+        if (result !== DIALOG_RESULT_SAVE && result !== DIALOG_RESULT_DISCARD) {
+          return false;
+        }
+        if (result === DIALOG_RESULT_DISCARD) {
+          return await discardFromFlow();
+        }
+        try {
+          md = pendingMarkdown();
+        } catch (err) {
+          return await handleSerializeFailure(err);
+        }
+        if (!flowLive(path, epoch)) return false;
+        if (md == null) {
+          verifySessionRender(true);
+          await exit(false);
+          return !active;
+        }
+      }
       let attempts = 0;
       while (md != null && attempts < EXIT_SAVE_MAX_ATTEMPTS) {
-        if (ask && attempts === 0) {
-          const ok = confirm('You have unsaved changes in "' + activePath + '".\n\n' +
-            'OK: save and exit.\n' +
-            'Cancel: keep editing.');
-          if (!ok) return false;   // Cancel stays in WYSIWYG
-        }
         try {
           await doSave(md, { onExit: true });
         } catch (err) {
@@ -10998,10 +11300,11 @@
           return false;            // stay in the editor with the edits intact
         }
         attempts += 1;
+        if (!flowLive(path, epoch)) return false;
         try {
           md = pendingMarkdown();
         } catch (err) {
-          return await handleSerializeFailure(err, "Save failed: ");
+          return await handleSerializeFailure(err);
         }
       }
       if (md != null) return false;
@@ -11009,6 +11312,43 @@
       return !active;
     } finally {
       exitInFlight = false;
+      endExitFlow(epoch);
+    }
+  }
+
+  /* The edit bar's Revert button: a dirty session asks in revert mode; a
+   * clean session exits through the clean branch with no dialog. The
+   * clean decision is the serialized-content diff, like a clean Close. */
+  async function revert() {
+    if (!active || exitFlow) return false;
+    const epoch = beginExitFlow();
+    const path = activePath;
+    try {
+      if (autosaveInFlight) await awaitPendingAutosave();
+      if (!flowLive(path, epoch)) return false;
+      cancelRootTextWrap();
+      endNonKeyboardInputStream();
+      clearCompositionCommit();
+      wrapDictatedRootText();
+      settlePendingCheck(true);
+      let md;
+      try {
+        md = pendingMarkdown();
+      } catch (err) {
+        return await handleSerializeFailure(err);
+      }
+      if (md == null) {
+        verifySessionRender(true);
+        const exiting = exit(false);
+        await exiting;
+        return !active;
+      }
+      pinFlowRestore(path);
+      const result = await askExitDialog(DIALOG_MODE_REVERT, path, "");
+      if (result !== DIALOG_RESULT_DISCARD) return false;
+      return await discardFromFlow();
+    } finally {
+      endExitFlow(epoch);
     }
   }
 
@@ -11031,39 +11371,46 @@
    * used to read a clean session and drop the edit. */
   async function commitForTabSwitch() {
     if (!active) return true;
-    await awaitPendingAutosave();
-    let md;
+    if (exitFlow) return false;
+    const epoch = beginExitFlow();
+    const path = activePath;
     try {
-      md = pendingMarkdown();
-    } catch (err) {
-      return await handleSerializeFailure(err,
-        "Could not keep the unsaved edits: ");
-    }
-    if (md == null) {
-      await exit(false);
-      return true;
-    }
-    // Autosave means the user opted into saving without a prompt, so a
-    // tab switch still writes silently.
-    if (autosaveEnabled()) {
+      if (autosaveInFlight) await awaitPendingAutosave();
+      if (!flowLive(path, epoch)) return false;
+      let md;
       try {
-        await doSave(md, { onExit: true });
+        md = pendingMarkdown();
       } catch (err) {
-        alert("Save failed: " + (err && err.message ? err.message : err));
+        return await handleSerializeFailure(err);
+      }
+      if (md == null) {
+        await exit(false);
+        return true;
+      }
+      // Autosave means the user opted into saving without a prompt, so a
+      // tab switch still writes silently.
+      if (autosaveEnabled()) {
+        try {
+          await doSave(md, { onExit: true });
+        } catch (err) {
+          alert("Save failed: " + (err && err.message ? err.message : err));
+          return false;
+        }
+        await exit(false);
+        return true;
+      }
+      // Otherwise keep the WYSIWYG buffer in the viewer cache and switch.
+      // The preview shows the saved bytes; the tab dot and Recover bar
+      // surface the draft, and recoverDraft() puts it back undoably.
+      if (!NB.viewer || !NB.viewer.setDraft ||
+          !NB.viewer.setDraft(path, { content: md, mode: "hybrid" })) {
         return false;
       }
       await exit(false);
       return true;
+    } finally {
+      endExitFlow(epoch);
     }
-    // Otherwise keep the WYSIWYG buffer in the viewer cache and switch.
-    // The preview shows the saved bytes; the tab dot and Recover bar
-    // surface the draft, and recoverDraft() puts it back undoably.
-    if (!NB.viewer || !NB.viewer.setDraft ||
-        !NB.viewer.setDraft(activePath, { content: md, mode: "hybrid" })) {
-      return false;
-    }
-    await exit(false);
-    return true;
   }
 
   /* Put a stashed WYSIWYG buffer back on the live document. The caller
@@ -13051,13 +13398,30 @@
    * reload, or keep the buffer (and mark the tab as a conflict). Exiting
    * silently here was a data-loss path -- the viewer's handler returns
    * early while hybrid is active, so no prompt was ever shown. */
-  NB.evt.on("file:external-change", async ({ path, data }) => {
+  NB.evt.on("file:external-change", ({ path, data }) => {
+    void handleExternalChange(path, data);
+  });
+
+  /* An external change while an exit flow holds the dialog or a discard is
+   * in flight is deferred: no native prompt over the dialog and no re-render
+   * that would move the bytes under it. endExitFlow() replays it when the
+   * session stays active. */
+  async function handleExternalChange(path, data) {
     if (!active || path !== activePath) return;
+    if (exitFlow || autosaveSuspended) {
+      pendingExternalChange = { path: path, data: data || null };
+      return;
+    }
     let fresh = data;
     if (!fresh) {
       try { fresh = await NB.api.getFile(path); } catch (_) { return; }
     }
     if (!fresh || fresh.content == null) return;
+    if (!active || path !== activePath) return;
+    if (exitFlow || autosaveSuspended) {
+      pendingExternalChange = { path: path, data: fresh };
+      return;
+    }
     // An identical re-read is our own save's echo: the watcher poll can
     // beat its self-save window, and a native observer can fire while the
     // POST is still resolving. Compare BEFORE prompting -- a conflict
@@ -13087,7 +13451,7 @@
     if (NB.viewer && NB.viewer.noteSaved) NB.viewer.noteSaved(path, fresh.content);
     resetDirty();
     NB.evt.emit("viewer:conflict", { path, conflict: false });
-  });
+  }
 
   /* Re-render the live session from bytes written by an approved AI
    * patch. The viewer calls this instead of its view-mode refresh so the
@@ -13113,6 +13477,9 @@
     toggle,
     requestExit,
     exitForModeChange,
+    revert,
+    hasUnsaved,
+    refreshActionLabels,
     save,
     isActive,
     isDirty,

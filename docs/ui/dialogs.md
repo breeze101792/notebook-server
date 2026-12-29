@@ -3,8 +3,12 @@
 Status: Current spec — pre-implementation (codifies the shipped dialogs).
 Scope: `#auth-overlay`, `#workspace-dialog`, `#session-dialog`, `#export-overlay`, `#tag-dialog`,
 `#link-dialog` (body owned by [`link-dialog.md`](link-dialog.md); registered here in §1, §7 and
-§8), the shared `.settings-overlay > .settings-modal` frame they all use, the `.auth-error`
-slot, the toast, and the four `window.confirm` prompts that stand where a dialog would.
+§8), `#edit-exit-dialog` (body owned by [`edit-exit-dialog.md`](edit-exit-dialog.md); registered
+here in §1, §7 and §8), the shared `.settings-overlay > .settings-modal` frame they all use, the
+`.auth-error` slot, the toast, and the native `window.confirm` prompts that stand where a dialog
+would. The three hybrid exit prompts (Close/Done, mode switch, tab close) and the hybrid
+serialization-failure prompt are no longer native: they are the `#edit-exit-dialog`
+([`edit-exit-dialog.md`](edit-exit-dialog.md) §1, §4.7).
 Out of scope: Settings (`#settings-overlay`), the lightboxes, the edit windows
 ([`edit-window.md`](edit-window.md)), the shell ([`shell-frame.md`](shell-frame.md)), the
 workspace picker and session picker popovers (their mounts are `shell-frame.md` §2.3;
@@ -49,13 +53,13 @@ about current code cites `file:line`.
 ## 1. Shared frame
 
 Every dialog is one component: a scrim, a floating box, a header, a body slot and a footer.
-Six surfaces fill it. Nothing about the frame is per-dialog except the width, the body's
+Seven surfaces fill it. Nothing about the frame is per-dialog except the width, the body's
 internal layout, and the four booleans in §1.10.
 
 ### 1.1 DOM order
 
-Each overlay is a **direct child of `<body>`**, in this order (`index.html:602`, `:626`,
-`:670`, `:1239`):
+Each overlay is a **direct child of `<body>`**, in this order (`index.html:813`, `:837`,
+`:881`, `:914`, `:987`, `:1033`, `:1795`):
 
 ```
 body
@@ -65,6 +69,7 @@ body
 ├── #session-dialog          .settings-overlay   (rendered only when boot.workspace_id)
 ├── #tag-dialog              .settings-overlay   (always: tags exist without a workspace id)
 ├── #link-dialog             .settings-overlay   (body: link-dialog.md)
+├── #edit-exit-dialog        .settings-overlay   (body: edit-exit-dialog.md; direct body child, after #link-dialog and before #settings-overlay)
 ├── #settings-overlay        .settings-overlay   (out of scope)
 ├── #export-overlay          .settings-overlay
 └── … edit windows, lightboxes
@@ -78,8 +83,8 @@ Two rules follow from that order, and both are load-bearing:
    node is the one exemption: it is appended to `<body>` while a dialog is open, and an inert
    live region announces nothing. Add `.toast` to the keep-list in `inertNode` (`:92-97`).
 2. Overlays that tie on `z-index` paint in DOM order. `#workspace-dialog` is therefore raised
-   to 2100 because it opens **from** Settings at 2000 (`style.css:8175`). The other three
-   open from outside Settings and stay at 2000.
+   to 2100 because it opens **from** Settings at 2000 (`style.css:11305`). The others open
+   from outside Settings and stay at 2000, including `#edit-exit-dialog`.
 
 ### 1.2 Overlay and box
 
@@ -147,14 +152,18 @@ line under the last one.
 | Order | secondary actions left, commit action right | `index.html:656-659`, `:689-692`, `:1308-1312` |
 
 A dialog footer holds two or three buttons and never a link, a field, or a status line. The
-footers with three are Export, where all three are secondary (§5.1), and the link dialog in
-edit mode (`Remove link`, `Cancel`, `Save` — [`link-dialog.md`](link-dialog.md) §7.1 L3).
+footers with three are Export, where all three are secondary (§5.1); the link dialog in edit
+mode (`Remove link`, `Cancel`, `Save` — [`link-dialog.md`](link-dialog.md) §7.1 L3); and the
+edit-exit dialog in `exit` mode (`Keep editing`, `Discard and revert`, `Save and exit`, one
+primary — [`edit-exit-dialog.md`](edit-exit-dialog.md) §3). No footer holds more than three:
+the edit-exit dialog's other two modes hold two, with no primary.
 
-The four form dialogs (auth, workspace, session, tag) and the link dialog put their
-buttons in `.settings-form-actions` **inside** the `.auth-form` body: `padding: 6px 0`, no
-separator (`style.css:2864-2868`). The 12/18 bordered rule in the table above is
-`.settings-footer` (`style.css:3230-3238`), which those forms do not use; the table is the
-shipped `.settings-footer` value and the form class is what a form dialog actually renders.
+The four form dialogs (auth, workspace, session, tag), the link dialog and the edit-exit
+dialog put their buttons in `.settings-form-actions` **inside** the `.auth-form` body:
+`padding: 6px 0`, no separator (`style.css:2864-2868`). The 12/18 bordered rule in the table
+above is `.settings-footer` (`style.css:3230-3238`), which those forms do not use; the table
+is the shipped `.settings-footer` value and the form class is what a form dialog actually
+renders.
 
 ### 1.6 Width rules
 
@@ -165,6 +174,7 @@ shipped `.settings-footer` value and the form class is what a form dialog actual
 | Session | same `.auth-modal` | same | `index.html:671` |
 | Tag | same `.auth-modal` | same | `tag-dialog.md` §2 |
 | Link | same `.auth-modal` | same | `link-dialog.md` §2 |
+| Edit-exit | same `.auth-modal` | same | `edit-exit-dialog.md` §2 |
 | Export | `min(520px, 92vw)` | `auto`, capped `92vh` | `.export-modal`, `:7382-7387` |
 | Settings (chrome owned by `edit-window.md`; out of this scope) | `min(--settings-modal-width, 96vw)` default `75vw` | `min(--settings-modal-height, 92vh)` default `85vh` | `:1824-1825` |
 
@@ -224,6 +234,7 @@ re-establishes Settings' containment on **every** close path (`workspaces.js:609
 | Session | `#session-name` | the opener passed in (the `+`, the row's `⋯`, or the tab strip) | `sessions.js:858-861`, `:1017-1020` |
 | Tag | `#tag-name` | the `+`, the row's `Rename…` opener, or the note's tab (the menu item is hidden before the dialog opens) | `tag-dialog.md` §2.1 |
 | Link | `#link-url` | `#viewer-content` (the context-menu item is hidden before the dialog opens) | `link-dialog.md` §2.1 |
+| Edit-exit | `#edit-exit-keep` (Keep editing — the safe answer) | `#viewer-content` | `edit-exit-dialog.md` §2.1 |
 | Export | none → the dialog container | `#activity-bar .activity-btn[data-view="explorer"]` | `export.js:50-51`, `:369-373` |
 
 Export focusing its container is deliberate and tested: `Shift+Tab` from it must wrap to the
@@ -254,10 +265,12 @@ prefix except the fallback wording in §3.4.
 | Session | yes, `stopPropagation()` | yes | yes | yes |
 | Tag | yes, `stopPropagation()` | yes | yes | yes |
 | Link | yes, `stopPropagation()` | yes | yes | yes |
+| Edit-exit | yes, `stopPropagation()` — all four mean Keep editing | yes | yes | no Cancel button; the leftmost button is `Keep editing` | 
 | Export | yes, on `document` (no stopPropagation needed: nothing sits underneath) | yes | yes | yes |
 
 Sources: `workspaces.js:1080-1094`, `sessions.js:1024-1035`, `export.js:1076-1083`,
-`index.html:602-619` (auth ships no close control).
+`index.html:602-619` (auth ships no close control); the edit-exit dialog's Esc, scrim,
+`×` and phone back all answer `"cancel"` (`edit-exit-dialog.md` §4.5, §5).
 
 `Esc` is handled per surface, not by `NB.dialog`. Each dialog is responsible for its own
 dismissal; the frame owns containment only (`dialog.js:1-6`).
@@ -275,6 +288,7 @@ and `×` cannot leave a request without a surface to report into.
 | Session | `<form aria-busy="true">`, submit disabled, label `Creating…` / `Saving…` |
 | Tag | **nothing.** No request: the model call is synchronous |
 | Link | **nothing.** The write is a synchronous DOM edit |
+| Edit-exit | **nothing.** The dialog closes before any save or discard starts, so no request is in flight while it is up |
 | Export | **nothing.** No busy state, no progress, no disabled control |
 
 Sources: `auth.js:124-137`; `workspaces.js:642-647`; `sessions.js:895-903`;
@@ -784,18 +798,28 @@ The rule for a failure inside a dialog: it goes in the dialog's own error slot (
 field that owns it, and the dialog stays open. A toast for the same failure would leave the
 user in a dialog that looks like it did nothing.
 
-### 6.4 The four native confirms
+### 6.4 The native confirms that remain
 
-`window.confirm` is the only confirmation surface today. It cannot be styled, it blocks the
-page, and it is announced by the browser with the origin — that is the shipped behaviour and
-this pass does not replace it (§12 P3).
+`window.confirm` is still the confirmation surface for the prompts below. It cannot be
+styled, it blocks the page, and it is announced by the browser with the origin — that is the
+shipped behaviour for these and this pass does not replace them (§12 P3).
+
+**The hybrid exit prompts are no longer native.** Close/Done, the mode switch with autosave
+off, tab close on a dirty hybrid tab, the Revert button and the serialization failure now
+open `#edit-exit-dialog` ([`edit-exit-dialog.md`](edit-exit-dialog.md) §1, §4.7;
+mechanism: [`../architecture/hybrid-editing.md`](../architecture/hybrid-editing.md) §5.6.1).
+These prompts stay native and are out of that dialog's scope:
 
 | Trigger | Copy | Source |
 |---|---|---|
-| Delete a session | §4.5 | `sessions.js:811-823` |
+| Delete a session | §4.5 | `sessions.js:955` (`:811-823`) |
 | Remove a workspace | `Remove “{name}” from the workspace list?` then a blank line and `Its folder and notes stay on disk.` | `workspaces.js:917-918` |
 | Switch workspace with an unsaved draft | `Switch to “{name}”?` then a blank line and `The page reloads and your unsaved draft is discarded.` | `workspaces.js:484-488` |
-| Discard a designer draft | owned by the designers; out of scope | `diagram-designers.md` |
+| Discard a designer draft | owned by the designers; out of scope | `designer-shell.js:497`; `diagram-designers.md` |
+| Source (CodeMirror) dirty close and tab switch | `viewer.js` prompts | `viewer.js:1835`, `:1882`; `source-editor.md` §5 |
+| External change while a hybrid session is dirty | the discard/reload question | `hybrid.js:13071`; `hybrid-mode.md` §6.5 |
+| Bulk tab close (`Close others` / `right` / `left`) | one prompt listing the dirty names; the filter now also counts a dirty hybrid session | `tabs.js:1660-1669` |
+| Delete a file or folder | `sidebar.js` prompt | `sidebar.js:1474`; out of scope here |
 
 Each is `OK` = proceed, `Cancel` = nothing changes. The cancel path restores focus to the
 control that opened the prompt (`sessions.js:780-785`).
@@ -813,6 +837,7 @@ Rows are dialogs; columns are conditions. `—` means the state does not exist.
 | **Session** | form `aria-busy`, submit disabled, `Creating…` / `Saving…` | field `aria-invalid` + focus; E2 adds the danger border | one line; dialog stays open | closes; focus lands on the new/renamed row | 40-char cap; the field scrolls, the row ellipsizes | 420 px; label 92 px | 358.8 px; label 92 px |
 | **Export** | **nothing** (§12 P2) | — | `#export-error` unhidden with the thrown message | HTML: a download starts. PDF: the print dialog opens | the Note chip breaks anywhere; option rows overflow at XL (E7 wraps) | 520 px | 358.8 px; sections scroll if taller than 92vh |
 | **Link** | **nothing** (synchronous DOM edit) | field `aria-invalid` + danger border + focus; message inline, dialog stays open | — (no server) | closes; the link in the note is the feedback | the field scrolls horizontally; a long title wraps in the note | 420 px | 358.8 px; fields and buttons 44 px / 16 px type (`link-dialog.md` §7) |
+| **Edit-exit** | **nothing** (the dialog closes before any save starts) | — (no field) | — (no server call while open). `failure` mode shows the serializer reason verbatim in `#edit-exit-reason`, `--danger` | closes; the flow runs the result: save, `discardAndExit()`, or stay | path and reason wrap (`overflow-wrap: anywhere`) | 420 px | 358.8 px; three buttons 44 px, footer wraps (`edit-exit-dialog.md` §6, §7.1 EE3) |
 
 Every message is `--danger` on `--surface-panel`. The panel sits between the page and raised
 pairs measured in [`foundations.md`](foundations.md) §3.4 (dark 6.20 / 5.07, light 5.44 /
@@ -831,6 +856,7 @@ pairs measured in [`foundations.md`](foundations.md) §3.4 (dark 6.20 / 5.07, li
 | Session | `… aria-labelledby="session-dialog-title" aria-describedby="session-dialog-help" tabindex="-1"` | `:671-672` |
 | Export | `… aria-labelledby="export-title" tabindex="-1"` — no description | `:1240` |
 | Link | `… aria-labelledby="link-dialog-title" aria-describedby="link-dialog-help" tabindex="-1"` | `link-dialog.md` §5 |
+| Edit-exit | `… aria-labelledby="edit-exit-dialog-title" aria-describedby="edit-exit-dialog-help" tabindex="-1"` — the description target wraps the whole visible copy | `edit-exit-dialog.md` §5 |
 
 The description points at the help paragraph, which is the dialog's first sentence. Auth is the
 one that omits it; §10.2 E5 adds it.
@@ -842,7 +868,9 @@ target is focusable without mutation (`dialog.js:104-106`).
 
 DOM order, no positive `tabindex`. For all four: header cluster (maximize, then close where
 one exists) → body fields in visual order → footer buttons left to right. The frame wraps at
-the ends (§1.8).
+the ends (§1.8). The link and edit-exit dialogs follow the same order (header → fields, if
+any → footer buttons left to right); the edit-exit dialog's `initialFocus` is its leftmost
+footer button, `Keep editing` (`edit-exit-dialog.md` §2.1).
 
 Two shipped quirks worth knowing before "fixing" a test:
 
@@ -1109,6 +1137,11 @@ E5 and E6 are markup and JS, not CSS:
 
 No colour literal is introduced. Every declaration above reads a token.
 
+`#link-dialog` and `#edit-exit-dialog` are not in these selectors: those ids did not exist when
+the block was written, so each declares the same values under its own id in its own appended
+block ([`link-dialog.md`](link-dialog.md) §7, [`edit-exit-dialog.md`](edit-exit-dialog.md) §7).
+The values are owned here; the selectors are not extended.
+
 ### 10.4 What must not change
 
 | Shipped value | Why it stays |
@@ -1173,7 +1206,7 @@ Ordered by what it costs the user today. None is in the mockup.
 |---|---|---|---|
 | **P1** | Make `#export-run` `settings-action--primary` | Export is the commit action of the dialog and is the only secondary among three; [`controls.md`](controls.md) §2.1 asks for one primary per group | one class in `index.html:1311`; the accent fill becomes the loudest thing on the surface |
 | **P2** | A progress state for export: `aria-busy` on the body, the run button disabled with `Exporting…`, and a working `Cancel` that aborts the promise | the PDF path can sit 30 s with no feedback, and closing the dialog does not stop it (`export.js:572-594`) | JS: an abort flag through `buildExportDoc`/`waitForPagination`; the iframe work is not cancellable mid-write |
-| **P3** | Replace the three prompts in §6.4 (not the designers' fourth) with one `role="alertdialog"` built on this frame | the prompts are the only unstyled surface left, cannot be keyboard-shaped, and print the origin above the sentence | a fifth dialog, its tests, and `controls.md` §2.1's danger-ghost variant |
+| **P3** | **Partly superseded.** The hybrid exit prompts are now a real dialog (`#edit-exit-dialog`, [`edit-exit-dialog.md`](edit-exit-dialog.md) §1, §4.7); this proposal now covers only the native prompts left in §6.4 — session delete, workspace remove/switch, the designer discard, source dirty close, the external-change conflict, bulk close and file delete | the prompts that remain are unstyled, cannot be keyboard-shaped, and print the origin above the sentence | a second dialog surface or a generic prompt dialog shared with the source editor, its tests, and `controls.md` §2.1's danger-ghost variant |
 | **P4** | Skip window chrome on `#auth-overlay` (`data-no-window-chrome`) | a password gate should not be maximizable, and the injected control is its only header stop | `windows.js:229-239` gains one guard; one DOM test asserts a `.win-max` per modal and would need to exempt it |
 | **P5** | Export becomes a sheet at ≤860 px | it is a preference set, not a short form ([`controls.md`](controls.md) §2.11, [`mobile-shell.md`](../archive/design/mobile-shell.md) §4.9) | a second presentation for one dialog; the sections already scroll |
 | **P6** | Radio groups become `<fieldset>` + `<legend>` | native grouping and arrow keys; the shipped `role="radiogroup"` on a `div` works but is redundant next to the inputs | markup in three sections; [`controls.md`](controls.md) §3.3 step 11 already asks for it |
@@ -1194,6 +1227,7 @@ Ordered by what it costs the user today. None is in the mockup.
 | Rejected | Reason |
 |---|---|
 | A second dialog frame, or a `.nb-dialog` class family | four dialogs already share one frame; a new one would have to re-earn containment, focus return, drag, resize and persistence |
+| A native `window.confirm` for any hybrid exit path | the hybrid exit choice is `#edit-exit-dialog` (`edit-exit-dialog.md` §1); §6.4 lists the prompts that stay native |
 | Full-screen dialogs on a phone for these four | 358.8 px with a scrim is correct for a short form; a full-screen name field is a page, not a dialog (§9.1) |
 | A sheet for auth, workspace or session | they are short forms; the sheet is for a list or a preference set ([`controls.md`](controls.md) §2.11) |
 | A custom `<select>` for the export section list | native type-ahead, Home/End and the platform picker for free ([`controls.md`](controls.md) §2.5) |

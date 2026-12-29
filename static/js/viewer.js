@@ -1872,36 +1872,53 @@
     /* Manually re-fetch the active file from disk and re-render, so the
      * user can force a refresh without waiting for the watcher. Prompts
      * before discarding unsaved edits (same guard as the external-change
-     * handler). Returns true if the reload happened, false if the user
-     * cancelled or there was nothing to reload. */
+     * handler). In hybrid mode the reload runs the hybrid exit flow first
+     * and reloads from its onClosed (clean exits synchronously; dirty opens
+     * the exit dialog). Returns true if the reload happened, false if the
+     * user cancelled or there was nothing to reload. */
     async reload() {
       const path = active;
       const t = cache.get(path);
       if (!path || !t) return false;
+      const reloadFromDisk = async () => {
+        const entry = cache.get(path);
+        if (!entry) return false;
+        try {
+          const fresh = await NB.api.getFile(path);
+          if (!fresh) return false;
+          entry.content = fresh.content;
+          entry.savedContent = fresh.content;
+          entry.mtime = fresh.mtime != null ? fresh.mtime : entry.mtime;
+          if (entry.editMode) { entry.editMode = null; clearVimLayers(); }
+          showPreview = true;
+          if (NB.watcher) NB.watcher.noteOpened(path, entry.mtime);
+          showViewer();
+          if (NB.cmEditor) NB.cmEditor.setValue(entry.content);
+          render();
+          refreshTopbar();
+          NB.evt.emit("viewer:dirty-changed", { path, dirty: false });
+          NB.evt.emit("viewer:conflict", { path, conflict: false });
+          return true;
+        } catch (e) {
+          return false;
+        }
+      };
+      if (NB.hybrid && NB.hybrid.isActive && NB.hybrid.isActive()) {
+        let reloadPromise = null;
+        NB.hybrid.requestExit({
+          silent: false,
+          onClosed: () => { reloadPromise = reloadFromDisk(); },
+        });
+        // Clean: the synchronous exit already ran onClosed, so wait for the
+        // read and render. Dirty/refused: the dialog waits; return at once.
+        return reloadPromise ? await reloadPromise : false;
+      }
       if (viewer.isDirty(path)) {
         const ok = confirm('"' + path + '" has unsaved edits.\n\n' +
           'Discard them and reload from disk?');
         if (!ok) return false;
       }
-      try {
-        const fresh = await NB.api.getFile(path);
-        if (!fresh) return false;
-        t.content = fresh.content;
-        t.savedContent = fresh.content;
-        t.mtime = fresh.mtime != null ? fresh.mtime : t.mtime;
-        if (t.editMode) { t.editMode = null; clearVimLayers(); }
-        showPreview = true;
-        if (NB.watcher) NB.watcher.noteOpened(path, t.mtime);
-        showViewer();
-        if (NB.cmEditor) NB.cmEditor.setValue(t.content);
-        render();
-        refreshTopbar();
-        NB.evt.emit("viewer:dirty-changed", { path, dirty: false });
-        NB.evt.emit("viewer:conflict", { path, conflict: false });
-        return true;
-      } catch (e) {
-        return false;
-      }
+      return await reloadFromDisk();
     },
 
     /* Commit before navigating away (tab switch via Alt+H/L or the

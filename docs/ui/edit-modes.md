@@ -117,14 +117,17 @@ Rules:
 |---|---|---|
 | Clean (serialized DOM equals saved bytes) | exit immediately via `exit(false)` | `true` |
 | Dirty, autosave on | save the pending bytes, then exit | `true` on write success; `false` on a failed POST save or if still dirty |
-| Dirty, autosave off | one prompt `You have unsaved changes in "path".` `OK: save and exit.` / `Cancel: keep editing.`; OK saves then exits; **Cancel stays in WYSIWYG with the buffer intact** | `true` after exit; `false` on Cancel or failed POST save |
-| Serialization failure (`domToMarkdown` throws) | native confirm with the failure (e.g. `Top-level reorder refused: …`) and a note that Ctrl/Cmd+Z may undo the last structural change; OK discards unsaved changes, reverts to the saved note on disk, and exits; Cancel keeps editing (`hybrid.js` `handleSerializeFailure()` → `discardAndExit()`) | `true` after an accepted discard exits; `false` on Cancel; no POST and no serialization on revert |
+| Dirty, autosave off | the `#edit-exit-dialog` `exit` mode ([`edit-exit-dialog.md`](edit-exit-dialog.md) §4.1): `Keep editing` · `Discard and revert` · `Save and exit`. Save and exit saves then exits; Discard and revert runs `discardAndExit()` then exits; **Keep editing stays in WYSIWYG with the buffer intact** | `true` after exit (save or discard); `false` on Keep editing, a refused dialog or a failed POST save |
+| Serialization failure (`domToMarkdown` throws) | the same dialog in `failure` mode: the reason verbatim (e.g. `Top-level reorder refused: …`), the Ctrl/Cmd+Z hint, Save not offered; Discard and revert reverts to the saved note on disk and exits, Keep editing stays (`hybrid.js` `handleSerializeFailure()` → `discardAndExit()`) | `true` after an accepted discard exits; `false` on Keep editing; no POST and no serialization on revert |
 
-The edit-bar **Close / Done** button keeps its shipped `onClose` prompt: OK saves and exits;
-Cancel discards unsaved changes, reverts to the saved note, and exits (`hybrid-mode.md` §1.4).
-The top-bar button, the three chords and the tab menu all use `exitForModeChange`, so a
-cancelled mode change never discards edits. `exitForModeChange` resolves a boolean (the
-shipped `requestExit` resolves `undefined`; wrap or replace it).
+The edit-bar **Close / Done** button uses the same `exit` dialog through `onClose` /
+`closeSession`: Save and exit saves and exits; Discard and revert reverts and exits; Keep
+editing stays (`hybrid-mode.md` §1.4, [`edit-exit-dialog.md`](edit-exit-dialog.md) §4.2).
+The top-bar button, the three chords and the tab menu all use `exitForModeChange`, so Keep
+editing never discards edits. `exitForModeChange` resolves a boolean (the shipped
+`requestExit` resolves `undefined`; wrap or replace it). The dialog's mechanism (autosave
+suspension, single flight) is
+[`../architecture/hybrid-editing.md`](../architecture/hybrid-editing.md) §5.6.1.
 
 Existing `viewer.startEdit()` / `endEdit()` / `closeEdit()` / `toggleEdit()` stay internal
 building blocks of the source surface; `toggleEdit()` becomes `toggleEditMode("source-vim")`
@@ -175,10 +178,10 @@ Rules:
 |---|---|---|
 | `null` | `hybrid` | `NB.hybrid.enter()`; top bar `.editing`; edit bar hybrid. |
 | `null` | `source-vim` / `source-plain` | `cmEditor.load()` on first use, set the vim flag, `t.editMode = mode`, show split, show editor, arm idle exit. |
-| same | same | Exit through `exitEditMode()`: source prompts on dirty (`viewer.closeEdit`, `viewer.js:1462-1475`: OK discards and exits, Cancel stays); hybrid uses `NB.hybrid.exitForModeChange()` (§2.2: Cancel stays, autosave-on saves). Cancel or a failed POST save keeps the session; a serialization failure offers discard, revert to the saved note, and exit, or Cancel to keep editing. |
+| same | same | Exit through `exitEditMode()`: source prompts on dirty (`viewer.closeEdit`, `viewer.js:1462-1475`: OK discards and exits, Cancel stays — native `window.confirm`, unchanged); hybrid uses `NB.hybrid.exitForModeChange()` (§2.2: autosave-on saves silently, autosave-off opens the `#edit-exit-dialog` `exit` mode, and Keep editing stays). Keep editing, a refused dialog or a failed POST save keeps the session; a serialization failure opens the `failure` mode (Discard and revert, or Keep editing). |
 | `source-vim` | `source-plain` or reverse | **In place.** Reconfigure the vim compartment, `vimnav`, edit bar and top bar. Buffer, selection, undo history and scroll stay; no write, no prompt, no re-render. |
 | source | `hybrid` | **Carry without writing.** Fold the CM6 buffer into the view (`endEdit`), keep `savedContent` unchanged, and enter hybrid on the buffer. No prompt. Hybrid's no-op/splice baseline is `t.savedContent` (not the folded buffer) and its dirty state is **true** whenever the carried buffer differs from `savedContent`; `pendingMarkdown()` compares the live DOM against that saved baseline. Thus save or exit-write writes the carried bytes, the external-change handler prompts, and `editingClean()` does not arm auto-exit on them. |
-| `hybrid` | source | `await NB.hybrid.exitForModeChange()`: autosave on saves then exits; off prompts `OK: save and exit.` / `Cancel: keep editing.` — OK saves and exits, **Cancel stays in hybrid**. On success start the source mode on the saved content. A failed POST save stays; a serialization failure offers discard, revert to the saved note, and exit, or Cancel to keep editing. |
+| `hybrid` | source | `await NB.hybrid.exitForModeChange()`: autosave on saves then exits; off opens the `#edit-exit-dialog` `exit` mode — Save and exit saves and exits, Discard and revert reverts and exits, **Keep editing stays in hybrid** ([`edit-exit-dialog.md`](edit-exit-dialog.md) §4.1). On success start the source mode on the saved content. A failed POST save stays; a serialization failure opens the `failure` mode (Discard and revert, or Keep editing). |
 
 ### 3.2 Drafts and tab switches
 
@@ -449,7 +452,7 @@ already active is a no-op, not an exit.
 | **AC2** | The button enters the configured default and exits any active mode on a second click | `viewer.js`; DOM + browser: default `hybrid`, `source-vim`, `source-plain`; exit from a non-default active mode by one click |
 | **AC3** | `NB.viewer.getEditMode()` is the only mode predicate and returns `null` on a special tab | `viewer.js`, `hybrid.js`; hybrid typing (which emits `viewer:dirty-changed`) must **not** exit hybrid; `#edit-toggle.editing` is not read by any guard; with `§graph` active the button is hidden and every entry is a no-op |
 | **AC4** | Source (Vim) ↔ Source (plain) switches in place | `viewer.js`, `cm-bridge.js`, `vimnav.js`, `editbar.js`; buffer, selection and undo survive; no write request; edit bar hides/shows; `body.vim-enabled` follows |
-| **AC5** | Hybrid ↔ source preserves or saves the buffer and a cancelled switch stays | `viewer.js`, `hybrid.js`; source→hybrid folds the dirty buffer with `savedContent` as baseline and `dirty=true` (save writes it; auto-exit does not fire; external change prompts); hybrid→source with autosave off prompts and Cancel stays in hybrid with the buffer intact; a failed POST save stays; a serialization failure offers discard/revert/exit or Cancel to keep editing |
+| **AC5** | Hybrid ↔ source preserves or saves the buffer and Keep editing stays | `viewer.js`, `hybrid.js`; source→hybrid folds the dirty buffer with `savedContent` as baseline and `dirty=true` (save writes it; auto-exit does not fire; external change prompts); hybrid→source with autosave off opens `#edit-exit-dialog` and Keep editing stays in hybrid with the buffer intact; a failed POST save stays; a serialization failure opens the `failure` mode (Discard and revert, or Keep editing) |
 | **AC6** | Three shortcuts, defaults `Mod+E` / `Mod+Shift+E` / unbound; plain is bindable, resettable to `—` and dispatches; all three work from every mode | `shortcuts.js`, `app.js`, `settings.js`; DOM test binds `toggleSourcePlain`, resets it, exercises each chord from hybrid, source-vim and source-plain |
 | **AC7** | `defaultEditMode` normalises, persists and updates the button live; `vimMode` migrates and is deleted on the next desktop write | `app.js`; DOM test for the 5 migration rows in §5.2 and the merge-delete path |
 | **AC8** | Settings → General has the three-option select; the `VIM mode` row is gone; the Vim script remains; Shortcuts lists 11 rows and shows `—` for the unbound action | `index.html`, `settings.js`; DOM + browser test |
