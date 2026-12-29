@@ -44827,6 +44827,148 @@ function typeKey(target, text, key) {
       "raw=" + (rawAfterDelete || "none") + " err=" +
       errors.slice(errorsBeforeDelete).join("; "));
 
+    // (C28) first-mount sync: the stored active chat may belong to another
+    // note when the panel mounts after a reload; the open note wins.
+    await chatsReset();
+    window.localStorage.setItem("nb:aiChats", JSON.stringify({
+      v: 1,
+      activeId: "cmounta",
+      chats: [{
+        id: "cmounta", file: "notes/a.md", title: "Chat on A",
+        custom: true, createdAt: 1, updatedAt: 1,
+        conversation: [{ role: "user", content: "question on A" }],
+        toolFlags: [false], lastPrompt: "question on A",
+      }],
+    }));
+    window.NB.ai._resetMemoryForTests();
+    window.NB.ai._unloadStoreForTests();
+    await window.NB.tabs.open("notes/b.md");
+    await tick(30);
+    window.NB.ai._restoreHistoryForTests(chatsLog(), { follow: true });
+    await tick(30);
+    check("ai chats: first mount syncs the bar to the open note",
+      bar().querySelector(".ai-chat-path").textContent === "notes/b.md" &&
+      pick().options.length === 1 &&
+      pick().options[0].textContent === "No chat yet" &&
+      store().activeId === "",
+      "path=" + bar().querySelector(".ai-chat-path").textContent +
+      " opt=" + (pick().options[0] && pick().options[0].textContent) +
+      " active=" + store().activeId);
+    check("ai chats: the system prompt names the open note, not the stale chat",
+      /notes\/b\.md/.test(window.NB.ai.systemPrompt()) &&
+      !/notes\/a\.md/.test(window.NB.ai.systemPrompt()),
+      window.NB.ai.systemPrompt().split("\n")[1]);
+    const c28Raw = window.localStorage.getItem("nb:aiChats");
+    const c28Store = c28Raw ? JSON.parse(c28Raw) : null;
+    check("ai chats: the follow switch keeps the stored chat on disk",
+      !!c28Store && c28Store.chats.some((c) => c.id === "cmounta" &&
+        c.file === "notes/a.md") && c28Store.activeId === "",
+      c28Raw ? c28Raw.slice(0, 120) : "none");
+
+    // (C29) a move before the store loads is applied at restore.
+    await chatsReset();
+    window.localStorage.setItem("nb:aiChats", JSON.stringify({
+      v: 1,
+      activeId: "cmovepre",
+      chats: [{
+        id: "cmovepre", file: "notes/a.md", title: "Moved before load",
+        custom: true, createdAt: 1, updatedAt: 1,
+        conversation: [{ role: "user", content: "q" }],
+        toolFlags: [false], lastPrompt: "q",
+      }],
+    }));
+    window.NB.ai._resetMemoryForTests();
+    window.NB.ai._unloadStoreForTests();
+    window.NB.evt.emit("file:moved", { from: "notes/a.md", to: "notes/c.md" });
+    window.NB.ai._restoreHistoryForTests(chatsLog());
+    await tick(20);
+    const movedPreRaw = window.localStorage.getItem("nb:aiChats");
+    const movedPreStore = movedPreRaw ? JSON.parse(movedPreRaw) : null;
+    check("ai chats: a move before the store loads re-keys the chat at restore",
+      !!chatById("cmovepre") && chatById("cmovepre").file === "notes/c.md" &&
+      !!movedPreStore &&
+      movedPreStore.chats.some((c) => c.id === "cmovepre" &&
+        c.file === "notes/c.md"),
+      "file=" + (chatById("cmovepre") && chatById("cmovepre").file) +
+      " raw=" + (movedPreRaw || "none").slice(0, 120));
+
+    // (C30) guard: a file:open before the chat store loads must not wipe
+    // the stored chats.
+    await chatsReset();
+    window.localStorage.setItem("nb:aiChats", JSON.stringify({
+      v: 1,
+      activeId: "cguard",
+      chats: [{
+        id: "cguard", file: "notes/a.md", title: "Guarded",
+        custom: true, createdAt: 1, updatedAt: 1,
+        conversation: [{ role: "user", content: "q" }],
+        toolFlags: [false], lastPrompt: "q",
+      }],
+    }));
+    window.NB.ai._resetMemoryForTests();
+    window.NB.ai._unloadStoreForTests();
+    window.NB.evt.emit("file:open", "notes/a.md");
+    await tick(20);
+    const guardRaw = window.localStorage.getItem("nb:aiChats");
+    const guardStore = guardRaw ? JSON.parse(guardRaw) : null;
+    check("ai chats: a file:open before the store loads keeps stored chats",
+      !!guardStore && guardStore.chats.length === 1 &&
+      guardStore.chats[0].id === "cguard" &&
+      guardStore.activeId === "cguard",
+      guardRaw ? guardRaw.slice(0, 120) : "cleared");
+    window.NB.ai._restoreHistoryForTests(chatsLog());
+    await tick(20);
+    await window.NB.tabs.open("notes/a.md");
+    await tick(20);
+
+    // (C31) the file hooks are registered at module load, not in mount().
+    const aiSrc = read("static/js/ai.js");
+    const mountAt = aiSrc.indexOf("function mount(host)");
+    const mountOpen = aiSrc.indexOf("{", mountAt);
+    let mountDepth = 0;
+    let mountEnd = -1;
+    for (let i = mountOpen; i < aiSrc.length; i++) {
+      if (aiSrc[i] === "{") mountDepth++;
+      else if (aiSrc[i] === "}" && --mountDepth === 0) { mountEnd = i; break; }
+    }
+    const hooksAt = aiSrc.indexOf('NB.evt.on("file:open"');
+    const movedAt = aiSrc.indexOf('NB.evt.on("file:moved"');
+    check("ai chats: the file:open / file:moved hooks sit outside mount()",
+      mountAt > 0 && mountEnd > mountOpen &&
+      hooksAt > mountEnd && movedAt > mountEnd,
+      "mount=" + mountAt + ".." + mountEnd +
+      " open=" + hooksAt + " moved=" + movedAt);
+
+    // (C32) no note open: follow leaves the stored active chat alone.
+    await chatsReset();
+    window.localStorage.setItem("nb:aiChats", JSON.stringify({
+      v: 1,
+      activeId: "cnofile",
+      chats: [{
+        id: "cnofile", file: "notes/a.md", title: "No note open",
+        custom: true, createdAt: 1, updatedAt: 1,
+        conversation: [{ role: "user", content: "q" }],
+        toolFlags: [false], lastPrompt: "q",
+      }],
+    }));
+    window.NB.ai._resetMemoryForTests();
+    const realGetPathNoFile = window.NB.viewer.getPath;
+    window.NB.viewer.getPath = () => "";
+    try {
+      window.NB.ai._restoreHistoryForTests(chatsLog(), { follow: true });
+      await tick(20);
+    } finally {
+      window.NB.viewer.getPath = realGetPathNoFile;
+    }
+    const noFileRaw = window.localStorage.getItem("nb:aiChats");
+    const noFileStore = noFileRaw ? JSON.parse(noFileRaw) : null;
+    check("ai chats: follow leaves the stored chat alone when no note is open",
+      store().activeId === "cnofile" && !!chatById("cnofile") &&
+      !!noFileStore && noFileStore.activeId === "cnofile" &&
+      noFileStore.chats.some((c) => c.id === "cnofile"),
+      "active=" + store().activeId +
+      " raw=" + (noFileRaw || "none").slice(0, 120));
+
     // Leave the panel idle and the storage clean for later blocks.
     await chatsReset();
   }

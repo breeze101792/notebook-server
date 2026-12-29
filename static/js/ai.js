@@ -967,6 +967,12 @@
   /* The mounted panel's chat DOM (null before mount) and its log reset. */
   let mountChatUi = null;
   let mountResetLog = null;
+  /* The file the panel last followed, a switch queued behind a turn or a
+   * permission card, and the moves recorded before the store loaded. */
+  let followedPath = "";
+  let pendingFileOpen = null;
+  let chatStoreLoaded = false;
+  const pendingChatMoves = [];
 
   function currentPath() {
     return NB.viewer.getPath() || "";
@@ -1273,6 +1279,7 @@
     chatStore = emptyChatStore();
     storeOverBudget = false;
     lastStoreBytes = 0;
+    chatStoreLoaded = true;
     const raw = readStoredChats();
     if (raw !== null) {
       let parsed = null;
@@ -1664,6 +1671,37 @@
     return changed;
   }
 
+  /* Re-key the follow state and the chat bindings for one move. */
+  function applyMoveState(from, to) {
+    const followed = movedPath(followedPath, from, to);
+    if (followed !== null) followedPath = followed;
+    if (pendingFileOpen !== null) {
+      const pending = movedPath(pendingFileOpen, from, to);
+      if (pending !== null) pendingFileOpen = pending;
+    }
+    return rekeyChatsForMove(from, to);
+  }
+
+  /* A moved note keeps its chats: re-key the binding and persist it. */
+  function applyFileMove(from, to) {
+    if (!applyMoveState(from, to)) return;
+    invalidateSystem();
+    persistChatBindings();
+  }
+
+  /* Apply the file:moved events recorded before the store loaded. */
+  function applyPendingChatMoves() {
+    if (!pendingChatMoves.length) return;
+    const moves = pendingChatMoves.splice(0);
+    let changed = false;
+    for (const { from, to } of moves) {
+      if (applyMoveState(from, to)) changed = true;
+    }
+    if (!changed) return;
+    invalidateSystem();
+    persistChatBindings();
+  }
+
   /* Follow the viewer: the file's newest chat, or no active chat. */
   function switchToFile(path) {
     const next = path ? newestChatForFile(path) : null;
@@ -1671,6 +1709,34 @@
     applyActiveChat();
     persistActiveChatId();
     showActiveChat();
+  }
+
+  /* First-mount sync: a stored active chat from before the reload may
+   * still be bound to another note; leave it alone until a note is open. */
+  function followCurrentFile() {
+    const path = currentPath();
+    if (!chatStoreLoaded || !path) return;
+    const chat = activeChat();
+    if (!chat || chat.file !== path) switchToFile(path);
+  }
+
+  /* Apply a queued file:open once nothing is in the way: no turn and no
+   * permission card. ui.end() flushes the turn case; removeActions()
+   * flushes the card case, because a card outlives the turn that made
+   * it. */
+  function scheduleFileSwitch() {
+    if (pendingFileOpen === null || mountIsBusy() ||
+        (mountLog ? hasPendingCard(mountLog) : false)) return;
+    const target = pendingFileOpen;
+    window.setTimeout(() => {
+      if (pendingFileOpen !== target) return;   // superseded
+      if (mountIsBusy() ||
+          (mountLog ? hasPendingCard(mountLog) : false)) return;   // still blocked
+      pendingFileOpen = null;
+      if (target === followedPath) return;      // back where we started
+      followedPath = target;
+      switchToFile(target);
+    }, 0);
   }
 
   /* A chat cannot be created without a file: it would have no binding. */
@@ -1895,9 +1961,16 @@
    * first. The system prompt is not persisted (it names a file), so it is
    * rebuilt fresh. */
   function restoreHistory(log) {
-    if (!historyVisible()) return;
+    if (!historyVisible()) {
+      pendingChatMoves.length = 0;
+      return;
+    }
     loadChatStore();
     applyActiveChat();
+    /* Drain moves after applyActiveChat so the active chat's live
+     * conversation is the one persistChatBindings writes. */
+    applyPendingChatMoves();
+    followedPath = currentPath();
     if (log) {
       resetLogDom();
       if (enrichTimer) {
@@ -4441,31 +4514,9 @@
       },
       signal() { return ctl ? ctl.signal : undefined; },
     };
-    /* A file:open that arrives mid-turn is remembered and applied after
-     * the turn ends, so the streaming chat is never swapped out from
-     * under the reply. The timeout lets the tool loop's own tail (the
-     * regenerate/edit controls on the last bubble) finish first. */
-    let pendingFileOpen = null;
-    /* The file the panel last followed. Re-activating the open tab emits
-     * file:open again; that must not reset a chat the user picked by hand
-     * for this file. */
-    let followedPath = currentPath();
-    /* Apply a queued file:open once nothing is in the way: no turn and no
-     * permission card. ui.end() flushes the turn case; removeActions()
-     * flushes the card case, because a card outlives the turn that made
-     * it. */
-    function scheduleFileSwitch() {
-      if (pendingFileOpen === null || ctl || hasPendingCard(log)) return;
-      const target = pendingFileOpen;
-      window.setTimeout(() => {
-        if (pendingFileOpen !== target) return;   // superseded
-        if (ctl || hasPendingCard(log)) return;   // still blocked
-        pendingFileOpen = null;
-        if (target === followedPath) return;      // back where we started
-        followedPath = target;
-        switchToFile(target);
-      }, 0);
-    }
+    /* The panel adopts the open file as the followed path; re-activating
+     * that tab must not reset a chat the user picked by hand. */
+    followedPath = currentPath();
     /* Hand regenerate() and the footer control's disabled check the live
      * controller state and the mounted log. */
     mountLog = log;
@@ -4582,48 +4633,12 @@
     // Restore any history saved before the reload now that the log and the
     // panel's references exist. It does not need the provider list.
     restoreHistory(log);
+    followCurrentFile();
 
     // Populate the provider picker from the server. Settings-side edits
     // funnel through NB.ai.loadAiConfig (settings.js calls it after every
     // save) so a re-mount isn't needed to see new providers.
     loadAiConfig();
-
-    // The system prompt names the user's current file: rebuild it when
-    // the active file changes (also see app.js's NB viewer events). The
-    // panel follows the viewer to that file's newest chat; while a turn
-    // is in flight the switch waits for it to finish.
-    NB.evt.on("file:open", (path) => {
-      invalidateSystem();
-      const target = path || currentPath();
-      if (target === followedPath) {
-        pendingFileOpen = null;     // re-activated the same file: keep the chat
-        return;
-      }
-      /* A turn and a pending write/patch card both block the switch: the
-       * card is a decision in progress and must stay on screen. The open
-       * is queued and applied once the turn ends or the card resolves. */
-      if (ctl || hasPendingCard(log)) {
-        pendingFileOpen = target;
-        return;
-      }
-      followedPath = target;
-      switchToFile(target);
-    });
-    NB.evt.on("file:external-change", () => invalidateSystem());
-    /* A renamed or moved note keeps its chats: re-key the binding, the
-     * followed path that gates the next file:open, and a queued switch. The
-     * system prompt names the file, so it is rebuilt on the next turn. */
-    NB.evt.on("file:moved", ({ from, to }) => {
-      const followed = movedPath(followedPath, from, to);
-      if (followed !== null) followedPath = followed;
-      if (pendingFileOpen !== null) {
-        const pending = movedPath(pendingFileOpen, from, to);
-        if (pending !== null) pendingFileOpen = pending;
-      }
-      if (!rekeyChatsForMove(from, to)) return;
-      invalidateSystem();
-      persistChatBindings();
-    });
   }
 
   let servers = [];
@@ -4719,7 +4734,45 @@
     editBtn = null;
     lastSentPrompt = "";
     lastSentFiles = [];
+    chatStoreLoaded = false;
+    followedPath = "";
+    pendingFileOpen = null;
+    pendingChatMoves.length = 0;
   }
+
+  // File events are registered at module load, not in mount(): the panel
+  // is lazily mounted, so events before the first activation must still
+  // reach the store. A file:open before the store loads is only recorded;
+  // writing it would clear the stored chats.
+  NB.evt.on("file:open", (path) => {
+    invalidateSystem();
+    const target = path || currentPath();
+    if (target === followedPath) {
+      pendingFileOpen = null;     // re-activated the same file: keep the chat
+      return;
+    }
+    if (!chatStoreLoaded) return;
+    /* A turn and a pending write/patch card both block the switch: the
+     * card is a decision in progress and must stay on screen. The open
+     * is queued and applied once the turn ends or the card resolves. */
+    if (mountIsBusy() || (mountLog ? hasPendingCard(mountLog) : false)) {
+      pendingFileOpen = target;
+      return;
+    }
+    followedPath = target;
+    switchToFile(target);
+  });
+  NB.evt.on("file:external-change", () => invalidateSystem());
+  /* A renamed or moved note keeps its chats: re-key the binding, the
+   * followed path that gates the next file:open, and a queued switch. The
+   * system prompt names the file, so it is rebuilt on the next turn. */
+  NB.evt.on("file:moved", ({ from, to }) => {
+    if (!chatStoreLoaded) {
+      pendingChatMoves.push({ from, to });
+      return;
+    }
+    applyFileMove(from, to);
+  });
 
   NB.ai = {
     mount,
@@ -4765,6 +4818,7 @@
     _resetImageCodec() { imageCodecOverride = null; },
     _resetForTests() {
       resetAiMemory();
+      chatStoreLoaded = true;   // a cleared store is loaded-empty
       clearStoredChats();       // isolate test blocks
       clearLegacyHistory();
       refreshChatUi();
@@ -4774,7 +4828,11 @@
     _resetMemoryForTests() {
       resetAiMemory();
     },
-    _restoreHistoryForTests(log) { restoreHistory(log); },
+    _unloadStoreForTests() { chatStoreLoaded = false; },
+    _restoreHistoryForTests(log, opts) {
+      restoreHistory(log);
+      if (opts && opts.follow) followCurrentFile();
+    },
     /* The active chat's stored record, in the shape the single-transcript
      * key used to have, so the existing persistence checks keep their
      * assertions. It reads storage, never memory. */

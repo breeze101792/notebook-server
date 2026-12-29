@@ -631,7 +631,11 @@ title (the `clearBtn` handler in `mount()`). It is disabled when there is no
 active chat or the chat is already empty with no attachment chips. Opening a
 file switches the panel to that file's newest chat, or to no active chat;
 the system prompt is invalidated on `file:open`, which also carries the
-switch (the `NB.evt.on("file:open")` hook in `mount()`). A switch that
+switch. The `file:open` / `file:moved` / `file:external-change` hooks are
+registered at module load, not in `mount()`, because the panel mounts
+lazily. A `file:open` or `file:moved` that arrives before the chat store is
+loaded is recorded and applied at restore. The first mount syncs the stored
+active chat to the open note, only when a note is open. A switch that
 arrives mid-turn waits for `ui.end()`.
 
 ## Configuration
