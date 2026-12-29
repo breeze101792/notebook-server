@@ -281,10 +281,13 @@ nothing.
 `style.css` beside list/task rules; self-contained copy in `exportCss` (its own
 literals: `base.fg`, `base.border`, `base.panelBg`, etc. — no app CSS variables):
 
-- Category row: `li[data-nb-category] { list-style:none; }`; title band with neutral
-  tokens (3 px `--border-strong` left bar, `--surface-well`/neutral wash, 1 px
-  `--border` hairline, a `#` marker glyph before the title, weight 650
-  `--text-primary` title) per UI spec; category row margins per UI spec.
+- Category row: `li[data-nb-category] { list-style:none; position:relative; }`; a
+  solid rectangle in the marker column (`li[data-nb-category]::before`, same -1.53em
+  hang as the task checkbox: `width:1em; height:.4em; background:--text-muted;
+  pointer-events:none`); title band with neutral tokens (3 px `--border-strong` left
+  bar, `--surface-well`/neutral wash, 1 px `--border` hairline, weight 650
+  `--text-primary` title, no glyph inside the band) per UI spec; category row margins
+  per UI spec. The list-editor mark slot uses the same solid rectangle (8×4 px).
 - No other item changes; no tag palette, no colour token, no marker tint.
 - Forced-colors block restores Canvas/CanvasText.
 

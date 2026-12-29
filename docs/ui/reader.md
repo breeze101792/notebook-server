@@ -587,9 +587,11 @@ A bullet-list item whose whole content is one bold `-- Title --` run (`- **-- Ti
 the legacy checkbox form, including the U+00A0 after the checkbox, is accepted) renders
 as `li[data-nb-category]` with no bullet or checkbox and a block-level
 `.nb-list-category-title` band: 3 px `--border-strong` left bar, `--surface-well` face,
-1 px `--border` hairline on the other edges, a `#` marker glyph before the title
-(`::before`, `--text-muted`, weight 600), title at prose size, `--fw-heading` 650, in
-`--text-primary`. Category rows get `margin: var(--space-2) 0 var(--space-1)` — the
+1 px `--border` hairline on the other edges, title at prose size, `--fw-heading` 650, in
+`--text-primary`; no glyph inside the band. The empty marker slot is filled by a solid
+rectangle in the marker column (`li[data-nb-category] { position: relative }` and
+`li[data-nb-category]::before` at the same `-1.53em` checkbox offset: 1em × .4em,
+`--text-muted`, radius `--radius-xs`, pointer-events none). Category rows get `margin: var(--space-2) 0 var(--space-1)` — the
 only per-item margin; all other items keep zero and an uncategorised item is
 pixel-identical to before. Section items (same level, until the next category) and
 nested content are untouched — no tint, no attribute, no class. A legacy checkbox on a

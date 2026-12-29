@@ -2043,9 +2043,10 @@ there is no separate list editor; the settled decision overrides it.
 Normative: [`list-categories.md`](list-categories.md). Phase 1 has **no colour**.
 This window gains:
 
-- **Category row (§2):** category rows show a neutral `#` marker in the `.le-mark` slot
-  (no checkbox/ordinal/done toggle), the title in `.le-text` at weight 600 at the
-  standard text edge, canonical `.le-cell` (no new column, no title-edge exception). A category is never a task (`done = null`). F2 uses a **category edit
+- **Category row (§2):** category rows show a solid rectangle in the `.le-mark` slot
+  (8×4 px, `--text-muted`, `::before`; no checkbox/ordinal/done toggle), the title in
+  `.le-text` at weight 600 at the standard text edge, canonical `.le-cell` (no new
+  column, no title-edge exception). A category is never a task (`done = null`). F2 uses a **category edit
   branch** (detected before the sanitized-run guard; plain title field, not
   `runCapture`/`writeRun`): valid changed title updates the model; empty or invalid
   demotes to a normal item with that text (`row.category=null` plus a prose edit);

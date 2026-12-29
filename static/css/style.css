@@ -4339,8 +4339,21 @@ body > #nb-menu .submenu.open {
  * (docs/ui/list-categories.md §1). Phase 1 has no colour; the only list item
  * with a per-item margin. */
 .markdown-body li[data-nb-category] {
+  position: relative;
   list-style: none;
   margin: var(--space-2) 0 var(--space-1);
+}
+.markdown-body li[data-nb-category]::before {
+  content: "";
+  position: absolute;
+  left: -1.53em;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 1em;
+  height: .4em;
+  border-radius: var(--radius-xs);
+  background: var(--text-muted);
+  pointer-events: none;
 }
 .markdown-body .nb-list-category-title {
   display: flex;
@@ -4363,6 +4376,7 @@ body > #nb-menu .submenu.open {
     box-shadow: inset 0 0 0 1px CanvasText;
     border-left-color: CanvasText;
   }
+  .markdown-body li[data-nb-category]::before { background: CanvasText; }
 }
 .markdown-body blockquote {
   border-left: 3px solid var(--accent);
@@ -7946,8 +7960,8 @@ body > #nb-menu .submenu.open {
  * title at the standard text edge (docs/ui/list-categories.md §2). */
 .list-editor-modal .le-mark.is-category::before {
   content: "";
-  width: 3px;
-  height: 14px;
+  width: var(--space-2);
+  height: var(--space-1);
   border-radius: 1px;
   background: var(--text-muted);
 }

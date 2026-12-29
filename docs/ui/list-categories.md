@@ -48,7 +48,7 @@ in its section are untouched.
 
 | Property | Value | Source / token |
 |---|---|---|
-| Marker | none: `li[data-nb-category] { list-style: none; }`; no checkbox | source checkbox removed |
+| Marker column | `li[data-nb-category]` has `list-style: none` and no checkbox; `li[data-nb-category]::before` draws a **solid rectangle** in the marker column at the same offset as a task checkbox: `position: absolute; left: -1.53em; top: 50%; transform: translateY(-50%); width: 1em; height: .4em; border-radius: var(--radius-xs); background: var(--text-muted)` (the `li` is `position: relative`) | replaces the empty marker slot; no checkbox, no glyph inside the title, pointer-events none |
 | Row box | `margin: var(--space-2) 0 var(--space-1)` (8 px top, 4 px bottom) — the only list item with a margin; recorded in the reader amendment | separation for the header; other items keep the zero per-item margin |
 | Title element | block-level `display: flex; align-items: center; gap: var(--space-2)` (8 px), fills the list content width, starts at the item-text edge | — |
 | Padding | `3px var(--space-2)` | band height |
@@ -56,11 +56,10 @@ in its section are untouched.
 | Bar | 3 px `var(--border-strong)` on the left edge | neutral structural mark; no colour coding |
 | Face | `var(--surface-well)` (or the neutral panel surface token on the reader background) | static neutral wash; no `color-mix` needed |
 | Boundary | `box-shadow: inset 0 0 0 1px var(--border)` on the other three edges | hairline |
-| Marker glyph | `.nb-list-category-title::before { content: "#"; flex: 0 0 auto; color: var(--text-muted); font-weight: var(--fw-semibold); }` — a visible section marker before the title, inside the band | distinguishes a category from an empty/plain list line with no colour |
-| Title text | the title as typed; `font-size: 1em` (prose size), weight `--fw-heading` 650, line-height `--lh-tight` 1.2, `color: var(--text-primary)`, `white-space: normal` (wraps) | title |
+| Title text | the title as typed; `font-size: 1em` (prose size), weight `--fw-heading` 650, line-height `--lh-tight` 1.2, `color: var(--text-primary)`, `white-space: normal` (wraps); no glyph inside the title | title |
 | Section items | unchanged: bullets, numbers, checkboxes, margins, colours | no tint in phase 1 |
 | Plain item before first category | unchanged | — |
-| Forced colors | `@media (forced-colors: active) { .nb-list-category-title { background: Canvas; box-shadow: inset 0 0 0 1px CanvasText; border-left-color: CanvasText } .nb-list-category-title::before { color: CanvasText } }` | §5 |
+| Forced colors | `@media (forced-colors: active) { .nb-list-category-title { background: Canvas; box-shadow: inset 0 0 0 1px CanvasText; border-left-color: CanvasText } li[data-nb-category]::before { background: CanvasText } }` | §5 |
 | Export / PDF | the export's self-contained stylesheet carries the same neutral rules with its own literals (`base.fg`, `base.border`, `base.panelBg`, `print-color-adjust: exact`) | architecture §5; direct page print is outside the reader contract (`reader.md` §8.1) |
 
 ### 1.1 States
@@ -81,7 +80,8 @@ in its section are untouched.
 ### 1.2 Do not
 
 - Do not add colour, a palette attribute, a tone, or a colour picker in phase 1.
-- Do not give a category row a checkbox, bullet, ordinal or collapse control in the reader.
+- Do not give a category row a checkbox, bullet, ordinal or collapse control in the reader; the solid rectangle in the marker column is the only marker.
+- Do not add a glyph or `#` inside the title or the band.
 - Do not change margins/indent/pitch/style of non-category items.
 - Do not use a title-derived colour or `color-mix` as a state.
 
@@ -92,7 +92,7 @@ in its section are untouched.
 | Property | Value |
 |---|---|
 | Slots | canonical `.le-cell`: `.le-select` (18 px), `.le-mark`, `.le-indent`, `.le-text`, `.le-meta` |
-| Mark | in `.le-mark`: the neutral `#` marker (`::before`, `--text-muted`, weight 600; same slot width as an ordinal/bullet; no checkbox, no done toggle) |
+| Mark | in `.le-mark`: a solid rectangle (`::before`, `width: var(--space-2)` (8 px), `height: var(--space-1)` (4 px), `border-radius: 1px`, `background: var(--text-muted)`; same slot width as an ordinal/bullet; no checkbox, no done toggle) |
 | Title | `.le-text` holds the title; weight `--fw-semibold` 600, `--text-body` (row role); same left edge as other rows |
 | Row background | unchanged: only the selection/hover washes |
 | Unlabelled row | unchanged |
@@ -194,7 +194,7 @@ No new colour token and no palette use: phase 1 uses existing neutral tokens onl
 | Picker | Trigger `<button>` with `aria-expanded`; named non-modal `dialog`; field labelled + `aria-describedby`; hint `aria-live="polite"` and `role="alert"` on invalid; Apply/Remove labelled; focus returns to trigger. |
 | Focus | Shared field focus (accent border + 3 px wash); window focus ring on buttons; non-modal so Tab always leaves the picker. |
 | Touch | 44 px trigger, field, Apply and Remove at ≤520; field 16 px; picker fits the 390 sheet without horizontal scroll. |
-| Forced colors | band background Canvas, boundary CanvasText. |
+| Forced colors | band background Canvas, boundary CanvasText, marker rectangle CanvasText. |
 | Export | self-contained export CSS carries the same rules; direct page print outside the reader contract. |
 
 ---
@@ -203,11 +203,11 @@ No new colour token and no palette use: phase 1 uses existing neutral tokens onl
 
 | ID | Criterion | Verifier |
 |---|---|---|
-| **U-AC1** | A category row renders as the neutral title band (3 px neutral bar, neutral face, 1 px hairline, weight 650 `--text-primary` title), no bullet/checkbox, documented margins; non-category rows pixel-identical to before. | `test_reader_syntax_browser.js`; baseline |
+| **U-AC1** | A category row renders as the neutral title band (3 px neutral bar, neutral face, 1 px hairline, weight 650 `--text-primary` title) with a solid rectangle in the marker column at the checkbox offset, no bullet/checkbox, documented margins; non-category rows pixel-identical to before. | `test_reader_syntax_browser.js`; baseline |
 | **U-AC2** | No colour, palette attribute or tone is applied to a category row or its section items in any theme. | `syntax`; `dom` |
 | **U-AC3** | Category title is editable in hybrid; extra content, empty or invalid title demotes with caret restored; no `contenteditable="false"` island. | `test_hybrid_browser.js` |
 | **U-AC4** | Band wraps at 60 chars and 390 px with no horizontal overflow; forced-colors block present; export CSS self-contained. | `syntax`; export suite |
-| **U-AC5** | List-editor category rows show the neutral mark in the mark slot, no checkbox/done, title weight 600 at the standard text edge; F2 edits the title only and demotes on empty/invalid. | `test_list_editor_browser.js` |
+| **U-AC5** | List-editor category rows show the solid rectangle in the mark slot, no checkbox/done, title weight 600 at the standard text edge; F2 edits the title only and demotes on empty/invalid. | `test_list_editor_browser.js` |
 | **U-AC6** | Category toolbar group exists between Select and State with one `.le-tool` `#le-category` (32 px / 44 px at ≤520); disabled with the documented reasons; picker is a child of the modal (not clipped), opens under the button, `aria-expanded`, closes on Esc/outside/focus-leave without closing the window; Esc returns focus. | `list` |
 | **U-AC7** | Picker copy, validation, disabled Apply/Remove, prefill (category, valid normal row, invalid normal row → empty), no-change Apply match §3.3. | `list` |
 | **U-AC8** | Window ignores keys originating in the picker and `ownsKey` is false while open (Ctrl/Cmd+Z is native); focus order/return match §3.2/§5; stale-while-open closes and focuses `#list-editor-cancel`. | `list` |

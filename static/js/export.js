@@ -895,7 +895,8 @@
       ".markdown-body li>input[type=\"checkbox\"]:checked,.markdown-body li>p>input[type=\"checkbox\"]:checked{border-color:" + base.accent + ";background:" + base.accent + "}",
       ".markdown-body li>input[type=\"checkbox\"]:checked::after,.markdown-body li>p>input[type=\"checkbox\"]:checked::after{content:\"\";position:absolute;left:32%;top:8%;width:30%;height:55%;border:solid " + base.onAccent + ";border-width:0 2px 2px 0;transform:rotate(45deg)}",
       // List categories: the neutral reader band, self-contained literals.
-      ".markdown-body li[data-nb-category]{list-style:none;margin:8px 0 4px}",
+      ".markdown-body li[data-nb-category]{position:relative;list-style:none;margin:8px 0 4px}",
+      ".markdown-body li[data-nb-category]::before{content:\"\";position:absolute;left:-1.53em;top:50%;transform:translateY(-50%);width:1em;height:.4em;border-radius:4px;background:" + base.muted + ";pointer-events:none}",
       ".markdown-body .nb-list-category-title{display:flex;align-items:center;gap:8px;padding:3px 8px;border-radius:0 6px 6px 0;border-left:3px solid " + base.muted + ";background:" + base.panelBg + ";box-shadow:inset 0 0 0 1px " + base.border + ";font-size:1em;font-weight:650;line-height:1.2;color:" + base.fg + ";white-space:normal}",
       ".markdown-body blockquote{border-left:3px solid " + base.accent + ";margin:.7em 0;padding:.2em 1em;color:" + base.quoteColor + ";background:" + base.quoteBg + ";border-radius:0 6px 6px 0}",
       // A quote's edge paragraphs lose their margin so a one-line quote is
