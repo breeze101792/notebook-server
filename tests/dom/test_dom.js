@@ -23208,6 +23208,67 @@ function typeKey(target, text, key) {
       await leLeave();
     }
 
+    // --- U2/AC7: non-contiguous moves carry only the selected roots ----
+    {
+      const vc = await leEnter("- a\n- b\n- c\n- d\n- e\n");
+      const ul = vc.querySelector("ul");
+      le().open(items(ul)[0]);
+      le()._select([0, 3]);   // a and d
+      check("list editor U2: To bottom gathers only the selected roots",
+        le().moveRowsToEdge("bottom") === true &&
+        JSON.stringify(rowTexts()) === '["b","c","e","a","d"]' &&
+        status().indexOf("Moved 2 items to the bottom") !== -1,
+        JSON.stringify(rowTexts()) + " / " + JSON.stringify(status()));
+      await leLeave();
+    }
+    {
+      const vc = await leEnter("- a\n- b\n- c\n- d\n- e\n");
+      const ul = vc.querySelector("ul");
+      le().open(items(ul)[0]);
+      le()._select([0, 3]);   // a and d
+      check("list editor U2: To top gathers only the selected roots",
+        le().moveRowsToEdge("top") === true &&
+        JSON.stringify(rowTexts()) === '["a","d","b","c","e"]',
+        JSON.stringify(rowTexts()));
+      await leLeave();
+    }
+    {
+      const vc = await leEnter("- a\n- b\n- c\n- d\n- e\n");
+      const ul = vc.querySelector("ul");
+      le().open(items(ul)[0]);
+      le()._select([0, 3]);   // a and d
+      check("list editor U2: Move down moves each run one slot",
+        le().moveRows("down") === true &&
+        JSON.stringify(rowTexts()) === '["b","a","c","e","d"]' &&
+        status().indexOf("Moved 2 items down") !== -1,
+        JSON.stringify(rowTexts()) + " / " + JSON.stringify(status()));
+      await leLeave();
+    }
+    {
+      const vc = await leEnter("- a\n- b\n- c\n- d\n- e\n");
+      const ul = vc.querySelector("ul");
+      le().open(items(ul)[0]);
+      le()._select([0, 3]);   // a and d
+      check("list editor U2: Move up moves the later run and skips the first",
+        le().moveRows("up") === true &&
+        JSON.stringify(rowTexts()) === '["a","b","d","c","e"]' &&
+        status().indexOf("Moved 1 item up · 1 item could not move") !== -1,
+        JSON.stringify(rowTexts()) + " / " + JSON.stringify(status()));
+      await leLeave();
+    }
+    {
+      const vc = await leEnter("- a\n- b\n- c\n- d\n- e\n");
+      const ul = vc.querySelector("ul");
+      le().open(items(ul)[0]);
+      le()._select([0, 1, 3]);   // runs [a, b] and [d]
+      check("list editor U2: Move down moves each maximal run one slot",
+        le().moveRows("down") === true &&
+        JSON.stringify(rowTexts()) === '["c","a","b","e","d"]' &&
+        status().indexOf("Moved 3 items down") !== -1,
+        JSON.stringify(rowTexts()) + " / " + JSON.stringify(status()));
+      await leLeave();
+    }
+
     // --- AC8/AC22: the edge refusals -----------------------------------
     {
       const vc = await leEnter("- only\n");
@@ -24098,15 +24159,15 @@ function typeKey(target, text, key) {
         le().open(items(vc.querySelector("ul"))[0]);
       };
 
-      // AC41: [a, c] gathers the span, so the unselected b travels too.
+      // AC41: [a, c] moves only a and c; unselected b stays in place.
       {
         await openFlat("- a\n- b\n- c\n- d\n- e\n");
         const res = le()._moveBlocks([0, 2], 4);
-        check("list editor AC41: [a, c] moves the span with the rows between roots",
-          res.moved === true && res.count === 2 && res.position === 1 &&
-          JSON.stringify(modelTexts()) === '["d","a","b","c","e"]',
+        check("list editor AC41: [a, c] moves only the selected roots",
+          res.moved === true && res.count === 2 && res.position === 2 &&
+          JSON.stringify(modelTexts()) === '["b","d","a","c","e"]',
           JSON.stringify(res) + " / " + JSON.stringify(modelTexts()));
-        check("list editor AC41: the span keeps every depth",
+        check("list editor AC41: the move keeps every depth",
           JSON.stringify(modelDepths()) === "[0,0,0,0,0]",
           JSON.stringify(modelDepths()));
         await leLeave();
@@ -24118,23 +24179,51 @@ function typeKey(target, text, key) {
         const res = le()._moveBlocks([2, 0], 4);
         check("list editor AC41: [c, a] gives the same result",
           res.moved === true && res.count === 2 &&
-          JSON.stringify(modelTexts()) === '["d","a","b","c","e"]',
+          JSON.stringify(modelTexts()) === '["b","d","a","c","e"]',
           JSON.stringify(res) + " / " + JSON.stringify(modelTexts()));
         await leLeave();
       }
 
-      // AC41: a parent's block travels whole; the between-row keeps its
-      // parent when it crosses a level.
+      // AC41: a root's subtree travels while unselected rows keep their
+      // order; an unselected row between the roots is a valid slot.
+      {
+        await openFlat(
+          "- a\n    - a1\n- b\n    - b1\n- c\n    - c1\n- d\n");
+        const res = le()._moveBlocks([idOf("a"), idOf("c")], idOf("d"));
+        check("list editor AC41: only the selected roots' subtrees travel",
+          res.moved === true && res.count === 2 && res.position === 1 &&
+          JSON.stringify(modelTexts()) ===
+            '["b","b1","a","a1","c","c1","d"]',
+          JSON.stringify(res) + " / " + JSON.stringify(modelTexts()));
+        check("list editor AC41: the moved subtrees keep their parent links",
+          parentOf("a1") === idOf("a") && parentOf("c1") === idOf("c") &&
+          parentOf("b1") === idOf("b") &&
+          JSON.stringify(modelDepths()) === "[0,1,0,1,0,1,0]",
+          JSON.stringify(modelDepths()) + " / " + parentOf("a1"));
+        await leLeave();
+      }
+      {
+        await openFlat(
+          "- a\n    - a1\n- b\n    - b1\n- c\n    - c1\n- d\n");
+        const res = le()._moveBlocks(
+          [idOf("a"), idOf("c")], idOf("b"));
+        check("list editor AC41: an unselected row between roots is a valid slot",
+          res.moved === true && res.count === 2 && res.position === 0 &&
+          JSON.stringify(modelTexts()) ===
+            '["a","a1","c","c1","b","b1","d"]',
+          JSON.stringify(res) + " / " + JSON.stringify(modelTexts()));
+        await leLeave();
+      }
       {
         await openFlat("- a\n    - a1\n    - a2\n- b\n- c\n- d\n");
         const res = le()._moveBlocks([idOf("a"), idOf("c")], null);
-        check("list editor AC41: a root's subtree travels inside the span",
-          res.moved === true && res.count === 2 && res.position === 1 &&
-          JSON.stringify(modelTexts()) === '["d","a","a1","a2","b","c"]',
+        check("list editor AC41: the selected blocks land at the level's end",
+          res.moved === true && res.count === 2 && res.position === 2 &&
+          JSON.stringify(modelTexts()) === '["b","d","a","a1","a2","c"]',
           JSON.stringify(res) + " / " + JSON.stringify(modelTexts()));
-        check("list editor AC41: the moved subtree keeps its parent links",
+        check("list editor AC41: the moved subtrees keep their parent links at the end",
           parentOf("a1") === idOf("a") && parentOf("a2") === idOf("a") &&
-          JSON.stringify(modelDepths()) === "[0,0,1,1,0,0]",
+          JSON.stringify(modelDepths()) === "[0,0,0,1,1,0]",
           JSON.stringify(modelDepths()) + " / " + parentOf("a1"));
         await leLeave();
       }
@@ -24147,14 +24236,16 @@ function typeKey(target, text, key) {
         const depths = JSON.stringify(modelDepths());
         const depth = le()._history().depth;
         const selected = JSON.stringify(Array.from(le().getState().selected));
-        const between = le()._moveBlocks([0, 4], 3);   // b sits between the roots
+        const rootTarget = le()._moveBlocks([0, 4], 0);   // a selected root
+        const descTarget = le()._moveBlocks([0, 4], 1);   // a1 under root a
         const mixed = le()._moveBlocks([2, 3], 4);     // a2 under a, b at the root
         const dup = le()._moveBlocks([0, 0], 4);
         const inside = le()._moveBlocks([0], 1);      // a descendant of a root
         const crossLevel = le()._moveBlocks([1], 3);  // target in another level
-        check("list editor AC41: an unselected row between the roots is no slot",
-          between.moved === false && between.position === -1 &&
-          between.count === 0, JSON.stringify(between));
+        check("list editor AC41: a root or its descendant is no slot",
+          rootTarget.moved === false && rootTarget.position === -1 &&
+          descTarget.moved === false && descTarget.position === -1,
+          JSON.stringify(rootTarget) + " / " + JSON.stringify(descTarget));
         check("list editor AC43: roots in two parents refuse the whole call",
           mixed.moved === false && mixed.position === -1 &&
           JSON.stringify(modelTexts()) === before && depths === JSON.stringify(modelDepths()),

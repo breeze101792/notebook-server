@@ -1711,3 +1711,30 @@ Sort sorts within sections, done-to-bottom moves done items within their section
 mark-done skips category rows, and `open()` refuses a container inside
 [`data-hybrid-raw-html`]. Nothing else in this blueprint changes: the live-row model,
 wrapper reuse, staleness, Apply order and test seams stay as written.
+
+## Amendment — selected-only block moves (2026-12-29)
+
+The span rule above (unselected siblings between roots travelling inside the
+block) is superseded. A move now carries **only the selected roots** (each with
+its whole subtree), in document order; unselected siblings between non-contiguous
+roots stay in place and keep their order.
+
+- **Up/Down:** the unit is a maximal contiguous **run** of selected roots in one
+  parent (not "all roots sharing a parent"). Each run moves one slot over its
+  nearest unselected sibling; runs in different parents move independently.
+  Non-contiguous roots move as separate one-slot runs while keeping the selected
+  roots' global order; unselected rows never change relative order.
+- **To top/To bottom:** extract the selected roots' subtrees in document order and
+  insert them before the first / after the last **unselected** sibling of the
+  shared parent; unselected rows keep their order. All roots selected → no-op.
+- **Drag/`moveBlocks`:** the block is the union of selected roots' blocks, not the
+  contiguous span from first to last. `rest` excludes only those blocks; a
+  `beforeRowId` is any same-level unselected row (or `null` = end of level), and
+  a root/descendant is still refused. The drop line's slots are the unselected
+  same-level rows; unselected rows between roots are valid slots. `spanIds`
+  holds the selected blocks' row ids only for pointer dimming/refusal.
+  Existing no-op result-order comparison, counts, `position`, history and stale
+  rules are unchanged.
+- All AC23/AC41/U2 expectations and `moveGroup`/`moveRowsToEdge`/`blockSlot`/
+  `spanOf` tests follow this rule; a non-contiguous move keeps selected and
+  unselected orders independently.

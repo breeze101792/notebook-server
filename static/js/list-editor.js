@@ -1464,6 +1464,27 @@
 
   /* --- toolbar ------------------------------------------------------ */
 
+  /* Whether the selected sibling positions are a contiguous prefix/suffix,
+   * so Up/Down or To top/To bottom could not change anything. */
+  function coversPrefix(positions) {
+    if (!positions.length) return false;
+    const sorted = positions.slice().sort((a, b) => a - b);
+    for (let i = 0; i < sorted.length; i++) {
+      if (sorted[i] !== i) return false;
+    }
+    return true;
+  }
+
+  function coversSuffix(positions, length) {
+    if (!positions.length) return false;
+    const sorted = positions.slice().sort((a, b) => a - b);
+    const offset = length - sorted.length;
+    for (let i = 0; i < sorted.length; i++) {
+      if (sorted[i] !== offset + i) return false;
+    }
+    return true;
+  }
+
   function toolReasons() {
     const reasons = {};
     if (!state) return reasons;
@@ -1487,8 +1508,8 @@
         .map((row) => level.indexOf(row))
         .filter((i) => i >= 0);
       if (!positions.length) return;
-      if (Math.min.apply(null, positions) > 0) anyFirst = false;
-      if (Math.max.apply(null, positions) < level.length - 1) anyLast = false;
+      if (!coversPrefix(positions)) anyFirst = false;
+      if (!coversSuffix(positions, level.length)) anyLast = false;
     });
     if (anyFirst) reasons["le-move-up"] = REASON.first;
     if (anyLast) reasons["le-move-down"] = REASON.last;
@@ -1499,11 +1520,13 @@
     } else if (groups.size === 1) {
       const group = groups.values().next().value;
       const level = levelRows(group.parentId);
-      const positions = group.rows.map((row) => level.indexOf(row));
-      const first = Math.min.apply(null, positions);
-      const last = Math.max.apply(null, positions);
-      if (first === 0) reasons["le-move-top"] = REASON.atTop;
-      if (last === level.length - 1) reasons["le-move-bottom"] = REASON.atBottom;
+      const positions = group.rows
+        .map((row) => level.indexOf(row))
+        .filter((i) => i >= 0);
+      if (coversPrefix(positions)) reasons["le-move-top"] = REASON.atTop;
+      if (coversSuffix(positions, level.length)) {
+        reasons["le-move-bottom"] = REASON.atBottom;
+      }
     } else {
       reasons["le-move-top"] = REASON.atTop;
       reasons["le-move-bottom"] = REASON.atBottom;
@@ -1937,41 +1960,60 @@
 
   /* --- move verbs ---------------------------------------------------- */
 
-  function moveGroup(sign) {
-    const roots = rootRecords();
+  /* Maximal contiguous runs of selected roots sharing a parent. */
+  function selectedRuns(roots) {
     const groups = new Map();
     roots.forEach((row) => {
       const key = row.parentId == null ? "root" : String(row.parentId);
       if (!groups.has(key)) groups.set(key, { parentId: row.parentId, rows: [] });
       groups.get(key).rows.push(row);
     });
-    let moved = 0;
-    let skipped = 0;
+    const runs = [];
     groups.forEach((group) => {
       const level = levelRows(group.parentId);
-      const positions = group.rows
-        .map((row) => level.indexOf(row))
-        .filter((i) => i >= 0)
-        .sort((a, b) => a - b);
-      if (!positions.length) return;
-      const start = positions[0];
-      const end = positions[positions.length - 1];
-      if (sign < 0 && start === 0) { skipped += group.rows.length; return; }
-      if (sign > 0 && end === level.length - 1) {
-        skipped += group.rows.length;
+      let run = null;
+      let prev = -2;
+      group.rows.forEach((row) => {
+        const index = level.indexOf(row);
+        if (index < 0) return;
+        if (run && index === prev + 1) {
+          run.rows.push(row);
+        } else {
+          run = { parentId: group.parentId, rows: [row] };
+          runs.push(run);
+        }
+        prev = index;
+      });
+    });
+    return runs;
+  }
+
+  /* One slot per maximal run; unselected siblings between runs stay put. */
+  function moveGroup(sign) {
+    const runs = selectedRuns(rootRecords());
+    let moved = 0;
+    let skipped = 0;
+    runs.forEach((run) => {
+      const level = levelRows(run.parentId);
+      const first = level.indexOf(run.rows[0]);
+      const last = level.indexOf(run.rows[run.rows.length - 1]);
+      if (first < 0 || last < 0) return;
+      if (sign < 0 && first === 0) { skipped += run.rows.length; return; }
+      if (sign > 0 && last === level.length - 1) {
+        skipped += run.rows.length;
         return;
       }
-      const from = indexOf(level[start].id);
-      const to = blockEnd(indexOf(level[end].id));
+      const from = indexOf(run.rows[0].id);
+      const to = blockEnd(indexOf(run.rows[run.rows.length - 1].id));
       const block = state.rows.splice(from, to - from);
       if (sign < 0) {
-        const before = indexOf(level[start - 1].id);
+        const before = indexOf(level[first - 1].id);
         state.rows.splice(before, 0, ...block);
       } else {
-        const after = blockEnd(indexOf(level[end + 1].id));
+        const after = blockEnd(indexOf(level[last + 1].id));
         state.rows.splice(after, 0, ...block);
       }
-      moved += group.rows.length;
+      moved += run.rows.length;
     });
     return { moved: moved, skipped: skipped };
   }
@@ -2005,19 +2047,24 @@
     const parentId = roots[0].parentId;
     const level = levelRows(parentId);
     const selectedIds = new Set(roots.map((row) => row.id));
-    const from = indexOf(roots[0].id);
-    const to = blockEnd(indexOf(roots[roots.length - 1].id));
-    const block = state.rows.splice(from, to - from);
+    const unselected = level.filter((row) => !selectedIds.has(row.id));
+    if (!unselected.length) return false;   // all selected: no-op
+    const block = [];
+    roots.forEach((row) => {
+      const from = indexOf(row.id);
+      if (from < 0) return;
+      const to = blockEnd(from);
+      block.push(...state.rows.splice(from, to - from));
+    });
+    if (!block.length) return false;
+    let at;
     if (edge === "top") {
-      state.rows.splice(levelStart(parentId), 0, ...block);
+      at = indexOf(unselected[0].id);
     } else {
-      let last = null;
-      for (let i = level.length - 1; i >= 0; i--) {
-        if (!selectedIds.has(level[i].id)) { last = level[i]; break; }
-      }
-      const at = last ? blockEnd(indexOf(last.id)) : levelStart(parentId);
-      state.rows.splice(at, 0, ...block);
+      const last = unselected[unselected.length - 1];
+      at = blockEnd(indexOf(last.id));
     }
+    state.rows.splice(at, 0, ...block);
     afterChange("Moved " + count(roots.length, "item") + " to the " + edge, true);
     return true;
   }
@@ -2663,13 +2710,14 @@
 
   /* --- drag ---------------------------------------------------------- */
   /* A press on a row and a move past the threshold drags that row with its
-   * whole subtree. A press on a selected root drags the block instead: the
-   * span from the first selected root in its parent to the last one's whole
-   * subtree, so the unselected siblings between them travel inside it. There
-   * is no re-parenting: the slot is always a position among the block's own
-   * siblings (Indent/Outdent are the level changes), and a selection spanning
-   * two parents starts no drag at all. The decision is moveBlocks(); this
-   * layer only maps the pointer to a beforeRowId and draws the line. */
+   * whole subtree. A press on a selected root drags the block instead: each
+   * selected root with its own subtree, in document order; unselected
+   * siblings between non-contiguous roots stay in place and are valid drop
+   * slots. There is no re-parenting: the slot is always a position among the
+   * block's own siblings (Indent/Outdent are the level changes), and a
+   * selection spanning two parents starts no drag at all. The decision is
+   * moveBlocks(); this layer only maps the pointer to a beforeRowId and draws
+   * the line. */
 
   /* The index just past the last block of one level, in a row array. */
   function endOfLevel(rows, parentId) {
@@ -2691,21 +2739,31 @@
     return state.rows.filter((row) => wanted.has(row.id));
   }
 
-  /* The contiguous span a block occupies: from the first root to the last
-   * root's whole subtree, the rows between the roots included. */
+  /* The selected roots' blocks: each root with its whole subtree, in
+   * document order. Unselected rows between non-contiguous roots are not
+   * included. */
   function spanOf(rowIds) {
     const ordered = orderedRows(rowIds);
     if (!ordered.length) return null;
-    const from = indexOf(ordered[0].id);
-    const to = blockEnd(indexOf(ordered[ordered.length - 1].id));
-    if (from < 0 || to <= from) return null;
-    return { from: from, to: to, ordered: ordered };
+    const blocks = [];
+    const spanIds = new Set();
+    ordered.forEach((row) => {
+      const from = indexOf(row.id);
+      if (from < 0) return;
+      const to = blockEnd(from);
+      if (to <= from) return;
+      const rows = state.rows.slice(from, to);
+      blocks.push({ rootId: row.id, rows: rows });
+      rows.forEach((item) => spanIds.add(item.id));
+    });
+    if (!blocks.length) return null;
+    return { ordered: ordered, blocks: blocks, spanIds: spanIds };
   }
 
   /* The pure decision behind a block drop, shared by the model step and the
    * line so the two can never disagree. `at` is an index in the model WITHOUT
-   * the span, so the post-removal arithmetic is the splice's; `noop` is the
-   * resulting id sequence compared with the current one, never `at === from`.
+   * the selected blocks, so the post-removal arithmetic is the splice's;
+   * `noop` is the resulting id sequence compared with the current one.
    * Returns null for every refusal. */
   function blockSlot(rowIds, beforeRowId) {
     if (!state) return null;
@@ -2729,21 +2787,19 @@
     if (roots.some((row) => row.parentId !== parentId)) return null;
     const span = spanOf(ids);
     if (!span) return null;
-    const spanIds = new Set();
-    state.rows.slice(span.from, span.to).forEach((row) => spanIds.add(row.id));
+    const spanIds = span.spanIds;
     const position = levelRows(parentId).indexOf(span.ordered[0]);
-    // 3. The slot: a same-level row OUTSIDE the span, or the level's end.
+    // 3. The slot: a same-level row outside the selected blocks, or the end.
     let target = null;
     if (beforeRowId !== null && beforeRowId !== undefined) {
       target = rec(Number(beforeRowId));
       if (!target || target.parentId !== parentId) return null;
       if (spanIds.has(target.id)) return null;
     }
-    const rest = state.rows.slice(0, span.from)
-      .concat(state.rows.slice(span.to));
+    const rest = state.rows.filter((row) => !spanIds.has(row.id));
     const at = target ? rest.indexOf(target) : endOfLevel(rest, parentId);
     if (at < 0) return null;
-    const block = state.rows.slice(span.from, span.to);
+    const block = state.rows.filter((row) => spanIds.has(row.id));
     const order = rest.slice(0, at).concat(block, rest.slice(at));
     let noop = order.length === state.rows.length;
     if (noop) {
@@ -2752,8 +2808,6 @@
       }
     }
     return {
-      from: span.from,
-      to: span.to,
       at: at,
       position: position,
       count: span.ordered.length,
@@ -2765,7 +2819,7 @@
     };
   }
 
-  /* Move a block -- one row, or the selected roots' whole span -- inside its
+  /* Move a block -- one row, or the selected roots' subtrees -- inside its
    * own parent level. Model only: no repaint and no history step, so the
    * caller owns both. `position` is the first root's 0-based index among its
    * siblings after the call and `count` the number of roots; a refusal leaves
@@ -2799,10 +2853,10 @@
   }
 
   /* The slot under a pointer Y: the first visible row of the block's level
-   * OUTSIDE its span whose vertical midpoint is below it, else null for the
-   * end of the level. Other levels are never slots, so a descendant of
-   * another row cannot open its level, and skipping the span is what makes
-   * the block un-droppable -- including the rows between its roots. */
+   * outside the selected blocks whose vertical midpoint is below it, else
+   * null for the end of the level. Other levels are never slots, so a
+   * descendant of another row cannot open its level; unselected rows between
+   * non-contiguous roots are valid slots. */
   function slotAt(d, y) {
     const level = visibleRows().filter((row) =>
       row.parentId === d.parentId && !d.spanIds.has(row.id));
@@ -2817,13 +2871,14 @@
   }
 
   /* Where the line goes, in client coordinates: the top of the row the drop
-   * lands before, else under the last block of the level outside the span.
-   * Left is the level's indent start, right the body's right edge. */
+   * lands before, else under the last block of the level outside the
+   * selected blocks. Left is the level's indent start, right the body's
+   * right edge. */
   function lineBox(d, beforeRowId) {
     const right = gridEl.getBoundingClientRect().right;
     const level = visibleRows().filter((row) =>
       row.parentId === d.parentId && !d.spanIds.has(row.id));
-    if (!level.length) return null;   // the span covers the level: no slot
+    if (!level.length) return null;   // the blocks cover the level: no slot
     let top = null;
     if (beforeRowId !== null) {
       const node = rowElementOf(beforeRowId);
@@ -2880,14 +2935,13 @@
       Math.max(0, Math.round(box.right - box.left)) + "px";
   }
 
-  /* Every row of the block's span dims: the roots, their subtrees and the
-   * unselected rows between them, because all of them move. */
+  /* Every row of the selected blocks dims: the roots and their subtrees. */
   function markSpan(d, on) {
     if (!state || !d) return;
-    for (let i = d.from; i < d.to; i++) {
-      const node = rowElementOf(state.rows[i].id);
+    d.spanIds.forEach((id) => {
+      const node = rowElementOf(id);
       if (node) node.classList.toggle("is-dragging", on);
-    }
+    });
   }
 
   function bodyEl() {
@@ -2917,8 +2971,6 @@
     }
     const span = spanOf(press.rowIds);
     if (!span) return;
-    const spanIds = new Set();
-    state.rows.slice(span.from, span.to).forEach((row) => spanIds.add(row.id));
     const line = el("div", "nb-drop-line le-drop-line");
     if (scrollEl) scrollEl.appendChild(line);
     drag = {
@@ -2926,9 +2978,7 @@
       rowId: press.rowId,
       rowIds: roots.map((row) => row.id),
       parentId: parentId,
-      from: span.from,
-      to: span.to,
-      spanIds: spanIds,
+      spanIds: span.spanIds,
       beforeRowId: null,
       lastY: e.clientY,
       line: line,

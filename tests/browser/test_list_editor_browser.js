@@ -1401,18 +1401,27 @@ async function main() {
         held.size === 2 && held.marked === 2, JSON.stringify(held));
       await page.mouse.move(from.x, from.y + 12, { steps: 4 });
       const marks = await dragMarks(page);
-      check("real browser AC41: every row of the span dims",
-        marks.rows === 5 && marks.body, JSON.stringify(marks));
+      check("real browser AC41: only the selected roots dim, not the rows between",
+        marks.rows === 2 && marks.body, JSON.stringify(marks));
 
-      // Over a nested child the line is still the root level's, and the only
-      // slot there reproduces the order, so it is hidden: nothing is drawn
-      // over the block or between its roots.
+      // An unselected row between the roots is a valid slot, and over a
+      // nested child the line is still the root level's, never over a
+      // selected row.
       const inner = await cellPoint(page, 2, 0.5);
       await page.mouse.move(from.x, inner.y, { steps: 8 });
-      const overBlock = await dropLine(page);
-      check("real browser AC41: no line sits over the block or between its roots",
-        !overBlock || overBlock.display === "none",
-        JSON.stringify(overBlock));
+      const overNested = await dropLine(page);
+      const four = await cellPoint(page, 5, 0);
+      check("real browser AC41: hovering a nested child draws the root-level line",
+        !!overNested && overNested.display !== "none" &&
+        Math.abs(overNested.top - four.top) <= 4,
+        JSON.stringify(overNested) + " / " + JSON.stringify(four));
+      const two = await cellPoint(page, 1, 0.3);
+      await page.mouse.move(from.x, two.y, { steps: 8 });
+      const between = await dropLine(page);
+      check("real browser AC41: an unselected row between roots is a valid slot",
+        !!between && between.display !== "none" &&
+        Math.abs(between.top - two.top) <= 4,
+        JSON.stringify(between) + " / " + JSON.stringify(two));
 
       const endBox = await cellPoint(page, 7, 0.8);
       await page.mouse.move(from.x, endBox.y, { steps: 8 });
@@ -1425,9 +1434,9 @@ async function main() {
       await page.mouse.up();
       await page.waitForTimeout(100);
       const dropped = await gridTexts(page);
-      check("real browser AC41: the drop gathers the span at the slot",
+      check("real browser AC41: the drop gathers only the selected roots at the slot",
         JSON.stringify(dropped) ===
-          '["four","five","six","one","two","two a","two b","three"]',
+          '["two","two a","two b","four","five","six","one","three"]',
         JSON.stringify(dropped));
       check("real browser AC41: one block drop is one step, Moved 2 items",
         (await page.evaluate(() => window.NB.listEditor._history().depth)) ===
@@ -1626,13 +1635,13 @@ async function main() {
       await page.waitForTimeout(100);
       const afterDrop = await gridTexts(page);
       check("real browser AC44: the drop adds its own step",
-        armed.rows === 5 &&
+        armed.rows === 2 &&
         (await page.evaluate(() => window.NB.listEditor._history().depth)) ===
           hE + 2,
         JSON.stringify(armed));
       check("real browser AC44: the moved roots carry the edited text",
         JSON.stringify(afterDrop) ===
-          '["four","five","six","one","two","two a","two b","three EDITED"]',
+          '["two","two a","two b","four","five","six","one","three EDITED"]',
         JSON.stringify(afterDrop));
       await page.click("#list-editor-cancel");
       await page.waitForFunction(
