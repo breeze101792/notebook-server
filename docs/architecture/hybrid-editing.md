@@ -873,7 +873,18 @@ canonical output ```` ```python\nprint(1)\n``` ```` (`codeBlockStyle:"fenced"`,
 rule `vendor:181-215`). `pre > code` is never touched by inline rules
 (`applyInlineRules` bail at `hybrid.js`). Plugin fences are atomic
 (`:1110-1113`); click-to-edit swaps in an editable `<pre>`
-(`editPluginSource` `:4080`).
+(`editPluginSource` `:4080`, `pre.hybrid-plugin-editing` + language chip).
+
+A fence created by the ``` rule or an Insert action is a **raw** fence
+(`<pre><code>` in the note root, no chip, no `contenteditable`) until it is
+clicked. Text entry in a raw fence is handled by `rawFenceAtRange` /
+`insertRawFenceText`: plain text only, newlines stay in the one `<code>` as a
+text node (no `execCommand`/`insertHTML`), the creation caret `<br>` artifact is
+removed, and undo stays on hybrid's snapshot history. The opened fence keeps
+`insertTextIntoFence` (`insertHTML`) and native undo. A fence creation is its
+own snapshot boundary (`beginCreationUndoStep`); an ordinary fence's render
+comparison trims marked's trailing newline (`normalizeFenceSource`) so a save
+of a raw-fence body never reads as a divergence.
 
 A fence reserves a 22px top band (44px on a phone) in every state. The authored
 language is drawn there as generated text (`pre:has(> code)[data-fence-lang]::after`;
@@ -885,19 +896,22 @@ Plugin containers and error boxes get no band; see `docs/archive/ui/code-block-c
 
 | Pos | Op | Before | After | Status |
 |---|---|---|---|---|
-| ∅ | G (` ``` `) + ↵ | `` | fenced block, language from the info string | ✅ `:2601-2616`, test `4465-4478` |
+| ∅ | G (` ``` `) + ↵ | `` | fenced block, language from the info string; the fence is raw (not opened) until clicked, and the creation is its own undo step | ✅ `:8327-8342`, tests `4465-4478`; raw-fence host tests |
 | T/M/E | C | ` ```python\nprint(1)\n``` ` | source text edited (inside the click-to-edit `<pre>`) | ✅ `:4080`, tests `6083-6166` |
 | any | G / block transform | inside a fence | **refused** | ✅ `insideProtectedBlock` `:1229`, tests `7123-7145` |
 | any | inline pairs `**x**` | ` ```\n**x**\n``` ` | delimiters **preserved** | ✅ `applyInlineRules` bails in `pre` `:1650-1651`, test `7172` |
 | E | ⇧↵ | ` ```python\nprint(1)\n``` ` | fence unchanged; `<p>` **after** the block | ✅ test `4893-4933` |
 | (editing) | ↵ | inside the editable `<pre>` | one newline inside the source, in the same `<code>` | ✅ `insertTextIntoFence`; browser test |
+| raw | ↵ / Tab | inside a raw fence's `<code>` | Enter inserts one `\n` in the same `<code>`; Tab inserts two spaces; Shift+Tab is claimed and inserts nothing | ✅ `insertRawFenceText`; host + browser `raw fence` groups |
+| raw | ↵ / Tab at a rule edge | raw fence is the first block after an `<hr>`, caret at its start | existing rule-edge rule wins: Enter opens a caret paragraph before the fence, Tab is not claimed, source unchanged | ✅ existing rule-edge test; host raw-fence rule-edge guard |
 | — | D (empty the fence) | ` ```\nx\n``` ` | fence **dropped** from the note; the live view keeps an empty `<pre>` until the note is re-rendered | ✅ turndown's blank rule (`vendor:664`); the serializer never writes a blank fence |
 | (editing) | ⌫ / ⌦ on the emptied fence | empty `<pre>` | **removed** from the live DOM; top-level caret at the previous/next block edge; nested fence removed from its list item/quote with the container kept and the caret at its edge; undoable | ✅ `removeEmptyCodeBlock` (`hybrid.js`); `test_block_edit_browser.js` |
 | — | language chip | ` ```shell ` | change to `python` → ` ```python `; empty clears; `my lang` is refused | ✅ `addLanguagePill` (real `<input>` so Ctrl+A selects the chip, not the note), tests `test_block_edit_browser.js` |
 | — | bare fence touched | ` ```\ntext\n``` ` | stays bare; highlight.js's auto-detected language is never written | ✅ `captureFenceLanguages`; test `test_block_edit_browser.js` |
 | — | `~~~` fence | `~~~js\ntext\n~~~` | untouched byte-identical; touched canonicalizes to backticks | ✅ corpus + `test_block_edit_browser.js` (§6 Q13) |
 | — | P-html into fence | HTML pasted | stays plain text | ✅ plain-text paste handler; `test_block_edit_browser.js` (§6 Q9) |
-| — | P-plain into fence | multi-line text pasted | every line stays in the same `<code>`; native undo works | ✅ `insertTextIntoFence`; browser test |
+| — | P-plain into fence | multi-line text pasted | every line stays in the same `<code>`; native undo works (opened fence); a raw fence uses `insertRawFenceText` and hybrid undo; HTML-only inserts nothing | ✅ `insertTextIntoFence` / `insertRawFenceText`; browser test; host raw-fence tests |
+| raw | P into raw fence | multi-line text pasted into a created fence before a click | one `<code>`, `\n` kept, caret artifact removed, no wrapper element, saved multi-line; save does not rebuild the view | ✅ host + browser `raw fence` groups; `normalizeFenceSource` |
 | — | Tab / Shift+Tab | inside the source | Tab inserts two spaces; Shift+Tab does not move focus out | ✅ `onEnterKey` selection-based guard; browser test |
 | — | Ctrl+Z / Ctrl+Y | inside the source | native undo/redo, not hybrid's whole-note snapshot | ✅ modifier guard by selection; browser test |
 | — | Esc | inside the source | commits and restores render mode | ✅ `test_block_edit_browser.js` |

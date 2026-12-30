@@ -7824,6 +7824,27 @@
         return;
       }
     }
+    // A raw fence (created without a click) owns Enter and Tab in its
+    // <code>. The other fence keys stay with the opened editor above. A
+    // caret at the block's very start against a rule still opens the
+    // rule-edge line below (the rule-edge policy wins there).
+    if (!editingPre && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const rawFence = rawFenceSelection();
+      if (rawFence && !ruleEdgeAtCaret()) {
+        if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (insertRawFenceText(rawFence.code, "\n")) onContentChange();
+          return;
+        }
+        if (e.key === "Tab") {
+          e.preventDefault();
+          e.stopPropagation();
+          if (!e.shiftKey && insertRawFenceText(rawFence.code, "  ")) onContentChange();
+          return;
+        }
+      }
+    }
     // A multi-cell selection inside one table: the engine removes whole
     // rows (and leaves an unmarked <br> in the header) when it deletes,
     // which corrupts the table on save. Clear the selected text cell by
@@ -8335,9 +8356,10 @@
       const code = document.createElement("code");
       if (lang) code.className = "language-" + lang;
       pre.appendChild(code);
+      beginCreationUndoStep();
       blockEl.replaceWith(pre);
       caretToStart(code);
-      onContentChange();
+      onContentChange({ snapshotNow: true });
       return;
     }
     // Enter in a task item starts another task item (checkbox), not the
@@ -8564,8 +8586,9 @@
         const text = sel && sel.rangeCount ? sel.toString() : "code";
         code.textContent = text;
         pre.appendChild(code);
+        beginCreationUndoStep();
         document.execCommand("insertHTML", false, pre.outerHTML);
-        onContentChange();
+        onContentChange({ snapshotNow: true });
         break;
       }
       case "example-block": {
@@ -8802,8 +8825,90 @@
     return pre.contains(range.endContainer) ? pre : null;
   }
 
-  /* Insert plain text into a fence's <code> with its newlines intact.
-   * execCommand("insertText") splits a multi-line paste into sibling
+  /* The raw (not opened) fence that holds `range`, or null. A fence created
+   * by the ``` rule or an Insert action is a bare <pre><code> inside the
+   * note root until it is clicked; paste and Enter/Tab edit it through the
+   * insertion helpers below, never through the clicked-editor path. */
+  function rawFenceAtRange(range) {
+    if (!range) return null;
+    let node = range.startContainer;
+    if (node.nodeType === Node.TEXT_NODE) node = node.parentNode;
+    if (!node || !node.closest) return null;
+    const pre = node.closest("pre");
+    if (!pre || !viewerContentEl.contains(pre)) return null;
+    if (pre.classList.contains(PLUGIN_EDITING_CLASS)) return null;
+    if (pre.closest("[contenteditable=\"false\"]")) return null;
+    if (PLUGIN_CONTAINER_SELECTOR && pre.closest(PLUGIN_CONTAINER_SELECTOR)) return null;
+    if (pre.closest("[" + ATOMIC_BLOCK_MARKER + "]")) return null;
+    let code = null;
+    for (const child of pre.children) {
+      if (child.tagName !== "CODE") continue;
+      if (code) return null;
+      code = child;
+    }
+    if (!code) return null;
+    if (!pre.contains(range.endContainer)) return null;
+    if (!range.collapsed &&
+        (!code.contains(range.startContainer) ||
+         !code.contains(range.endContainer))) return null;
+    return { pre, code };
+  }
+
+  function rawFenceSelection() {
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount) return null;
+    return rawFenceAtRange(sel.getRangeAt(0));
+  }
+
+  /* The point just past `code`'s content, ignoring the caret <br> artifact
+   * a freshly created empty fence carries. */
+  function rawFenceEndOfCode(code) {
+    let lastText = null;
+    for (const child of code.childNodes) {
+      if (child.nodeType === Node.TEXT_NODE) lastText = child;
+    }
+    if (lastText) return { node: lastText, offset: lastText.nodeValue.length };
+    const br = code.querySelector("[" + CARET_BR_ATTR + "]");
+    if (br) {
+      return { node: code, offset: Array.prototype.indexOf.call(code.childNodes, br) };
+    }
+    return { node: code, offset: code.childNodes.length };
+  }
+
+  /* Insert plain text into a raw fence's <code> as a text node, newlines
+   * kept as source text. Pure DOM: raw-fence undo is hybrid's snapshot
+   * history, so native undo is not needed, and no engine's insertHTML /
+   * insertText whitespace rules can reshape the text. */
+  function insertRawFenceText(code, text) {
+    if (!code) return false;
+    const source = String(text == null ? "" : text).replace(/\r\n?/g, "\n");
+    if (!source) return false;
+    const sel = window.getSelection();
+    if (!sel) return false;
+    let range = sel.rangeCount ? sel.getRangeAt(0) : null;
+    if (!range || !code.contains(range.startContainer) ||
+        !code.contains(range.endContainer)) {
+      const end = rawFenceEndOfCode(code);
+      range = document.createRange();
+      range.setStart(end.node, end.offset);
+      range.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+    range.deleteContents();
+    const node = document.createTextNode(source);
+    range.insertNode(node);
+    code.querySelectorAll("[" + CARET_BR_ATTR + "]").forEach((br) => br.remove());
+    const after = document.createRange();
+    after.setStart(node, source.length);
+    after.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(after);
+    return true;
+  }
+
+  /* Insert plain text into an opened fence's <code> with its newlines
+   * intact. execCommand("insertText") splits a multi-line paste into sibling
    * <code> elements in Chromium; only the first one is inside the fence
    * source, so everything after the first newline was lost on save.
    * insertHTML keeps the text in one node and stays on the native undo
@@ -8860,6 +8965,11 @@
     const sel = window.getSelection();
     if (!sel || !sel.rangeCount) return;
     const range = sel.getRangeAt(0);
+    const rawFence = rawFenceAtRange(range);
+    if (rawFence) {
+      if (insertRawFenceText(rawFence.code, text)) return;
+      return;
+    }
     const fence = fenceAtRange(range);
     if (fence && insertTextIntoFence(fence, text)) return;
     range.deleteContents();
@@ -9176,10 +9286,20 @@
         (target.closest(".hybrid-lang-pill") ||
          target.closest("pre.hybrid-plugin-editing"))) return;
     const sel = window.getSelection();
-    if (!sel || !sel.rangeCount || !sel.isCollapsed) return;
+    if (!sel || !sel.rangeCount) return;
     const range = sel.getRangeAt(0);
     if (!viewerContentEl.contains(range.startContainer) ||
         !viewerContentEl.contains(range.endContainer)) return;
+    // A raw fence takes plain text with its newlines; the opened fence's
+    // own listener already handled that case and stopped propagation.
+    const rawFence = rawFenceAtRange(range);
+    if (rawFence) {
+      e.preventDefault();
+      const text = e.clipboardData.getData("text/plain");
+      if (text && insertRawFenceText(rawFence.code, text)) onContentChange();
+      return;
+    }
+    if (!sel.isCollapsed) return;
     const html = e.clipboardData.getData("text/html");
     if (!html || html.length > PASTE_HTML_MAX_CHARS) return;
     // A cheap pre-parse bound: a fragment with more tags than the node
@@ -9357,10 +9477,18 @@
     // table-select rectangle first guarantees no snapshot can capture a
     // .nb-ts-* class and no restore can resurrect one.
     if (NB.tableSelect && NB.tableSelect.clear) NB.tableSelect.clear();
+    const html = viewerContentEl.innerHTML;
+    // A repeated push of the identical state (a structural edit's own
+    // input debounce, a second post-creation schedule) is the same undo
+    // step, not a new one.
+    if (historyIndex >= 0 && history[historyIndex] &&
+        history[historyIndex].html === html) {
+      return;
+    }
     if (historyIndex < history.length - 1) {
       history = history.slice(0, historyIndex + 1);
     }
-    history.push({ html: viewerContentEl.innerHTML, caret: captureCaret() });
+    history.push({ html: html, caret: captureCaret() });
     if (history.length > HISTORY_LIMIT) history.shift();
     historyIndex = history.length - 1;
   }
@@ -10522,12 +10650,62 @@
   // anyway, so the notice is shown after that render.
   let exitRenderNotice = false;
 
+  /* The ordinary (non-plugin, non-authored) fence described by `el`, or
+   * null. Needs exactly one direct <code> child; a <pre> inside an authored
+   * raw-HTML block is not an ordinary fence. */
+  function ordinaryFenceInfo(el) {
+    if (!el || el.tagName !== "PRE") return null;
+    if (el.closest("[" + RAW_HTML_ATTR + "],[" + AUTHORED_ATTR + "]")) return null;
+    let code = null;
+    for (const child of el.children) {
+      if (child.tagName !== "CODE") continue;
+      if (code) return null;
+      code = child;
+    }
+    if (!code) return null;
+    const stored = el.getAttribute(LANG_ATTR);
+    let lang = "";
+    if (stored !== null) {
+      lang = stored;
+    } else {
+      const m = (code.className || "").match(/(?:^|\s)language-([\w+-]+)/);
+      lang = m ? m[1] : "";
+    }
+    return { code, lang };
+  }
+
+  /* The comparison key of a top-level ordinary fence: its language token
+   * and its source with marked's trailing newline trimmed (the same trim
+   * comparisonSource gives a plugin fence). The class attribute is not
+   * compared: the serializer keeps only the language token (a ```js title
+   * fence writes ```js), so extra class tokens never reach the file. */
+  function ordinaryFenceKey(el) {
+    const info = ordinaryFenceInfo(el);
+    if (!info) return null;
+    return "\u0001f" + info.lang + "\u0001" + comparisonSource(info.code.textContent);
+  }
+
+  /* Canonical class and trimmed trailing newline for an ordinary fence on a
+   * comparison clone/parse tree (never the live DOM), so a fence nested in
+   * a quote, list, or cell compares equal to the render of its saved
+   * fence. */
+  function normalizeFenceSource(pre) {
+    if (!pre || pre.tagName !== "PRE") return;
+    const info = ordinaryFenceInfo(pre);
+    if (!info) return;
+    const source = comparisonSource(info.code.textContent);
+    if (source !== info.code.textContent) info.code.textContent = source;
+    const cls = info.lang ? "language-" + info.lang : "";
+    if (info.code.className !== cls) info.code.className = cls;
+  }
+
   /* Rewrite every registered fence under `root` (or `root` itself) into
    * the canonical form both signatures key: the descriptor's round-trip
    * fence language and the trimmed source. A rendered container or error
    * box is replaced by that <pre>; a plain <pre> a descriptor claims is
    * normalized in place. This is what makes a plugin nested in a quote or
-   * list compare equal to the render of its saved fence. */
+   * list compare equal to the render of its saved fence. Ordinary fences
+   * normalize their class and trailing newline the same way. */
   function normalizePluginForCompare(root) {
     const fenceEl = (info) => {
       const pre = document.createElement("pre");
@@ -10545,9 +10723,14 @@
       return d ? fenceEl({ fence: d.fence, source: NB.blocks.sourceOf(d, root) })
         : root;
     }
+    if (root.nodeType === Node.ELEMENT_NODE && root.tagName === "PRE" &&
+        !pluginBlockInfo(root)) {
+      normalizeFenceSource(root);
+    }
     root.querySelectorAll("pre").forEach((pre) => {
       const info = pluginBlockInfo(pre);
       if (info) pre.replaceWith(fenceEl(info));
+      else normalizeFenceSource(pre);
     });
     root.querySelectorAll(PLUGIN_CONTAINER_SELECTOR).forEach((el) => {
       const d = descriptorOf(el);
@@ -10560,13 +10743,16 @@
   }
 
   /* The key of one top-level element of the view. A top-level plugin is
-   * keyed by its fence source; every other block keys a CLONE with its
+   * keyed by its fence source and a top-level ordinary fence by its
+   * language and trimmed source; every other block keys a CLONE with its
    * nested plugin containers reduced to their fence form, so a rendered
    * diagram inside a quote, list, or cell compares equal to the saved
    * fence. The clone is required: the reduction replaces nodes. */
   function liveElementKey(el) {
     const info = pluginBlockInfo(el);
     if (info) return pluginKey(info);
+    const fence = ordinaryFenceKey(el);
+    if (fence) return fence;
     const clone = el.cloneNode(true);
     normalizePluginForCompare(clone);
     return canonicalSubtree(clone);
@@ -10606,6 +10792,8 @@
   function savedElementKey(el) {
     const info = pluginBlockInfo(el);
     if (info) return pluginKey(info);
+    const fence = ordinaryFenceKey(el);
+    if (fence) return fence;
     return canonicalSubtree(el);
   }
 
@@ -12016,6 +12204,22 @@
     }
   }
 
+  /* Snapshot the DOM as it stands before a new fence is inserted. A pending
+   * input debounce would otherwise run after the mutation and snapshot the
+   * created fence in place of the block it replaced; the caller then pushes
+   * the post-creation snapshot synchronously (onContentChange snapshotNow). */
+  function beginCreationUndoStep() {
+    if (inputDebounce) {
+      clearTimeout(inputDebounce);
+      inputDebounce = null;
+    }
+    if (historyTimer) {
+      clearTimeout(historyTimer);
+      historyTimer = null;
+    }
+    pushSnapshot();
+  }
+
   /* True when the table contains merged cells. GFM cannot represent
    * colspan/rowspan (marked never emits them, so any span came from
    * pasted HTML); reordering such a table is refused rather than
@@ -13082,9 +13286,10 @@
         const text = sel && sel.rangeCount ? sel.toString() : "code";
         code.textContent = text;
         pre.appendChild(code);
+        beginCreationUndoStep();
         try { document.execCommand("insertHTML", false, pre.outerHTML); }
         catch (_) {}
-        onContentChange();
+        onContentChange({ snapshotNow: true });
       } },
     ];
     const examples = exampleItems();

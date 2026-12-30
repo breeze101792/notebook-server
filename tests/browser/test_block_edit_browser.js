@@ -2121,6 +2121,143 @@ async function main() {
         /\| 3 \| 4 \|/.test(md) && !/\| 1 \| 2 \|/.test(md)),
       JSON.stringify(readNote()));
 
+    // --- raw fence: created without a click ---------------------------
+    // The reported defect: a fence made with the ``` rule (or an Insert
+    // action) has no click-to-edit listeners, so a paste/Enter used the
+    // engine's native insertion and the saved body collapsed to one line.
+    console.log("\n== raw fence: fresh create paste ==");
+    await boot("# t\n\nx\n");
+    await page.evaluate(() => {
+      const p = document.querySelector("#viewer-content p");
+      const r = document.createRange();
+      r.selectNodeContents(p);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(r);
+    });
+    await page.keyboard.type("```python");
+    await page.keyboard.press("Enter");
+    await sleep(150);
+    const rawInfo = await page.evaluate(() => {
+      const pre = document.querySelector("#viewer-content pre");
+      const code = pre && pre.querySelector("code");
+      const sel = window.getSelection();
+      return {
+        raw: !!pre && !pre.classList.contains("hybrid-plugin-editing") &&
+          !pre.querySelector(".hybrid-lang-pill") &&
+          pre.getAttribute("contenteditable") === null,
+        codes: pre ? pre.querySelectorAll("code").length : 0,
+        cls: code ? code.className : null,
+        caretInCode: !!(code && sel.rangeCount &&
+          code.contains(sel.anchorNode)),
+      };
+    });
+    check("raw fence: ``` + Enter creates a bare fence",
+      rawInfo.raw && rawInfo.codes === 1 &&
+      /language-python/.test(rawInfo.cls || ""), JSON.stringify(rawInfo));
+    check("raw fence: the creation caret is inside <code>",
+      rawInfo.caretInCode, JSON.stringify(rawInfo));
+    await page.evaluate(async () =>
+      navigator.clipboard.writeText("line one\nline two\nline three"));
+    await page.keyboard.press("Control+V");
+    await sleep(200);
+    await page.evaluate(() => {
+      window.__rawFencePre = document.querySelector("#viewer-content pre");
+    });
+    const rawPasted = await page.evaluate(() => {
+      const pre = document.querySelector("#viewer-content pre");
+      const code = pre && pre.querySelector("code");
+      return {
+        raw: !!pre && !pre.classList.contains("hybrid-plugin-editing") &&
+          !pre.querySelector(".hybrid-lang-pill"),
+        codes: pre ? pre.querySelectorAll("code").length : 0,
+        children: code ? code.children.length : -1,
+        text: code ? code.textContent : null,
+      };
+    });
+    check("raw fence: paste keeps every line in one code body",
+      rawPasted.raw && rawPasted.codes === 1 &&
+      rawPasted.children === 0 &&
+      rawPasted.text === "line one\nline two\nline three",
+      JSON.stringify(rawPasted));
+    await page.keyboard.press("Control+s");
+    await sleep(250);
+    check("raw fence: save writes the fence multi-line",
+      await waitForFile((md) =>
+        /```python\nline one\nline two\nline three\n```\n/.test(md)),
+      JSON.stringify(readNote()));
+    const rawAfterSave = await page.evaluate(() => {
+      const toast = document.querySelector(".toast");
+      return {
+        same: window.__rawFencePre &&
+          window.__rawFencePre.isConnected &&
+          window.__rawFencePre ===
+            document.querySelector("#viewer-content pre"),
+        toast: toast ? toast.textContent : "",
+      };
+    });
+    check("raw fence: the save does not rebuild the view",
+      rawAfterSave.same && !/rebuilt from the file/.test(rawAfterSave.toast),
+      JSON.stringify(rawAfterSave));
+
+    console.log("\n== raw fence: mid-line Enter/Tab ==");
+    await boot("# e\n\nx\n");
+    await page.evaluate(() => {
+      const p = document.querySelector("#viewer-content p");
+      const r = document.createRange();
+      r.selectNodeContents(p);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(r);
+    });
+    await page.keyboard.type("```js");
+    await page.keyboard.press("Enter");
+    await sleep(150);
+    await page.keyboard.type("alpha beta");
+    await sleep(80);
+    await page.evaluate(() => {
+      const code = document.querySelector("#viewer-content pre code");
+      const walker = document.createTreeWalker(code, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walker.nextNode())) {
+        const idx = node.nodeValue.indexOf("alpha beta");
+        if (idx === -1) continue;
+        const r = document.createRange();
+        r.setStart(node, idx + 6);
+        r.collapse(true);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(r);
+        return;
+      }
+    });
+    await page.keyboard.press("Enter");
+    await sleep(120);
+    const rawEnter = await page.evaluate(() => {
+      const pre = document.querySelector("#viewer-content pre");
+      const code = pre && pre.querySelector("code");
+      return {
+        text: code ? code.textContent : null,
+        children: code ? code.children.length : -1,
+      };
+    });
+    check("raw fence: mid-line Enter keeps a literal newline in one code",
+      rawEnter.text === "alpha \nbeta" && rawEnter.children === 0,
+      JSON.stringify(rawEnter));
+    await page.keyboard.press("Tab");
+    await sleep(120);
+    const rawTab = await page.evaluate(() => {
+      const code = document.querySelector("#viewer-content pre code");
+      return { text: code.textContent };
+    });
+    check("raw fence: Tab inserts two spaces at the caret",
+      rawTab.text === "alpha \n  beta", JSON.stringify(rawTab));
+    await page.keyboard.press("Control+s");
+    await sleep(250);
+    check("raw fence: saved fence keeps the newline and the indentation",
+      await waitForFile((md) => /```js\nalpha \n  beta\n```/.test(md)),
+      JSON.stringify(readNote()));
+
     check("no uncaught page errors", pageErrors.length === 0, pageErrors.join(" | "));
     await page.screenshot({ path: path.join(tmp, "block-edit.png") });
   } finally {

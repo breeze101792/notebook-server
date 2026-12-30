@@ -82,6 +82,8 @@ a tab switch, and wikilink navigation.
 One group per interaction: open, language chip, clear, invalid input,
 Esc, bare fence, alias (`js` not `javascript`), rich and multi-line paste,
 Enter, Tab, Shift+Tab, native undo, save mid-edit, Esc on the source, re-enter,
+raw fence created without a click (``` + Enter, paste, mid-line Enter/Tab,
+save without a rebuild),
 `~~~` fence, plugin fence re-render, Copy button, emptied-block removal
 (Backspace/Delete, top-level and nested), atomic plugin-block deletion,
 multi-cell table-selection deletion, task-item merges at the checkbox,
@@ -206,6 +208,7 @@ drawer.
 | 46 | A multi-line paste or Enter collapsed the fence body to one line | Chromium's `insertText`/native Enter split a `<pre><code>` into sibling `<code>` elements; only the first stayed in the fence source | `insertTextIntoFence` inserts escaped text with `insertHTML` so raw newlines stay in one `<code>` and native undo still works | fence editor: multi-line paste, Enter |
 | 47 | A multi-line paste into a Mermaid (or other plugin) fence deleted the whole fence | plugin source has no highlight spans, so its `<code>` is inline; Chromium's `insertHTML` unwraps an inline `<code>` when replacing its contents | fence `<code>` is `display: block` in hybrid mode, matching highlighted fences | fence editor: plugin multi-line |
 | 48 | A `?file=` deep link past the 40-tab session cap silently left the restored note on screen under the requested URL | `NB.tabs.open` returns false, and `openDeepLink` ignored the result; boot stripped the URL either way | `openDeepLink` closes a clean active tab and retries, returns false when it cannot open, and boot keeps the URL on failure | hybrid: the 41st-note deep link; DOM: session-full checks |
+| 49 | Pasting multi-line code into a freshly created code block saved it as one line | a fence created by ``` + Enter or an Insert action has no click-to-edit listeners; native paste/Enter reshaped the body and turndown kept `code.textContent` | raw fences route paste/Enter/Tab through `rawFenceAtRange`/`insertRawFenceText` (pure DOM text node, hybrid undo); creation is its own snapshot; ordinary fence keys trim marked's trailing newline so the save does not rebuild | fence editor: raw fence fresh create paste, mid-line Enter/Tab; DOM: hybrid raw fence, I10 raw fence |
 
 ## Known issues left unchanged
 

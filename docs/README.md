@@ -115,6 +115,7 @@ Start here depending on the job:
 | [`product/hybrid-shortcuts.md`](product/hybrid-shortcuts.md) | Hybrid editing shortcuts; the behavior contract is `architecture/hybrid-editing.md`. |
 | [`product/hybrid-markdown-debug-pane.md`](product/hybrid-markdown-debug-pane.md) | The read-only Markdown column beside the hybrid surface: why it shows the save output, flows, edge cases, P-AC1–P-AC18. |
 | [`product/hybrid-block-marker-backspace.md`](product/hybrid-block-marker-backspace.md) | Removing a block marker at the content start. |
+| [`product/hybrid-raw-fence-text-entry.md`](product/hybrid-raw-fence-text-entry.md) | Multi-line paste, Enter, and Tab in a code block created without a click (bugfix spec, designed). |
 | [`product/side-panel-view-restore.md`](product/side-panel-view-restore.md) | Restoring the active side-panel view and its first paint. |
 | [`product/bugfix-preview-overflow-tabs-focus.md`](product/bugfix-preview-overflow-tabs-focus.md) | The bugfix spec for preview overflow, Settings focus, and tab-strip visibility. |
 

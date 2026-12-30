@@ -10287,6 +10287,459 @@ function typeKey(target, text, key) {
       preEl !== null && preEl.querySelector("code.language-js") !== null,
       "pre=" + !!preEl);
 
+    // --- raw fence (created without a click): paste, Enter/Tab, undo ----
+    {
+      const caretAt = (node, offset) => {
+        const r = window.document.createRange();
+        r.setStart(node, offset);
+        r.collapse(true);
+        const s = window.getSelection();
+        s.removeAllRanges();
+        s.addRange(r);
+      };
+      const firePaste = (target, plain, html) => {
+        const ev = new window.Event("paste", { bubbles: true, cancelable: true });
+        Object.defineProperty(ev, "clipboardData", {
+          value: {
+            getData: (fmt) => fmt === "text/plain" ? plain
+              : (fmt === "text/html" ? (html || "") : ""),
+          },
+        });
+        target.dispatchEvent(ev);
+        return ev;
+      };
+      const pressKey = (node, key, mods) => {
+        const ev = new window.KeyboardEvent("keydown",
+          Object.assign({ key, bubbles: true, cancelable: true }, mods || {}));
+        node.dispatchEvent(ev);
+        return ev;
+      };
+      const mountFence = (text) => {
+        const pre = window.document.createElement("pre");
+        const code = window.document.createElement("code");
+        if (text) code.textContent = text;
+        pre.appendChild(code);
+        vc.appendChild(pre);
+        return { pre, code };
+      };
+
+      // The real creation rule leaves a raw fence with the caret in <code>.
+      const preCount0 = vc.querySelectorAll("pre").length;
+      const cbPara2 = await typeIn("```js");
+      const enterEv = pressKey(cbPara2, "Enter");
+      const created = vc.lastElementChild;
+      const createdCode = created && created.querySelector("code");
+      check("hybrid raw fence: ```+Enter still creates a bare editable fence",
+        enterEv.defaultPrevented && created.tagName === "PRE" &&
+        !created.classList.contains("hybrid-plugin-editing") &&
+        created.getAttribute("contenteditable") === null &&
+        created.querySelector(".hybrid-lang-pill") === null &&
+        created.getAttribute("data-fence-lang") === null &&
+        createdCode.className === "language-js" &&
+        vc.querySelectorAll("pre").length === preCount0 + 1,
+        JSON.stringify(created && created.outerHTML.slice(0, 140)));
+      check("hybrid raw fence: the creation caret is inside <code>",
+        (() => {
+          const s = window.getSelection();
+          return s.rangeCount > 0 && createdCode.contains(s.anchorNode);
+        })());
+      const pe = firePaste(createdCode, "a\nb\nc", "<b>x</b>");
+      check("hybrid raw fence: paste keeps newlines in one code body",
+        pe.defaultPrevented === true && createdCode.textContent === "a\nb\nc" &&
+        createdCode.children.length === 0 &&
+        !createdCode.querySelector("b,span"),
+        JSON.stringify({ prevented: pe.defaultPrevented,
+          html: createdCode.innerHTML }));
+      check("hybrid raw fence: the paste leaves the fence raw",
+        !created.classList.contains("hybrid-plugin-editing") &&
+        created.querySelector(".hybrid-lang-pill") === null);
+      const mdRaw = window.NB.hybrid.domToMarkdown();
+      check("hybrid raw fence: the saved bytes keep every line",
+        mdRaw.indexOf("```js\na\nb\nc\n```") !== -1,
+        JSON.stringify(mdRaw.slice(-120)));
+      // Undo: creation is its own snapshot; the paste is the next one.
+      pressKey(createdCode, "z", { ctrlKey: true });
+      await tick(20);
+      const afterUndo1 = vc.lastElementChild;
+      check("hybrid raw fence: one undo returns to the empty fence",
+        afterUndo1 && afterUndo1.tagName === "PRE" &&
+        afterUndo1.querySelector("code").textContent === "",
+        JSON.stringify(afterUndo1 && afterUndo1.outerHTML.slice(0, 120)));
+      pressKey(vc, "z", { ctrlKey: true });
+      await tick(20);
+      const afterUndo2 = vc.lastElementChild;
+      check("hybrid raw fence: a second undo restores the typed paragraph",
+        !!afterUndo2 && afterUndo2.tagName === "P" &&
+        afterUndo2.textContent === "```js" &&
+        vc.querySelectorAll("pre").length === preCount0,
+        JSON.stringify({ tag: afterUndo2 && afterUndo2.tagName,
+          text: afterUndo2 && afterUndo2.textContent,
+          pres: vc.querySelectorAll("pre").length }));
+      if (afterUndo2 && afterUndo2.tagName === "P" &&
+          afterUndo2.textContent === "```js") afterUndo2.remove();
+
+      {
+        const { pre, code } = mountFence("");
+        caretAt(code, 0);
+        const ev = firePaste(code, "a\r\nb", "");
+        check("hybrid raw fence: CRLF normalizes to LF",
+          ev.defaultPrevented && code.textContent === "a\nb",
+          JSON.stringify(code.textContent));
+        pre.remove();
+      }
+      {
+        const { pre, code } = mountFence("");
+        caretAt(code, 0);
+        const ev = firePaste(code, "", "<b>x</b>");
+        check("hybrid raw fence: HTML-only clipboard inserts nothing",
+          ev.defaultPrevented && code.textContent === "" &&
+          code.children.length === 0,
+          JSON.stringify(code.innerHTML));
+        pre.remove();
+      }
+      {
+        const { pre, code } = mountFence("alpha beta");
+        const r = window.document.createRange();
+        r.setStart(code.firstChild, 6);
+        r.setEnd(code.firstChild, 10);
+        const s = window.getSelection();
+        s.removeAllRanges();
+        s.addRange(r);
+        firePaste(code, "x\ny", "");
+        check("hybrid raw fence: paste replaces a selection",
+          code.textContent === "alpha x\ny", JSON.stringify(code.textContent));
+        pre.remove();
+      }
+      {
+        const ul2 = window.document.createElement("ul");
+        const li2 = window.document.createElement("li");
+        const pre = window.document.createElement("pre");
+        const code = window.document.createElement("code");
+        code.textContent = "base";
+        pre.appendChild(code);
+        li2.appendChild(pre);
+        ul2.appendChild(li2);
+        vc.appendChild(ul2);
+        caretAt(code.firstChild, 4);
+        const ev = firePaste(code, "one\ntwo",
+          "<ul><li>one</li><li>two</li></ul>");
+        check("hybrid raw fence: a list-nested fence takes plain text",
+          ev.defaultPrevented && code.textContent === "baseone\ntwo" &&
+          ul2.querySelectorAll("li").length === 1,
+          JSON.stringify({ text: code.textContent,
+            lis: ul2.querySelectorAll("li").length }));
+        ul2.remove();
+      }
+      {
+        const beforeKids = Array.from(vc.children);
+        const { pre, code } = mountFence("alpha beta");
+        caretAt(code.firstChild, 6);
+        const e1 = pressKey(code, "Enter");
+        check("hybrid raw fence: Enter inserts one newline in the same code",
+          e1.defaultPrevented && code.textContent === "alpha \nbeta" &&
+          code.children.length === 0, JSON.stringify(code.textContent));
+        caretAt(code, code.childNodes.length);
+        pressKey(code, "Enter");
+        check("hybrid raw fence: a second Enter adds exactly one newline",
+          code.textContent === "alpha \nbeta\n",
+          JSON.stringify(code.textContent));
+        caretAt(code.firstChild, 2);
+        const t = pressKey(code, "Tab");
+        check("hybrid raw fence: Tab inserts two spaces",
+          t.defaultPrevented && code.textContent === "al  pha \nbeta\n",
+          JSON.stringify(code.textContent));
+        const beforeShiftTab = code.textContent;
+        const st = pressKey(code, "Tab", { shiftKey: true });
+        check("hybrid raw fence: Shift+Tab is claimed and inserts nothing",
+          st.defaultPrevented && code.textContent === beforeShiftTab,
+          JSON.stringify(code.textContent));
+        const ce = pressKey(code, "Enter", { ctrlKey: true });
+        check("hybrid raw fence: Ctrl+Enter does not edit the code",
+          ce.defaultPrevented === false &&
+          code.textContent === beforeShiftTab,
+          JSON.stringify({ prev: ce.defaultPrevented, text: code.textContent }));
+        pressKey(code, "Enter", { shiftKey: true });
+        check("hybrid raw fence: Shift+Enter leaves the fence source unchanged",
+          code.textContent === beforeShiftTab &&
+          !!pre.nextElementSibling &&
+          pre.nextElementSibling.tagName === "P",
+          JSON.stringify({ text: code.textContent,
+            next: pre.nextElementSibling && pre.nextElementSibling.tagName }));
+        Array.from(vc.children).forEach((c) => {
+          if (beforeKids.indexOf(c) === -1) c.remove();
+        });
+      }
+      // Context-menu Paste and Paste without formatting on a raw fence.
+      {
+        const menu = $("nb-menu");
+        const menuBtn = (label) => Array.from(menu.children)
+          .find((b) => b.tagName === "BUTTON" && b.textContent.trim() === label);
+        const openCtx = () => vc.dispatchEvent(new window.MouseEvent(
+          "contextmenu", { bubbles: true, clientX: 100, clientY: 100 }));
+        const realReadText = window.navigator.clipboard.readText;
+        const realExec = window.document.execCommand;
+        try {
+          window.navigator.clipboard.readText = async () => "X\nY";
+          const { pre, code } = mountFence("start");
+          caretAt(code.firstChild, 5);
+          openCtx();
+          await tick(10);
+          check("hybrid raw fence: the note menu offers Paste",
+            !!menuBtn("Paste"));
+          menuBtn("Paste").dispatchEvent(new window.Event("click", { bubbles: true }));
+          await tick(20);
+          check("hybrid raw fence: context Paste inserts once on a raw fence",
+            code.textContent === "startX\nY", JSON.stringify(code.textContent));
+          pre.remove();
+
+          window.document.execCommand = function (cmd) {
+            if (cmd === "paste") {
+              const ev = new window.Event("paste",
+                { bubbles: true, cancelable: true });
+              Object.defineProperty(ev, "clipboardData", {
+                value: {
+                  getData: (f) => f === "text/plain" ? "P\nQ" : "<b>P</b>",
+                },
+              });
+              vc.dispatchEvent(ev);
+              return true;
+            }
+            return realExec
+              ? realExec.apply(window.document,
+                Array.prototype.slice.call(arguments))
+              : false;
+          };
+          const { pre: pre2, code: code2 } = mountFence("base");
+          caretAt(code2.firstChild, 4);
+          openCtx();
+          await tick(10);
+          menuBtn("Paste without formatting")
+            .dispatchEvent(new window.Event("click", { bubbles: true }));
+          await tick(20);
+          check("hybrid raw fence: Paste without formatting inserts plain text once",
+            code2.textContent === "baseP\nQ" &&
+            !code2.querySelector("b"),
+            JSON.stringify(code2.innerHTML));
+          pre2.remove();
+        } finally {
+          window.navigator.clipboard.readText = realReadText;
+          if (realExec === undefined) delete window.document.execCommand;
+          else window.document.execCommand = realExec;
+        }
+      }
+      // Predicate exclusions: non-fence and opened pre shapes are not claimed.
+      {
+        const desc = window.NB.blocks && window.NB.blocks.all
+          ? window.NB.blocks.all()[0] : null;
+        const slug = window.document.createElement("div");
+        const atomic = window.document.createElement("div");
+        atomic.setAttribute("data-hybrid-atomic", "1");
+        if (desc && desc.marker && desc.marker.attr) {
+          slug.setAttribute(desc.marker.attr, desc.marker.value);
+        } else if (desc && desc.containerClass) {
+          slug.className = desc.containerClass;
+        } else {
+          atomic.setAttribute("contenteditable", "false");
+        }
+        const wrapFence = (box, text) => {
+          const pre = window.document.createElement("pre");
+          const code = window.document.createElement("code");
+          code.textContent = text;
+          pre.appendChild(code);
+          box.appendChild(pre);
+          return code;
+        };
+        const cases = [
+          ["a plugin-container fence", () => {
+            const code = wrapFence(slug, "keep");
+            return { root: slug, code };
+          }],
+          ["an atomic fence", () => {
+            const code = wrapFence(atomic, "keep");
+            return { root: atomic, code };
+          }],
+        ];
+        for (const [label, make] of cases) {
+          const { root, code } = make();
+          vc.appendChild(root);
+          caretAt(code.firstChild, 4);
+          const ev = firePaste(root, "x\ny", "");
+          check("hybrid raw fence: " + label + " is not claimed by paste",
+            ev.defaultPrevented === false && code.textContent === "keep",
+            JSON.stringify({ prevented: ev.defaultPrevented, text: code.textContent }));
+          root.remove();
+        }
+        const noCode = window.document.createElement("pre");
+        noCode.textContent = "plain";
+        vc.appendChild(noCode);
+        caretAt(noCode.firstChild, 5);
+        let ev = firePaste(noCode, "x\ny", "");
+        check("hybrid raw fence: a pre with no direct code is not claimed",
+          ev.defaultPrevented === false && noCode.textContent === "plain",
+          JSON.stringify({ prevented: ev.defaultPrevented, text: noCode.textContent }));
+        noCode.remove();
+        const twoCode = window.document.createElement("pre");
+        const c1 = window.document.createElement("code");
+        const c2 = window.document.createElement("code");
+        c1.textContent = "a";
+        c2.textContent = "b";
+        twoCode.appendChild(c1);
+        twoCode.appendChild(c2);
+        vc.appendChild(twoCode);
+        caretAt(c1.firstChild, 1);
+        ev = firePaste(twoCode, "x\ny", "");
+        check("hybrid raw fence: a pre with two direct codes is not claimed",
+          ev.defaultPrevented === false && c1.textContent === "a" &&
+          c2.textContent === "b",
+          JSON.stringify({ prevented: ev.defaultPrevented, html: twoCode.innerHTML }));
+        twoCode.remove();
+        const opened = window.document.createElement("pre");
+        opened.className = "hybrid-plugin-editing";
+        const openedCode = window.document.createElement("code");
+        openedCode.textContent = "opened";
+        opened.appendChild(openedCode);
+        vc.appendChild(opened);
+        caretAt(openedCode.firstChild, 6);
+        ev = firePaste(vc, "x\ny", "");
+        check("hybrid raw fence: an opened fence is not claimed by the raw paste",
+          ev.defaultPrevented === false && openedCode.textContent === "opened",
+          JSON.stringify({ prevented: ev.defaultPrevented, text: openedCode.textContent }));
+        opened.remove();
+      }
+      // Insert -> Code block (context menu) takes the same creation boundary.
+      {
+        const realExec = window.document.execCommand;
+        const fakeExec = function (cmd, ui, arg) {
+          if (cmd === "insertHTML" && arg) {
+            const tpl = window.document.createElement("template");
+            tpl.innerHTML = arg;
+            const pre = tpl.content.firstElementChild;
+            vc.appendChild(pre);
+            const code = pre.querySelector("code");
+            const rr = window.document.createRange();
+            rr.setStart(code, 0);
+            rr.collapse(true);
+            const sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(rr);
+            vc.dispatchEvent(new window.InputEvent("input",
+              { bubbles: true, inputType: "insertHTML" }));
+            return true;
+          }
+          return realExec
+            ? realExec.apply(window.document, Array.prototype.slice.call(arguments))
+            : false;
+        };
+        window.document.execCommand = fakeExec;
+        const pMenu = window.document.createElement("p");
+        pMenu.textContent = "menu seed";
+        vc.appendChild(pMenu);
+        caretAt(pMenu.firstChild, 4);
+        try {
+          vc.dispatchEvent(new window.MouseEvent("contextmenu",
+            { bubbles: true, cancelable: true, clientX: 60, clientY: 60 }));
+          await tick(10);
+          const menuEl = $("nb-menu");
+          const leading = (b) => {
+            let l = "";
+            for (const n of b.childNodes) {
+              if (n.nodeType === 3) l += n.textContent; else break;
+            }
+            return l.trim();
+          };
+          const insertBtn = Array.from(menuEl.querySelectorAll("button"))
+            .find((b) => leading(b) === "Insert");
+          const codeBtn = insertBtn &&
+            Array.from(insertBtn.querySelectorAll("button"))
+              .find((b) => b.textContent.trim() === "Code block");
+          check("hybrid raw fence: the Insert submenu offers Code block",
+            !!codeBtn);
+          codeBtn.dispatchEvent(new window.Event("click", { bubbles: true }));
+          await tick(600);
+          const lastMenu = vc.lastElementChild;
+          check("hybrid raw fence: menu Code block creates a raw fence",
+            lastMenu.tagName === "PRE" &&
+            !lastMenu.classList.contains("hybrid-plugin-editing"),
+            JSON.stringify(lastMenu.outerHTML.slice(0, 100)));
+          pressKey(vc, "z", { ctrlKey: true });
+          await tick(20);
+          const lastMenuUndone = vc.lastElementChild;
+          check("hybrid raw fence: one undo removes the menu-created fence",
+            lastMenuUndone.tagName === "P" &&
+            lastMenuUndone.textContent === "menu seed",
+            JSON.stringify({ tag: lastMenuUndone.tagName,
+              text: lastMenuUndone.textContent }));
+          if (lastMenuUndone.tagName === "P" &&
+              lastMenuUndone.textContent === "menu seed") {
+            lastMenuUndone.remove();
+          }
+        } finally {
+          if (realExec === undefined) delete window.document.execCommand;
+          else window.document.execCommand = realExec;
+          if (pMenu.parentNode) pMenu.remove();
+        }
+      }
+      // The edit-bar Code block action (insertHTML plus the input event
+      // Chromium fires) leaves one undo step after its debounce settles.
+      {
+        const realExec = window.document.execCommand;
+        const fakeExec = function (cmd, ui, arg) {
+          if (cmd === "insertHTML" && arg) {
+            const tpl = window.document.createElement("template");
+            tpl.innerHTML = arg;
+            let block = window.getSelection().anchorNode;
+            if (block && block.nodeType === 3) block = block.parentElement;
+            while (block && block.parentElement !== vc) block = block.parentElement;
+            const pre = tpl.content.firstElementChild;
+            if (block && block.parentElement === vc) block.after(pre);
+            else vc.appendChild(pre);
+            const code = pre.querySelector("code");
+            const rr = window.document.createRange();
+            rr.setStart(code, 0);
+            rr.collapse(true);
+            const sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(rr);
+            vc.dispatchEvent(new window.InputEvent("input",
+              { bubbles: true, inputType: "insertHTML" }));
+            return true;
+          }
+          return realExec
+            ? realExec.apply(window.document, Array.prototype.slice.call(arguments))
+            : false;
+        };
+        window.document.execCommand = fakeExec;
+        const pTb = window.document.createElement("p");
+        pTb.textContent = "seed";
+        vc.appendChild(pTb);
+        caretAt(pTb.firstChild, 4);
+        try {
+          $("edit-bar").querySelector('[data-act="codeblock"]')
+            .dispatchEvent(new window.Event("click", { bubbles: true }));
+          await tick(600);
+          const lastCreated = vc.lastElementChild;
+          check("hybrid raw fence: the edit-bar Code block creates a raw fence",
+            lastCreated.tagName === "PRE" &&
+            !lastCreated.classList.contains("hybrid-plugin-editing"),
+            JSON.stringify(lastCreated.outerHTML.slice(0, 100)));
+          pressKey(vc, "z", { ctrlKey: true });
+          await tick(20);
+          const lastUndone = vc.lastElementChild;
+          check("hybrid raw fence: one undo removes the created fence",
+            lastUndone.tagName === "P" && lastUndone.textContent === "seed",
+            JSON.stringify({ tag: lastUndone.tagName,
+              text: lastUndone.textContent }));
+          if (lastUndone.tagName === "P" && lastUndone.textContent === "seed") {
+            lastUndone.remove();
+          }
+        } finally {
+          if (realExec === undefined) delete window.document.execCommand;
+          else window.document.execCommand = realExec;
+          if (pTb.parentNode) pTb.remove();
+        }
+      }
+    }
+
     // --- inline-format keyboard shortcuts ---------------------------
     // Ctrl/Cmd+B wraps the selected word in <strong>, Ctrl+B again
     // unwraps it (toggle). Same for I (em), Shift+X (del), Shift+C
@@ -22460,6 +22913,10 @@ function typeKey(target, text, key) {
         source: "```python\ndef f():\n    return 1\n```\n" },
       { name: "a plugin fence",
         source: "```mermaid\nflowchart LR\n  A --> B\n```\n" },
+      { name: "a bare fence",
+        source: "```\nplain\n```\n" },
+      { name: "a raw HTML block holding a pre",
+        source: "<div><pre><code>a\nb\n</code></pre></div>\n" },
       // A plugin nested in a container keys the surrounding block's
       // subtree; the rendered container must reduce to its fence form so
       // the blockquote matches the render of the saved bytes.
@@ -22590,6 +23047,106 @@ function typeKey(target, text, key) {
       check("I10: the raw fence keys like the rendered plugin container",
         !!box && rc().verify(source, rc().liveSignature()).match,
         describe(rc().liveSignature()));
+      await viewLeave();
+    }
+
+    // A raw fence whose body came from a paste has no trailing newline; the
+    // saved fence always writes one and marked renders it back. The key
+    // trims it so the save does not rebuild the view and reset history.
+    {
+      const vc = await viewEnter("para\n");
+      vc.innerHTML = "";
+      const p = window.document.createElement("p");
+      p.textContent = "```python";
+      vc.appendChild(p);
+      typeKey(p, "```python");
+      await tick(10);
+      const er = window.document.createRange();
+      er.selectNodeContents(p);
+      er.collapse(false);
+      const es = window.getSelection();
+      es.removeAllRanges();
+      es.addRange(er);
+      p.dispatchEvent(new window.KeyboardEvent("keydown",
+        { key: "Enter", bubbles: true, cancelable: true }));
+      const code = vc.querySelector("pre code");
+      const pev = new window.Event("paste", { bubbles: true, cancelable: true });
+      Object.defineProperty(pev, "clipboardData", {
+        value: { getData: (f) => f === "text/plain" ? "a\nb\nc" : "" },
+      });
+      code.dispatchEvent(pev);
+      await tick(20);
+      const live = rc().liveSignature();
+      const would = window.NB.hybrid.domToMarkdown();
+      check("I10 raw fence: a pasted fence body matches the bytes a save writes",
+        rc().verify(would, live).match, describe(rc().verify(would, live)));
+      check("I10 raw fence: an edited fence still compares by its body",
+        rc().verify("```python\na\nb\nX\n```\n", live).match === false,
+        "a different body must still mismatch");
+      await tick(450);
+      const preNode = vc.querySelector("pre");
+      await window.NB.hybrid.save();
+      await tick(80);
+      check("I10 raw fence: the save does not rebuild the surface",
+        vc.querySelector("pre") === preNode && !/rebuilt/.test(toastText()),
+        toastText());
+      vc.dispatchEvent(new window.KeyboardEvent("keydown",
+        { key: "z", ctrlKey: true, bubbles: true, cancelable: true }));
+      await tick(20);
+      const afterUndoPre = vc.querySelector("pre");
+      check("I10 raw fence: the save keeps the undo history",
+        !!afterUndoPre && afterUndoPre.querySelector("code").textContent === "",
+        JSON.stringify(afterUndoPre && afterUndoPre.outerHTML.slice(0, 120)));
+      await viewLeave();
+    }
+
+    // A multi-word info string: the creation rule stores the whole string as
+    // extra classes on <code>, while the serializer writes only the first
+    // language token. The fence key compares the token, not the class.
+    {
+      const vc = await viewEnter("para\n");
+      vc.innerHTML = "";
+      const p = window.document.createElement("p");
+      p.textContent = "```js title";
+      vc.appendChild(p);
+      typeKey(p, "```js title");
+      await tick(10);
+      const r = window.document.createRange();
+      r.selectNodeContents(p);
+      r.collapse(false);
+      const s = window.getSelection();
+      s.removeAllRanges();
+      s.addRange(r);
+      p.dispatchEvent(new window.KeyboardEvent("keydown",
+        { key: "Enter", bubbles: true, cancelable: true }));
+      const code = vc.querySelector("pre code");
+      const ev = new window.Event("paste", { bubbles: true, cancelable: true });
+      Object.defineProperty(ev, "clipboardData", {
+        value: { getData: (f) => f === "text/plain" ? "a\nb" : "" },
+      });
+      code.dispatchEvent(ev);
+      await tick(20);
+      const live = rc().liveSignature();
+      const would = window.NB.hybrid.domToMarkdown();
+      check("I10 raw fence: a multi-word info string keys by its language token",
+        rc().verify(would, live).match, describe(rc().verify(would, live)));
+      check("I10 raw fence: the saved fence writes only the language token",
+        /```js\na\nb\n```/.test(would), JSON.stringify(would));
+      await viewLeave();
+    }
+
+    // A fence nested in a quote: the same trailing-newline trim applies to
+    // the clone's nested fence, not only a top-level one.
+    {
+      const vc = await viewEnter("> ```python\n> a\n> b\n> ```\n");
+      const code = vc.querySelector("pre code");
+      code.textContent = "a\nb\nc";
+      dirty(vc);
+      await tick(10);
+      const live = rc().liveSignature();
+      const would = window.NB.hybrid.domToMarkdown();
+      check("I10 raw fence: a nested fence's trailing newline is trimmed both sides",
+        rc().verify(would, live).match, describe(rc().verify(would, live)));
       await viewLeave();
     }
 
