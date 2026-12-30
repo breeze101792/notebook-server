@@ -62,6 +62,8 @@ marked's GFM mode covers standard Markdown plus:
 - Fenced and indented code blocks.
 - Autolinks and raw HTML.
 - Strikethrough.
+- Todo markers (`[TODO: text]` / `[DONE: text]` on their own line, see
+  [Todo markers](#todo-markers)).
 
 Atx headings (`#` through `######`) become the outline and get anchor ids.
 Setext headings (`===` / `---` underlines) also render, but the outline is
@@ -508,6 +510,35 @@ resolved wikilink opens the target in place through the SPA; there is no
 page reload, and the back button restores the source note and scroll
 position (the content click handler and its `pushNav` branch in
 `viewer.js`).
+
+## Todo markers
+
+A todo is a standalone line: `[TODO: text]` or `[DONE: text]` at column 0, with
+a blank line (or file edge) around its run; consecutive marker lines may touch.
+The full grammar, the shared line scanner and the API are
+[`todo-markers.md`](todo-markers.md) §0–§2.
+
+Rendering is **not** a marked extension. `NB.todoMarkers.toHtml`
+(`static/js/todo-markers.js`) replaces each qualifying run in the source with
+one raw HTML block, `<div class="nb-todo-group">` holding one
+`<div class="nb-todo" data-nb-todo-state="todo|done">` per marker line
+(HTML-escaped text), and leaves the rest of the source untouched. Callers apply
+it before `marked.parse`:
+
+- `viewer.js` `render()` (preview and live preview);
+- `hybrid.js` `renderMarkdown`, `savedTokenKey`, `savedRenderSignature`
+  (the comparison/segment parses; `htmlTokenElementCount` parses already-HTML
+  tokens and does not transform);
+- `export.js` `buildExportDoc`'s render.
+
+`ai.js`'s reply render deliberately does not apply it: a marker in an
+assistant message shows as literal text. In hybrid editing the group and its
+children are app-owned editable blocks: the raw-HTML classifiers skip them
+(`markRawBlockProvenance`, `markRawHtmlBlocks`, `isAuthoredRawElement`,
+`chromeNodeKind`, `canonicalSubtree`), and the `todo-group` Turndown rule
+writes each child back as `[TODO: …]` / `[DONE: …]` with `\` and `]` escaped
+(see [Todo markers — hybrid](todo-markers.md) §5). `.nb-todo-group` / `.nb-todo`
+styles live in `style.css` and are mirrored in `export.js` `exportCss`.
 
 ## Hybrid editing and the write-back contract
 

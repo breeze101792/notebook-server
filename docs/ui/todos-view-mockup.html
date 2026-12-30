@@ -1,0 +1,773 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Todos view — mockup</title>
+<style>
+/* Theme blocks carry every token the boards read. Each board names its theme
+   explicitly, so the two themes never depend on root inheritance. */
+:root, .theme-dark {
+  --bg:#1a1b1f; --bg-panel:#22232a; --bg-elev:#2a2b34; --fg:#e6e6ea; --fg-muted:#9799a4;
+  --accent:#7c9cff; --accent-soft:rgba(124,156,255,.18); --accent-fg:#14151a;
+  --border:#383a45; --border-strong:#7b8194; --surface-well:#14151a;
+  --danger:#ff6b6b; --warn:#f3b454; --ok:#5fd49a;
+  --surface-page:var(--bg); --surface-panel:var(--bg-panel); --surface-raised:var(--bg-elev);
+  --text-primary:var(--fg); --text-muted:var(--fg-muted); --text-on-accent:var(--accent-fg);
+  --tag-outline:rgba(255,255,255,.26);
+}
+.theme-light {
+  --bg:#ffffff; --bg-panel:#f6f7f9; --bg-elev:#eceef2; --fg:#1f2330; --fg-muted:#5d6470;
+  --accent:#2f5fd0; --accent-soft:rgba(47,95,208,.12); --accent-fg:#ffffff;
+  --border:#d8dde4; --border-strong:#78828f; --surface-well:#f0f2f5;
+  --danger:#c0392b; --warn:#8a5a0b; --ok:#16703f;
+  --surface-page:var(--bg); --surface-panel:var(--bg-panel); --surface-raised:var(--bg-elev);
+  --text-primary:var(--fg); --text-muted:var(--fg-muted); --text-on-accent:var(--accent-fg);
+  --tag-outline:rgba(0,0,0,.14);
+}
+:root {
+  --font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  --font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --text-2xs:9px; --text-xs:.72rem; --text-sm:.8rem; --text-ui:.86rem; --text-body:1rem;
+  --fw-regular:400; --fw-medium:500; --fw-semibold:600;
+  --lh-flat:1; --lh-tight:1.2; --lh-snug:1.35; --lh-normal:1.5; --tracking-label:.08em;
+  --space-hair:2px; --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px;
+  --space-5:20px; --space-6:24px;
+  --radius-xs:4px; --radius-sm:6px; --radius-md:8px; --radius-pill:999px; --radius-circle:50%;
+  --stroke-1:1px; --stroke-2:2px; --stroke-3:3px;
+  --control-h-sm:24px; --control-h-md:30px; --control-h-lg:36px; --m-hit:44px;
+  --icon-sm:14px; --icon-md:16px;
+  --focus-ring:2px solid var(--accent); --focus-offset:2px; --focus-offset-inset:-2px;
+  --opacity-disabled:.45; --dur-1:120ms; --ease-out:ease-out;
+}
+
+*{box-sizing:border-box}
+html{font-size:14px}
+body{margin:0;background:#0b0c10;color:#e6e6ea;font:400 .86rem/1.5 var(--font-ui);padding:28px}
+.page{max-width:1240px;margin:0 auto}
+h1{font-size:24px;margin:0 0 6px}
+.lede{color:#9aa0ad;margin:0 0 22px;max-width:84ch}
+a{color:#9db4ff}
+.sec{margin:0 0 30px}
+.sec h2{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#8b90a0;margin:0 0 10px;font-weight:600}
+.gallery{display:flex;flex-wrap:wrap;gap:22px;align-items:flex-start}
+.cap{color:#8b90a0;font-size:12px;margin:8px 0 0;max-width:840px}
+.cap b{color:#b9bfcc;font-weight:600}
+code{font-family:var(--font-mono);font-size:.92em;color:#c3c9d6}
+.sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);clip-path:inset(50%);white-space:nowrap;border:0}
+
+/* --- the panel ------------------------------------------------------- */
+.panel{width:240px;display:flex;flex-direction:column;background:var(--surface-panel);
+  border:1px solid var(--border);border-radius:8px;overflow:hidden;color:var(--text-primary)}
+.panel.hlist{height:330px}
+.panel.med{height:280px}
+.panel.floor{width:140px}
+
+.phead{flex:0 0 auto;min-height:34px;display:flex;align-items:center;gap:var(--space-2);
+  padding:0 var(--space-3);border-bottom:1px solid var(--border);background:var(--surface-panel)}
+.pheading{display:flex;align-items:center;gap:6px;min-width:0}
+.ptitle{margin:0;font:400 var(--text-xs)/var(--lh-tight) var(--font-ui);
+  letter-spacing:var(--tracking-label);text-transform:uppercase;color:var(--text-muted);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pcount{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;
+  min-width:20px;height:18px;padding:0 5px;border:1px solid var(--border);border-radius:5px;
+  color:var(--fg-muted);font-size:.72rem;font-weight:600;line-height:1;
+  font-variant-numeric:tabular-nums}
+.pactions{margin-left:auto;display:flex;align-items:center;gap:var(--space-hair);flex:0 0 auto}
+
+.ttoggle{flex:0 0 auto;display:inline-flex;align-items:center;gap:var(--space-1);
+  height:var(--control-h-sm);padding:0 var(--space-1);border:0;border-radius:var(--radius-xs);
+  background:transparent;color:var(--text-muted);
+  font:var(--fw-medium) var(--text-ui)/var(--lh-flat) var(--font-ui);cursor:pointer;
+  transition:background var(--dur-1) var(--ease-out),color var(--dur-1) var(--ease-out)}
+.ttoggle:hover,.ttoggle[aria-pressed="true"]{background:var(--accent-soft);color:var(--text-primary)}
+.ttoggle.is-focus{outline:var(--focus-ring);outline-offset:var(--focus-offset)}
+.ttoggle .tglyph{display:none}
+.ttoggle .tglyph svg{display:block;width:var(--icon-sm);height:var(--icon-sm)}
+
+.ticonbtn{display:inline-flex;align-items:center;justify-content:center;
+  width:var(--control-h-sm);height:var(--control-h-sm);padding:0;border:0;
+  border-radius:var(--radius-sm);background:transparent;color:var(--text-muted);cursor:pointer}
+.ticonbtn:hover{background:var(--accent-soft);color:var(--text-primary)}
+.ticonbtn.is-focus{outline:var(--focus-ring);outline-offset:var(--focus-offset)}
+.ticonbtn svg{display:block;width:var(--icon-md);height:var(--icon-md)}
+
+/* --- status line (controls.md §2.14) --------------------------------- */
+.tstatus{flex:0 0 auto;display:flex;align-items:flex-start;gap:var(--space-2);
+  padding:var(--space-1) var(--space-3);color:var(--text-muted);
+  font-size:var(--text-sm);line-height:var(--lh-snug)}
+.tdot{flex:0 0 var(--space-2);width:var(--space-2);height:var(--space-2);
+  margin-top:calc((var(--text-sm) * var(--lh-snug) - var(--space-2)) / 2);
+  border-radius:var(--radius-circle);background:var(--warn)}
+.tstatus.is-error .tdot{background:var(--danger)}
+
+/* --- the scroller (style.css .tags-list) ----------------------------- */
+.tlist{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:var(--space-2);
+  margin-right:var(--space-2);padding:6px 6px 10px;overflow-y:auto;overflow-x:hidden;
+  scrollbar-gutter:stable}
+
+.tgroup{flex:0 0 auto;min-width:0}
+.tgroup-head{margin:0;padding:3px 6px 2px;color:var(--text-muted);
+  font:var(--fw-semibold) var(--text-xs)/var(--lh-tight) var(--font-ui);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tgroup-dir{font-weight:var(--fw-regular)}
+.titems{display:flex;flex-direction:column;gap:var(--space-hair);margin:0;padding:0;list-style:none}
+
+/* --- the row (guidelines.md §2.1) ------------------------------------ */
+.trow{display:flex;align-items:center;gap:var(--space-1);padding:3px 6px;
+  border-radius:var(--radius-xs);min-width:0}
+.trow.is-hover{background:var(--accent-soft)}
+.trow[aria-busy="true"]{cursor:progress}
+.tcheck-wrap{flex:0 0 var(--control-h-sm);display:grid;place-items:center;
+  width:var(--control-h-sm);height:var(--control-h-sm);
+  margin-block:calc(-1 * var(--space-1));cursor:pointer}
+.tcheck{appearance:none;-webkit-appearance:none;position:relative;width:var(--icon-md);
+  height:var(--icon-md);margin:0;border:var(--stroke-1) solid var(--border-strong);
+  border-radius:var(--radius-xs);background:transparent;cursor:pointer}
+.tcheck:checked{border-color:var(--accent);background:var(--accent)}
+.tcheck:checked::after{content:"";position:absolute;left:32%;top:8%;width:30%;height:55%;
+  border:solid var(--text-on-accent);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.tcheck:focus-visible{outline:var(--focus-ring);outline-offset:var(--focus-offset)}
+.tcheck.is-focus{outline:var(--focus-ring);outline-offset:var(--focus-offset)}
+.tcheck:disabled{opacity:var(--opacity-disabled);cursor:not-allowed}
+.topen{flex:1 1 auto;min-width:0;padding:0;border:0;background:none;color:var(--text-primary);
+  font:var(--fw-regular) var(--text-body)/var(--lh-normal) var(--font-ui);
+  text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.topen.is-focus{outline:var(--focus-ring);outline-offset:var(--focus-offset-inset)}
+.trow.is-done .topen{color:var(--text-muted);text-decoration:line-through}
+
+/* --- empty / error block (side-panel-views.md §1.5) ------------------ */
+.tempty{padding:var(--space-6) var(--space-4);max-width:calc(60 * var(--space-2));
+  color:var(--text-muted);font-size:var(--text-ui);line-height:var(--lh-snug)}
+.tempty p{margin:0 0 var(--space-2)}
+.tempty code{font-family:var(--font-mono);font-size:inherit}
+.tempty.is-error p{color:var(--danger)}
+.tretry{min-height:var(--control-h-sm);padding:0 var(--space-2);
+  border:var(--stroke-1) solid var(--border-strong);border-radius:var(--radius-sm);
+  background:var(--surface-raised);color:var(--text-primary);
+  font:var(--fw-medium) var(--text-ui)/var(--lh-flat) var(--font-ui);cursor:pointer}
+.tretry:hover{background:var(--accent-soft);border-color:var(--accent)}
+.tretry.is-focus{outline:var(--focus-ring);outline-offset:var(--focus-offset)}
+
+/* --- 140 px floor ----------------------------------------------------- */
+.floor .phead{padding:0 var(--space-2);gap:var(--space-1)}
+.floor .pcount{position:absolute;min-width:0;width:1px;height:1px;margin:-1px;padding:0;
+  overflow:hidden;clip:rect(0,0,0,0);clip-path:inset(50%);white-space:nowrap;border:0}
+.floor .ttoggle{width:var(--control-h-sm);padding:0;justify-content:center}
+.floor .ttoggle-label{display:none}
+.floor .ttoggle .tglyph{display:grid;place-items:center}
+.floor .ttoggle[aria-pressed="true"],.floor .ttoggle:hover{color:var(--accent)}
+
+/* --- the phone drawer ------------------------------------------------- */
+.phone{width:390px;height:760px;position:relative;border:1px solid var(--border);
+  border-radius:18px;overflow:hidden;background:var(--surface-page);color:var(--text-primary)}
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.5)}
+.drawer{position:absolute;left:0;top:0;bottom:0;width:340px;display:flex;flex-direction:column;
+  background:var(--surface-panel);border-right:1px solid var(--border)}
+.dhead{flex:0 0 auto;height:52px;display:flex;align-items:center;gap:var(--space-2);
+  padding:0 var(--space-2) 0 var(--space-3);border-bottom:1px solid var(--border)}
+.dclose{width:var(--m-hit);height:var(--m-hit);display:grid;place-items:center;border:0;
+  border-radius:var(--radius-md);background:none;color:var(--text-muted);
+  font:inherit;font-size:18px;cursor:pointer}
+.phone .tlist{padding:var(--space-2) var(--space-2) var(--space-3);margin-right:0}
+.phone .tgroup-head{padding:var(--space-2) var(--space-2) var(--space-1)}
+.phone .trow{min-height:var(--m-hit);padding:0 var(--space-2) 0 var(--space-3)}
+.phone .tcheck-wrap{flex:0 0 var(--m-hit);width:var(--m-hit);height:var(--m-hit);margin-block:0}
+.phone .ttoggle{width:var(--m-hit);height:var(--m-hit);padding:0;justify-content:center;
+  border-radius:var(--radius-md)}
+.phone .ttoggle-label{display:none}
+.phone .ttoggle .tglyph{display:grid;place-items:center}
+.phone .ttoggle[aria-pressed="true"],.phone .ttoggle:hover{color:var(--accent)}
+.phone .ticonbtn{width:var(--m-hit);height:var(--m-hit)}
+
+.badge{display:inline-block;padding:1px 6px;border:1px solid var(--border);border-radius:6px;
+  font-size:11px;color:#9aa0ad;margin-left:6px}
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Todos view</h1>
+  <p class="lede">Static reference for <b>todos-view.md</b>. 240 default, 140 floor, 34 header, 27 rows
+    (list-row contract), 16 checkbox box in a 24 hit, 8 status dot, 24 header controls, 44 phone
+    targets. Open items by default, grouped by note; done items come from the same response under
+    <code>Show done</code>. Header count is <b>open</b> items only.</p>
+
+  <!-- 1 · open list, grouped by note -->
+  <section class="sec">
+    <h2>1 · open list, grouped by note</h2>
+    <div class="gallery">
+      <div class="panel hlist theme-dark">
+        <div class="phead">
+          <div class="pheading">
+            <h2 class="ptitle">Todos</h2>
+            <span class="pcount">5<span class="sr"> open todos</span></span>
+          </div>
+          <div class="pactions">
+            <button type="button" class="ttoggle" aria-pressed="false" aria-label="Show done">Show done</button>
+            <button type="button" class="ticonbtn" aria-label="Reload todos from disk" title="Reload todos from disk"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12.8 6.1A5 5 0 1 0 13 9.6M13 3.2v3h-3"/></svg></button>
+            <button type="button" class="ticonbtn collapse-btn" aria-label="Collapse panel" title="Collapse panel"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
+          </div>
+        </div>
+        <div class="tlist">
+          <section class="tgroup" aria-labelledby="g-d1-0">
+            <h3 class="tgroup-head" id="g-d1-0" title="hardware/pinout.md">pinout.md <span class="tgroup-dir">(hardware)</span></h3>
+            <ul class="titems">
+              <li class="trow"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" aria-label="Mark done: Check the 3V3 rail ripple at load"></label><button type="button" class="topen" title="Check the 3V3 rail ripple at load">Check the 3V3 rail ripple at load</button></li>
+              <li class="trow"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" aria-label="Mark done: Confirm the ADC reference decoupling"></label><button type="button" class="topen" title="Confirm the ADC reference decoupling">Confirm the ADC reference decoupling</button></li>
+            </ul>
+          </section>
+          <section class="tgroup" aria-labelledby="g-d1-1">
+            <h3 class="tgroup-head" id="g-d1-1" title="hardware/board-rev-b.md">board-rev-b.md <span class="tgroup-dir">(hardware)</span></h3>
+            <ul class="titems">
+              <li class="trow"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" aria-label="Mark done: Re-check the CAN termination resistor value after the transceiver swap"></label><button type="button" class="topen" title="Re-check the CAN termination resistor value after the transceiver swap">Re-check the CAN termination resistor value after the transceiver swap</button></li>
+            </ul>
+          </section>
+          <section class="tgroup" aria-labelledby="g-d1-2">
+            <h3 class="tgroup-head" id="g-d1-2" title="inbox.md">inbox.md</h3>
+            <ul class="titems">
+              <li class="trow"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" aria-label="Mark done: Order ST-LINK replacement"></label><button type="button" class="topen" title="Order ST-LINK replacement">Order ST-LINK replacement</button></li>
+              <li class="trow"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" aria-label="Mark done: Email Ana about the bench slot"></label><button type="button" class="topen" title="Email Ana about the bench slot">Email Ana about the bench slot</button></li>
+            </ul>
+          </section>
+        </div>
+      </div>
+
+      <div class="panel hlist theme-light">
+        <div class="phead">
+          <div class="pheading">
+            <h2 class="ptitle">Todos</h2>
+            <span class="pcount">5<span class="sr"> open todos</span></span>
+          </div>
+          <div class="pactions">
+            <button type="button" class="ttoggle" aria-pressed="false" aria-label="Show done">Show done</button>
+            <button type="button" class="ticonbtn" aria-label="Reload todos from disk" title="Reload todos from disk"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12.8 6.1A5 5 0 1 0 13 9.6M13 3.2v3h-3"/></svg></button>
+            <button type="button" class="ticonbtn collapse-btn" aria-label="Collapse panel" title="Collapse panel"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
+          </div>
+        </div>
+        <div class="tlist">
+          <section class="tgroup" aria-labelledby="g-l1-0">
+            <h3 class="tgroup-head" id="g-l1-0" title="hardware/pinout.md">pinout.md <span class="tgroup-dir">(hardware)</span></h3>
+            <ul class="titems">
+              <li class="trow"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" aria-label="Mark done: Check the 3V3 rail ripple at load"></label><button type="button" class="topen" title="Check the 3V3 rail ripple at load">Check the 3V3 rail ripple at load</button></li>
+              <li class="trow"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" aria-label="Mark done: Confirm the ADC reference decoupling"></label><button type="button" class="topen" title="Confirm the ADC reference decoupling">Confirm the ADC reference decoupling</button></li>
+            </ul>
+          </section>
+          <section class="tgroup" aria-labelledby="g-l1-1">
+            <h3 class="tgroup-head" id="g-l1-1" title="hardware/board-rev-b.md">board-rev-b.md <span class="tgroup-dir">(hardware)</span></h3>
+            <ul class="titems">
+              <li class="trow"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" aria-label="Mark done: Re-check the CAN termination resistor value after the transceiver swap"></label><button type="button" class="topen" title="Re-check the CAN termination resistor value after the transceiver swap">Re-check the CAN termination resistor value after the transceiver swap</button></li>
+            </ul>
+          </section>
+          <section class="tgroup" aria-labelledby="g-l1-2">
+            <h3 class="tgroup-head" id="g-l1-2" title="inbox.md">inbox.md</h3>
+            <ul class="titems">
+              <li class="trow"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" aria-label="Mark done: Order ST-LINK replacement"></label><button type="button" class="topen" title="Order ST-LINK replacement">Order ST-LINK replacement</button></li>
+              <li class="trow"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" aria-label="Mark done: Email Ana about the bench slot"></label><button type="button" class="topen" title="Email Ana about the bench slot">Email Ana about the bench slot</button></li>
+            </ul>
+          </section>
+        </div>
+      </div>
+    </div>
+    <p class="cap"><b>Header:</b> <code>panel-heading</code> (title + <code>.session-total.todos-total</code>, numeral + sr-only
+      <code> open todos</code>), then <code>Show done</code>, <code>Reload todos from disk</code> and
+      <code>Collapse panel</code>. <b>Groups:</b> label role <code>--text-xs</code> 600, case preserved,
+      basename + parent in parentheses, full path in <code>title</code>; a root note omits the parent.
+      <b>Rows:</b> 27 = 21 line box + 6 padding, <code>3px 6px</code>, radius 4, 4 px gap from the 24 px
+      checkbox hit; the text is <code>--text-body</code>/<code>--lh-normal</code> with ellipsis and
+      <code>title</code>. Clicking the checkbox posts the state; clicking the text opens and jumps.</p>
+  </section>
+
+  <!-- 2 · show done on -->
+  <section class="sec">
+    <h2>2 · <code>Show done</code> pressed — done rows struck through</h2>
+    <div class="gallery">
+      <div class="panel hlist theme-dark">
+        <div class="phead">
+          <div class="pheading">
+            <h2 class="ptitle">Todos</h2>
+            <span class="pcount">3<span class="sr"> open todos</span></span>
+          </div>
+          <div class="pactions">
+            <button type="button" class="ttoggle" aria-pressed="true" aria-label="Show done">Show done</button>
+            <button type="button" class="ticonbtn" aria-label="Reload todos from disk" title="Reload todos from disk"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12.8 6.1A5 5 0 1 0 13 9.6M13 3.2v3h-3"/></svg></button>
+            <button type="button" class="ticonbtn collapse-btn" aria-label="Collapse panel" title="Collapse panel"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
+          </div>
+        </div>
+        <div class="tlist">
+          <section class="tgroup" aria-labelledby="g-d2-0">
+            <h3 class="tgroup-head" id="g-d2-0" title="hardware/pinout.md">pinout.md <span class="tgroup-dir">(hardware)</span></h3>
+            <ul class="titems">
+              <li class="trow"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" aria-label="Mark done: Check the 3V3 rail ripple at load"></label><button type="button" class="topen" title="Check the 3V3 rail ripple at load">Check the 3V3 rail ripple at load</button></li>
+              <li class="trow is-done"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" checked aria-label="Reopen: Label the expansion header pinout"></label><button type="button" class="topen" title="Label the expansion header pinout">Label the expansion header pinout</button></li>
+              <li class="trow is-done"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" checked aria-label="Reopen: Add the ADC reference note"></label><button type="button" class="topen" title="Add the ADC reference note">Add the ADC reference note</button></li>
+            </ul>
+          </section>
+          <section class="tgroup" aria-labelledby="g-d2-1">
+            <h3 class="tgroup-head" id="g-d2-1" title="hardware/board-rev-b.md">board-rev-b.md <span class="tgroup-dir">(hardware)</span></h3>
+            <ul class="titems">
+              <li class="trow"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" aria-label="Mark done: Confirm the CAN termination resistor value"></label><button type="button" class="topen" title="Confirm the CAN termination resistor value">Confirm the CAN termination resistor value</button></li>
+              <li class="trow is-done"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" checked aria-label="Reopen: Re-check the transceiver footprint"></label><button type="button" class="topen" title="Re-check the transceiver footprint">Re-check the transceiver footprint</button></li>
+            </ul>
+          </section>
+          <section class="tgroup" aria-labelledby="g-d2-2">
+            <h3 class="tgroup-head" id="g-d2-2" title="inbox.md">inbox.md</h3>
+            <ul class="titems">
+              <li class="trow"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" aria-label="Mark done: Order ST-LINK replacement"></label><button type="button" class="topen" title="Order ST-LINK replacement">Order ST-LINK replacement</button></li>
+            </ul>
+          </section>
+        </div>
+      </div>
+
+      <div class="panel hlist theme-light">
+        <div class="phead">
+          <div class="pheading">
+            <h2 class="ptitle">Todos</h2>
+            <span class="pcount">3<span class="sr"> open todos</span></span>
+          </div>
+          <div class="pactions">
+            <button type="button" class="ttoggle" aria-pressed="true" aria-label="Show done">Show done</button>
+            <button type="button" class="ticonbtn" aria-label="Reload todos from disk" title="Reload todos from disk"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12.8 6.1A5 5 0 1 0 13 9.6M13 3.2v3h-3"/></svg></button>
+            <button type="button" class="ticonbtn collapse-btn" aria-label="Collapse panel" title="Collapse panel"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
+          </div>
+        </div>
+        <div class="tlist">
+          <section class="tgroup" aria-labelledby="g-l2-0">
+            <h3 class="tgroup-head" id="g-l2-0" title="hardware/pinout.md">pinout.md <span class="tgroup-dir">(hardware)</span></h3>
+            <ul class="titems">
+              <li class="trow"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" aria-label="Mark done: Check the 3V3 rail ripple at load"></label><button type="button" class="topen" title="Check the 3V3 rail ripple at load">Check the 3V3 rail ripple at load</button></li>
+              <li class="trow is-done"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" checked aria-label="Reopen: Label the expansion header pinout"></label><button type="button" class="topen" title="Label the expansion header pinout">Label the expansion header pinout</button></li>
+              <li class="trow is-done"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" checked aria-label="Reopen: Add the ADC reference note"></label><button type="button" class="topen" title="Add the ADC reference note">Add the ADC reference note</button></li>
+            </ul>
+          </section>
+          <section class="tgroup" aria-labelledby="g-l2-1">
+            <h3 class="tgroup-head" id="g-l2-1" title="hardware/board-rev-b.md">board-rev-b.md <span class="tgroup-dir">(hardware)</span></h3>
+            <ul class="titems">
+              <li class="trow"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" aria-label="Mark done: Confirm the CAN termination resistor value"></label><button type="button" class="topen" title="Confirm the CAN termination resistor value">Confirm the CAN termination resistor value</button></li>
+              <li class="trow is-done"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" checked aria-label="Reopen: Re-check the transceiver footprint"></label><button type="button" class="topen" title="Re-check the transceiver footprint">Re-check the transceiver footprint</button></li>
+            </ul>
+          </section>
+          <section class="tgroup" aria-labelledby="g-l2-2">
+            <h3 class="tgroup-head" id="g-l2-2" title="inbox.md">inbox.md</h3>
+            <ul class="titems">
+              <li class="trow"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" aria-label="Mark done: Order ST-LINK replacement"></label><button type="button" class="topen" title="Order ST-LINK replacement">Order ST-LINK replacement</button></li>
+            </ul>
+          </section>
+        </div>
+      </div>
+    </div>
+    <p class="cap"><b>Pressed</b> <code>=</code> <code>--accent-soft</code> face + <code>--text-primary</code> label,
+      <code>aria-pressed="true"</code>. No request: the scan already returned both states. Count stays
+      the <b>open</b> count (3). Done rows: checked box, <code>--text-muted</code>,
+      <code>line-through</code>; their checkbox name is <code>Reopen: …</code>. Order inside a group is
+      the response's line order, not open-first.</p>
+  </section>
+
+  <!-- 3 · empty + all done with show done off -->
+  <section class="sec">
+    <h2>3 · empty · all done with <code>Show done</code> off</h2>
+    <div class="gallery">
+      <div class="panel theme-dark">
+        <div class="phead">
+          <div class="pheading"><h2 class="ptitle">Todos</h2><span class="pcount">0<span class="sr"> open todos</span></span></div>
+          <div class="pactions">
+            <button type="button" class="ttoggle" aria-pressed="false" aria-label="Show done">Show done</button>
+            <button type="button" class="ticonbtn" aria-label="Reload todos from disk" title="Reload todos from disk"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12.8 6.1A5 5 0 1 0 13 9.6M13 3.2v3h-3"/></svg></button>
+            <button type="button" class="ticonbtn collapse-btn" aria-label="Collapse panel" title="Collapse panel"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
+          </div>
+        </div>
+        <div class="tempty" role="status"><p>No open todos. Add <code>[TODO: text]</code> to a note to list it here.</p></div>
+      </div>
+      <div class="panel theme-light">
+        <div class="phead">
+          <div class="pheading"><h2 class="ptitle">Todos</h2><span class="pcount">0<span class="sr"> open todos</span></span></div>
+          <div class="pactions">
+            <button type="button" class="ttoggle" aria-pressed="false" aria-label="Show done">Show done</button>
+            <button type="button" class="ticonbtn" aria-label="Reload todos from disk" title="Reload todos from disk"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12.8 6.1A5 5 0 1 0 13 9.6M13 3.2v3h-3"/></svg></button>
+            <button type="button" class="ticonbtn collapse-btn" aria-label="Collapse panel" title="Collapse panel"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
+          </div>
+        </div>
+        <div class="tempty" role="status"><p>No open todos. Add <code>[TODO: text]</code> to a note to list it here.</p></div>
+      </div>
+
+      <div class="panel theme-dark">
+        <div class="phead">
+          <div class="pheading"><h2 class="ptitle">Todos</h2><span class="pcount">0<span class="sr"> open todos</span></span></div>
+          <div class="pactions">
+            <button type="button" class="ttoggle" aria-pressed="false" aria-label="Show done">Show done</button>
+            <button type="button" class="ticonbtn" aria-label="Reload todos from disk" title="Reload todos from disk"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12.8 6.1A5 5 0 1 0 13 9.6M13 3.2v3h-3"/></svg></button>
+            <button type="button" class="ticonbtn collapse-btn" aria-label="Collapse panel" title="Collapse panel"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
+          </div>
+        </div>
+        <div class="tempty" role="status"><p>No open todos. Turn on Show done to see 3 done.</p></div>
+      </div>
+      <div class="panel theme-light">
+        <div class="phead">
+          <div class="pheading"><h2 class="ptitle">Todos</h2><span class="pcount">0<span class="sr"> open todos</span></span></div>
+          <div class="pactions">
+            <button type="button" class="ttoggle" aria-pressed="false" aria-label="Show done">Show done</button>
+            <button type="button" class="ticonbtn" aria-label="Reload todos from disk" title="Reload todos from disk"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12.8 6.1A5 5 0 1 0 13 9.6M13 3.2v3h-3"/></svg></button>
+            <button type="button" class="ticonbtn collapse-btn" aria-label="Collapse panel" title="Collapse panel"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
+          </div>
+        </div>
+        <div class="tempty" role="status"><p>No open todos. Turn on Show done to see 3 done.</p></div>
+      </div>
+    </div>
+    <p class="cap"><b>One block, a sibling of the scroller</b> (<code>.todos-list[hidden]</code>), padding
+      24 / 16, max measure 480, <code>--text-ui</code>, <code>--text-muted</code>, no italics,
+      <code>role="status"</code>. The no-marker copy carries the marker hint in a <code>&lt;code&gt;</code>;
+      the all-done copy names <code>Show done</code>, which is on screen. Count shows 0.</p>
+  </section>
+
+  <!-- 4 · error, partial scan, stale rescan -->
+  <section class="sec">
+    <h2>4 · scan error · partial scan · stale rescan</h2>
+    <div class="gallery">
+      <div class="panel theme-dark">
+        <div class="phead">
+          <div class="pheading"><h2 class="ptitle">Todos</h2></div>
+          <div class="pactions">
+            <button type="button" class="ttoggle" aria-pressed="false" aria-label="Show done">Show done</button>
+            <button type="button" class="ticonbtn" aria-label="Reload todos from disk" title="Reload todos from disk"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12.8 6.1A5 5 0 1 0 13 9.6M13 3.2v3h-3"/></svg></button>
+            <button type="button" class="ticonbtn collapse-btn" aria-label="Collapse panel" title="Collapse panel"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
+          </div>
+        </div>
+        <div class="tempty is-error" role="alert"><p>Couldn’t load todos.</p><button type="button" class="tretry">Retry</button></div>
+      </div>
+      <div class="panel theme-light">
+        <div class="phead">
+          <div class="pheading"><h2 class="ptitle">Todos</h2></div>
+          <div class="pactions">
+            <button type="button" class="ttoggle" aria-pressed="false" aria-label="Show done">Show done</button>
+            <button type="button" class="ticonbtn" aria-label="Reload todos from disk" title="Reload todos from disk"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12.8 6.1A5 5 0 1 0 13 9.6M13 3.2v3h-3"/></svg></button>
+            <button type="button" class="ticonbtn collapse-btn" aria-label="Collapse panel" title="Collapse panel"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
+          </div>
+        </div>
+        <div class="tempty is-error" role="alert"><p>Couldn’t load todos.</p><button type="button" class="tretry">Retry</button></div>
+      </div>
+
+      <div class="panel med theme-dark">
+        <div class="phead">
+          <div class="pheading"><h2 class="ptitle">Todos</h2><span class="pcount">5<span class="sr"> open todos</span></span></div>
+          <div class="pactions">
+            <button type="button" class="ttoggle" aria-pressed="false" aria-label="Show done">Show done</button>
+            <button type="button" class="ticonbtn" aria-label="Reload todos from disk" title="Reload todos from disk"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12.8 6.1A5 5 0 1 0 13 9.6M13 3.2v3h-3"/></svg></button>
+            <button type="button" class="ticonbtn collapse-btn" aria-label="Collapse panel" title="Collapse panel"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
+          </div>
+        </div>
+        <p class="tstatus" role="status"><span class="tdot" aria-hidden="true"></span><span>Scan stopped early — the list may be incomplete.</span></p>
+        <div class="tlist">
+          <section class="tgroup" aria-labelledby="g-d4-0">
+            <h3 class="tgroup-head" id="g-d4-0" title="hardware/pinout.md">pinout.md <span class="tgroup-dir">(hardware)</span></h3>
+            <ul class="titems">
+              <li class="trow"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" aria-label="Mark done: Check the 3V3 rail ripple at load"></label><button type="button" class="topen" title="Check the 3V3 rail ripple at load">Check the 3V3 rail ripple at load</button></li>
+            </ul>
+          </section>
+        </div>
+      </div>
+      <div class="panel med theme-light">
+        <div class="phead">
+          <div class="pheading"><h2 class="ptitle">Todos</h2><span class="pcount">5<span class="sr"> open todos</span></span></div>
+          <div class="pactions">
+            <button type="button" class="ttoggle" aria-pressed="false" aria-label="Show done">Show done</button>
+            <button type="button" class="ticonbtn" aria-label="Reload todos from disk" title="Reload todos from disk"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12.8 6.1A5 5 0 1 0 13 9.6M13 3.2v3h-3"/></svg></button>
+            <button type="button" class="ticonbtn collapse-btn" aria-label="Collapse panel" title="Collapse panel"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
+          </div>
+        </div>
+        <p class="tstatus" role="status"><span class="tdot" aria-hidden="true"></span><span>Scan stopped early — the list may be incomplete.</span></p>
+        <div class="tlist">
+          <section class="tgroup" aria-labelledby="g-l4-0">
+            <h3 class="tgroup-head" id="g-l4-0" title="hardware/pinout.md">pinout.md <span class="tgroup-dir">(hardware)</span></h3>
+            <ul class="titems">
+              <li class="trow"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" aria-label="Mark done: Check the 3V3 rail ripple at load"></label><button type="button" class="topen" title="Check the 3V3 rail ripple at load">Check the 3V3 rail ripple at load</button></li>
+            </ul>
+          </section>
+        </div>
+      </div>
+
+      <div class="panel med theme-dark">
+        <div class="phead">
+          <div class="pheading"><h2 class="ptitle">Todos</h2><span class="pcount">2<span class="sr"> open todos</span></span></div>
+          <div class="pactions">
+            <button type="button" class="ttoggle" aria-pressed="false" aria-label="Show done">Show done</button>
+            <button type="button" class="ticonbtn" aria-label="Reload todos from disk" title="Reload todos from disk"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12.8 6.1A5 5 0 1 0 13 9.6M13 3.2v3h-3"/></svg></button>
+            <button type="button" class="ticonbtn collapse-btn" aria-label="Collapse panel" title="Collapse panel"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
+          </div>
+        </div>
+        <p class="tstatus" role="status"><span class="tdot" aria-hidden="true"></span><span>This list changed on disk — rescanning…</span></p>
+        <div class="tlist">
+          <section class="tgroup" aria-labelledby="g-d4s-0">
+            <h3 class="tgroup-head" id="g-d4s-0" title="inbox.md">inbox.md</h3>
+            <ul class="titems">
+              <li class="trow" aria-busy="true"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" disabled aria-label="Mark done: Order ST-LINK replacement"></label><button type="button" class="topen" title="Order ST-LINK replacement">Order ST-LINK replacement</button></li>
+              <li class="trow"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" aria-label="Mark done: Email Ana about the bench slot"></label><button type="button" class="topen" title="Email Ana about the bench slot">Email Ana about the bench slot</button></li>
+            </ul>
+          </section>
+        </div>
+      </div>
+      <div class="panel med theme-light">
+        <div class="phead">
+          <div class="pheading"><h2 class="ptitle">Todos</h2><span class="pcount">2<span class="sr"> open todos</span></span></div>
+          <div class="pactions">
+            <button type="button" class="ttoggle" aria-pressed="false" aria-label="Show done">Show done</button>
+            <button type="button" class="ticonbtn" aria-label="Reload todos from disk" title="Reload todos from disk"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12.8 6.1A5 5 0 1 0 13 9.6M13 3.2v3h-3"/></svg></button>
+            <button type="button" class="ticonbtn collapse-btn" aria-label="Collapse panel" title="Collapse panel"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
+          </div>
+        </div>
+        <p class="tstatus" role="status"><span class="tdot" aria-hidden="true"></span><span>This list changed on disk — rescanning…</span></p>
+        <div class="tlist">
+          <section class="tgroup" aria-labelledby="g-l4s-0">
+            <h3 class="tgroup-head" id="g-l4s-0" title="inbox.md">inbox.md</h3>
+            <ul class="titems">
+              <li class="trow" aria-busy="true"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" disabled aria-label="Mark done: Order ST-LINK replacement"></label><button type="button" class="topen" title="Order ST-LINK replacement">Order ST-LINK replacement</button></li>
+              <li class="trow"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" aria-label="Mark done: Email Ana about the bench slot"></label><button type="button" class="topen" title="Email Ana about the bench slot">Email Ana about the bench slot</button></li>
+            </ul>
+          </section>
+        </div>
+      </div>
+    </div>
+    <p class="cap"><b>Error:</b> count hidden, <code>role="alert"</code> block, <code>Couldn’t load todos.</code>
+      in <code>--danger</code>, <code>Retry</code> secondary sm button (24). <b>Partial scan:</b>
+      <code>timedOut</code> adds the status line with an 8 px <code>--warn</code> dot and keeps the
+      items; it is not an error. <b>Stale 409/404:</b> one rescan, status line
+      <code>This list changed on disk — rescanning…</code>; the rows stay until the new response
+      replaces them (the first row shows the per-row busy state the failed POST leaves:
+      <code>aria-busy="true"</code>, disabled checkbox).</p>
+  </section>
+
+  <!-- 5 · read-only -->
+  <section class="sec">
+    <h2>5 · read-only role</h2>
+    <div class="gallery">
+      <div class="panel hlist theme-dark">
+        <div class="phead">
+          <div class="pheading"><h2 class="ptitle">Todos</h2><span class="pcount">2<span class="sr"> open todos</span></span></div>
+          <div class="pactions">
+            <button type="button" class="ttoggle" aria-pressed="false" aria-label="Show done">Show done</button>
+            <button type="button" class="ticonbtn" aria-label="Reload todos from disk" title="Reload todos from disk"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12.8 6.1A5 5 0 1 0 13 9.6M13 3.2v3h-3"/></svg></button>
+            <button type="button" class="ticonbtn collapse-btn" aria-label="Collapse panel" title="Collapse panel"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
+          </div>
+        </div>
+        <div class="tlist">
+          <section class="tgroup" aria-labelledby="g-d5-0">
+            <h3 class="tgroup-head" id="g-d5-0" title="hardware/pinout.md">pinout.md <span class="tgroup-dir">(hardware)</span></h3>
+            <ul class="titems">
+              <li class="trow"><label class="tcheck-wrap" title="Read-only: todos can’t be changed."><input class="tcheck" type="checkbox" disabled aria-label="Mark done: Check the 3V3 rail ripple at load"></label><button type="button" class="topen" title="Check the 3V3 rail ripple at load">Check the 3V3 rail ripple at load</button></li>
+              <li class="trow"><label class="tcheck-wrap" title="Read-only: todos can’t be changed."><input class="tcheck" type="checkbox" disabled aria-label="Mark done: Confirm the ADC reference decoupling"></label><button type="button" class="topen" title="Confirm the ADC reference decoupling">Confirm the ADC reference decoupling</button></li>
+            </ul>
+          </section>
+        </div>
+      </div>
+      <div class="panel hlist theme-light">
+        <div class="phead">
+          <div class="pheading"><h2 class="ptitle">Todos</h2><span class="pcount">2<span class="sr"> open todos</span></span></div>
+          <div class="pactions">
+            <button type="button" class="ttoggle" aria-pressed="false" aria-label="Show done">Show done</button>
+            <button type="button" class="ticonbtn" aria-label="Reload todos from disk" title="Reload todos from disk"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12.8 6.1A5 5 0 1 0 13 9.6M13 3.2v3h-3"/></svg></button>
+            <button type="button" class="ticonbtn collapse-btn" aria-label="Collapse panel" title="Collapse panel"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
+          </div>
+        </div>
+        <div class="tlist">
+          <section class="tgroup" aria-labelledby="g-l5-0">
+            <h3 class="tgroup-head" id="g-l5-0" title="hardware/pinout.md">pinout.md <span class="tgroup-dir">(hardware)</span></h3>
+            <ul class="titems">
+              <li class="trow"><label class="tcheck-wrap" title="Read-only: todos can’t be changed."><input class="tcheck" type="checkbox" disabled aria-label="Mark done: Check the 3V3 rail ripple at load"></label><button type="button" class="topen" title="Check the 3V3 rail ripple at load">Check the 3V3 rail ripple at load</button></li>
+              <li class="trow"><label class="tcheck-wrap" title="Read-only: todos can’t be changed."><input class="tcheck" type="checkbox" disabled aria-label="Mark done: Confirm the ADC reference decoupling"></label><button type="button" class="topen" title="Confirm the ADC reference decoupling">Confirm the ADC reference decoupling</button></li>
+            </ul>
+          </section>
+        </div>
+      </div>
+    </div>
+    <p class="cap"><b>Checkboxes disabled</b> (<code>--opacity-disabled</code> .45, <code>cursor: not-allowed</code>),
+      the wrapper carries <code>title="Read-only: todos can’t be changed."</code> because a disabled
+      input does not reliably show a native tooltip. The checkbox keeps its <code>aria-label</code>.
+      Rows still open the note; count, <code>Show done</code>, refresh and collapse all work.</p>
+  </section>
+
+  <!-- 6 · row and checkbox states -->
+  <section class="sec">
+    <h2>6 · row and checkbox states</h2>
+    <div class="gallery">
+      <div class="panel theme-dark">
+        <div class="phead">
+          <div class="pheading"><h2 class="ptitle">Todos</h2><span class="pcount">6<span class="sr"> open todos</span></span></div>
+          <div class="pactions">
+            <button type="button" class="ttoggle" aria-pressed="false" aria-label="Show done">Show done</button>
+            <button type="button" class="ticonbtn is-focus" aria-label="Reload todos from disk" title="Reload todos from disk"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12.8 6.1A5 5 0 1 0 13 9.6M13 3.2v3h-3"/></svg></button>
+            <button type="button" class="ticonbtn collapse-btn" aria-label="Collapse panel" title="Collapse panel"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
+          </div>
+        </div>
+        <div class="tlist">
+          <section class="tgroup" aria-labelledby="g-d6-0">
+            <h3 class="tgroup-head" id="g-d6-0" title="hardware/pinout.md">pinout.md <span class="tgroup-dir">(hardware)</span></h3>
+            <ul class="titems">
+              <li class="trow"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" aria-label="Mark done: Rest — open"></label><button type="button" class="topen" title="Rest — open">Rest — open</button></li>
+              <li class="trow is-hover"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" aria-label="Mark done: Hover — accent-soft wash"></label><button type="button" class="topen" title="Hover — accent-soft wash">Hover — accent-soft wash</button></li>
+              <li class="trow"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" aria-label="Mark done: Focus on the text — inset ring"></label><button type="button" class="topen is-focus" title="Focus on the text — inset ring">Focus on the text — inset ring</button></li>
+              <li class="trow"><label class="tcheck-wrap"><input class="tcheck is-focus" type="checkbox" aria-label="Mark done: Focus on the checkbox — +2 ring"></label><button type="button" class="topen" title="Focus on the checkbox — +2 ring">Focus on the checkbox — +2 ring</button></li>
+              <li class="trow is-done"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" checked aria-label="Reopen: Done — struck through"></label><button type="button" class="topen" title="Done — struck through">Done — struck through</button></li>
+              <li class="trow" aria-busy="true"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" disabled aria-label="Mark done: Busy — row aria-busy"></label><button type="button" class="topen" title="Busy — row aria-busy">Busy — row aria-busy</button></li>
+              <li class="trow"><label class="tcheck-wrap" title="Save or discard edits first."><input class="tcheck" type="checkbox" disabled aria-label="Mark done: Unsaved note — disabled"></label><button type="button" class="topen" title="Unsaved note — disabled">Unsaved note — disabled</button></li>
+              <li class="trow"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" aria-label="Mark done: A very long item text that ellipsizes on one line"></label><button type="button" class="topen" title="A very long item text that ellipsizes on one line and keeps its full value in the title">A very long item text that ellipsizes on one line and keeps its full value in the title</button></li>
+            </ul>
+          </section>
+        </div>
+      </div>
+      <div class="panel theme-light">
+        <div class="phead">
+          <div class="pheading"><h2 class="ptitle">Todos</h2><span class="pcount">6<span class="sr"> open todos</span></span></div>
+          <div class="pactions">
+            <button type="button" class="ttoggle" aria-pressed="false" aria-label="Show done">Show done</button>
+            <button type="button" class="ticonbtn is-focus" aria-label="Reload todos from disk" title="Reload todos from disk"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12.8 6.1A5 5 0 1 0 13 9.6M13 3.2v3h-3"/></svg></button>
+            <button type="button" class="ticonbtn collapse-btn" aria-label="Collapse panel" title="Collapse panel"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
+          </div>
+        </div>
+        <div class="tlist">
+          <section class="tgroup" aria-labelledby="g-l6-0">
+            <h3 class="tgroup-head" id="g-l6-0" title="hardware/pinout.md">pinout.md <span class="tgroup-dir">(hardware)</span></h3>
+            <ul class="titems">
+              <li class="trow"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" aria-label="Mark done: Rest — open"></label><button type="button" class="topen" title="Rest — open">Rest — open</button></li>
+              <li class="trow is-hover"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" aria-label="Mark done: Hover — accent-soft wash"></label><button type="button" class="topen" title="Hover — accent-soft wash">Hover — accent-soft wash</button></li>
+              <li class="trow"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" aria-label="Mark done: Focus on the text — inset ring"></label><button type="button" class="topen is-focus" title="Focus on the text — inset ring">Focus on the text — inset ring</button></li>
+              <li class="trow"><label class="tcheck-wrap"><input class="tcheck is-focus" type="checkbox" aria-label="Mark done: Focus on the checkbox — +2 ring"></label><button type="button" class="topen" title="Focus on the checkbox — +2 ring">Focus on the checkbox — +2 ring</button></li>
+              <li class="trow is-done"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" checked aria-label="Reopen: Done — struck through"></label><button type="button" class="topen" title="Done — struck through">Done — struck through</button></li>
+              <li class="trow" aria-busy="true"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" disabled aria-label="Mark done: Busy — row aria-busy"></label><button type="button" class="topen" title="Busy — row aria-busy">Busy — row aria-busy</button></li>
+              <li class="trow"><label class="tcheck-wrap" title="Save or discard edits first."><input class="tcheck" type="checkbox" disabled aria-label="Mark done: Unsaved note — disabled"></label><button type="button" class="topen" title="Unsaved note — disabled">Unsaved note — disabled</button></li>
+              <li class="trow"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" aria-label="Mark done: A very long item text that ellipsizes on one line"></label><button type="button" class="topen" title="A very long item text that ellipsizes on one line and keeps its full value in the title">A very long item text that ellipsizes on one line and keeps its full value in the title</button></li>
+            </ul>
+          </section>
+        </div>
+      </div>
+    </div>
+    <p class="cap"><b>Checkbox:</b> native input, 16 × 16, <code>appearance:none</code>, 1 px
+      <code>--border-strong</code>, radius 4, checked <code>--accent</code> with a
+      <code>--text-on-accent</code> tick — the reader's task-list glyph on chrome tokens. Hit box
+      24 × 24. <b>Focus:</b> checkbox ring +2 inside the hit; row text ring inset −2. <b>Busy:</b>
+      row <code>aria-busy="true"</code> + disabled checkbox. <b>Unsaved note:</b> disabled checkbox,
+      <code>title="Save or discard edits first."</code> on the label. The header refresh shows the
+      focus ring; its glyph does not spin in a static board.</p>
+  </section>
+
+  <!-- 7 · 140 px floor -->
+  <section class="sec">
+    <h2>7 · 140 px floor</h2>
+    <div class="gallery">
+      <div class="panel floor hlist theme-dark">
+        <div class="phead">
+          <div class="pheading"><h2 class="ptitle">Todos</h2><span class="pcount">5<span class="sr"> open todos</span></span></div>
+          <div class="pactions">
+            <button type="button" class="ttoggle" aria-pressed="false" aria-label="Show done"><span class="tglyph" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 8.4 6.4 11.6 12.8 4.8"/></svg></span><span class="ttoggle-label">Show done</span></button>
+            <button type="button" class="ticonbtn" aria-label="Reload todos from disk" title="Reload todos from disk"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12.8 6.1A5 5 0 1 0 13 9.6M13 3.2v3h-3"/></svg></button>
+            <button type="button" class="ticonbtn collapse-btn" aria-label="Collapse panel" title="Collapse panel"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
+          </div>
+        </div>
+        <div class="tlist">
+          <section class="tgroup" aria-labelledby="g-d7-0">
+            <h3 class="tgroup-head" id="g-d7-0" title="hardware/board-rev-b.md">board-rev-b.md <span class="tgroup-dir">(hardware)</span></h3>
+            <ul class="titems">
+              <li class="trow"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" aria-label="Mark done: Re-check the CAN termination resistor value after the transceiver swap"></label><button type="button" class="topen" title="Re-check the CAN termination resistor value after the transceiver swap">Re-check the CAN termination resistor value</button></li>
+              <li class="trow"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" aria-label="Mark done: Confirm the ADC reference decoupling"></label><button type="button" class="topen" title="Confirm the ADC reference decoupling">Confirm the ADC reference decoupling</button></li>
+            </ul>
+          </section>
+        </div>
+      </div>
+      <div class="panel floor hlist theme-light">
+        <div class="phead">
+          <div class="pheading"><h2 class="ptitle">Todos</h2><span class="pcount">5<span class="sr"> open todos</span></span></div>
+          <div class="pactions">
+            <button type="button" class="ttoggle" aria-pressed="false" aria-label="Show done"><span class="tglyph" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 8.4 6.4 11.6 12.8 4.8"/></svg></span><span class="ttoggle-label">Show done</span></button>
+            <button type="button" class="ticonbtn" aria-label="Reload todos from disk" title="Reload todos from disk"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12.8 6.1A5 5 0 1 0 13 9.6M13 3.2v3h-3"/></svg></button>
+            <button type="button" class="ticonbtn collapse-btn" aria-label="Collapse panel" title="Collapse panel"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
+          </div>
+        </div>
+        <div class="tlist">
+          <section class="tgroup" aria-labelledby="g-l7-0">
+            <h3 class="tgroup-head" id="g-l7-0" title="hardware/board-rev-b.md">board-rev-b.md <span class="tgroup-dir">(hardware)</span></h3>
+            <ul class="titems">
+              <li class="trow"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" aria-label="Mark done: Re-check the CAN termination resistor value after the transceiver swap"></label><button type="button" class="topen" title="Re-check the CAN termination resistor value after the transceiver swap">Re-check the CAN termination resistor value</button></li>
+              <li class="trow"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" aria-label="Mark done: Confirm the ADC reference decoupling"></label><button type="button" class="topen" title="Confirm the ADC reference decoupling">Confirm the ADC reference decoupling</button></li>
+            </ul>
+          </section>
+        </div>
+      </div>
+    </div>
+    <p class="cap"><b>@container (max-width: 199px):</b> header padding 0 8 and gap 4; the count is clipped
+      to screen-reader-only (still read); the toggle label hides and the 14 px
+      <code>#nb-icon-check</code> glyph shows in the 24 px box, pressed/hover glyph
+      <code>--accent</code>. Header: 8 + title ≈ 31 + 4 + 24 + 2 + 24 + 2 + 24 + 8 = 127 ≤ 140, one line.
+      Group headings and row text ellipsize; the <code>title</code>s hold the full path and text.</p>
+  </section>
+
+  <!-- 8 · phone -->
+  <section class="sec">
+    <h2>8 · 390 phone drawer</h2>
+    <div class="gallery">
+      <div class="phone theme-dark">
+        <div class="scrim"></div>
+        <div class="drawer">
+          <div class="dhead">
+            <div class="pheading"><span class="ptitle">Todos</span><span class="pcount">5<span class="sr"> open todos</span></span></div>
+            <div class="pactions">
+              <button type="button" class="ttoggle" aria-pressed="false" aria-label="Show done"><span class="tglyph" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 8.4 6.4 11.6 12.8 4.8"/></svg></span><span class="ttoggle-label">Show done</span></button>
+              <button type="button" class="ticonbtn" aria-label="Reload todos from disk" title="Reload todos from disk"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12.8 6.1A5 5 0 1 0 13 9.6M13 3.2v3h-3"/></svg></button>
+              <button type="button" class="dclose collapse-btn" aria-label="Close panel" title="Close panel">✕</button>
+            </div>
+          </div>
+          <div class="tlist">
+            <section class="tgroup" aria-labelledby="g-d8-0">
+              <h3 class="tgroup-head" id="g-d8-0" title="hardware/pinout.md">pinout.md <span class="tgroup-dir">(hardware)</span></h3>
+              <ul class="titems">
+                <li class="trow"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" aria-label="Mark done: Check the 3V3 rail ripple at load"></label><button type="button" class="topen" title="Check the 3V3 rail ripple at load">Check the 3V3 rail ripple at load</button></li>
+                <li class="trow"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" aria-label="Mark done: Confirm the ADC reference decoupling"></label><button type="button" class="topen" title="Confirm the ADC reference decoupling">Confirm the ADC reference decoupling</button></li>
+              </ul>
+            </section>
+            <section class="tgroup" aria-labelledby="g-d8-1">
+              <h3 class="tgroup-head" id="g-d8-1" title="inbox.md">inbox.md</h3>
+              <ul class="titems">
+                <li class="trow"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" aria-label="Mark done: Order ST-LINK replacement"></label><button type="button" class="topen" title="Order ST-LINK replacement">Order ST-LINK replacement</button></li>
+              </ul>
+            </section>
+          </div>
+        </div>
+      </div>
+      <div class="phone theme-light">
+        <div class="scrim"></div>
+        <div class="drawer">
+          <div class="dhead">
+            <div class="pheading"><span class="ptitle">Todos</span><span class="pcount">5<span class="sr"> open todos</span></span></div>
+            <div class="pactions">
+              <button type="button" class="ttoggle" aria-pressed="false" aria-label="Show done"><span class="tglyph" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 8.4 6.4 11.6 12.8 4.8"/></svg></span><span class="ttoggle-label">Show done</span></button>
+              <button type="button" class="ticonbtn" aria-label="Reload todos from disk" title="Reload todos from disk"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12.8 6.1A5 5 0 1 0 13 9.6M13 3.2v3h-3"/></svg></button>
+              <button type="button" class="dclose collapse-btn" aria-label="Close panel" title="Close panel">✕</button>
+            </div>
+          </div>
+          <div class="tlist">
+            <section class="tgroup" aria-labelledby="g-l8-0">
+              <h3 class="tgroup-head" id="g-l8-0" title="hardware/pinout.md">pinout.md <span class="tgroup-dir">(hardware)</span></h3>
+              <ul class="titems">
+                <li class="trow"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" aria-label="Mark done: Check the 3V3 rail ripple at load"></label><button type="button" class="topen" title="Check the 3V3 rail ripple at load">Check the 3V3 rail ripple at load</button></li>
+                <li class="trow"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" aria-label="Mark done: Confirm the ADC reference decoupling"></label><button type="button" class="topen" title="Confirm the ADC reference decoupling">Confirm the ADC reference decoupling</button></li>
+              </ul>
+            </section>
+            <section class="tgroup" aria-labelledby="g-l8-1">
+              <h3 class="tgroup-head" id="g-l8-1" title="inbox.md">inbox.md</h3>
+              <ul class="titems">
+                <li class="trow"><label class="tcheck-wrap"><input class="tcheck" type="checkbox" aria-label="Mark done: Order ST-LINK replacement"></label><button type="button" class="topen" title="Order ST-LINK replacement">Order ST-LINK replacement</button></li>
+              </ul>
+            </section>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="cap"><b>Drawer</b> <code>min(86vw, 340px)</code>, header 52. Rows 44 with the 44 × 44 checkbox
+      hit; the 16 px box stays 16. Toggle is a 44 × 44 icon button (label hidden, <code>aria-label</code>
+      <code>Show done</code>, pressed face <code>--accent-soft</code> + <code>--accent</code> glyph);
+      refresh and close are 44 × 44. A row tap opens the note and closes the drawer; a checkbox tap
+      toggles in place. The view is a More row in the phone sheet's Views group after Tags.</p>
+  </section>
+
+  <p class="cap">Marker syntax, the two endpoints, the refresh protocol and the jump hook are in
+    <b>../architecture/todo-markers.md</b>; the row contract is <b>guidelines.md</b> §2.1; the frame is
+    <b>side-panel-views.md</b>. Every value here is a token from <b>foundations.md</b>.</p>
+</div>
+</body>
+</html>

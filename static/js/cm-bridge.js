@@ -557,6 +557,16 @@
       v.dispatch({ selection: { anchor: from, head: to } });
       v.focus();
     },
+    /** Select [from, to), scroll it into view, and focus. Used by the
+     *  todo jump in source-edit mode. */
+    revealRange(from, to) {
+      const v = ensureView();
+      v.dispatch({
+        selection: { anchor: from, head: to },
+        scrollIntoView: true,
+      });
+      v.focus();
+    },
     /** Replace the current selection with `text`. `mode`:
      *   "select" -- select the inserted text (default)
      *   "caret"  -- put the cursor right after the inserted text

@@ -112,7 +112,7 @@ absent-destination file moves use atomic link+unlink, copies use exclusive
 create; both reject a destination inside the source folder (move exempts a
 symlinked source, which moves as a link), and a case-only move renames in
 place rather than conflicting), `/api/delete`, `/api/search`,
-`/api/graph`; plus the ungated
+`/api/todos` (GET), `/api/todos/state` (POST), `/api/graph`; plus the ungated
 `/agent.md` route, which serves the project-root `agent.md` verbatim as
 text/markdown with the current auth state substituted into a
 `{{auth_state}}` placeholder — a machine-readable API guide for AI agents,
@@ -141,6 +141,28 @@ The side-panel Search view sends `unique`/`order`/`desc`/`name` and persists
 `searchTarget` (default `"content"`; `"name"` hides grouping and drops
 snippets).
 
+**Todos (global todo list).** A todo is a standalone `[TODO: text]` /
+`[DONE: text]` marker line at column 0, separated from other text by blank
+lines (consecutive marker lines form one run); markers inside fenced code, raw
+HTML text blocks/comments and marker-shaped lines in lists, quotes, tables or
+paragraphs are ignored (`docs/architecture/todo-markers.md`). `GET /api/todos`
+scans every `.md` note and returns `{items:[{file,line,state,text,occurrence}],
+timedOut}`; `POST /api/todos/state` compare-and-swaps one marker's keyword on a
+fresh scan (409 `code:"stale"` if it changed or moved) and returns
+`{path,item,content,size,mtime}`. State lives only in the note. All
+note-mutating routes share the in-process `_note_write_lock`; a toggle
+preserves line endings and a missing final newline on disk and returns
+LF-normalized `content`. Rendering is a source preprocessor
+(`static/js/todo-markers.js`, `NB.todoMarkers.toHtml`) applied before every
+note-content `marked.parse` (viewer, hybrid `renderMarkdown`/`savedTokenKey`/
+`savedRenderSignature`, export): one `.nb-todo-group` with a `.nb-todo` child
+per marker, an app-owned editable block with the `todo-group` Turndown rule in
+hybrid. AI replies are not preprocessed. The `todos` side-panel view
+(`static/js/todos-view.js`, icon `nb-icon-task`, config `todosShowDone`) lists
+open items grouped by note, toggles done/reopen, opens a row at the marker
+(`NB.viewer.jumpToTodo`) and refreshes an open note through the
+`todos:applied` event.
+
 **Auth (optional two-password gate).** `config/auth.json` (separate from
 `config.json` so the UI-prefs blob can never include hashed credentials) holds
 `{"secret": "<hex>", "admin_password_hash": "<bcrypt>",
@@ -153,7 +175,7 @@ decorators compose the layer: `@login_required` (401 if no valid role) gates
 `/api/logout`; `@admin_required` (403 if role != "admin") gates the mutating
 routes and all `/api/ai/*`; `@read_login_required` (401 if no valid role)
 gates the read paths (`/api/tree`, `/api/ls`, `GET /api/file`,
-`GET /api/config`, `/api/info`, `/api/search`, `/api/graph`). All three
+`GET /api/config`, `/api/info`, `/api/search`, `/api/todos`, `/api/graph`). All three
 bypass when auth is off. Sessions are Flask's signed/encrypted cookies; the
 role is `session["role"]` ∈ `{"admin", "viewer"}`. A best-effort in-memory
 rate limiter (5 failures / 60s per client IP) trips 429 on the 6th attempt.
@@ -273,12 +295,12 @@ cards do not apply.
 **Frontend — vanilla JS, no build step.** `templates/index.html` loads vendored libs
 then app modules in dependency order: `api.js → dialog.js → auth.js → cm-bridge.js →
 lightbox.js → blocks.js → menu.js → mermaid.js → wavedrom.js → katex.js → viz.js →
-htmlpreview.js → svg.js → copy-image.js → viewer.js → editbar.js → hybrid.js →
+htmlpreview.js → svg.js → copy-image.js → todo-markers.js → viewer.js → editbar.js → hybrid.js →
 table-edit.js → list-edit.js → table-view.js → table-select.js → edit-window.js → table-editor.js → watcher.js →
 outline.js → sidebar.js → graph-2d.js → graph-3d.js → graph.js → tabs.js → windows.js →
 settings.js → export.js → mermaid-designer.js → designer-shell.js →
 dot-designer.js → wavedrom-designer.js → vimnav.js → ai.js → activity.js →
-bookmarks.js → sessions.js → shortcuts.js → mobile.js → workspaces.js → app.js`.
+bookmarks.js → sessions.js → todos-view.js → shortcuts.js → mobile.js → workspaces.js → app.js`.
 Each is an IIFE that extends the shared `window.NB` namespace (e.g. `NB.tabs`,
 `NB.viewer`, `NB.sidebar`, `NB.outline`, `NB.api`, `NB.auth`,
 `NB.blocks`, `NB.menu`).
@@ -671,7 +693,8 @@ Docs: `docs/architecture/mobile.md`, `docs/design/mobile-shell.md`,
 `wallpaperScroll`, `hideTopbar`, `siteTitle`, `graphParticles`,
 `explorerTop` (`"pinned"`, `"bookmarks"`, or `"none"`), `graphMode`
 (`"2d"` or `"3d"`, default `"3d"`), `autosave`, `autosaveDelay`, `vimrc`,
-`vimMode`, `settingsModalWidth`, `settingsModalHeight`, `shortcuts`.
+`vimMode`, `settingsModalWidth`, `settingsModalHeight`, `shortcuts`,
+`todosShowDone`.
 `fontSize` ∈ {`"small"`, `"medium"`, `"large"`, `"xlarge"`} drives the
 `--font-scale` CSS variable (0.9 / 1.0 / 1.15 / 1.3); the resolved value applies
 to the whole app via rem-ified chrome. The code-block syntax theme is **not**

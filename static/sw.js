@@ -111,7 +111,9 @@
 /* Bumped v54 -> v55: the Spelling review window shows row context and a custom
  * replacement field, so an installed worker refreshes the shell, spellcheck.js,
  * spelling-review.js and style.css. */
-const CACHE = "notebook-v55";
+/* Bumped v55 -> v56: the Todos view (todos-view.js) and the shared marker
+ * scanner (todo-markers.js) join the precache. */
+const CACHE = "notebook-v56";
 // Only the assets needed to boot are precached. The heavy on-demand
 // renderer bundles (mermaid, graphviz, CodeMirror, KaTeX, WaveDrom) are
 // deliberately NOT listed: precaching 6.8MB at install would make the
@@ -174,6 +176,7 @@ const PRECACHE = [
   "/static/js/svg.js",
   "/static/js/copy-image.js",
   "/static/js/list-categories.js",
+  "/static/js/todo-markers.js",
   "/static/js/viewer.js",
   "/static/js/editbar.js",
   "/static/js/hybrid.js",
@@ -194,6 +197,7 @@ const PRECACHE = [
   "/static/js/edit-exit-dialog.js",
   "/static/js/tabs-view.js",
   "/static/js/tags-view.js",
+  "/static/js/todos-view.js",
   "/static/js/tabs.js",
   "/static/js/windows.js",
   "/static/js/settings.js",

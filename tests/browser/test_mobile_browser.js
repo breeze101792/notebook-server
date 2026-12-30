@@ -272,14 +272,14 @@ async function main() {
       }));
       check("desktop 1280: the left rail carries the left-homed views and no More button",
         desktopRail.views.join(",") ===
-          "explorer,sessions,pinned,bookmarks,recent,search,ai,tabs,tags" &&
+          "explorer,sessions,pinned,bookmarks,recent,search,ai,tabs,tags,todos" &&
         desktopRail.more === "none",
         desktopRail.views.join(",") + " more=" + desktopRail.more);
       check("desktop 1280: the right rail carries the Outline only",
         desktopRail.rightViews.join(",") === "outline",
         desktopRail.rightViews.join(","));
       check("desktop 1280: the rail is not sliced",
-        desktopRail.railViews === 9 && desktopRail.rightRailViews === 1 &&
+        desktopRail.railViews === 10 && desktopRail.rightRailViews === 1 &&
         desktopRail.offRail === 0,
         "rail=" + desktopRail.railViews + " right=" + desktopRail.rightRailViews +
         " off=" + desktopRail.offRail);
@@ -1220,7 +1220,7 @@ async function main() {
         sheet.expanded === "true", sheet.expanded);
       check(size.name + ": the sheet lists Views (the overflow) then App (Settings)",
         sheet.groups.join("|") === "Views|App" &&
-        sheet.rows.join("|") === "Search|Tabs|Tags|Demo|Settings",
+        sheet.rows.join("|") === "Search|Tabs|Tags|Todos|Demo|Settings",
         sheet.groups.join(",") + " / " + sheet.rows.join(","));
       check(size.name + ": the sheet rows are 52 px",
         sheet.rowH >= 52, String(sheet.rowH));
@@ -1935,16 +1935,16 @@ async function main() {
         };
       });
       let rs = await railState();
-      check("settings AC9: eight rows in registration order, never AI or Outline",
+      check("settings AC9: nine rows in registration order, never AI or Outline",
         rs.rows.join(",") ===
-          "explorer,sessions,pinned,bookmarks,recent,search,tabs,tags" &&
+          "explorer,sessions,pinned,bookmarks,recent,search,tabs,tags,todos" &&
         rs.hidden.length === 0 &&
         !/AI Assistant|Outline/.test(
           await page.textContent("#mobile-panel-rail")),
         rs.rows.join(","));
       check("settings AC10: the divider follows the fifth visible row",
         rs.kids.join(",") ===
-          "explorer,sessions,pinned,bookmarks,recent,|sep|,search,tabs,tags" &&
+          "explorer,sessions,pinned,bookmarks,recent,|sep|,search,tabs,tags,todos" &&
         rs.sep && rs.sep.label === "Rail ends here; the rest are in More" &&
         rs.sep.text === "More",
         rs.kids.join(","));
@@ -1982,7 +1982,7 @@ async function main() {
         return null;
       })();
       check("settings AC11: the move posts sidebarOrder",
-        rs.status === "Explorer moved to position 2 of 8, on the rail." &&
+        rs.status === "Explorer moved to position 2 of 9, on the rail." &&
         !!postedOrder && cfgPosts.length === postsBeforeMove + 1,
         "status=" + rs.status + " posts=" +
           (cfgPosts.length - postsBeforeMove));
@@ -2700,7 +2700,8 @@ async function main() {
       await desktop.evaluate(() => {
         window.NB.app.setSidebarHidden([]);
         window.NB.app.setSidebarOrder(["explorer", "sessions", "pinned",
-          "bookmarks", "recent", "search", "ai", "tabs", "tags", "outline"]);
+          "bookmarks", "recent", "search", "ai", "tabs", "tags", "todos",
+          "outline"]);
       });
       await desktop.waitForTimeout(700);
 
@@ -2724,8 +2725,8 @@ async function main() {
         (rows) => rows.map((r) => r.dataset.view));
       const status = () => desktop.textContent("#settings-sidebar-order-status");
       const rows = await order();
-      check("AC22: the desktop order list still lists ten rows",
-        rows.length === 10, rows.join(","));
+      check("AC22: the desktop order list still lists eleven rows",
+        rows.length === 11, rows.join(","));
 
       // A no-op drop writes nothing and says nothing.
       const postsBefore = cfgPosts.length;
@@ -2754,7 +2755,7 @@ async function main() {
       check("AC22: a drag moves the row and announces its position",
         dragged.slice(0, 2).join(",") === "search,explorer" &&
         (await status()) ===
-          "Search moved to position 1 of 9 on the left rail." &&
+          "Search moved to position 1 of 10 on the left rail." &&
         (await desktop.evaluate(() =>
           Array.from(document.querySelectorAll(
             "#activity-bar .activity-btn[data-view]"))
@@ -2799,7 +2800,8 @@ async function main() {
       // Leave the shared config at the registration order.
       await desktop.evaluate(() => {
         window.NB.app.setSidebarOrder(["explorer", "sessions", "pinned",
-          "bookmarks", "recent", "search", "ai", "tabs", "tags", "outline"]);
+          "bookmarks", "recent", "search", "ai", "tabs", "tags", "todos",
+          "outline"]);
         window.NB.app.setSidebarHidden([]);
       });
       await desktop.waitForTimeout(700);

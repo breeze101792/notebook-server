@@ -60,8 +60,8 @@ Related docs:
   workspace registry mutations, which require a loopback peer with no
   forwarding header. See [Authentication](#authentication).
 - **Cache headers.** The paths in `_GATED_READ_PATHS` (`/api/tree`, `/api/ls`,
-  `/api/file`, `/api/search`, `/api/config`, `/api/info`, `/api/workspaces`,
-  `/api/graph`, `/api/workspace-state`) carry
+  `/api/file`, `/api/search`, `/api/todos`, `/api/config`, `/api/info`,
+  `/api/workspaces`, `/api/graph`, `/api/workspace-state`) carry
   `Cache-Control: no-store, private`. Every `/api/*`
   response also carries `Vary: X-Notebook-Workspace`, because the same URL
   answers with a different notebook depending on the header. The `/agent.md`
@@ -131,7 +131,7 @@ Four decorators compose the layer. All bypass the check when auth is off.
 | --- | --- | --- |
 | `login_required` | any valid role | `POST /api/logout` |
 | `admin_required` | role `admin` (401 if none, 403 if viewer) | every remaining mutating route and all `/api/ai/*` routes |
-| `read_login_required` | any valid role | `/api/tree`, `/api/ls`, `GET /api/file`, `GET /api/config`, `/api/info`, `/api/search`, `/api/graph`, `GET /api/workspaces`, `POST /api/workspaces/active` |
+| `read_login_required` | any valid role | `/api/tree`, `/api/ls`, `GET /api/file`, `GET /api/config`, `/api/info`, `/api/search`, `/api/todos`, `/api/graph`, `GET /api/workspaces`, `POST /api/workspaces/active` |
 | `workspace_admin_required` | admin; with auth off, a loopback peer and no forwarding header | `POST /api/workspaces`, `PATCH`/`DELETE /api/workspaces/<id>`, `POST /api/workspace-state` |
 
 `workspace_admin_required` is stricter than `admin_required` only while auth is
@@ -367,6 +367,31 @@ names the source itself under another spelling (macOS, Windows), it calls
 `os.rename` and returns 200 whatever `onConflict` says, instead of 409 or
 deleting the source. `/api/copy` rejects that same-file case with 400
 (`Source and destination are the same path`).
+
+### Todos
+
+A todo is a standalone marker line in a note (full syntax and scanner rules:
+[`../architecture/todo-markers.md`](../architecture/todo-markers.md) §0–§1):
+
+```text
+[TODO: fix the ADC sampling rate]
+[DONE: book the room]
+```
+
+The marker starts at column 0, needs a blank line (or file edge) around the
+run, and is ignored inside fenced code and raw HTML text blocks. State lives
+only in the note; `DONE` stays in the note. Both routes are workspace-bound
+and reject an unknown workspace with the usual 404.
+
+| Method | Path | Auth | Body / params | Response |
+| --- | --- | --- | --- | --- |
+| GET | `/api/todos` (`app.py`) | read | — | `{items: [{file, line, state, text, occurrence}], timedOut}`. Scans every `.md` note in the workspace (the search walker, 5 s budget); `state` is `"todo"` or `"done"`, `line` is 1-based, `occurrence` counts earlier markers in the same file with the same text. Sorted by `(file, line)`. Files that are not valid UTF-8 are skipped. `timedOut: true` means `items` is partial. No-store. |
+| POST | `/api/todos/state` (`app.py`) | admin | `{path, line, text, expectState, state}` | Compare-and-swap on a fresh scan: the marker at `line` must still have `text` and `expectState`; `state` must differ. Rewrites only the 4-character keyword, preserving the rest of the line, line endings and a missing final newline. Returns `{path, item, content, size, mtime}` — `content` is LF-normalized exactly as `GET /api/file` returns it, `size` is its text length, `mtime` is the written file's mtime. `409 {"error", "code": "stale"}` when the marker changed or moved; `400` on bad input, invalid/hidden/non-`.md` path or a non-UTF-8 note; `404` when the file does not exist. |
+
+The write runs under the shared in-process `_note_write_lock` with the other
+note-mutating routes (`POST /api/file`, `/api/file/append`, `/api/edit`,
+`/api/create`, `/api/move`, `/api/copy`, `/api/delete`), so a whole-file save
+cannot interleave with a todo toggle.
 
 ### Search
 

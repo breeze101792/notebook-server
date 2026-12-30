@@ -97,10 +97,10 @@ when the folder is missing on the server; the entry still lists.
 
 ### Unknown workspace ids
 
-An unknown id returns **404** `unknown_workspace` on the twelve data routes:
+An unknown id returns **404** `unknown_workspace` on the fourteen data routes:
 `/api/tree`, `/api/ls`, `GET /api/file`, `POST /api/file`, `/api/file/append`,
 `/api/edit`, `/api/create`, `/api/move`, `/api/copy`, `/api/delete`,
-`/api/search`, `/api/graph`.
+`/api/search`, `/api/todos`, `/api/todos/state`, `/api/graph`.
 
 An unauthenticated caller gets the route's **401** instead, so the 404 never
 reveals whether an id exists. The 404 never fires on login, auth, the
@@ -163,6 +163,7 @@ the server is bound beyond loopback.
 | `GET /api/ls?path=sub` | `{path, entries: [{name, type, size, mtime}]}` — **non-recursive** listing of ONE folder, every file type included (attachments too). Hidden entries are skipped. Empty path lists the root. Use this instead of fetching the whole tree when you know the folder. |
 | `GET /api/file?path=notes/a.md` | `{path, content, size, mtime}`. Add `&ifModifiedSince=<mtime>` to get an empty **304** when unchanged. |
 | `GET /api/search?q=text` | See [Search](#search) below. |
+| `GET /api/todos` | `{items: [{file, line, state, text, occurrence}], timedOut}` — every todo marker (`[TODO: text]` / `[DONE: text]` on its own blank-line-separated line) in every note. See [Todos](#todos) below. |
 | `GET /api/graph` | `{nodes: [{id, name, links}], edges: [{source, target}]}` — wikilink/markdown-link graph between notes. |
 | `GET /api/config` | The UI preferences object (opaque) with the shared workspace state spliced in: `workspaceState.<id>` and `workspaceStateRev.<id>` (always objects, `{}` when empty). |
 | `GET /api/info` | `{data_dir, config_dir, workspace}` — the active workspace root, the config folder, and the active workspace id. |
@@ -209,11 +210,32 @@ GET /api/search?q=PATTERN[&case=1][&regex=1][&file=path][&glob=p][&limit=N][&per
   `order=count` is path order.
 - The hit inside each `snippet` is wrapped in `<<`…`>>`.
 
+### Todos
+
+A todo marker is a standalone line in a note: `[TODO: text]` or `[DONE: text]`
+at column 0, with a blank line (or start/end of file) above and below the run;
+consecutive marker lines may touch. `TODO`/`DONE` is case-insensitive on read;
+`\\` and `\]` escape `\` and `]` in the text. Markers inside fenced code, HTML
+comments or `pre`/`script`/`style`/`textarea` blocks, and marker-looking lines
+in list items, quotes, tables or paragraphs, are not markers.
+
+- `GET /api/todos` scans every `.md` note and returns all markers in file/line
+  order. `line` is 1-based; `occurrence` counts earlier markers in the same
+  file with the same text, for jumping to duplicates. `timedOut: true` marks a
+  partial list (5 s scan budget).
+- `POST /api/todos/state` takes the item's `path`, `line`, `text` and current
+  `expectState` and flips it to `state` (`"todo"` or `"done"`). The server
+  re-scans the file and fails with **409** `{"code": "stale"}` when the line no
+  longer holds that marker; re-read the list and retry. The response's
+  `content` is the new file text (LF-normalized, same as `GET /api/file`).
+  The disk write preserves the note's line endings.
+
 ### Writes (admin role required when auth is on)
 
 | Endpoint | Body | Returns |
 | --- | --- | --- |
 | `POST /api/file` | `{"path": "a.md", "content": "full new content"}` | `{path, size}` — creates or *overwrites the whole file*. Parent folder must exist. For smaller changes prefer `POST /api/edit`. |
+| `POST /api/todos/state` | `{"path": "a.md", "line": 12, "text": "...", "expectState": "todo", "state": "done"}` | `{path, item, content, size, mtime}` — compare-and-swap toggle of one marker; rewrites only `TODO`/`DONE`. `409` `code: "stale"` means re-read `GET /api/todos`. See [Todos](#todos). |
 | `POST /api/file/append` | `{"path": "a.md", "content": "text", "create": false}` | `{path, size, appended}` — **atomic append** (single O_APPEND write; concurrent appends never clobber each other). Missing file is 404 unless `"create": true` (parent folder must exist). |
 | `POST /api/edit` | `{"path": "a.md", "edits": [...]}` | `{path, size, applied}` — server-side partial patch; see below. |
 | `POST /api/create` | `{"path": "notes/", "type": "dir"}` or `{"path": "a.md", "type": "file", "upsert": false, "content": ""}` | `{path, existed}`; **409** if it already exists — unless `"upsert": true`, which makes the call idempotent: an existing target of the same type succeeds with `existed: true` and is NOT modified (a type mismatch is still 409). Optional `content` seeds a newly created file. |

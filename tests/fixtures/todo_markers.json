@@ -1,0 +1,641 @@
+[
+  {
+    "name": "simple",
+    "markdown": "[TODO: a]",
+    "items": [
+      {
+        "line": 1,
+        "state": "todo",
+        "text": "a",
+        "occurrence": 0
+      }
+    ]
+  },
+  {
+    "name": "consecutive-run",
+    "markdown": "[TODO: a]\n[DONE: b]",
+    "items": [
+      {
+        "line": 1,
+        "state": "todo",
+        "text": "a",
+        "occurrence": 0
+      },
+      {
+        "line": 2,
+        "state": "done",
+        "text": "b",
+        "occurrence": 0
+      }
+    ]
+  },
+  {
+    "name": "text-before",
+    "markdown": "text\n[TODO: a]",
+    "items": []
+  },
+  {
+    "name": "text-after",
+    "markdown": "[TODO: a]\ntext",
+    "items": []
+  },
+  {
+    "name": "blank-after",
+    "markdown": "[TODO: a]\n\ntext",
+    "items": [
+      {
+        "line": 1,
+        "state": "todo",
+        "text": "a",
+        "occurrence": 0
+      }
+    ]
+  },
+  {
+    "name": "surrounded-by-blank",
+    "markdown": "text\n\n[TODO: a]\n\ntext",
+    "items": [
+      {
+        "line": 3,
+        "state": "todo",
+        "text": "a",
+        "occurrence": 0
+      }
+    ]
+  },
+  {
+    "name": "whole-run-fails",
+    "markdown": "[TODO: a]\n[DONE: b]\ntext",
+    "items": []
+  },
+  {
+    "name": "leading-spaces",
+    "markdown": "   [TODO: a]",
+    "items": []
+  },
+  {
+    "name": "trailing-space",
+    "markdown": "[TODO: a] ",
+    "items": []
+  },
+  {
+    "name": "empty-text",
+    "markdown": "[TODO: ]",
+    "items": []
+  },
+  {
+    "name": "whitespace-text",
+    "markdown": "[TODO:    ]",
+    "items": []
+  },
+  {
+    "name": "two-runs",
+    "markdown": "[TODO: a]\n\n[DONE: b]",
+    "items": [
+      {
+        "line": 1,
+        "state": "todo",
+        "text": "a",
+        "occurrence": 0
+      },
+      {
+        "line": 3,
+        "state": "done",
+        "text": "b",
+        "occurrence": 0
+      }
+    ]
+  },
+  {
+    "name": "escaped-close-bracket",
+    "markdown": "[TODO: a\\]b]",
+    "items": [
+      {
+        "line": 1,
+        "state": "todo",
+        "text": "a]b",
+        "occurrence": 0
+      }
+    ]
+  },
+  {
+    "name": "escaped-backslash",
+    "markdown": "[TODO: a\\\\b]",
+    "items": [
+      {
+        "line": 1,
+        "state": "todo",
+        "text": "a\\b",
+        "occurrence": 0
+      }
+    ]
+  },
+  {
+    "name": "literal-backslash-n",
+    "markdown": "[TODO: a\\nb]",
+    "items": [
+      {
+        "line": 1,
+        "state": "todo",
+        "text": "a\\nb",
+        "occurrence": 0
+      }
+    ]
+  },
+  {
+    "name": "trailing-url",
+    "markdown": "[TODO: a](url)",
+    "items": []
+  },
+  {
+    "name": "list-marker",
+    "markdown": "- [TODO: a]",
+    "items": []
+  },
+  {
+    "name": "blockquote",
+    "markdown": "> [TODO: a]",
+    "items": []
+  },
+  {
+    "name": "table-row",
+    "markdown": "| [TODO: a] |",
+    "items": []
+  },
+  {
+    "name": "heading-no-blank",
+    "markdown": " # H\n[TODO: a]",
+    "items": []
+  },
+  {
+    "name": "backtick-fence",
+    "markdown": "```\n[TODO: a]\n```",
+    "items": []
+  },
+  {
+    "name": "tilde-fence",
+    "markdown": "~~~js\n[TODO: a]\n~~~",
+    "items": []
+  },
+  {
+    "name": "four-space-fence",
+    "markdown": "    ```\n[TODO: a]\n    ```",
+    "items": []
+  },
+  {
+    "name": "two-space-fence",
+    "markdown": "  ```\n  [TODO: a]\n  ```",
+    "items": []
+  },
+  {
+    "name": "list-indented-fence",
+    "markdown": "- item\n\n  ```\n  code\n\n```\n\n[TODO: a]",
+    "items": []
+  },
+  {
+    "name": "pre-block",
+    "markdown": "<pre>\n[TODO: a]\n</pre>",
+    "items": []
+  },
+  {
+    "name": "html-comment",
+    "markdown": "<!--\n[TODO: a]\n-->",
+    "items": []
+  },
+  {
+    "name": "occurrence-third",
+    "markdown": "[TODO: one]\n\n[DONE: two]\n\n[TODO: one]",
+    "items": [
+      {
+        "line": 1,
+        "state": "todo",
+        "text": "one",
+        "occurrence": 0
+      },
+      {
+        "line": 3,
+        "state": "done",
+        "text": "two",
+        "occurrence": 0
+      },
+      {
+        "line": 5,
+        "state": "todo",
+        "text": "one",
+        "occurrence": 1
+      }
+    ]
+  },
+  {
+    "name": "consecutive-run-crlf",
+    "markdown": "[TODO: a]\r\n[DONE: b]",
+    "items": [
+      {
+        "line": 1,
+        "state": "todo",
+        "text": "a",
+        "occurrence": 0
+      },
+      {
+        "line": 2,
+        "state": "done",
+        "text": "b",
+        "occurrence": 0
+      }
+    ]
+  },
+  {
+    "name": "text-before-crlf",
+    "markdown": "text\r\n[TODO: a]",
+    "items": []
+  },
+  {
+    "name": "text-after-crlf",
+    "markdown": "[TODO: a]\r\ntext",
+    "items": []
+  },
+  {
+    "name": "blank-after-crlf",
+    "markdown": "[TODO: a]\r\n\r\ntext",
+    "items": [
+      {
+        "line": 1,
+        "state": "todo",
+        "text": "a",
+        "occurrence": 0
+      }
+    ]
+  },
+  {
+    "name": "surrounded-by-blank-crlf",
+    "markdown": "text\r\n\r\n[TODO: a]\r\n\r\ntext",
+    "items": [
+      {
+        "line": 3,
+        "state": "todo",
+        "text": "a",
+        "occurrence": 0
+      }
+    ]
+  },
+  {
+    "name": "whole-run-fails-crlf",
+    "markdown": "[TODO: a]\r\n[DONE: b]\r\ntext",
+    "items": []
+  },
+  {
+    "name": "two-runs-crlf",
+    "markdown": "[TODO: a]\r\n\r\n[DONE: b]",
+    "items": [
+      {
+        "line": 1,
+        "state": "todo",
+        "text": "a",
+        "occurrence": 0
+      },
+      {
+        "line": 3,
+        "state": "done",
+        "text": "b",
+        "occurrence": 0
+      }
+    ]
+  },
+  {
+    "name": "heading-no-blank-crlf",
+    "markdown": " # H\r\n[TODO: a]",
+    "items": []
+  },
+  {
+    "name": "backtick-fence-crlf",
+    "markdown": "```\r\n[TODO: a]\r\n```",
+    "items": []
+  },
+  {
+    "name": "tilde-fence-crlf",
+    "markdown": "~~~js\r\n[TODO: a]\r\n~~~",
+    "items": []
+  },
+  {
+    "name": "four-space-fence-crlf",
+    "markdown": "    ```\r\n[TODO: a]\r\n    ```",
+    "items": []
+  },
+  {
+    "name": "two-space-fence-crlf",
+    "markdown": "  ```\r\n  [TODO: a]\r\n  ```",
+    "items": []
+  },
+  {
+    "name": "list-indented-fence-crlf",
+    "markdown": "- item\r\n\r\n  ```\r\n  code\r\n\r\n```\r\n\r\n[TODO: a]",
+    "items": []
+  },
+  {
+    "name": "pre-block-crlf",
+    "markdown": "<pre>\r\n[TODO: a]\r\n</pre>",
+    "items": []
+  },
+  {
+    "name": "html-comment-crlf",
+    "markdown": "<!--\r\n[TODO: a]\r\n-->",
+    "items": []
+  },
+  {
+    "name": "occurrence-third-crlf",
+    "markdown": "[TODO: one]\r\n\r\n[DONE: two]\r\n\r\n[TODO: one]",
+    "items": [
+      {
+        "line": 1,
+        "state": "todo",
+        "text": "one",
+        "occurrence": 0
+      },
+      {
+        "line": 3,
+        "state": "done",
+        "text": "two",
+        "occurrence": 0
+      },
+      {
+        "line": 5,
+        "state": "todo",
+        "text": "one",
+        "occurrence": 1
+      }
+    ]
+  },
+  {
+    "name": "case-insensitive",
+    "markdown": "[todo: a]\n\n[DONE: c]",
+    "items": [
+      {
+        "line": 1,
+        "state": "todo",
+        "text": "a",
+        "occurrence": 0
+      },
+      {
+        "line": 3,
+        "state": "done",
+        "text": "c",
+        "occurrence": 0
+      }
+    ]
+  },
+  {
+    "name": "case-insensitive-mixed",
+    "markdown": "[ToDo: a]\n\n[DoNe: b]\n",
+    "items": [
+      {
+        "line": 1,
+        "state": "todo",
+        "text": "a",
+        "occurrence": 0
+      },
+      {
+        "line": 3,
+        "state": "done",
+        "text": "b",
+        "occurrence": 0
+      }
+    ]
+  },
+  {
+    "name": "occurrence-across-states-same-run",
+    "markdown": "[TODO: dup]\n[DONE: dup]",
+    "items": [
+      {
+        "line": 1,
+        "state": "todo",
+        "text": "dup",
+        "occurrence": 0
+      },
+      {
+        "line": 2,
+        "state": "done",
+        "text": "dup",
+        "occurrence": 1
+      }
+    ]
+  },
+  {
+    "name": "escaped-backslash-at-end",
+    "markdown": "[TODO: a\\\\]",
+    "items": [
+      {
+        "line": 1,
+        "state": "todo",
+        "text": "a\\",
+        "occurrence": 0
+      }
+    ]
+  },
+  {
+    "name": "multiple-escaped-brackets",
+    "markdown": "[TODO: a\\]b\\]c]",
+    "items": [
+      {
+        "line": 1,
+        "state": "todo",
+        "text": "a]b]c",
+        "occurrence": 0
+      }
+    ]
+  },
+  {
+    "name": "trim-spaces-tabs",
+    "markdown": "[TODO: \t a \t ]",
+    "items": [
+      {
+        "line": 1,
+        "state": "todo",
+        "text": "a",
+        "occurrence": 0
+      }
+    ]
+  },
+  {
+    "name": "blank-lines-with-spaces",
+    "markdown": "  \n[TODO: a]\n\t\n",
+    "items": [
+      {
+        "line": 2,
+        "state": "todo",
+        "text": "a",
+        "occurrence": 0
+      }
+    ]
+  },
+  {
+    "name": "trailing-newline-only",
+    "markdown": "[TODO: a]\n",
+    "items": [
+      {
+        "line": 1,
+        "state": "todo",
+        "text": "a",
+        "occurrence": 0
+      }
+    ]
+  },
+  {
+    "name": "empty-file",
+    "markdown": "",
+    "items": []
+  },
+  {
+    "name": "unclosed-fence",
+    "markdown": "```\n[TODO: a]",
+    "items": []
+  },
+  {
+    "name": "tilde-fence-longer-close",
+    "markdown": "~~~~\n[TODO: a]\n~~~~~",
+    "items": []
+  },
+  {
+    "name": "fence-wrong-close-char",
+    "markdown": "```\n[TODO: a]\n~~~",
+    "items": []
+  },
+  {
+    "name": "indented-fence-closes",
+    "markdown": "   ```\n   code\n   ```\n\n[TODO: a]",
+    "items": [
+      {
+        "line": 5,
+        "state": "todo",
+        "text": "a",
+        "occurrence": 0
+      }
+    ]
+  },
+  {
+    "name": "backtick-info-with-backtick",
+    "markdown": "```a`b\n\n[TODO: a]",
+    "items": [
+      {
+        "line": 3,
+        "state": "todo",
+        "text": "a",
+        "occurrence": 0
+      }
+    ]
+  },
+  {
+    "name": "pre-same-line-closed",
+    "markdown": "<pre>[TODO: a]</pre>",
+    "items": []
+  },
+  {
+    "name": "pre-with-attribute",
+    "markdown": "<pre class=\"x\">\n[TODO: a]\n</pre>",
+    "items": []
+  },
+  {
+    "name": "textarea-block",
+    "markdown": "<textarea>\n[TODO: a]\n</textarea>",
+    "items": []
+  },
+  {
+    "name": "script-block",
+    "markdown": "<script>\n[TODO: a]\n</script>",
+    "items": []
+  },
+  {
+    "name": "style-block",
+    "markdown": "<style>\n[TODO: a]\n</style>",
+    "items": []
+  },
+  {
+    "name": "prefix-tag-not-raw",
+    "markdown": "<presto>\n\n[TODO: a]",
+    "items": [
+      {
+        "line": 3,
+        "state": "todo",
+        "text": "a",
+        "occurrence": 0
+      }
+    ]
+  },
+  {
+    "name": "lone-cr-terminators",
+    "markdown": "[TODO: a]\r[DONE: b]",
+    "items": [
+      {
+        "line": 1,
+        "state": "todo",
+        "text": "a",
+        "occurrence": 0
+      },
+      {
+        "line": 2,
+        "state": "done",
+        "text": "b",
+        "occurrence": 0
+      }
+    ]
+  },
+  {
+    "name": "u2028-does-not-break-line",
+    "markdown": "x y\n\n[TODO: a]",
+    "items": [
+      {
+        "line": 3,
+        "state": "todo",
+        "text": "a",
+        "occurrence": 0
+      }
+    ]
+  },
+  {
+    "name": "u2028-in-marker-line-rejected",
+    "markdown": "[TODO: a] x\n\n[TODO: b]",
+    "items": [
+      {
+        "line": 3,
+        "state": "todo",
+        "text": "b",
+        "occurrence": 0
+      }
+    ]
+  },
+  {
+    "name": "run-at-bof-marker-at-eof",
+    "markdown": "text\n\n[TODO: end]",
+    "items": [
+      {
+        "line": 3,
+        "state": "todo",
+        "text": "end",
+        "occurrence": 0
+      }
+    ]
+  },
+  {
+    "name": "escaped-text-trailing-tab",
+    "markdown": "[TODO: \ta\t]",
+    "items": [
+      {
+        "line": 1,
+        "state": "todo",
+        "text": "a",
+        "occurrence": 0
+      }
+    ]
+  },
+  {
+    "name": "html-comment-closed-on-open-line",
+    "markdown": "<!-- x -->\n\n[TODO: a]",
+    "items": [
+      {
+        "line": 3,
+        "state": "todo",
+        "text": "a",
+        "occurrence": 0
+      }
+    ]
+  }
+]

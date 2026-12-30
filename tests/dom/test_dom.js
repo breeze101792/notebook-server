@@ -116,6 +116,37 @@ function buildGraphStub() {
   return { nodes, edges };
 }
 let config = {};
+// Todo-marker fixture for the fake /api/todos routes
+// (docs/architecture/todo-markers.md). `todoItems` is the scan result the
+// GET answers; `todoTimedOut` mirrors the partial-scan flag.
+// `todoStateLog` keeps every posted body; `todoStateFailure` /
+// `todoGetFailure` fail the next request with that HTTP status (0 = normal).
+let todoItems = [];
+let todoTimedOut = false;
+let todoStateLog = [];
+let todoStateFailure = 0;
+let todoGetFailure = 0;
+// One-shot parked GET /api/todos for the first-load scanning state and the
+// sequence-guard race: { promise, resolve } (resolve is the fixture value).
+let todoGetHold = null;
+let todoBootHold = null;
+function resetTodos() {
+  todoGetHold = null;
+  todoItems = [];
+  todoTimedOut = false;
+  todoStateLog = [];
+  todoStateFailure = 0;
+  todoGetFailure = 0;
+}
+function todoRewriteLine(path, lineNo, state) {
+  if (FILES[path] === undefined) return;
+  const parts = FILES[path].split("\n");
+  const i = lineNo - 1;
+  if (i < 0 || i >= parts.length) return;
+  const kw = state === "done" ? "DONE" : "TODO";
+  parts[i] = parts[i].replace(/^\[(TODO|DONE):/i, "[" + kw + ":");
+  FILES[path] = parts.join("\n");
+}
 // Cross-device sync store for the fake /api/workspace-state routes
 // (docs/architecture/sessions.md §17). `wsState`/`wsRev` mirror the server's
 // workspaceState/workspaceStateRev for the one workspace the
@@ -353,6 +384,7 @@ const html = `<!DOCTYPE html><html><head>
         <div id="ai-view" class="side-panel-view" data-view="ai" hidden></div>
         <div id="tabs-view" class="side-panel-view" data-view="tabs" hidden></div>
         <div id="tags-view" class="side-panel-view" data-view="tags" hidden></div>
+        <div id="todos-view" class="side-panel-view" data-view="todos" hidden></div>
       </aside>
       <section id="editor-pane">
         <div id="tab-bar" class="tab-bar">
@@ -2749,6 +2781,62 @@ window.fetch = async (url, opts) => {
       if (cur <= since) { return { status: 304, ok: false, text: async () => "", json: async () => ({}) }; }
       body = { path: fp, content: FILES[fp] || "", size: (FILES[fp] || "").length, mtime: cur };
     }
+  } else if (p === "/api/todos") {
+    if (todoGetHold) {
+      const hold = todoGetHold;
+      todoGetHold = null;
+      return hold.promise.then((payload) => ({
+        ok: true, status: 200,
+        text: async () => JSON.stringify(payload),
+        json: async () => payload,
+      }));
+    }
+    if (todoGetFailure) {
+      const status = todoGetFailure;
+      todoGetFailure = 0;
+      const refusal = { error: "Scan failed" };
+      return { ok: false, status,
+        text: async () => JSON.stringify(refusal),
+        json: async () => refusal };
+    }
+    body = {
+      items: todoItems.map((it) => Object.assign({}, it)),
+      timedOut: !!todoTimedOut,
+    };
+  } else if (p === "/api/todos/state") {
+    const d = JSON.parse(opts.body || "{}");
+    todoStateLog.push(d);
+    if (todoStateFailure) {
+      const status = todoStateFailure;
+      todoStateFailure = 0;
+      const refusal = status === 409
+        ? { error: "This todo changed or moved. Refresh the list.", code: "stale" }
+        : { error: "Todo update failed" };
+      return { ok: false, status,
+        text: async () => JSON.stringify(refusal),
+        json: async () => refusal };
+    }
+    const idx = todoItems.findIndex((it) =>
+      it.file === d.path && it.line === d.line && it.text === d.text &&
+      it.state === d.expectState);
+    if (idx < 0) {
+      const refusal = { error: "This todo changed or moved. Refresh the list.", code: "stale" };
+      return { ok: false, status: 409,
+        text: async () => JSON.stringify(refusal),
+        json: async () => refusal };
+    }
+    const next = Object.assign({}, todoItems[idx], { state: d.state });
+    todoItems[idx] = next;
+    todoRewriteLine(d.path, d.line, d.state);
+    const content = FILES[d.path] !== undefined ? FILES[d.path] : "";
+    MTIMES[d.path] = (MTIMES[d.path] || 0) + 1;
+    body = {
+      path: d.path,
+      item: next,
+      content,
+      size: content.length,
+      mtime: MTIMES[d.path],
+    };
   } else if (p === "/api/search") {
     const q = u.searchParams.get("q") || "";
     const caseSensitive = u.searchParams.get("case") === "1";
@@ -3342,6 +3430,12 @@ evalIn(read("static/vendor/purify.min.js"));
   evalIn(read("static/js/svg.js"));
   evalIn(read("static/js/copy-image.js"));
   evalIn(read("static/js/list-categories.js"));
+  // Render-side marker scanner (owned by the render/hybrid change). It is
+  // loaded before viewer.js when the file exists; the view itself does not
+  // depend on it.
+  if (fs.existsSync(path.join(PROJ, "static/js/todo-markers.js"))) {
+    evalIn(read("static/js/todo-markers.js"));
+  }
   evalIn(read("static/js/viewer.js"));
   evalIn(read("static/js/editbar.js"));
   evalIn(read("static/js/hybrid.js"));
@@ -3377,6 +3471,12 @@ evalIn(read("static/js/activity.js"));
 evalIn(read("static/js/bookmarks.js"));
 evalIn(read("static/js/sessions.js"));
 evalIn(read("static/js/tags-view.js"));
+// The first /api/todos GET parks so the Todos view's first-load scanning
+// state is observable until the `== todos view ==` block resolves it.
+todoBootHold = {};
+todoBootHold.promise = new Promise((resolve) => { todoBootHold.resolve = resolve; });
+todoGetHold = todoBootHold;
+evalIn(read("static/js/todos-view.js"));
 evalIn(read("static/js/tabs-view.js"));
 evalIn(read("static/js/sessions-page.js"));
 evalIn(read("static/js/shortcuts.js"));
@@ -30401,10 +30501,10 @@ function typeKey(target, text, key) {
     await tick(20);
     const orderRows = Array.from(window.document.querySelectorAll(
       "#settings-sidebar-order .sidebar-order-row"));
-    check("AC19: Settings lists ten activity rows in the global order",
-      orderRows.length === 10 &&
+    check("AC19: Settings lists eleven activity rows in the global order",
+      orderRows.length === 11 &&
       orderRows.map((r) => r.dataset.view).join(",") ===
-        "explorer,sessions,pinned,bookmarks,recent,search,ai,tabs,tags,outline",
+        "explorer,sessions,pinned,bookmarks,recent,search,ai,tabs,tags,todos,outline",
       orderRows.map((r) => r.dataset.view).join(","));
     const outlineRow = orderRows.find((r) => r.dataset.view === "outline");
     const sideOptions = (row) => Array.from(
@@ -30439,7 +30539,7 @@ function typeKey(target, text, key) {
           .getAttribute("aria-pressed") + " side=" + A().sideOf("outline"));
     check("AC19: the change is announced with the rail and position",
       $("settings-sidebar-order-status").textContent ===
-        "Outline moved to the left rail, position 10 of 10.",
+        "Outline moved to the left rail, position 11 of 11.",
       $("settings-sidebar-order-status").textContent);
     // A hidden row keeps its side control and its saved side.
     const pinnedRow = orderRows.find((r) => r.dataset.view === "pinned");
@@ -36920,7 +37020,7 @@ function typeKey(target, text, key) {
     window.document.querySelectorAll("#activity-bar .activity-btn[data-view]"))
     .map(btn => btn.dataset.view).join(",");
   check("sidebar order: Hide removes Explorer from the activity bar",
-    hiddenIconIds === "sessions,pinned,bookmarks,recent,search,ai,tabs,tags",
+    hiddenIconIds === "sessions,pinned,bookmarks,recent,search,ai,tabs,tags,todos",
     hiddenIconIds);
   const hiddenExplorerRow = orderList.querySelector('.sidebar-order-row[data-view="explorer"]');
   check("sidebar order: a hidden view stays in the list with Unhide",
@@ -36948,9 +37048,9 @@ function typeKey(target, text, key) {
   await tick(20);
   check("sidebar order: Unhide restores the icon and the row",
     window.NB.activity.barItems().map(item => item.id).join(",") ===
-      "explorer,sessions,pinned,bookmarks,recent,search,ai,tabs,tags,outline" &&
+      "explorer,sessions,pinned,bookmarks,recent,search,ai,tabs,tags,todos,outline" &&
       window.document.querySelectorAll(
-        "#activity-bar .activity-btn[data-view]").length === 9 &&
+        "#activity-bar .activity-btn[data-view]").length === 10 &&
       window.document.querySelectorAll(
         "#activity-bar-right .activity-btn[data-view]").length === 1 &&
       window.NB.app.getSidebarHidden().length === 0,
@@ -36993,13 +37093,13 @@ function typeKey(target, text, key) {
     window.NB.app.getSidebarOrder().join(","));
   check("sidebar order: unnamed views follow the saved prefix",
     window.NB.activity.barItems().map(item => item.id).join(",") ===
-      "search,explorer,sessions,pinned,bookmarks,recent,ai,tabs,tags,outline",
+      "search,explorer,sessions,pinned,bookmarks,recent,ai,tabs,tags,todos,outline",
     window.NB.activity.barItems().map(item => item.id).join(","));
   window.NB.app.setSidebarOrder([]);
   await tick(20);
   check("sidebar order: an empty order restores registration order",
     window.NB.activity.barItems().map(item => item.id).join(",") ===
-      "explorer,sessions,pinned,bookmarks,recent,search,ai,tabs,tags,outline");
+      "explorer,sessions,pinned,bookmarks,recent,search,ai,tabs,tags,todos,outline");
   // The hide-everything case above collapsed both panels; re-expand them so
   // the VIM and tab-bar blocks below see their usual shell.
   window.NB.activity.activate("explorer", true);
@@ -37060,11 +37160,11 @@ function typeKey(target, text, key) {
   await tick(20);
   const dragOrder = window.NB.activity.barItems().map(item => item.id).join(",");
   check("sidebar order: drag moves Explorer before Bookmarks",
-    dragOrder === "sessions,pinned,explorer,bookmarks,recent,search,ai,tabs,tags,outline",
+    dragOrder === "sessions,pinned,explorer,bookmarks,recent,search,ai,tabs,tags,todos,outline",
     dragOrder);
   check("sidebar order: a drag is announced",
     $("settings-sidebar-order-status").textContent ===
-      "Explorer moved to position 3 of 9 on the left rail.",
+      "Explorer moved to position 3 of 10 on the left rail.",
     $("settings-sidebar-order-status").textContent);
   const draggedRow = dragList.querySelector('.sidebar-order-row[data-view="explorer"]');
   check("sidebar order: drag focuses the moved row's toggle",
@@ -48133,9 +48233,9 @@ function typeKey(target, text, key) {
 
     // 4. The registry and the server host set stay in sync: every id once.
     const ids = window.NB.activity.views();
-    check("adopt: views() lists the ten ids in registration order",
+    check("adopt: views() lists the eleven ids in registration order",
       ids.join(",") ===
-        "explorer,sessions,pinned,bookmarks,recent,search,ai,tabs,tags,outline", ids.join(","));
+        "explorer,sessions,pinned,bookmarks,recent,search,ai,tabs,tags,todos,outline", ids.join(","));
     const tplIds = Array.from(
       (read("templates/index.html") + read("templates/_side_panels.html")).matchAll(
         /class="side-panel-view"[^>]*data-view="([^"]+)"/g),
@@ -54616,7 +54716,7 @@ function typeKey(target, text, key) {
 
     // --- AC9/AC10: the list is the phone's views, divider included ---
     const RAIL_ORDER = ["explorer", "sessions", "pinned", "bookmarks", "recent",
-      "search", "ai", "tabs", "tags", "outline"];
+      "search", "ai", "tabs", "tags", "todos", "outline"];
     window.NB.app.setSidebarOrder(RAIL_ORDER);
     window.NB.app.setSidebarHidden([]);
     await tick(360);
@@ -54640,9 +54740,9 @@ function typeKey(target, text, key) {
       await tick(360);
       return b;
     };
-    check("mobile AC9: eight visible rows in registration order",
+    check("mobile AC9: nine visible rows in registration order",
       railRows().map((r) => r.dataset.view).join(",") ===
-        "explorer,sessions,pinned,bookmarks,recent,search,tabs,tags",
+        "explorer,sessions,pinned,bookmarks,recent,search,tabs,tags,todos",
       railRows().map((r) => r.dataset.view).join(","));
     check("mobile AC9: AI and Outline appear in neither the list nor Hidden",
       !railRows().some((r) => r.dataset.view === "ai" || r.dataset.view === "outline") &&
@@ -54650,24 +54750,24 @@ function typeKey(target, text, key) {
       !/AI Assistant|Outline/.test(railSection().textContent),
       railSection().textContent.replace(/\s+/g, " ").slice(0, 100));
     check("mobile AC10: the divider follows the fifth visible row",
-      railList().children.length === 9 &&
+      railList().children.length === 10 &&
       railList().children[5].getAttribute("role") === "separator" &&
       railList().children[5].querySelector("span").textContent === "More" &&
       railList().children[5].getAttribute("aria-label") ===
         "Rail ends here; the rest are in More",
       railKids().join(","));
-    for (const id of ["tags", "tabs", "search"]) await railActClick(id, "hide");
+    for (const id of ["tags", "tabs", "search", "todos"]) await railActClick(id, "hide");
     const idsOf = (views) => views.map((v) => (typeof v === "string" ? v : v.id));
     check("mobile AC10: with five visible rows the divider is absent",
       railRows().length === 5 &&
       !railList().querySelector('[role="separator"]') &&
-      hiddenRows().map((r) => r.dataset.view).join(",") === "search,tabs,tags",
+      hiddenRows().map((r) => r.dataset.view).join(",") === "search,tabs,tags,todos",
       railKids().join(",") + " hidden=" +
         hiddenRows().map((r) => r.dataset.view).join(","));
-    for (const id of ["search", "tabs", "tags"]) await railActClick(id, "show");
+    for (const id of ["search", "tabs", "tags", "todos"]) await railActClick(id, "show");
     check("mobile AC10: showing them back restores the divider after row five",
       railKids().join(",") ===
-        "explorer,sessions,pinned,bookmarks,recent,|sep|,search,tabs,tags",
+        "explorer,sessions,pinned,bookmarks,recent,|sep|,search,tabs,tags,todos",
       railKids().join(","));
 
     // --- AC11: a move is one visible row and posts sidebarOrder -----
@@ -54702,10 +54802,10 @@ function typeKey(target, text, key) {
       railRows().map((r) => r.dataset.view).slice(0, 2).join(","));
     check("mobile AC12: the first ↑ and the last ↓ are disabled",
       railAct("sessions", "up").disabled === true &&
-      railAct("tags", "down").disabled === true &&
+      railAct("todos", "down").disabled === true &&
       railAct("explorer", "down").disabled === false,
       "firstUp=" + railAct("sessions", "up").disabled +
-        " lastDown=" + railAct("tags", "down").disabled);
+        " lastDown=" + railAct("todos", "down").disabled);
     check("mobile AC12: after ↑ focus is that row's ↓, not <body>",
       window.document.activeElement === railAct("sessions", "down") &&
       window.document.activeElement !== window.document.body,
@@ -54800,9 +54900,9 @@ function typeKey(target, text, key) {
     await railActClick("recent", "show");
     check("mobile AC13: Show restores the row and the icon at its saved position",
       railRows().map((r) => r.dataset.view).join(",") ===
-        "sessions,explorer,bookmarks,pinned,recent,search,tabs,tags" &&
+        "sessions,explorer,bookmarks,pinned,recent,search,tabs,tags,todos" &&
       idsOf(window.NB.activity.railViews()).indexOf("recent") === 4 &&
-      idsOf(window.NB.activity.offRailViews()).join(",") === "search,tabs,tags",
+      idsOf(window.NB.activity.offRailViews()).join(",") === "search,tabs,tags,todos",
       railRows().map((r) => r.dataset.view).join(",") + " rail=" +
         idsOf(window.NB.activity.railViews()).join(",") + " more=" +
         idsOf(window.NB.activity.offRailViews()).join(","));
@@ -54884,12 +54984,12 @@ function typeKey(target, text, key) {
       railRow("search").querySelector(".mobile-rail-dest").textContent ===
         "Shows on the rail" &&
       lastCfg().sidebarOrder.join(",") ===
-        "explorer,sessions,pinned,bookmarks,search,ai,tabs,recent,tags,outline",
+        "explorer,sessions,pinned,bookmarks,search,ai,tabs,recent,tags,todos,outline",
       railRow("search").querySelector(".mobile-rail-dest").textContent + " order=" +
         lastCfg().sidebarOrder.join(","));
     check("mobile AC11: a hidden or phone-off view between the pair is skipped",
       railRows().map((r) => r.dataset.view).join(",") ===
-        "explorer,sessions,pinned,bookmarks,tabs,recent,tags" &&
+        "explorer,sessions,pinned,bookmarks,tabs,recent,tags,todos" &&
       lastCfg().sidebarOrder.slice(0, 5).join(",") ===
         "explorer,sessions,pinned,bookmarks,search",
       railRows().map((r) => r.dataset.view).join(","));
@@ -55309,7 +55409,7 @@ function typeKey(target, text, key) {
     check("mobile more: the shipped sixth view and a later one leave the rail for the More sheet",
       railIds().join(",") === "explorer,sessions,pinned,bookmarks,recent" &&
       window.NB.activity.offRailViews().map((v) => v.id).join(",") ===
-        "search,tabs,tags,demo",
+        "search,tabs,tags,todos,demo",
       railIds().join(",") + " / " +
         window.NB.activity.offRailViews().map((v) => v.id).join(","));
 
@@ -55326,7 +55426,7 @@ function typeKey(target, text, key) {
       !$("mobile-views-sheet").hidden &&
       window.document.body.classList.contains("views-open") &&
       moreGroups.join("|") === "Views|App" &&
-      moreRows.join("|") === "Search|Tabs|Tags|Demo|Settings" &&
+      moreRows.join("|") === "Search|Tabs|Tags|Todos|Demo|Settings" &&
       !!window.history.state && window.history.state.nbLayer === "views" &&
       window.history.state !== stateBeforeMore,
       moreGroups.join(",") + " / " + moreRows.join(",") +
@@ -55369,7 +55469,7 @@ function typeKey(target, text, key) {
       window.NB.activity.railViews().map((v) => v.id).join(",") ===
         "explorer,sessions,bookmarks,recent,search" &&
       window.NB.activity.offRailViews().map((v) => v.id).join(",") ===
-        "demo,pinned,tabs,tags" &&
+        "demo,pinned,tabs,tags,todos" &&
       railIds().join(",") === "explorer,sessions,bookmarks,recent,search",
       window.NB.activity.railViews().map((v) => v.id).join(",") + " / " +
         window.NB.activity.offRailViews().map((v) => v.id).join(","));
@@ -61165,6 +61265,2019 @@ function typeKey(target, text, key) {
     reset();
     window.prompt = promptBefore;
     window.document.documentElement.dataset.role = roleBefore;
+  }
+
+  console.log("== todos view ==");
+  // docs/ui/todos-view.md + docs/architecture/todo-markers.md §7. The view
+  // builds at load; its first /api/todos GET was parked in todoBootHold so
+  // the scanning state below is observable.
+  {
+    const V = $("todos-view");
+    const listEl = () => V.querySelector(".todos-list");
+    const emptyEl = () => V.querySelector(".todos-empty");
+    const statusEl = () => V.querySelector(".todos-status");
+    const totalEl = () => V.querySelector(".todos-total");
+    const toggleBtn = () => $("todos-show-done");
+    const refreshBtn = () => $("todos-refresh");
+    const rows = () => Array.from(V.querySelectorAll(".todo-row"));
+    const groups = () => Array.from(V.querySelectorAll(".todo-group"));
+    const rowByText = (text) => rows().find(
+      (r) => r.querySelector(".todo-open").textContent === text) || null;
+    const rowFile = (r) => r.dataset.file;
+    const cfgPost = () => fetchLog.filter(
+      (x) => x.startsWith("POST /api/config")).pop() || "";
+    const todoGets = () => fetchLog.filter((x) => x === "GET /api/todos").length;
+    const cloneItems = (arr) => arr.map((it) => Object.assign({}, it));
+    const setFixture = async (arr, opts) => {
+      todoItems = cloneItems(arr);
+      todoTimedOut = !!(opts && opts.timedOut);
+      refreshBtn().click();
+      await tick(20);
+    };
+    const baseFixture = [
+      { file: "notes/hw/pinout.md", line: 1, state: "todo",
+        text: "Fix the ADC rate", occurrence: 0 },
+      { file: "notes/hw/pinout.md", line: 3, state: "done",
+        text: "Book the room", occurrence: 0 },
+      { file: "inbox.md", line: 2, state: "todo",
+        text: "Call Sam", occurrence: 0 },
+    ];
+
+    const roleAttrBefore = window.document.documentElement.getAttribute("data-role");
+    window.document.documentElement.dataset.role = "admin";
+    const activeLeftBefore = window.NB.activity.getActive("left");
+    const jumpOrig = window.NB.viewer.jumpToTodo;
+    const dirtyOrig = window.NB.viewer.isDirty;
+    const openOrig = window.NB.tabs.open;
+    const reportOrig = window.NB.app.reportOpenError;
+    const watcherSelfOrig = window.NB.watcher.noteSelfSave;
+    const isDrawerOrig = window.NB.mobile.isDrawerOpen;
+    const closeDrawerOrig = window.NB.mobile.closeDrawer;
+
+    // --- AC3 + AC10: the built header and the scanning state -----------
+    check("todos view: host is the todos view with the built header",
+      V.classList.contains("side-panel-view") &&
+      V.dataset.view === "todos" &&
+      !!V.querySelector(".panel-header .panel-title") &&
+      V.querySelector(".panel-title").textContent === "Todos" &&
+      V.querySelector(".panel-title").tagName === "H2");
+    const headerActions = V.querySelector(".panel-header-actions");
+    const actionKids = headerActions ? Array.from(headerActions.children) : [];
+    check("todos view: header actions are Show done, refresh, collapse last",
+      actionKids.length === 3 &&
+      actionKids[0].id === "todos-show-done" &&
+      actionKids[1].id === "todos-refresh" &&
+      actionKids[2].classList.contains("collapse-btn") &&
+      actionKids[2].getAttribute("data-collapse-view") === "todos",
+      actionKids.map((el) => el.id || el.className).join(","));
+    check("todos view: Show done is an aria-pressed ghost toggle with its icon",
+      toggleBtn().getAttribute("aria-pressed") === "false" &&
+      toggleBtn().getAttribute("aria-label") === "Show done" &&
+      toggleBtn().querySelector(".todos-toggle-label").textContent === "Show done" &&
+      !!toggleBtn().querySelector(".todos-toggle-icon use"),
+      toggleBtn().getAttribute("aria-pressed"));
+    check("todos view: refresh is a 24 px labelled icon button",
+      refreshBtn().getAttribute("aria-label") === "Reload todos from disk" &&
+      refreshBtn().title === "Reload todos from disk" &&
+      !!refreshBtn().querySelector("svg use"));
+    check("todos view: first load shows Scanning notes… and hides the count",
+      totalEl().hidden === true &&
+      listEl().hidden === true &&
+      emptyEl().hidden === false &&
+      emptyEl().getAttribute("role") === "status" &&
+      emptyEl().textContent === "Scanning notes…" &&
+      V.getAttribute("aria-busy") === "true" &&
+      refreshBtn().getAttribute("aria-busy") === "true" &&
+      refreshBtn().classList.contains("spinning") &&
+      emptyEl().className === "todos-empty",
+      "countHidden=" + totalEl().hidden + " busy=" + V.getAttribute("aria-busy"));
+
+    // Resolve the parked first response: grouped list, open count, order.
+    todoItems = cloneItems(baseFixture);
+    todoBootHold.resolve({ items: cloneItems(baseFixture), timedOut: false });
+    await tick(20);
+    check("todos view: first response clears the scanning state",
+      V.getAttribute("aria-busy") === null &&
+      refreshBtn().getAttribute("aria-busy") === null &&
+      !refreshBtn().classList.contains("spinning") &&
+      emptyEl().hidden === true &&
+      listEl().hidden === false);
+    check("todos view: count is open items only, with the sr-only unit",
+      totalEl().hidden === false &&
+      totalEl().querySelector(".todos-total-n").textContent === "2" &&
+      totalEl().querySelector(".sr-only").textContent === " open todos",
+      totalEl().textContent);
+    check("todos view: groups follow response order with case-preserved heads",
+      groups().length === 2 &&
+      groups()[0].querySelector(".todo-group-head").title ===
+        "notes/hw/pinout.md" &&
+      groups()[0].querySelector(".todo-group-head").textContent ===
+        "pinout.md (notes/hw)" &&
+      groups()[0].querySelector(".todo-group-head .todo-group-dir")
+        .textContent === " (notes/hw)" &&
+      groups()[1].querySelector(".todo-group-head").title === "inbox.md" &&
+      groups()[1].querySelector(".todo-group-head").textContent === "inbox.md" &&
+      groups()[1].querySelector(".todo-group-head .todo-group-dir") === null,
+      groups().map((g) => g.querySelector(".todo-group-head").textContent)
+        .join("|"));
+    check("todos view: one section per note labelled by its own heading",
+      groups().every((g) => {
+        const h = g.querySelector(".todo-group-head");
+        return g.tagName === "SECTION" &&
+          g.getAttribute("aria-labelledby") === h.id &&
+          h.tagName === "H3" &&
+          g.querySelector("ul.todo-items");
+      }));
+    check("todos view: lists only open rows by default",
+      rows().length === 2 &&
+      rowByText("Fix the ADC rate") && rowByText("Call Sam") &&
+      !rowByText("Book the room"));
+    check("todos view: a row is sibling checkbox + open button",
+      (() => {
+        const r = rowByText("Fix the ADC rate");
+        if (!r) return false;
+        const wrap = r.querySelector("label.todo-check-wrap");
+        const cb = wrap && wrap.querySelector("input.todo-check[type=checkbox]");
+        const open = r.querySelector("button.todo-open");
+        return !!wrap && !!cb && !!open &&
+          cb.parentElement === wrap &&
+          open.parentElement === r &&
+          wrap.nextSibling === open &&
+          cb.getAttribute("aria-label") === "Mark done: Fix the ADC rate" &&
+          open.title === "Fix the ADC rate" &&
+          open.textContent === "Fix the ADC rate" &&
+          !cb.hasAttribute("aria-pressed");
+      })());
+
+    // --- AC5: Show done filters the cached response, no GET -------------
+    const getsBeforeShowDone = todoGets();
+    toggleBtn().click();
+    await tick(360);
+    check("todos view: Show done flips aria-pressed and shows done rows",
+      toggleBtn().getAttribute("aria-pressed") === "true" &&
+      rows().length === 3 &&
+      rowByText("Book the room") !== null &&
+      rowByText("Book the room").classList.contains("is-done") &&
+      rowByText("Book the room").querySelector(".todo-check").checked === true,
+      "rows=" + rows().length);
+    check("todos view: Show done posts no GET and keeps the open count",
+      todoGets() === getsBeforeShowDone &&
+      totalEl().querySelector(".todos-total-n").textContent === "2");
+    check("todos view: Show done persists todosShowDone",
+      /"todosShowDone":true/.test(cfgPost()), cfgPost());
+
+    // --- AC7: checkbox click posts the exact body and opens nothing -----
+    const opensBefore = window.NB.tabs.getOpen().slice();
+    const activeBefore = window.NB.tabs.getActive();
+    rowByText("Fix the ADC rate").querySelector(".todo-check").click();
+    await tick(20);
+    const fixBody = todoStateLog[todoStateLog.length - 1];
+    check("todos view: checkbox posts the exact state body",
+      todoStateLog.length === 1 &&
+      Object.keys(fixBody).join(",") ===
+        "path,line,text,expectState,state" &&
+      fixBody.path === "notes/hw/pinout.md" &&
+      fixBody.line === 1 &&
+      fixBody.text === "Fix the ADC rate" &&
+      fixBody.expectState === "todo" &&
+      fixBody.state === "done",
+      JSON.stringify(fixBody));
+    check("todos view: checkbox click does not open the note",
+      window.NB.tabs.getActive() === activeBefore &&
+      JSON.stringify(window.NB.tabs.getOpen()) === JSON.stringify(opensBefore));
+    check("todos view: a successful toggle updates the item and count",
+      totalEl().querySelector(".todos-total-n").textContent === "1" &&
+      rowByText("Fix the ADC rate") !== null &&
+      rowByText("Fix the ADC rate").classList.contains("is-done") &&
+      rowByText("Fix the ADC rate").querySelector(".todo-check")
+        .getAttribute("aria-label") === "Reopen: Fix the ADC rate",
+      "count=" + totalEl().querySelector(".todos-total-n").textContent);
+
+    // --- AC8: reopening a done row posts todo ---------------------------
+    rowByText("Book the room").querySelector(".todo-check").click();
+    await tick(20);
+    const bookBody = todoStateLog[todoStateLog.length - 1];
+    check("todos view: reopening posts expectState done, state todo",
+      bookBody.text === "Book the room" &&
+      bookBody.expectState === "done" &&
+      bookBody.state === "todo");
+    check("todos view: a reopened row is unstruck and counted again",
+      totalEl().querySelector(".todos-total-n").textContent === "2" &&
+      !rowByText("Book the room").classList.contains("is-done") &&
+      rowByText("Book the room").querySelector(".todo-check")
+        .getAttribute("aria-label") === "Mark done: Book the room");
+
+    // Show done off hides done rows again.
+    toggleBtn().click();
+    await tick(20);
+    check("todos view: Show done off hides the done rows again",
+      toggleBtn().getAttribute("aria-pressed") === "false" &&
+      rowByText("Fix the ADC rate") === null &&
+      rowByText("Call Sam") !== null &&
+      rowByText("Book the room") !== null);
+
+    // --- AC11: empty states and code hint --------------------------------
+    await setFixture([]);
+    check("todos view: empty workspace copy names [TODO: text] in code",
+      totalEl().hidden === false &&
+      totalEl().querySelector(".todos-total-n").textContent === "0" &&
+      listEl().hidden === true &&
+      emptyEl().hidden === false &&
+      emptyEl().getAttribute("role") === "status" &&
+      emptyEl().querySelector("code") &&
+      emptyEl().querySelector("code").textContent === "[TODO: text]" &&
+      emptyEl().textContent ===
+        "No open todos. Add [TODO: text] to a note to list it here.",
+      emptyEl().textContent);
+    await setFixture([
+      { file: "a.md", line: 1, state: "done", text: "Done one", occurrence: 0 },
+      { file: "a.md", line: 2, state: "done", text: "Done two", occurrence: 0 },
+    ]);
+    check("todos view: all done with Show done off points at the toggle",
+      totalEl().querySelector(".todos-total-n").textContent === "0" &&
+      listEl().hidden === true &&
+      emptyEl().textContent ===
+        "No open todos. Turn on Show done to see 2 done.",
+      emptyEl().textContent);
+    toggleBtn().click();
+    await tick(20);
+    check("todos view: all done with Show done on lists the done rows",
+      listEl().hidden === false && rows().length === 2 &&
+      rows().every((r) => r.classList.contains("is-done")));
+    toggleBtn().click();
+    await tick(20);
+
+    // --- AC13: partial scan notice --------------------------------------
+    await setFixture([
+      { file: "a.md", line: 1, state: "todo", text: "Still shown", occurrence: 0 },
+    ], { timedOut: true });
+    check("todos view: timedOut shows the warn status line above the list",
+      statusEl().hidden === false &&
+      statusEl().getAttribute("role") === "status" &&
+      statusEl().textContent ===
+        "Scan stopped early — the list may be incomplete." &&
+      rowByText("Still shown") !== null,
+      statusEl().textContent);
+    await setFixture([
+      { file: "a.md", line: 1, state: "todo", text: "Still shown", occurrence: 0 },
+    ], { timedOut: false });
+    check("todos view: a complete scan clears the timeout notice",
+      statusEl().hidden === true);
+
+    // --- AC12: scan error + Retry ----------------------------------------
+    todoGetFailure = 500;
+    refreshBtn().click();
+    await tick(20);
+    check("todos view: a scan failure shows the alert block with Retry",
+      totalEl().hidden === true &&
+      listEl().hidden === true &&
+      emptyEl().hidden === false &&
+      emptyEl().getAttribute("role") === "alert" &&
+      emptyEl().classList.contains("is-error") &&
+      emptyEl().querySelector("p").textContent === "Couldn’t load todos." &&
+      !!emptyEl().querySelector("button.todos-retry") &&
+      emptyEl().querySelector("button.todos-retry").textContent === "Retry" &&
+      refreshBtn().getAttribute("aria-busy") === null &&
+      V.getAttribute("aria-busy") === null &&
+      statusEl().hidden === true,
+      emptyEl().textContent);
+    const retryBtn = emptyEl().querySelector("button.todos-retry");
+    retryBtn.focus();
+    retryBtn.click();
+    await tick(20);
+    check("todos view: Retry re-runs the scan and lists the rows",
+      listEl().hidden === false &&
+      rowByText("Still shown") !== null &&
+      emptyEl().hidden === true);
+    const firstRowCheck = rows()[0].querySelector(".todo-check");
+    check("todos view: a successful retry moves focus to the first checkbox",
+      window.document.activeElement === firstRowCheck,
+      window.document.activeElement && window.document.activeElement.className);
+    // Failed retry keeps focus on the new Retry button.
+    todoGetFailure = 500;
+    refreshBtn().click();
+    await tick(20);
+    const retryFail = emptyEl().querySelector("button.todos-retry");
+    retryFail.focus();
+    todoGetFailure = 500;
+    retryFail.click();
+    await tick(20);
+    const retryAgain = emptyEl().querySelector("button.todos-retry");
+    check("todos view: a failed retry keeps focus on Retry",
+      emptyEl().getAttribute("role") === "alert" &&
+      window.document.activeElement === retryAgain,
+      window.document.activeElement && window.document.activeElement.className);
+
+    // --- AC17: busy guard and generic toggle failure --------------------
+    await setFixture([
+      { file: "a.md", line: 1, state: "todo", text: "Busy row", occurrence: 0 },
+    ]);
+    const realFetch = window.fetch;
+    let heldBodies = [];
+    let releasePost = null;
+    window.fetch = async (url, opts) => {
+      const u = new URL(url, "http://127.0.0.1:5000");
+      if (u.pathname === "/api/todos/state") {
+        heldBodies.push(JSON.parse((opts && opts.body) || "{}"));
+        return new Promise((resolve) => {
+          releasePost = (code) => resolve(code === 500
+            ? { ok: false, status: 500,
+                text: async () => JSON.stringify({ error: "Boom" }),
+                json: async () => ({ error: "Boom" }) }
+            : { ok: true, status: 200,
+                text: async () => JSON.stringify({ error: "" }),
+                json: async () => ({}) });
+        });
+      }
+      return realFetch(url, opts);
+    };
+    let busyRow = rowByText("Busy row");
+    let busyCb = busyRow.querySelector(".todo-check");
+    busyCb.click();
+    await tick(10);
+    check("todos view: a posting row is aria-busy with its checkbox disabled",
+      busyRow.getAttribute("aria-busy") === "true" &&
+      busyRow.querySelector(".todo-check").disabled === true &&
+      heldBodies.length === 1);
+    busyRow.querySelector(".todo-check").dispatchEvent(
+      new window.Event("change", { bubbles: true }));
+    await tick(10);
+    check("todos view: a second click while busy posts nothing",
+      heldBodies.length === 1, "posts=" + heldBodies.length);
+    releasePost(500);
+    await tick(20);
+    window.fetch = realFetch;
+    busyRow = rowByText("Busy row");
+    busyCb = busyRow.querySelector(".todo-check");
+    check("todos view: a 500 restores the checkbox and shows the failure line",
+      busyRow.getAttribute("aria-busy") === null &&
+      busyCb.disabled === false &&
+      busyCb.checked === false &&
+      statusEl().hidden === false &&
+      statusEl().classList.contains("is-error") &&
+      statusEl().textContent === "Couldn’t update this todo. Try again." &&
+      !/Boom/.test(statusEl().textContent),
+      statusEl().textContent);
+
+    // --- AC14: 409/404 triggers one rescan and the stale line -----------
+    await setFixture([
+      { file: "a.md", line: 1, state: "todo", text: "Stale row", occurrence: 0 },
+    ]);
+    const getsBeforeStale = todoGets();
+    const rescanHold = { promise: null, resolve: null };
+    rescanHold.promise = new Promise((resolve) => { rescanHold.resolve = resolve; });
+    todoGetHold = rescanHold;
+    todoStateFailure = 409;
+    rowByText("Stale row").querySelector(".todo-check").click();
+    await tick(20);
+    check("todos view: a 409 shows the stale status line and rescans once",
+      statusEl().hidden === false &&
+      statusEl().textContent ===
+        "This list changed on disk — rescanning…" &&
+      !statusEl().classList.contains("is-error") &&
+      todoGets() === getsBeforeStale + 1 &&
+      listEl().getAttribute("aria-busy") === "true" &&
+      refreshBtn().getAttribute("aria-busy") === "true",
+      "gets=" + (todoGets() - getsBeforeStale) +
+        " text=" + statusEl().textContent);
+    const staleRow = rowByText("Stale row");
+    check("todos view: the stale row keeps its open state while rescanning",
+      staleRow && staleRow.querySelector(".todo-check").checked === false);
+    rescanHold.resolve({
+      items: [{ file: "a.md", line: 1, state: "todo",
+                text: "Stale row", occurrence: 0 }],
+      timedOut: false,
+    });
+    await tick(20);
+    check("todos view: the rescan clears the stale line and the busy marks",
+      statusEl().hidden === true &&
+      listEl().getAttribute("aria-busy") === null &&
+      refreshBtn().getAttribute("aria-busy") === null &&
+      rowByText("Stale row") !== null);
+
+    // --- sequence guard: a successful POST drops an older in-flight GET --
+    await setFixture([
+      { file: "a.md", line: 1, state: "todo", text: "Race row", occurrence: 0 },
+    ]);
+    const raceHold = { promise: null, resolve: null };
+    raceHold.promise = new Promise((resolve) => { raceHold.resolve = resolve; });
+    todoGetHold = raceHold;
+    refreshBtn().click();
+    await tick(10);
+    check("todos view: the refresh GET is in flight and the rows stay",
+      rowByText("Race row") !== null &&
+      refreshBtn().getAttribute("aria-busy") === "true" &&
+      listEl().getAttribute("aria-busy") === "true");
+    rowByText("Race row").querySelector(".todo-check").click();
+    await tick(20);
+    check("todos view: the successful toggle removes the row before the GET lands",
+      rowByText("Race row") === null);
+    raceHold.resolve({
+      items: [{ file: "a.md", line: 1, state: "todo",
+                text: "Race row", occurrence: 0 }],
+      timedOut: false,
+    });
+    await tick(20);
+    check("todos view: the older GET response is dropped after a POST",
+      rowByText("Race row") === null &&
+      refreshBtn().getAttribute("aria-busy") === null);
+
+    // --- AC15: read-only checkboxes, rows still open --------------------
+    await setFixture([
+      { file: "notes/a.md", line: 1, state: "todo",
+        text: "Read only row", occurrence: 0 },
+      { file: "inbox.md", line: 2, state: "todo",
+        text: "Other row", occurrence: 0 },
+    ]);
+    window.document.documentElement.dataset.role = "viewer";
+    window.NB.evt.emit("tabs:changed", { activeFile: null });
+    check("todos view: a viewer sees every checkbox disabled with the reason",
+      rows().length === 2 &&
+      rows().every((r) => r.querySelector(".todo-check").disabled &&
+        r.querySelector(".todo-check-wrap").title ===
+          "Read-only: todos can’t be changed."),
+      rows().map((r) => r.querySelector(".todo-check-wrap").title).join("|"));
+    window.document.documentElement.dataset.role = "admin";
+    window.NB.evt.emit("tabs:changed", { activeFile: null });
+    check("todos view: restoring the admin role re-enables the checkboxes",
+      rows().every((r) => !r.querySelector(".todo-check").disabled &&
+        !r.querySelector(".todo-check-wrap").hasAttribute("title")));
+
+    // --- AC16: unsaved-note disabled reason -----------------------------
+    window.NB.viewer.isDirty = (p) => p === "notes/a.md";
+    window.NB.evt.emit("viewer:dirty-changed", { path: "notes/a.md", dirty: true });
+    check("todos view: only the dirty note's checkboxes are disabled",
+      rowByText("Read only row").querySelector(".todo-check").disabled === true &&
+      rowByText("Read only row").querySelector(".todo-check-wrap").title ===
+        "Save or discard edits first." &&
+      rowByText("Other row").querySelector(".todo-check").disabled === false);
+    window.NB.viewer.isDirty = dirtyOrig;
+    window.NB.evt.emit("viewer:dirty-changed", { path: "notes/a.md", dirty: false });
+    check("todos view: clearing the dirty flag re-enables that note's boxes",
+      rowByText("Read only row").querySelector(".todo-check").disabled === false &&
+      !rowByText("Read only row").querySelector(".todo-check-wrap")
+        .hasAttribute("title"));
+
+    // --- AC7: row open calls jumpToTodo on the next frame ----------------
+    const jumps = [];
+    window.NB.viewer.jumpToTodo = (item) => { jumps.push(item); return true; };
+    let selfSaves = [];
+    window.NB.watcher.noteSelfSave = (p) => { selfSaves.push(p); };
+    let drawerCloses = 0;
+    window.NB.mobile.isDrawerOpen = () => true;
+    window.NB.mobile.closeDrawer = () => { drawerCloses++; };
+    rowByText("Read only row").querySelector(".todo-open").click();
+    await tick(40);
+    check("todos view: clicking the row text opens the note and jumps",
+      window.NB.tabs.getActive() === "notes/a.md" &&
+      jumps.length === 1 &&
+      jumps[0].line === 1 &&
+      jumps[0].text === "Read only row" &&
+      jumps[0].occurrence === 0 &&
+      drawerCloses === 1,
+      "active=" + window.NB.tabs.getActive() + " jumps=" + jumps.length +
+        " closes=" + drawerCloses);
+    check("todos view: the open button carries the full text as its title",
+      rowByText("Read only row").querySelector(".todo-open").title ===
+        "Read only row");
+
+    // --- todo-per-open: todos:applied event and watcher self-save arm ----
+    const applied = [];
+    const onApplied = (ev) => { applied.push(ev); };
+    window.NB.evt.on("todos:applied", onApplied);
+    rowByText("Read only row").querySelector(".todo-check").click();
+    await tick(20);
+    window.NB.evt.off("todos:applied", onApplied);
+    check("todos view: an open note's toggle arms noteSelfSave before POST",
+      selfSaves.indexOf("notes/a.md") !== -1, selfSaves.join(","));
+    check("todos view: an open note's toggle emits todos:applied",
+      applied.length === 1 &&
+      applied[0].path === "notes/a.md" &&
+      applied[0].data && typeof applied[0].data.content === "string" &&
+      typeof applied[0].data.size === "number" &&
+      typeof applied[0].data.mtime === "number",
+      JSON.stringify(applied[0] && { path: applied[0].path }));
+    window.NB.watcher.noteSelfSave = watcherSelfOrig;
+    window.NB.mobile.isDrawerOpen = isDrawerOrig;
+    window.NB.mobile.closeDrawer = closeDrawerOrig;
+
+    // --- open failure reports through NB.app.reportOpenError ------------
+    await setFixture([
+      { file: "notes/missing.md", line: 1, state: "todo",
+        text: "Missing note", occurrence: 0 },
+    ]);
+    const reported = [];
+    window.NB.app.reportOpenError = (path, err) => { reported.push({ path, err }); };
+    window.NB.tabs.open = async () => {};
+    rowByText("Missing note").querySelector(".todo-open").click();
+    await tick(30);
+    check("todos view: a failed open calls reportOpenError",
+      reported.length === 1 && reported[0].path === "notes/missing.md",
+      JSON.stringify(reported.map((r) => r.path)));
+    window.NB.tabs.open = openOrig;
+    window.NB.app.reportOpenError = reportOrig;
+
+    // --- AC18: focus after a mark-done removes the focused row ----------
+    await setFixture([
+      { file: "f1.md", line: 1, state: "todo", text: "One", occurrence: 0 },
+      { file: "f2.md", line: 2, state: "todo", text: "Two", occurrence: 0 },
+      { file: "f3.md", line: 3, state: "todo", text: "Three", occurrence: 0 },
+    ]);
+    rows()[1].querySelector(".todo-check").focus();
+    rows()[1].querySelector(".todo-check").click();
+    await tick(20);
+    check("todos view: focus moves to the next row's checkbox",
+      rows().length === 2 &&
+      window.document.activeElement ===
+        rows()[1].querySelector(".todo-check") &&
+      window.document.activeElement.getAttribute("aria-label") ===
+        "Mark done: Three",
+      window.document.activeElement &&
+        window.document.activeElement.getAttribute("aria-label"));
+
+    await setFixture([
+      { file: "f1.md", line: 1, state: "todo", text: "One", occurrence: 0 },
+      { file: "f2.md", line: 2, state: "todo", text: "Two", occurrence: 0 },
+      { file: "f3.md", line: 3, state: "todo", text: "Three", occurrence: 0 },
+    ]);
+    rows()[2].querySelector(".todo-check").focus();
+    rows()[2].querySelector(".todo-check").click();
+    await tick(20);
+    check("todos view: losing the last row moves focus to the previous row",
+      rows().length === 2 &&
+      window.document.activeElement ===
+        rows()[1].querySelector(".todo-check") &&
+      window.document.activeElement.getAttribute("aria-label") ===
+        "Mark done: Two",
+      window.document.activeElement &&
+        window.document.activeElement.getAttribute("aria-label"));
+
+    await setFixture([
+      { file: "f1.md", line: 1, state: "todo", text: "Solo", occurrence: 0 },
+    ]);
+    rows()[0].querySelector(".todo-check").focus();
+    rows()[0].querySelector(".todo-check").click();
+    await tick(20);
+    check("todos view: losing the only row moves focus to Show done",
+      rows().length === 0 &&
+      window.document.activeElement === toggleBtn(),
+      window.document.activeElement && window.document.activeElement.id);
+
+    // --- refresh: a second click during flight posts no third request ---
+    await setFixture([
+      { file: "a.md", line: 1, state: "todo", text: "Refresh row", occurrence: 0 },
+    ]);
+    const refreshStream = { promise: null, resolve: null };
+    refreshStream.promise = new Promise((resolve) => {
+      refreshStream.resolve = resolve;
+    });
+    todoGetHold = refreshStream;
+    const getsBeforeRefresh = todoGets();
+    refreshBtn().click();
+    await tick(10);
+    refreshBtn().click();
+    await tick(10);
+    check("todos view: a refresh in flight is not restarted by a second click",
+      todoGets() === getsBeforeRefresh + 1 &&
+      refreshBtn().getAttribute("aria-busy") === "true" &&
+      rowByText("Refresh row") !== null,
+      "gets=" + (todoGets() - getsBeforeRefresh));
+    refreshStream.resolve({
+      items: [{ file: "a.md", line: 1, state: "todo",
+                text: "Refresh row", occurrence: 0 }],
+      timedOut: false,
+    });
+    await tick(20);
+    check("todos view: the refresh clears its busy mark when the response lands",
+      refreshBtn().getAttribute("aria-busy") === null &&
+      refreshBtn().classList.contains("spinning") === false);
+
+    // --- activation and event-driven rescans -----------------------------
+    window.NB.app.setSidebarHidden([]);
+    await tick(20);
+    const getsBeforeActivate = todoGets();
+    window.NB.activity.activate("todos", false);
+    await tick(20);
+    check("todos view: activating the view rescans and shows the host",
+      V.hidden === false && todoGets() === getsBeforeActivate + 1,
+      "gets=" + (todoGets() - getsBeforeActivate));
+    const getsBeforeEvent = todoGets();
+    window.NB.evt.emit("file:saved", { path: "a.md" });
+    await tick(360);
+    check("todos view: a file:saved event rescans while the view is visible",
+      todoGets() === getsBeforeEvent + 1,
+      "gets=" + (todoGets() - getsBeforeEvent));
+    const getsBeforeHidden = todoGets();
+    window.NB.activity.activate("explorer", false);
+    await tick(20);
+    window.NB.evt.emit("file:saved", { path: "a.md" });
+    await tick(360);
+    check("todos view: an event while hidden marks stale without a GET",
+      todoGets() === getsBeforeHidden);
+    const getsBeforeReactivate = todoGets();
+    window.NB.activity.activate("todos", false);
+    await tick(20);
+    check("todos view: reactivating the stale view rescans",
+      todoGets() === getsBeforeReactivate + 1);
+    if (activeLeftBefore) window.NB.activity.activate(activeLeftBefore, false);
+    else window.NB.activity.activate("explorer", false);
+    await tick(20);
+
+    // --- AC14: a 404 on a state POST takes the same stale rescan path ----
+    await setFixture([
+      { file: "a.md", line: 1, state: "todo", text: "Gone row", occurrence: 0 },
+    ]);
+    {
+      const getsBefore = todoGets();
+      const postsBefore = todoStateLog.length;
+      const hold404 = { promise: null, resolve: null };
+      hold404.promise = new Promise((resolve) => { hold404.resolve = resolve; });
+      todoGetHold = hold404;
+      todoStateFailure = 404;
+      rowByText("Gone row").querySelector(".todo-check").click();
+      await tick(20);
+      check("todos view: a 404 shows the stale line and rescans once",
+        statusEl().hidden === false &&
+        statusEl().textContent === "This list changed on disk — rescanning…" &&
+        !statusEl().classList.contains("is-error") &&
+        todoGets() === getsBefore + 1 &&
+        listEl().getAttribute("aria-busy") === "true" &&
+        refreshBtn().getAttribute("aria-busy") === "true",
+        "gets=" + (todoGets() - getsBefore) + " text=" + statusEl().textContent);
+      check("todos view: a stale 404 does not retry the toggle",
+        todoStateLog.length === postsBefore + 1,
+        "posts=" + (todoStateLog.length - postsBefore));
+      hold404.resolve({ items: [], timedOut: false });
+      await tick(20);
+      check("todos view: the rescan after a 404 clears the stale line",
+        statusEl().hidden === true &&
+        listEl().getAttribute("aria-busy") === null &&
+        rowByText("Gone row") === null);
+    }
+
+    // --- AC16: a dirty active hybrid session disables its note's boxes ----
+    await setFixture([
+      { file: "notes/a.md", line: 1, state: "todo", text: "Hybrid row", occurrence: 0 },
+      { file: "inbox.md", line: 2, state: "todo", text: "Plain row", occurrence: 0 },
+    ]);
+    {
+      const hybridDirtyWas = window.NB.hybrid.isDirty;
+      await window.NB.tabs.open("notes/a.md");
+      await tick(30);
+      window.NB.viewer.isDirty = dirtyOrig;
+      window.NB.hybrid.isDirty = () => true;
+      window.NB.evt.emit("tabs:changed", { activeFile: "notes/a.md" });
+      check("todos view: a dirty active hybrid session disables that note's boxes",
+        rowByText("Hybrid row").querySelector(".todo-check").disabled === true &&
+        rowByText("Hybrid row").querySelector(".todo-check-wrap").title ===
+          "Save or discard edits first." &&
+        rowByText("Plain row").querySelector(".todo-check").disabled === false,
+        rowByText("Hybrid row").querySelector(".todo-check-wrap").title);
+      window.NB.hybrid.isDirty = hybridDirtyWas;
+      window.NB.evt.emit("viewer:dirty-changed", { path: "notes/a.md", dirty: false });
+      check("todos view: clearing the hybrid dirty flag re-enables the boxes",
+        rowByText("Hybrid row").querySelector(".todo-check").disabled === false &&
+        !rowByText("Hybrid row").querySelector(".todo-check-wrap")
+          .hasAttribute("title"));
+      await window.NB.tabs.close("notes/a.md", { force: true });
+      await tick(30);
+    }
+
+    // --- AC15: a viewer's header controls stay usable --------------------
+    await setFixture([
+      { file: "a.md", line: 1, state: "todo", text: "Read only again", occurrence: 0 },
+      { file: "a.md", line: 3, state: "done", text: "Done again", occurrence: 0 },
+    ]);
+    window.document.documentElement.dataset.role = "viewer";
+    window.NB.evt.emit("tabs:changed", { activeFile: null });
+    check("todos view: a viewer's Show done toggle is never disabled",
+      toggleBtn().disabled === false && refreshBtn().disabled === false);
+    {
+      const getsBefore = todoGets();
+      toggleBtn().click();
+      await tick(20);
+      check("todos view: a viewer's Show done reveals the done rows with no request",
+        toggleBtn().getAttribute("aria-pressed") === "true" &&
+        rowByText("Done again") !== null && todoGets() === getsBefore);
+      toggleBtn().click();
+      await tick(20);
+    }
+    window.document.documentElement.dataset.role = "admin";
+    window.NB.evt.emit("tabs:changed", { activeFile: null });
+
+    // --- AC5: a non-boolean stored todosShowDone reads as false ----------
+    {
+      const cfgLive = window.NB.app.getCfg();
+      cfgLive.todosShowDone = "yes";
+      window.NB.evt.emit("config:changed", cfgLive);
+      check("todos view: a non-boolean stored todosShowDone reads as false",
+        window.NB.app.getTodosShowDone() === false &&
+        toggleBtn().getAttribute("aria-pressed") === "false",
+        "pressed=" + toggleBtn().getAttribute("aria-pressed"));
+      delete cfgLive.todosShowDone;
+      window.NB.evt.emit("config:changed", cfgLive);
+      check("todos view: a missing todosShowDone reads as false",
+        window.NB.app.getTodosShowDone() === false);
+    }
+
+    // --- AC21: native controls, no tree/listbox and no arrow cursor ------
+    await setFixture([
+      { file: "a.md", line: 1, state: "todo", text: "Key one", occurrence: 0 },
+      { file: "a.md", line: 3, state: "todo", text: "Key two", occurrence: 0 },
+    ]);
+    {
+      const flat = Array.from(
+        V.querySelectorAll(".panel-header-actions button, .todo-check, .todo-open"))
+        .filter((el) => el.getAttribute("tabindex") !== "-1");
+      const wantOrder = [];
+      Array.from(V.querySelector(".panel-header-actions").children)
+        .forEach((el) => wantOrder.push(el));
+      rows().forEach((r) => {
+        wantOrder.push(r.querySelector(".todo-check"));
+        wantOrder.push(r.querySelector(".todo-open"));
+      });
+      check("todos view: Tab order is header controls then checkbox then open per row",
+        flat.length === wantOrder.length &&
+        flat.every((el, i) => el === wantOrder[i]),
+        flat.map((el) => el.id || el.className).join(","));
+      check("todos view: the list is not a tree or listbox and has no roving tabindex",
+        listEl().getAttribute("role") === null &&
+        !V.querySelector('[role="tree"], [role="listbox"]') &&
+        rows().every((r) => !r.hasAttribute("tabindex") &&
+          !r.querySelector(".todo-check").hasAttribute("tabindex") &&
+          !r.querySelector(".todo-open").hasAttribute("tabindex")),
+        "role=" + listEl().getAttribute("role"));
+      const firstCheck = rows()[0].querySelector(".todo-check");
+      firstCheck.focus();
+      const arrow = new window.KeyboardEvent("keydown",
+        { key: "ArrowDown", bubbles: true, cancelable: true });
+      rows()[0].dispatchEvent(arrow);
+      await tick(10);
+      check("todos view: an arrow key on a row does not move focus",
+        window.document.activeElement === firstCheck &&
+        rows().every((r) => !r.hasAttribute("tabindex")),
+        window.document.activeElement && window.document.activeElement.className);
+    }
+
+    // --- §7.2: a toggle in a closed note emits no todos:applied -----------
+    await setFixture([
+      { file: "notes/closed.md", line: 1, state: "todo", text: "Closed row", occurrence: 0 },
+    ]);
+    {
+      const closedEvents = [];
+      const onClosed = (ev) => { closedEvents.push(ev); };
+      window.NB.evt.on("todos:applied", onClosed);
+      rowByText("Closed row").querySelector(".todo-check").click();
+      await tick(20);
+      window.NB.evt.off("todos:applied", onClosed);
+      check("todos view: a toggle in a closed note emits no todos:applied",
+        closedEvents.length === 0, "events=" + closedEvents.length);
+      check("todos view: the closed note's toggle still updates the row",
+        rowByText("Closed row") === null &&
+        totalEl().querySelector(".todos-total-n").textContent === "0");
+    }
+
+    // --- per-file toggle serialization: two rows in one note run in order --
+    await setFixture([
+      { file: "notes/serial.md", line: 1, state: "todo",
+        text: "First row", occurrence: 0 },
+      { file: "notes/serial.md", line: 3, state: "todo",
+        text: "Second row", occurrence: 0 },
+    ]);
+    {
+      toggleBtn().click();
+      await tick(20);
+      const serOrigSet = window.NB.api.setTodoState;
+      const serCalls = [];
+      const serOrder = [];
+      window.NB.api.setTodoState = (payload) => new Promise((resolve) => {
+        serOrder.push("call:" + payload.text);
+        serCalls.push({ payload, resolve });
+      });
+      serOrder.push("click:First row");
+      rowByText("First row").querySelector(".todo-check").click();
+      await tick(10);
+      serOrder.push("click:Second row");
+      rowByText("Second row").querySelector(".todo-check").click();
+      await tick(10);
+      check("todos view: two toggles in one note serialize per file",
+        serCalls.length === 1 &&
+        serCalls[0].payload.text === "First row" &&
+        serOrder.indexOf("click:Second row") >
+          serOrder.indexOf("call:First row") &&
+        serOrder.indexOf("call:Second row") === -1,
+        serOrder.join(","));
+      if (serCalls[0]) {
+        serCalls[0].resolve({
+          path: "notes/serial.md",
+          item: { file: "notes/serial.md", line: 1, state: "done",
+                  text: "First row", occurrence: 0 },
+          content: "[DONE: First row]\n\n[TODO: Second row]\n",
+          size: 39, mtime: 11,
+        });
+      }
+      await tick(20);
+      const serSecond = serCalls[1] && serCalls[1].payload;
+      check("todos view: the queued toggle posts its own payload after the first resolves",
+        serCalls.length === 2 &&
+        serOrder.indexOf("call:Second row") >
+          serOrder.indexOf("click:Second row") &&
+        !!serSecond &&
+        serSecond.path === "notes/serial.md" &&
+        serSecond.line === 3 &&
+        serSecond.text === "Second row" &&
+        serSecond.expectState === "todo" &&
+        serSecond.state === "done",
+        JSON.stringify(serSecond));
+      if (serCalls[1]) {
+        serCalls[1].resolve({
+          path: "notes/serial.md",
+          item: { file: "notes/serial.md", line: 3, state: "done",
+                  text: "Second row", occurrence: 0 },
+          content: "[DONE: First row]\n\n[DONE: Second row]\n",
+          size: 40, mtime: 12,
+        });
+      }
+      await tick(20);
+      const serFirstRow = rowByText("First row");
+      const serSecondRow = rowByText("Second row");
+      check("todos view: both serialized toggles end in their new state",
+        !!serFirstRow && !!serSecondRow &&
+        serFirstRow.querySelector(".todo-check").checked === true &&
+        serSecondRow.querySelector(".todo-check").checked === true &&
+        serFirstRow.querySelector(".todo-check").getAttribute("aria-label") ===
+          "Reopen: First row" &&
+        serSecondRow.querySelector(".todo-check").getAttribute("aria-label") ===
+          "Reopen: Second row",
+        [serFirstRow && serFirstRow.querySelector(".todo-check").checked,
+         serSecondRow && serSecondRow.querySelector(".todo-check").checked].join(","));
+      window.NB.api.setTodoState = serOrigSet;
+      toggleBtn().click();
+      await tick(20);
+    }
+
+    // --- self-save restore on a definite refusal in an open note ----------
+    await setFixture([
+      { file: "notes/a.md", line: 1, state: "todo",
+        text: "Open self-save row", occurrence: 0 },
+    ]);
+    {
+      if (!window.NB.tabs.isOpen("notes/a.md")) {
+        await window.NB.tabs.open("notes/a.md");
+        await tick(30);
+      }
+      const restoreOrig = window.NB.watcher.restoreSelfSave;
+      const setTodoOrig = window.NB.api.setTodoState;
+      const restoreLog = [];
+      const selfArms = [];
+      window.NB.watcher.noteSelfSave = (p) => { selfArms.push(p); return 4242; };
+      window.NB.watcher.restoreSelfSave = (p, prev) => {
+        restoreLog.push({ p, prev });
+      };
+      const clickSelfSaveRow = () => {
+        const row = rowByText("Open self-save row");
+        const cb = row && row.querySelector(".todo-check");
+        if (cb) cb.click();
+      };
+      window.NB.api.setTodoState = () =>
+        Promise.reject(Object.assign(new Error("stale"), { status: 409 }));
+      clickSelfSaveRow();
+      await tick(30);
+      check("todos view: a 409 in an open note restores the self-save window",
+        selfArms.indexOf("notes/a.md") !== -1 &&
+        restoreLog.length === 1 &&
+        restoreLog[0].p === "notes/a.md" &&
+        restoreLog[0].prev === 4242,
+        JSON.stringify({ arms: selfArms, restores: restoreLog }));
+      restoreLog.length = 0;
+      window.NB.api.setTodoState = () =>
+        Promise.reject(Object.assign(new Error("boom"), { status: 500 }));
+      clickSelfSaveRow();
+      await tick(30);
+      check("todos view: a 500 in an open note restores the self-save window",
+        restoreLog.length === 1 && restoreLog[0].p === "notes/a.md" &&
+        restoreLog[0].prev === 4242,
+        JSON.stringify(restoreLog));
+      restoreLog.length = 0;
+      const armsBeforeNet = selfArms.length;
+      window.NB.api.setTodoState = () =>
+        Promise.reject(new Error("Network error: connection lost"));
+      clickSelfSaveRow();
+      await tick(30);
+      check("todos view: a transport failure keeps the self-save window",
+        selfArms.length === armsBeforeNet + 1 && restoreLog.length === 0,
+        JSON.stringify({ arms: selfArms.length - armsBeforeNet,
+          restores: restoreLog }));
+      restoreLog.length = 0;
+      window.NB.api.setTodoState = () =>
+        Promise.reject(Object.assign(new Error("no status"), { status: 0 }));
+      clickSelfSaveRow();
+      await tick(30);
+      check("todos view: a zero-status refusal is treated as transport",
+        restoreLog.length === 0, JSON.stringify(restoreLog));
+      window.NB.api.setTodoState = setTodoOrig;
+      window.NB.watcher.restoreSelfSave = restoreOrig;
+      window.NB.watcher.noteSelfSave = watcherSelfOrig;
+      if (window.NB.tabs.isOpen("notes/a.md")) {
+        await window.NB.tabs.close("notes/a.md", { force: true });
+        await tick(30);
+      }
+    }
+
+    // --- stale rescan queued with a concurrent successful toggle ----------
+    await setFixture([
+      { file: "notes/stale-a.md", line: 1, state: "todo",
+        text: "Stale toggle", occurrence: 0 },
+      { file: "notes/race-b.md", line: 1, state: "todo",
+        text: "Race toggle", occurrence: 0 },
+      { file: "notes/keep-c.md", line: 1, state: "todo",
+        text: "Keep row", occurrence: 0 },
+    ]);
+    {
+      const staleQueueGets = todoGets();
+      const staleQueueHold = { promise: null, resolve: null };
+      staleQueueHold.promise = new Promise((resolve) => {
+        staleQueueHold.resolve = resolve;
+      });
+      todoGetHold = staleQueueHold;
+      todoStateFailure = 409;
+      rowByText("Stale toggle").querySelector(".todo-check").click();
+      await tick(30);
+      check("todos view: a stale toggle parks one rescan GET",
+        statusEl().textContent ===
+          "This list changed on disk — rescanning…" &&
+        todoGets() === staleQueueGets + 1 &&
+        listEl().getAttribute("aria-busy") === "true",
+        "gets=" + (todoGets() - staleQueueGets));
+      rowByText("Race toggle").querySelector(".todo-check").click();
+      await tick(20);
+      todoItems.push({ file: "notes/keep-c.md", line: 5, state: "todo",
+        text: "Seen by rescan", occurrence: 0 });
+      staleQueueHold.resolve({
+        items: [{ file: "notes/ghost.md", line: 1, state: "todo",
+                  text: "Stale ghost", occurrence: 0 }],
+        timedOut: false,
+      });
+      await tick(40);
+      check("todos view: a successful toggle during a held rescan reissues and renders a fresh GET",
+        todoGets() === staleQueueGets + 2 &&
+        rowByText("Stale ghost") === null &&
+        rowByText("Seen by rescan") !== null &&
+        rowByText("Race toggle") === null &&
+        statusEl().hidden === true &&
+        listEl().getAttribute("aria-busy") === null,
+        "gets=" + (todoGets() - staleQueueGets) +
+          " rows=" + rows().map((r) =>
+            r.querySelector(".todo-open").textContent).join("|"));
+    }
+
+    // --- activation event during a scan queues a fresh scan ---------------
+    await setFixture([
+      { file: "notes/act.md", line: 1, state: "todo",
+        text: "Before activation", occurrence: 0 },
+    ]);
+    {
+      const actGets = todoGets();
+      const actHold = { promise: null, resolve: null };
+      actHold.promise = new Promise((resolve) => { actHold.resolve = resolve; });
+      todoGetHold = actHold;
+      refreshBtn().click();
+      await tick(10);
+      const cfgAct = window.NB.app.getCfg();
+      const actPrevView = cfgAct.activeViewLeft;
+      todoItems = [{ file: "notes/act.md", line: 1, state: "todo",
+                     text: "After activation", occurrence: 0 }];
+      window.NB.evt.emit("activity:changed", { id: "todos", side: "left" });
+      await tick(10);
+      check("todos view: an activation event during a scan does not drop the request",
+        todoGets() === actGets + 1 &&
+        refreshBtn().getAttribute("aria-busy") === "true",
+        "gets=" + (todoGets() - actGets));
+      actHold.resolve({
+        items: [{ file: "notes/act.md", line: 1, state: "todo",
+                  text: "Old snapshot", occurrence: 0 }],
+        timedOut: false,
+      });
+      await tick(40);
+      check("todos view: the activation queue runs a second GET after the first settles",
+        todoGets() === actGets + 2 &&
+        rowByText("After activation") !== null &&
+        rowByText("Old snapshot") === null &&
+        refreshBtn().getAttribute("aria-busy") === null,
+        "gets=" + (todoGets() - actGets) +
+          " rows=" + rows().map((r) =>
+            r.querySelector(".todo-open").textContent).join("|"));
+      cfgAct.activeViewLeft = actPrevView;
+    }
+
+    // --- structural wiring ------------------------------------------------
+    const indexSrc = read("templates/index.html");
+    check("todos view: index.html loads todo-markers.js before viewer.js",
+      indexSrc.indexOf("/static/js/todo-markers.js") !== -1 &&
+      indexSrc.indexOf("/static/js/todo-markers.js") <
+        indexSrc.indexOf("/static/js/viewer.js"));
+    check("todos view: index.html loads todos-view.js after tags-view and before tabs-view",
+      indexSrc.indexOf("/static/js/todos-view.js") !== -1 &&
+      indexSrc.indexOf("/static/js/todos-view.js") >
+        indexSrc.indexOf("/static/js/tags-view.js") &&
+      indexSrc.indexOf("/static/js/todos-view.js") <
+        indexSrc.indexOf("/static/js/tabs-view.js"));
+    const swSrc = read("static/sw.js");
+    check("todos view: sw.js precaches both new scripts and bumps the cache",
+      swSrc.indexOf('"/static/js/todos-view.js"') !== -1 &&
+      swSrc.indexOf('"/static/js/todo-markers.js"') !== -1 &&
+      /const CACHE = "notebook-v56";/.test(swSrc));
+    check("todos view: api.js exposes getTodos and setTodoState",
+      typeof window.NB.api.getTodos === "function" &&
+      typeof window.NB.api.setTodoState === "function");
+
+    // Cleanup: leave the shell as the later blocks expect.
+    if (jumpOrig === undefined) delete window.NB.viewer.jumpToTodo;
+    else window.NB.viewer.jumpToTodo = jumpOrig;
+    window.NB.viewer.isDirty = dirtyOrig;
+    window.NB.tabs.open = openOrig;
+    window.NB.app.reportOpenError = reportOrig;
+    window.NB.watcher.noteSelfSave = watcherSelfOrig;
+    window.NB.mobile.isDrawerOpen = isDrawerOrig;
+    window.NB.mobile.closeDrawer = closeDrawerOrig;
+    if (roleAttrBefore === null) {
+      window.document.documentElement.removeAttribute("data-role");
+    } else {
+      window.document.documentElement.setAttribute("data-role", roleAttrBefore);
+    }
+    if (window.NB.tabs.isOpen("notes/a.md")) {
+      try { await window.NB.tabs.close("notes/a.md", { force: true }); } catch (_) {}
+    }
+    if (toggleBtn().getAttribute("aria-pressed") === "true") toggleBtn().click();
+    window.NB.app.setTodosShowDone(false);
+    resetTodos();
+    await tick(40);
+  }
+
+  console.log("== todo markers: scanner fixture + toHtml + render ==");
+  // docs/architecture/todo-markers.md §0.1, §1.3, §4.1. The shared fixture
+  // (tests/fixtures/todo_markers.json) is the same JSON the Python scanner
+  // reads, so the two implementations cannot drift; toHtml is then pushed
+  // through the real vendored marked bundle the way the viewer does.
+  {
+    const TM = window.NB.todoMarkers;
+    const fixture = JSON.parse(read("tests/fixtures/todo_markers.json"));
+    const shape = (it) => ({
+      line: it.line, state: it.state, text: it.text, occurrence: it.occurrence,
+    });
+    check("todo markers: NB.todoMarkers exposes scan/toHtml/matchLine/escapes",
+      !!TM && typeof TM.scan === "function" &&
+      typeof TM.toHtml === "function" &&
+      typeof TM.matchLine === "function" &&
+      typeof TM.escapeText === "function" &&
+      typeof TM.unescapeText === "function");
+    check("todo markers: the shared fixture ships a broad case list",
+      fixture.length >= 50, "cases=" + fixture.length);
+
+    const scanBad = [];
+    for (const c of fixture) {
+      const got = TM.scan(c.markdown).map(shape);
+      if (JSON.stringify(got) !== JSON.stringify(c.items)) {
+        scanBad.push(c.name + ": got " + JSON.stringify(got) +
+          " want " + JSON.stringify(c.items));
+      }
+    }
+    check("todo markers: scan matches every shared fixture case",
+      scanBad.length === 0, scanBad.slice(0, 3).join(" | "));
+
+    // matchLine and the escape pair (§0.1, §4.1).
+    const mlTodo = TM.matchLine("[todo: fix it]");
+    const mlDone = TM.matchLine("[DONE: ship it]");
+    check("todo markers: matchLine is candidate-only and case-insensitive",
+      !!mlTodo && mlTodo.state === "todo" && mlTodo.text === "fix it" &&
+      !!mlDone && mlDone.state === "done" && mlDone.text === "ship it" &&
+      TM.matchLine("[TODO: ]") === null &&
+      TM.matchLine("[TODO:    ]") === null &&
+      TM.matchLine(" [TODO: a]") === null &&
+      TM.matchLine("[TODO: a] ") === null &&
+      TM.matchLine("[TODO: a](url)") === null);
+    check("todo markers: escapeText escapes \\ then ] and round-trips",
+      TM.escapeText("a\\b]c") === "a\\\\b\\]c" &&
+      TM.unescapeText(TM.escapeText("a\\b]c")) === "a\\b]c" &&
+      TM.unescapeText("a\\nb") === "a\\nb" &&
+      TM.unescapeText("a\\]b") === "a]b",
+      TM.escapeText("a\\b]c"));
+
+    // toHtml + marked: every positive fixture renders one .nb-todo-group
+    // per qualifying run with one .nb-todo child per marker; every negative
+    // case passes through byte-identically and renders no todo element.
+    const render = (md) => {
+      const host = window.document.createElement("div");
+      host.innerHTML = window.marked.parse(TM.toHtml(md), {
+        gfm: true, breaks: false,
+      });
+      return host;
+    };
+    const runGroups = (items) => {
+      const out = [];
+      for (const it of items) {
+        const last = out[out.length - 1];
+        if (last && it.line === last[last.length - 1].line + 1) last.push(it);
+        else out.push([it]);
+      }
+      return out;
+    };
+    const htmlBad = [];
+    let positiveCases = 0;
+    let negativeCases = 0;
+    for (const c of fixture) {
+      if (!c.items.length) {
+        negativeCases++;
+        if (TM.toHtml(c.markdown) !== c.markdown) {
+          htmlBad.push(c.name + ": toHtml changed a non-qualifying note");
+          continue;
+        }
+        const host = render(c.markdown);
+        if (host.querySelector(".nb-todo, .nb-todo-group") ||
+            /nb-todo/.test(host.innerHTML)) {
+          htmlBad.push(c.name + ": a negative case rendered a todo block");
+        }
+        continue;
+      }
+      positiveCases++;
+      const host = render(c.markdown);
+      const want = runGroups(c.items);
+      const groups = Array.from(host.querySelectorAll(".nb-todo-group"));
+      if (groups.length !== want.length) {
+        htmlBad.push(c.name + ": groups=" + groups.length +
+          " want=" + want.length);
+        continue;
+      }
+      want.forEach((run, gi) => {
+        const kids = Array.from(groups[gi].children);
+        if (kids.length !== run.length) {
+          htmlBad.push(c.name + ": run " + gi + " children=" + kids.length +
+            " want=" + run.length);
+          return;
+        }
+        run.forEach((it, ki) => {
+          const kid = kids[ki];
+          if (kid.className !== "nb-todo" ||
+              kid.getAttribute("data-nb-todo-state") !== it.state ||
+              kid.textContent !== it.text) {
+            htmlBad.push(c.name + ": child " + ki + " = " +
+              JSON.stringify([kid.className,
+                kid.getAttribute("data-nb-todo-state"), kid.textContent]) +
+              " want " + JSON.stringify([it.state, it.text]));
+          }
+        });
+        if (groups[gi].parentElement &&
+            groups[gi].parentElement.tagName === "P") {
+          htmlBad.push(c.name + ": a group landed inside a paragraph");
+        }
+      });
+    }
+    check("todo markers: every positive fixture renders one group per run " +
+      "with state and text, every negative stays literal Markdown",
+      htmlBad.length === 0 && positiveCases >= 20 && negativeCases >= 20,
+      "pos=" + positiveCases + " neg=" + negativeCases + " " +
+        htmlBad.slice(0, 3).join(" | "));
+
+    // §4.1: item text is HTML-escaped in the generated source.
+    {
+      const md = "x\n\n[TODO: a & b < c > d]\n";
+      const html = TM.toHtml(md);
+      const row = render(md).querySelector(".nb-todo");
+      check("todo markers: toHtml escapes &, < and > in the row",
+        html.indexOf("a &amp; b &lt; c &gt; d") !== -1 &&
+        !!row && row.textContent === "a & b < c > d",
+        html);
+    }
+
+    // §4.1: one run is one top-level element (1:1 token alignment); a run
+    // at BOF/EOF and blank-separated runs each stay their own group.
+    {
+      const run = render("[TODO: one]\n[DONE: two]\n");
+      check("todo markers: a two-marker run is one top-level element",
+        run.children.length === 1 &&
+        run.children[0].classList.contains("nb-todo-group") &&
+        run.children[0].children.length === 2,
+        "top=" + run.children.length);
+      const two = render("[TODO: a]\n\n[DONE: b]\n");
+      check("todo markers: blank-separated runs are two groups",
+        two.querySelectorAll(".nb-todo-group").length === 2 &&
+        two.querySelectorAll(".nb-todo").length === 2);
+      const eof = render("text\n\n[TODO: end]\n");
+      const eofRow = eof.children[1] &&
+        eof.children[1].querySelector(".nb-todo");
+      check("todo markers: a run at EOF renders after the prose",
+        eof.children.length === 2 &&
+        eof.children[0].tagName === "P" &&
+        eof.children[1].classList.contains("nb-todo-group") &&
+        !!eofRow && eofRow.textContent === "end",
+        Array.from(eof.children).map((c) => c.className || c.tagName).join(",") +
+          " row=" + (eofRow && JSON.stringify(eofRow.textContent)));
+      const bof = render("[TODO: bof]\n\ntext\n");
+      check("todo markers: a run at BOF renders before the prose",
+        bof.children.length === 2 &&
+        bof.children[0].classList.contains("nb-todo-group") &&
+        bof.children[1].tagName === "P");
+    }
+
+    // §1.1: fenced code, raw-text HTML and comments are never transformed.
+    {
+      const ignores = [
+        ["a backtick fence", "```\n[TODO: a]\n```\n"],
+        ["a tilde fence", "~~~\n[TODO: a]\n~~~\n"],
+        ["an HTML pre block", "<pre>\n[TODO: a]\n</pre>\n"],
+        ["an HTML script block", "<script>\n[TODO: a]\n</script>\n"],
+        ["an HTML style block", "<style>\n[TODO: a]\n</style>\n"],
+        ["an HTML comment", "<!--\n[TODO: a]\n-->\n"],
+      ];
+      const bad = ignores.filter(([, md]) => {
+        if (TM.toHtml(md) !== md) return true;
+        return !!render(md).querySelector(".nb-todo, .nb-todo-group");
+      }).map(([name]) => name);
+      check("todo markers: ignore regions pass through toHtml untouched",
+        bad.length === 0, bad.join(", "));
+      const codeHost = render("```\n[TODO: a]\n```\n");
+      check("todo markers: a fenced marker stays literal code text",
+        !!codeHost.querySelector("pre code") &&
+        codeHost.querySelector("pre code").textContent.indexOf("[TODO: a]") === 0,
+        codeHost.textContent.slice(0, 40));
+      const lit = render("- [TODO: a]\n\n> [TODO: a]\n");
+      check("todo markers: list and quote markers stay literal text",
+        !lit.querySelector(".nb-todo") &&
+        !!lit.querySelector("li") &&
+        lit.querySelector("li").textContent === "[TODO: a]" &&
+        !!lit.querySelector("blockquote") &&
+        /\[TODO: a\]/.test(lit.querySelector("blockquote").textContent));
+    }
+  }
+
+  console.log("== todo markers: viewer, jump, todos:applied, export ==");
+  {
+    const VC_PATH = "notes/todo-render.md";
+    const NOTE_A =
+      "Intro.\n\n" +
+      "[TODO: fix the ADC rate]\n[DONE: book the room]\n\n" +
+      "Tail.\n\n" +
+      "[TODO: dup]\n\n" +
+      "[TODO: dup]\n";
+    const vc = () => $("viewer-content");
+    const rowsOf = () => Array.from(vc().querySelectorAll(".nb-todo"));
+    const rowTexts = () => rowsOf().map((el) => el.textContent);
+    const realScroll = window.Element.prototype.scrollIntoView;
+    const realHtmlScroll = window.HTMLElement.prototype.scrollIntoView;
+    const scrollCalls = [];
+    window.Element.prototype.scrollIntoView = function (opts) {
+      scrollCalls.push({ el: this, opts });
+    };
+    window.HTMLElement.prototype.scrollIntoView =
+      window.Element.prototype.scrollIntoView;
+    const confirmOrig = window.confirm;
+    // No watcher poll or WYSIWYG autosave may write or prompt under these
+    // assertions: the block drives the viewer's handlers directly.
+    const watcherWasActive = window.NB.watcher.isActive();
+    window.NB.watcher.disable();
+    const autosaveWas = window.NB.app.getAutosave();
+    window.NB.app.setAutosave(false);
+
+    FILES[VC_PATH] = NOTE_A;
+    MTIMES[VC_PATH] = (MTIMES[VC_PATH] || 0) + 20;
+    if (window.NB.tabs.isOpen(VC_PATH)) {
+      await window.NB.tabs.close(VC_PATH, { force: true });
+    }
+    window.NB.viewer.close(VC_PATH);
+    await window.NB.tabs.open(VC_PATH);
+    await tick(30);
+
+    // --- preview renders the groups and rows ------------------------------
+    check("todo viewer: the preview renders one group per run and its rows",
+      vc().querySelectorAll(".nb-todo-group").length === 3 &&
+      rowTexts().join("|") === "fix the ADC rate|book the room|dup|dup" &&
+      rowsOf().map((el) => el.getAttribute("data-nb-todo-state")).join(",") ===
+        "todo,done,todo,todo" &&
+      !/\[TODO: fix the ADC rate\]/.test(vc().textContent),
+      rowTexts().join("|"));
+
+    // --- jumpToTodo: occurrence, fallback, flash, no-match ----------------
+    const dupRows = rowsOf().filter((el) => el.textContent === "dup");
+    const okOcc = window.NB.viewer.jumpToTodo(
+      { line: 9, text: "dup", occurrence: 1 });
+    check("todo jump: the occurrence-th matching row is the target",
+      okOcc === true && dupRows.length === 2 &&
+      dupRows[1].classList.contains("nb-todo-flash") &&
+      !dupRows[0].classList.contains("nb-todo-flash") &&
+      scrollCalls.length === 1 &&
+      scrollCalls[0].el === dupRows[1] &&
+      scrollCalls[0].opts &&
+      scrollCalls[0].opts.behavior === "smooth" &&
+      scrollCalls[0].opts.block === "center",
+      JSON.stringify(scrollCalls.map((c) => c.opts)));
+    const okFallback = window.NB.viewer.jumpToTodo(
+      { line: 9, text: "dup", occurrence: 5 });
+    check("todo jump: an out-of-range occurrence falls back to the first row",
+      okFallback === true &&
+      dupRows[0].classList.contains("nb-todo-flash") &&
+      !dupRows[1].classList.contains("nb-todo-flash"));
+    const callsBeforeNone = scrollCalls.length;
+    const okNone = window.NB.viewer.jumpToTodo(
+      { line: 1, text: "not in this note", occurrence: 0 });
+    check("todo jump: no matching row returns false and scrolls nothing",
+      okNone === false && scrollCalls.length === callsBeforeNone);
+    await tick(1700);
+    check("todo jump: the flash class is removed after its 1600 ms window",
+      rowsOf().every((el) => !el.classList.contains("nb-todo-flash")) &&
+      scrollCalls.length === callsBeforeNone,
+      rowsOf().map((el) => el.className).join("|"));
+
+    // --- source mode: revealRange when clean, refuse when dirty -----------
+    const enterMode = async (mode) => {
+      if (window.NB.tabs.getActive() !== VC_PATH) {
+        await window.NB.tabs.activate(VC_PATH);
+        await tick(20);
+      }
+      const ok = await window.NB.viewer.enterEditMode(mode);
+      await tick(20);
+      return ok;
+    };
+    const entered = await enterMode("source-plain");
+    const cmView = window.NB.cmEditor.view();
+    const ownDispatch = Object.prototype.hasOwnProperty.call(cmView, "dispatch")
+      ? cmView.dispatch : null;
+    const baseDispatch = cmView.dispatch.bind(cmView);
+    const specs = [];
+    cmView.dispatch = function (spec, ...rest) {
+      specs.push(spec);
+      return baseDispatch(spec, ...rest);
+    };
+    const okClean = window.NB.viewer.jumpToTodo(
+      { line: 3, text: "fix the ADC rate", occurrence: 0 });
+    const revealSpec = specs.find((s) => s && s.scrollIntoView === true);
+    const markerLine = "[TODO: fix the ADC rate]";
+    const wantFrom = NOTE_A.indexOf(markerLine);
+    const wantTo = wantFrom + markerLine.length;
+    check("todo jump: source mode reveals the marker line when clean",
+      entered !== false && okClean === true && !!revealSpec &&
+      revealSpec.scrollIntoView === true &&
+      revealSpec.selection &&
+      revealSpec.selection.anchor === wantFrom &&
+      revealSpec.selection.head === wantTo &&
+      window.NB.cmEditor.getSelection().text === markerLine,
+      JSON.stringify({ clean: okClean,
+        sel: revealSpec && revealSpec.selection,
+        want: [wantFrom, wantTo] }));
+    window.NB.cmEditor.setValue(NOTE_A + "\nTyped while dirty.\n");
+    await tick(20);
+    const specsBeforeDirty = specs.length;
+    const okDirty = window.NB.viewer.jumpToTodo(
+      { line: 3, text: "fix the ADC rate", occurrence: 0 });
+    check("todo jump: a dirty source buffer refuses to jump",
+      window.NB.viewer.isDirty(VC_PATH) === true &&
+      okDirty === false &&
+      !specs.slice(specsBeforeDirty).some((s) => s && s.scrollIntoView === true),
+      "dirty=" + window.NB.viewer.isDirty(VC_PATH) + " ok=" + okDirty);
+    if (ownDispatch) cmView.dispatch = ownDispatch;
+    else delete cmView.dispatch;
+    window.NB.cmEditor.setValue(NOTE_A);
+    await tick(20);
+    await window.NB.viewer.exitEditMode();
+    await tick(20);
+
+    // --- todos:applied: clean preview re-renders --------------------------
+    const NOTE_B = NOTE_A.replace("[TODO: fix the ADC rate]",
+      "[DONE: fix the ADC rate]");
+    window.NB.evt.emit("todos:applied", {
+      path: VC_PATH,
+      data: { content: NOTE_B, size: NOTE_B.length,
+              mtime: (MTIMES[VC_PATH] || 1) + 5 },
+    });
+    await tick(20);
+    check("todos:applied: a clean preview re-renders from the new bytes",
+      window.NB.viewer.getContent() === NOTE_B &&
+      rowsOf()[0].getAttribute("data-nb-todo-state") === "done" &&
+      !window.NB.viewer.isDirty(VC_PATH),
+      "contentMatch=" + (window.NB.viewer.getContent() === NOTE_B));
+
+    // --- todos:applied: a clean source session reloads in place -----------
+    await enterMode("source-plain");
+    const NOTE_C = NOTE_B.replace("[DONE: book the room]",
+      "[TODO: book the room]");
+    window.NB.evt.emit("todos:applied", {
+      path: VC_PATH,
+      data: { content: NOTE_C, size: NOTE_C.length,
+              mtime: (MTIMES[VC_PATH] || 1) + 6 },
+    });
+    await tick(20);
+    check("todos:applied: a clean source session reloads the editor in place",
+      window.NB.viewer.getEditMode() === "source-plain" &&
+      window.NB.cmEditor.getValue() === NOTE_C &&
+      window.NB.tabs.isOpen(VC_PATH) &&
+      !window.NB.viewer.isDirty(VC_PATH),
+      "value=" + JSON.stringify(window.NB.cmEditor.getValue().slice(0, 40)));
+    await window.NB.viewer.exitEditMode();
+    await tick(20);
+
+    // --- todos:applied: a clean hybrid session re-renders in place --------
+    await enterMode("hybrid");
+    await tick(10);
+    const NOTE_D = NOTE_C.replace("[TODO: dup]\n\n[TODO: dup]",
+      "[TODO: dup]\n\n[DONE: dup]");
+    window.NB.evt.emit("todos:applied", {
+      path: VC_PATH,
+      data: { content: NOTE_D, size: NOTE_D.length,
+              mtime: (MTIMES[VC_PATH] || 1) + 7 },
+    });
+    await tick(30);
+    check("todos:applied: a clean hybrid session re-renders in place",
+      window.NB.hybrid.isActive() &&
+      rowsOf().length === 4 &&
+      rowsOf()[3].getAttribute("data-nb-todo-state") === "done" &&
+      window.NB.hybrid.domToMarkdown().indexOf("[DONE: dup]") !== -1 &&
+      !$("edit-bar").hidden,
+      "rows=" + rowsOf().map((r) => r.getAttribute("data-nb-todo-state"))
+        .join(","));
+    await window.NB.hybrid.exit(false);
+    await tick(20);
+
+    // --- todos:applied: dirty at response goes to the conflict prompt -----
+    if (window.NB.hybrid.isActive()) {
+      await window.NB.hybrid.exit(false);
+      await tick(20);
+    }
+    const dirtyMode = await enterMode("source-plain");
+    check("todo conflict precondition: the dirty probe runs in source mode",
+      dirtyMode !== false && window.NB.viewer.getEditMode() === "source-plain" &&
+      !window.NB.hybrid.isActive(),
+      "mode=" + window.NB.viewer.getEditMode() + " entered=" + dirtyMode);
+    const typed = NOTE_D + "\nLocal typing.\n";
+    window.NB.cmEditor.setValue(typed);
+    await tick(20);
+    const confirms = [];
+    const conflicts = [];
+    const onConflict = (ev) => { conflicts.push(ev); };
+    window.confirm = (msg) => { confirms.push(String(msg)); return false; };
+    window.NB.evt.on("viewer:conflict", onConflict);
+    const incoming = NOTE_D.replace("[TODO: dup]", "[DONE: dup]");
+    window.NB.evt.emit("todos:applied", {
+      path: VC_PATH,
+      data: { content: incoming, size: incoming.length,
+              mtime: (MTIMES[VC_PATH] || 1) + 8 },
+    });
+    await tick(30);
+    window.NB.evt.off("viewer:conflict", onConflict);
+    window.confirm = confirmOrig;
+    check("todos:applied: a dirty buffer goes to the conflict path and keeps the buffer",
+      confirms.some((m) => /notes\/todo-render\.md/.test(m) &&
+        /changed on disk/.test(m)) &&
+      window.NB.cmEditor.getValue() === typed &&
+      window.NB.viewer.isDirty(VC_PATH) === true &&
+      conflicts.some((c) => c.path === VC_PATH && c.conflict === true),
+      JSON.stringify({
+        confirms: confirms,
+        bufferKept: window.NB.cmEditor.getValue() === typed,
+        isDirty: window.NB.viewer.isDirty(VC_PATH),
+        conflicts: conflicts,
+        mode: window.NB.viewer.getEditMode(),
+        hybridActive: window.NB.hybrid.isActive(),
+        cmTail: window.NB.cmEditor.getValue().slice(-24),
+      }));
+    window.NB.cmEditor.setValue(NOTE_D);
+    await tick(20);
+    await window.NB.viewer.exitEditMode();
+    await tick(20);
+    check("todos:applied: the conflict did not advance the cache baseline",
+      window.NB.viewer.getContent() === NOTE_D &&
+      rowsOf()[2].getAttribute("data-nb-todo-state") === "todo",
+      "rows=" + rowsOf().map((r) => r.getAttribute("data-nb-todo-state")).join(","));
+
+    // --- todos:applied for a note with no cache entry is a no-op ----------
+    {
+      let threw = false;
+      try {
+        window.NB.evt.emit("todos:applied", {
+          path: "notes/todo-unopened.md",
+          data: { content: "[TODO: x]\n", size: 12, mtime: 9 },
+        });
+      } catch (_) { threw = true; }
+      check("todos:applied: a note with no cache entry is ignored", !threw);
+    }
+
+    // --- export: the HTML export carries the group and the todo CSS -------
+    window.NB.export.open();
+    await tick(20);
+    const htmlRadio = window.document.querySelector(
+      'input[name="export-format"][value="html"]');
+    htmlRadio.checked = true;
+    htmlRadio.dispatchEvent(new window.Event("change", { bubbles: true }));
+    const scopeCurrent = window.document.querySelector(
+      'input[name="export-scope"][value="current"]');
+    if (scopeCurrent) {
+      scopeCurrent.checked = true;
+      scopeCurrent.dispatchEvent(new window.Event("change", { bubbles: true }));
+    }
+    $("export-run").dispatchEvent(new window.Event("click", { bubbles: true }));
+    await tick(100);
+    const blob = __export.blobTexts[__export.blobTexts.length - 1] || "";
+    check("todo export: the HTML export contains the rendered todo group",
+      /class="nb-todo-group"/.test(blob) &&
+      /class="nb-todo" data-nb-todo-state="todo"/.test(blob) &&
+      /class="nb-todo" data-nb-todo-state="done"/.test(blob) &&
+      /fix the ADC rate/.test(blob),
+      "group=" + /class="nb-todo-group"/.test(blob) +
+        " done=" + /data-nb-todo-state="done"/.test(blob));
+    check("todo export: the HTML export embeds the .nb-todo CSS rules",
+      /\.markdown-body \.nb-todo-group\{/.test(blob) &&
+      /\.markdown-body \.nb-todo\{/.test(blob) &&
+      /\.markdown-body \.nb-todo::before\{/.test(blob) &&
+      /\.markdown-body \.nb-todo\[data-nb-todo-state="done"\]\{/.test(blob) &&
+      /\.nb-todo-flash\{/.test(blob),
+      "css=" + /\.markdown-body \.nb-todo-group\{/.test(blob));
+    window.document.dispatchEvent(new window.KeyboardEvent("keydown",
+      { key: "Escape", bubbles: true, cancelable: true }));
+    await tick(10);
+
+    // --- cleanup ----------------------------------------------------------
+    window.Element.prototype.scrollIntoView = realScroll;
+    window.HTMLElement.prototype.scrollIntoView = realHtmlScroll;
+    if (window.NB.viewer.getEditMode()) {
+      await window.NB.viewer.exitEditMode();
+      await tick(20);
+    }
+    if (window.NB.hybrid.isActive()) { await window.NB.hybrid.exit(false); await tick(20); }
+    if (window.NB.tabs.isOpen(VC_PATH)) {
+      await window.NB.tabs.close(VC_PATH, { force: true });
+      await tick(20);
+    }
+    window.NB.viewer.close(VC_PATH);
+    delete FILES[VC_PATH];
+    delete MTIMES[VC_PATH];
+    window.NB.export.close && window.NB.export.close();
+    window.NB.app.setAutosave(autosaveWas);
+    if (watcherWasActive) {
+      try { await window.NB.watcher.enable(); } catch (_) {}
+    }
+    await tick(20);
+  }
+
+  console.log("== todo markers: todos:applied stale mtime guard ==");
+  {
+    const GUARD_PATH = "notes/todo-guard.md";
+    const watcherWasActive = window.NB.watcher.isActive();
+    window.NB.watcher.disable();
+    const autosaveWas = window.NB.app.getAutosave();
+    window.NB.app.setAutosave(false);
+    const GUARD_BASE = "Base\n\n[TODO: a]\n";
+    const GUARD_STALE = "Stale\n\n[TODO: b]\n";
+    const GUARD_NEWER = "Base\n\n[DONE: a]\n";
+    FILES[GUARD_PATH] = GUARD_BASE;
+    MTIMES[GUARD_PATH] = 500;
+    if (window.NB.tabs.isOpen(GUARD_PATH)) {
+      await window.NB.tabs.close(GUARD_PATH, { force: true });
+      await tick(20);
+    }
+    window.NB.viewer.close(GUARD_PATH);
+    await window.NB.tabs.open(GUARD_PATH);
+    await tick(30);
+    const guardRowState = () => {
+      const row = $("viewer-content").querySelector(".nb-todo");
+      return row ? row.getAttribute("data-nb-todo-state") : "";
+    };
+    check("todos:applied guard: the note opened at mtime 500 with its marker",
+      window.NB.viewer.getContent() === GUARD_BASE &&
+      window.NB.viewer.getSavedContent(GUARD_PATH) === GUARD_BASE &&
+      guardRowState() === "todo",
+      "state=" + guardRowState());
+    window.NB.evt.emit("todos:applied", {
+      path: GUARD_PATH,
+      data: { content: GUARD_STALE, size: GUARD_STALE.length, mtime: 400 },
+    });
+    await tick(20);
+    check("todos:applied: an older mtime leaves the cached content unchanged",
+      window.NB.viewer.getContent() === GUARD_BASE &&
+      window.NB.viewer.getSavedContent(GUARD_PATH) === GUARD_BASE &&
+      window.NB.viewer.isDirty(GUARD_PATH) === false &&
+      guardRowState() === "todo",
+      "content=" + JSON.stringify(window.NB.viewer.getContent()));
+    window.NB.evt.emit("todos:applied", {
+      path: GUARD_PATH,
+      data: { content: GUARD_NEWER, size: GUARD_NEWER.length, mtime: 600 },
+    });
+    await tick(20);
+    check("todos:applied: a newer mtime still applies to the cached note",
+      window.NB.viewer.getContent() === GUARD_NEWER &&
+      window.NB.viewer.getSavedContent(GUARD_PATH) === GUARD_NEWER &&
+      window.NB.viewer.isDirty(GUARD_PATH) === false &&
+      guardRowState() === "done",
+      "state=" + guardRowState());
+    if (window.NB.tabs.isOpen(GUARD_PATH)) {
+      await window.NB.tabs.close(GUARD_PATH, { force: true });
+      await tick(20);
+    }
+    window.NB.viewer.close(GUARD_PATH);
+    delete FILES[GUARD_PATH];
+    delete MTIMES[GUARD_PATH];
+    window.NB.app.setAutosave(autosaveWas);
+    if (watcherWasActive) {
+      try { await window.NB.watcher.enable(); } catch (_) {}
+    }
+    await tick(20);
+  }
+
+  console.log("== todo markers: hybrid round-trip ==");
+  // docs/architecture/todo-markers.md §5: the generated block is app-owned
+  // content with its own Turndown rule, so the WYSIWYG round-trip writes
+  // marker lines back and drops nothing else.
+  {
+    const HP = "notes/todo-hybrid.md";
+    // No watcher poll or autosave may write or re-render under these
+    // round-trip assertions; restored in the cleanup.
+    const watcherWasActive = window.NB.watcher.isActive();
+    window.NB.watcher.disable();
+    const autosaveWas = window.NB.app.getAutosave();
+    window.NB.app.setAutosave(false);
+    const vcH = () => $("viewer-content");
+    const postCount = () =>
+      fetchLog.filter((x) => x.startsWith("POST /api/file")).length;
+    const rowsH = () => Array.from(vcH().querySelectorAll(".nb-todo"));
+    const inputH = () =>
+      vcH().dispatchEvent(new window.Event("input", { bubbles: true }));
+    const enterH = async (source) => {
+      if (window.NB.hybrid.isActive()) {
+        await window.NB.hybrid.exit(false);
+        await tick(20);
+      }
+      FILES[HP] = source;
+      MTIMES[HP] = (MTIMES[HP] || 0) + 1;
+      window.NB.viewer.close(HP);
+      await window.NB.tabs.open(HP);
+      await tick(20);
+      if (window.NB.tabs.getActive() !== HP) {
+        await window.NB.tabs.activate(HP);
+        await tick(20);
+      }
+      await window.NB.hybrid.enter();
+      await tick(20);
+    };
+    const leaveH = async () => {
+      if (window.NB.hybrid.isActive()) await window.NB.hybrid.exit(false);
+      await tick(20);
+    };
+    const saveH = async () => {
+      await window.NB.hybrid.save();
+      await tick(80);
+    };
+
+    // --- enter with a marker: app-owned, not raw HTML ---------------------
+    const SRC = "Intro\n\n[TODO: one]\n[DONE: two]\n\nTail\n";
+    await enterH(SRC);
+    const group = vcH().querySelector(".nb-todo-group");
+    check("todos hybrid: enter renders one group with a row per marker",
+      !!group && group.children.length === 2 &&
+      rowsH().map((r) => r.textContent + ":" +
+        r.getAttribute("data-nb-todo-state")).join("|") === "one:todo|two:done",
+      rowsH().map((r) => r.outerHTML).join(" "));
+    check("todos hybrid: the group and its rows carry no raw-HTML markers",
+      !!group &&
+      !group.hasAttribute("data-hybrid-raw-html") &&
+      !group.hasAttribute("data-hybrid-authored") &&
+      rowsH().every((r) => !r.hasAttribute("data-hybrid-raw-html") &&
+        !r.hasAttribute("data-hybrid-authored") &&
+        r.classList.contains("nb-todo") &&
+        r.hasAttribute("data-nb-todo-state")) &&
+      !/data-hybrid-(raw-html|authored)/.test(vcH().innerHTML),
+      vcH().innerHTML.slice(0, 200));
+    check("todos hybrid: entering writes nothing and serializes to the source",
+      window.NB.hybrid.domToMarkdown() === SRC,
+      JSON.stringify(window.NB.hybrid.domToMarkdown()));
+
+    // --- edit text: the marker bytes follow -------------------------------
+    rowsH()[0].textContent = "one edited";
+    inputH();
+    await tick(80);
+    const postsBeforeEdit = postCount();
+    await saveH();
+    check("todos hybrid: editing a row writes the marker bytes",
+      FILES[HP] === "Intro\n\n[TODO: one edited]\n[DONE: two]\n\nTail\n" &&
+      postCount() === postsBeforeEdit + 1,
+      JSON.stringify(FILES[HP]));
+    await leaveH();
+
+    // --- an emptied row drops its marker line -----------------------------
+    await enterH("Intro\n\n[TODO: one]\n[TODO: two]\n\nTail\n");
+    rowsH()[0].textContent = "   ";
+    inputH();
+    await tick(80);
+    await saveH();
+    check("todos hybrid: a row emptied in the editor drops its marker line",
+      FILES[HP] === "Intro\n\n[TODO: two]\n\nTail\n",
+      JSON.stringify(FILES[HP]));
+    await leaveH();
+
+    // --- deleting the whole block removes the markers ---------------------
+    await enterH("Intro\n\n[TODO: one]\n\nTail\n");
+    vcH().querySelector(".nb-todo-group").remove();
+    inputH();
+    await tick(80);
+    await saveH();
+    check("todos hybrid: deleting the group removes the marker",
+      FILES[HP] === "Intro\n\nTail\n", JSON.stringify(FILES[HP]));
+    await leaveH();
+
+    // --- ] and \ typed in WYSIWYG are escaped on save ---------------------
+    await enterH("Intro\n\n[TODO: plain]\n");
+    rowsH()[0].textContent = "a]b\\c";
+    inputH();
+    await tick(80);
+    await saveH();
+    check("todos hybrid: ] and \\ typed in WYSIWYG are escaped on save",
+      FILES[HP] === "Intro\n\n[TODO: a\\]b\\\\c]\n",
+      JSON.stringify(FILES[HP]));
+    await leaveH();
+
+    // --- a <br> inside a row collapses to one space -----------------------
+    await enterH("Intro\n\n[TODO: plain]\n");
+    rowsH()[0].innerHTML = "fix<br>rate";
+    inputH();
+    await tick(80);
+    await saveH();
+    check("todos hybrid: a <br> inside a row saves as one space",
+      FILES[HP] === "Intro\n\n[TODO: fix rate]\n",
+      JSON.stringify(FILES[HP]));
+    await leaveH();
+
+    // --- a split-by-Enter sibling becomes ordinary prose ------------------
+    // jsdom has no editing engine, so the browser's split is emulated: the
+    // tail moves into a sibling paragraph after the group.
+    await enterH("Intro\n\n[TODO: alpha beta]\n");
+    {
+      const rowEl = rowsH()[0];
+      rowEl.textContent = "alpha";
+      const tail = window.document.createElement("p");
+      tail.textContent = "beta";
+      rowEl.closest(".nb-todo-group").after(tail);
+      inputH();
+      await tick(80);
+      await saveH();
+      const saved = FILES[HP] || "";
+      const items = window.NB.todoMarkers.scan(saved);
+      check("todos hybrid: the split tail is prose and the row keeps one marker",
+        items.length === 1 && items[0].text === "alpha" &&
+        /beta/.test(saved) && !/\[TODO: beta\]/.test(saved) &&
+        !/\[DONE: beta\]/.test(saved),
+        JSON.stringify(saved));
+    }
+    await leaveH();
+
+    // --- no-op save writes nothing ----------------------------------------
+    await enterH("Intro\n\n[TODO: one]\n[DONE: two]\n\nTail\n");
+    {
+      const before = postCount();
+      await saveH();
+      check("todos hybrid: a clean save writes nothing",
+        postCount() === before && FILES[HP] === SRC,
+        "posts=" + (postCount() - before) + " file=" + JSON.stringify(FILES[HP]));
+    }
+    await leaveH();
+
+    // --- a two-marker run: editing elsewhere keeps the run's bytes --------
+    // `* keep` is the sentinel: a whole-DOM fallback would rewrite it to
+    // `-   keep`, so the byte-identical save proves the 1:1 splice path.
+    await enterH("* keep\n\n[TODO: one]\n[DONE: two]\n\nTail\n");
+    {
+      const ps = vcH().querySelectorAll("p");
+      ps[ps.length - 1].textContent = "Tail edited";
+      inputH();
+      await tick(80);
+      await saveH();
+      check("todos hybrid: a two-marker run edited elsewhere keeps its bytes",
+        FILES[HP] === "* keep\n\n[TODO: one]\n[DONE: two]\n\nTail edited\n",
+        JSON.stringify(FILES[HP]));
+    }
+    await leaveH();
+
+    // --- the jump flash is chrome: signature, save, no I10 rebuild --------
+    await enterH("Intro\n\n[TODO: one]\n\nTail\n");
+    {
+      const flashRow = rowsH()[0];
+      const tailP = vcH().querySelectorAll("p");
+      tailP[tailP.length - 1].textContent = "Tail edited";
+      inputH();
+      await tick(80);
+      flashRow.classList.add("nb-todo-flash");
+      const liveWithFlash = window.NB.hybrid.renderCheck.liveSignature();
+      const written = window.NB.hybrid.domToMarkdown();
+      const verdict = window.NB.hybrid.renderCheck.verify(written, liveWithFlash);
+      check("todos hybrid: a row carrying the jump flash keys as the same content",
+        verdict.match === true && !/nb-todo-flash/.test(written) &&
+        written.indexOf("[TODO: one]") !== -1,
+        JSON.stringify(verdict));
+      rowsH()[0].classList.add("nb-todo-flash");
+      await saveH();
+      const toastEl = window.document.querySelector(".toast");
+      check("todos hybrid: a save during the jump flash writes and does not rebuild",
+        FILES[HP] === "Intro\n\n[TODO: one]\n\nTail edited\n" &&
+        rowsH()[0] === flashRow &&
+        !rowsH()[0].classList.contains("nb-todo-flash") &&
+        !/rebuilt/i.test((toastEl && toastEl.textContent) || ""),
+        JSON.stringify({ file: FILES[HP],
+          toast: toastEl && toastEl.textContent,
+          sameNode: rowsH()[0] === flashRow }));
+    }
+    await leaveH();
+
+    // --- closing and reopening keeps one rendered block per marker --------
+    await enterH("Intro\n\n[TODO: one]\n[DONE: two]\n\nTail\n");
+    await leaveH();
+    if (window.NB.tabs.isOpen(HP)) {
+      await window.NB.tabs.close(HP, { force: true });
+      await tick(20);
+    }
+    window.NB.viewer.close(HP);
+    await window.NB.tabs.open(HP);
+    await tick(30);
+    check("todos hybrid: closing and reopening keeps one block per marker",
+      vcH().querySelectorAll(".nb-todo-group").length === 1 &&
+      rowsH().length === 2 &&
+      rowsH().map((r) => r.textContent).join("|") === "one|two",
+      rowsH().map((r) => r.textContent).join("|"));
+
+    // --- a pasted todo block becomes plain text ---------------------------
+    await enterH("Intro\n\n- item one\n");
+    {
+      const li = vcH().querySelector("li");
+      const textNode = li && li.lastChild;
+      const r = window.document.createRange();
+      r.setStart(textNode, (textNode.nodeValue || "").length);
+      r.collapse(true);
+      const s = window.getSelection();
+      s.removeAllRanges();
+      s.addRange(r);
+      const pastedHtml =
+        '<ul><li><div class="nb-todo-group">' +
+        '<div class="nb-todo" data-nb-todo-state="todo">fix rate</div>' +
+        '</div></li></ul>';
+      const pev = new window.Event("paste", { bubbles: true, cancelable: true });
+      Object.defineProperty(pev, "clipboardData", {
+        value: {
+          getData: (fmt) => fmt === "text/html" ? pastedHtml : "",
+        },
+      });
+      li.dispatchEvent(pev);
+      await tick(40);
+      const mdPasted = window.NB.hybrid.domToMarkdown();
+      check("todos hybrid: a pasted todo block becomes plain text, never a marker",
+        pev.defaultPrevented === true &&
+        !/\[TODO:/.test(mdPasted) && !/\[DONE:/.test(mdPasted) &&
+        /fix rate/.test(mdPasted) &&
+        !vcH().querySelector(".nb-todo") &&
+        !vcH().querySelector("[data-nb-todo-state]"),
+        JSON.stringify(mdPasted));
+    }
+    await leaveH();
+
+    // --- stray text inside a todo group is escaped prose ------------------
+    await enterH("Intro\n\n[TODO: x]\n");
+    {
+      const strayGroup = vcH().querySelector(".nb-todo-group");
+      if (strayGroup) {
+        strayGroup.appendChild(
+          window.document.createTextNode("# not a heading"));
+      }
+      const mdStray = window.NB.hybrid.domToMarkdown();
+      const parsedStray = window.document.createElement("div");
+      parsedStray.innerHTML = window.marked.parse(
+        window.NB.todoMarkers.toHtml(mdStray), { gfm: true, breaks: false });
+      const strayItems = window.NB.todoMarkers.scan(mdStray);
+      check("todos hybrid: stray # text in a group saves as escaped prose",
+        !!strayGroup &&
+        mdStray.indexOf("[TODO: x]") !== -1 &&
+        /\[TODO: x\]\r?\n\s*\n/.test(mdStray) &&
+        mdStray.indexOf("\\# not a heading") !== -1 &&
+        !/(^|\n)# not a heading/.test(mdStray) &&
+        strayItems.length === 1 && strayItems[0].text === "x",
+        JSON.stringify(mdStray));
+      const strayRow = parsedStray.querySelector(".nb-todo");
+      const strayPara = Array.from(parsedStray.querySelectorAll("p"))
+        .find((p) => p.textContent === "# not a heading");
+      check("todos hybrid: the stray heading-like prose re-renders as text",
+        !!strayRow && strayRow.textContent === "x" &&
+        !!strayPara &&
+        !parsedStray.querySelector("h1, h2, h3, h4, h5, h6"),
+        parsedStray.innerHTML.slice(0, 200));
+      inputH();
+      await tick(80);
+      await saveH();
+      const savedStray = FILES[HP] || "";
+      const savedStrayItems = window.NB.todoMarkers.scan(savedStray);
+      check("todos hybrid: saving stray prose keeps the marker run qualifying",
+        savedStray.indexOf("\\# not a heading") !== -1 &&
+        savedStrayItems.length === 1 && savedStrayItems[0].text === "x" &&
+        !/(^|\n)# not a heading/.test(savedStray),
+        JSON.stringify(savedStray));
+    }
+    await leaveH();
+
+    // --- stray link syntax inside a todo group is escaped prose -----------
+    await enterH("Intro\n\n[TODO: y]\n");
+    {
+      const linkGroup = vcH().querySelector(".nb-todo-group");
+      if (linkGroup) {
+        linkGroup.appendChild(
+          window.document.createTextNode("[x](javascript:alert(1))"));
+      }
+      const mdLink = window.NB.hybrid.domToMarkdown();
+      const parsedLink = window.document.createElement("div");
+      parsedLink.innerHTML = window.marked.parse(
+        window.NB.todoMarkers.toHtml(mdLink), { gfm: true, breaks: false });
+      const linkItems = window.NB.todoMarkers.scan(mdLink);
+      const linkRow = parsedLink.querySelector(".nb-todo");
+      const linkPara = Array.from(parsedLink.querySelectorAll("p"))
+        .find((p) => p.textContent === "[x](javascript:alert(1))");
+      check("todos hybrid: stray link syntax in a group saves as escaped prose",
+        !!linkGroup &&
+        mdLink.indexOf("\\[x\\]") !== -1 &&
+        !/(^|\n)\[x\]\(javascript:/.test(mdLink) &&
+        linkItems.length === 1 && linkItems[0].text === "y" &&
+        !!linkRow && linkRow.textContent === "y" &&
+        !!linkPara && parsedLink.querySelector("a") === null,
+        JSON.stringify(mdLink));
+    }
+    await leaveH();
+
+    // --- tag/entity-like item text round-trips unchanged ------------------
+    await enterH("Intro\n\n[TODO: use <b> &amp;]\n\nTail\n");
+    {
+      const startRowText = rowsH()[0] ? rowsH()[0].textContent : "";
+      if (rowsH()[0]) rowsH()[0].textContent = "use <b> &amp;!";
+      inputH();
+      await tick(80);
+      await saveH();
+      const midSave = FILES[HP] || "";
+      const midRow = rowsH()[0];
+      if (midRow) midRow.textContent = "use <b> &amp;";
+      inputH();
+      await tick(80);
+      await saveH();
+      const finalSave = FILES[HP] || "";
+      const rerender = window.document.createElement("div");
+      rerender.innerHTML = window.marked.parse(
+        window.NB.todoMarkers.toHtml(finalSave), { gfm: true, breaks: false });
+      const rrRow = rerender.querySelector(".nb-todo");
+      check("todos hybrid: tag and entity text in a todo round-trips unchanged",
+        startRowText === "use <b> &amp;" &&
+        midSave.indexOf("[TODO: use <b> &amp;!]") !== -1 &&
+        midSave.indexOf("&lt;b&gt;") === -1 &&
+        midSave.indexOf("&amp;amp;") === -1 &&
+        finalSave === "Intro\n\n[TODO: use <b> &amp;]\n\nTail\n" &&
+        !!rowsH()[0] &&
+        rowsH()[0].textContent === "use <b> &amp;" &&
+        !!rrRow && rrRow.textContent === "use <b> &amp;",
+        JSON.stringify({ mid: midSave, fin: finalSave }));
+    }
+    await leaveH();
+
+    // --- a non-qualifying marker-shaped paragraph stays prose --------------
+    await enterH("# H\n[TODO: a]\n");
+    {
+      const guardLayout = window.NB.hybrid.layoutBaseline();
+      const guardRows = (guardLayout && guardLayout.rows) || [];
+      const guardPara = Array.from(vcH().children)
+        .find((el) => el.tagName === "P" && el.textContent === "[TODO: a]");
+      check("todos hybrid: a marker-shaped paragraph under a heading stays prose",
+        !vcH().querySelector(".nb-todo") &&
+        !!guardPara &&
+        window.NB.todoMarkers.scan("# H\n[TODO: a]\n").length === 0 &&
+        window.NB.hybrid.domToMarkdown() === "# H\n[TODO: a]\n",
+        JSON.stringify(window.NB.hybrid.domToMarkdown()));
+      check("todos hybrid: the non-qualifying paragraph keeps a paragraph layout key",
+        guardLayout.ok === true &&
+        guardRows.length === 2 &&
+        guardRows[0].kind === "heading" &&
+        guardRows[1].kind === "paragraph" &&
+        guardRows[1].tokenIndex !== null &&
+        guardRows[1].savedKey !== null &&
+        !/nb-todo/.test(String(guardRows[1].savedKey)),
+        JSON.stringify({ ok: guardLayout.ok, n: guardRows.length,
+          kinds: guardRows.map((r) => r.kind),
+          savedKey: guardRows[1] && guardRows[1].savedKey }));
+    }
+    await leaveH();
+
+    // --- cleanup ----------------------------------------------------------
+    if (window.NB.hybrid.isActive()) { await window.NB.hybrid.exit(false); await tick(20); }
+    if (window.NB.viewer.getEditMode()) {
+      await window.NB.viewer.exitEditMode();
+      await tick(20);
+    }
+    if (window.NB.tabs.isOpen(HP)) {
+      await window.NB.tabs.close(HP, { force: true });
+      await tick(20);
+    }
+    window.NB.viewer.close(HP);
+    delete FILES[HP];
+    delete MTIMES[HP];
+    window.NB.app.setAutosave(autosaveWas);
+    if (watcherWasActive) {
+      try { await window.NB.watcher.enable(); } catch (_) {}
+    }
+    await tick(20);
   }
 
   console.log("== boot pipeline: auth gate, prefetch, one fetch ==");

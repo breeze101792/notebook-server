@@ -1993,6 +1993,11 @@
   // app.py's _ACTIVE_VIEWS, so it is the tenth view and a More row on the
   // phone until the user promotes it.
   register({ id: "tags", icon: "nb-icon-tag", label: "Tags" });
+  // Todos: the workspace's todo markers (docs/ui/todos-view.md). The host
+  // (#todos-view) ships empty; todos-view.js builds it at load, so mount is
+  // not needed. Registered after Tags and before the Outline, the same slot
+  // as app.py's _ACTIVE_VIEWS.
+  register({ id: "todos", icon: "nb-icon-task", label: "Todos" });
   // Outline: the only view whose registration default is the right rail
   // (app.py's _VIEW_SIDES holds the same table). Its host ships populated by
   // the template -- #outline is resolved once by outline.js -- so mount is a

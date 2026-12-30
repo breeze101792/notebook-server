@@ -2700,3 +2700,23 @@ content/empty/invalid text, merge barriers and Backspace demote, list-type refus
 [`../ui/list-categories.md`](../ui/list-categories.md). This amendment adds one
 construct to the §4 matrix: `list category` (title editing, enter/delete, demotion).
 
+## Todo markers
+
+A blank-line-separated run of `[TODO: text]` / `[DONE: text]` lines renders as
+one app-owned editable block, `<div class="nb-todo-group">` with one
+`<div class="nb-todo" data-nb-todo-state="todo|done">` child per marker. It is
+not authored raw HTML and not an atomic plugin block: the group and its children
+are exempt in `markRawBlockProvenance`, `markRawHtmlBlocks`,
+`isAuthoredRawElement`, `chromeNodeKind` and `canonicalSubtree` (their classes
+and state attributes stay in the change/render keys), and `stripHybridChrome`
+keeps them. The `todo-group` Turndown rule — registered last, so it outranks
+`paragraph` and the raw-HTML rules — serializes each direct child as
+`[STATE: escaped text]` (blank lines around the group; `\` and `]` escaped;
+empty children dropped; `<br>`/block boundaries become a space via the
+child-walking text helper; stray text in the group appended as one plain line).
+`nb-todo-flash` is a chrome class cleared on hybrid enter/save. Live typing
+does not create a marker; marker text is edited in source mode or by editing
+the block text and re-saving. The full contract is
+[`todo-markers.md`](todo-markers.md) §5 and the syntax
+[`markdown.md`](markdown.md) "Todo markers".
+

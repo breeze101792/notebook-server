@@ -175,6 +175,9 @@
     auxPanelWidth: 240,
     auxPanelCollapsed: false,
     searchCaseSensitive: false,
+    // Todos view: reveal done markers as well as open ones
+    // (docs/ui/todos-view.md §3). Missing or non-boolean reads as false.
+    todosShowDone: false,
     // Side-panel search only: one row per note (unique=1) is the default
     // because the panel's job is finding the note, not every hit.
     searchUnique: true,
@@ -388,6 +391,9 @@
   }
 
   let cfg = { ...DEFAULTS };
+  // The open-error overlay reporter, set once wire() has captured the
+  // overlay's nodes; exposed to other views as NB.app.reportOpenError.
+  let openErrorReporter = null;
   // True while applyConfig() is re-homing views from the loaded side map:
   // the activation events that causes must not echo back as a config write.
   let applyingConfig = false;
@@ -1679,6 +1685,7 @@
       }
       if (openErrorEl) openErrorEl.hidden = false;
     }
+    openErrorReporter = showOpenError;
     if (openErrorRetry) openErrorRetry.addEventListener("click", () => {
       if (failedOpenPath) NB.evt.emit("file:open-request", failedOpenPath);
     });
@@ -2522,6 +2529,14 @@
     },
     getSearchTarget: () => SEARCH_TARGETS.indexOf(cfg.searchTarget) >= 0
       ? cfg.searchTarget : DEFAULTS.searchTarget,
+    // Todos view: whether done items are revealed. Keyed persist so a phone
+    // can write only this key through its read-merge-write path.
+    setTodosShowDone: (on) => {
+      cfg.todosShowDone = !!on;
+      persistConfig(["todosShowDone"]);
+    },
+    getTodosShowDone: () => (typeof cfg.todosShowDone === "boolean")
+      ? cfg.todosShowDone : DEFAULTS.todosShowDone,
     // Left activity-bar icon order. The setter re-renders the bar live and
     // persists the cleaned list; a keyed write keeps the phone path safe.
     setSidebarOrder: (order) => {
@@ -2765,6 +2780,11 @@
     parseDeepLink,
     openDeepLink,
     save: () => persistConfig(),
+    // Surface the app's viewer open-error overlay from side-panel views
+    // (docs/architecture/todo-markers.md §6).
+    reportOpenError: (path, err) => {
+      if (openErrorReporter) openErrorReporter(path, err);
+    },
     // Boot helpers. shellPanelState() reads the shell-painted panel back
     // from the DOM (used by the failed-fetch fallback); resolveBootView()
     // decides whether a successful fetch should switch the active view.

@@ -191,8 +191,8 @@ async function main() {
         railViews: window.NB.activity.railViews().map((v) => v.id),
       }));
       check("1280: the Tabs view is the ninth rail icon",
-        rail.views.length === 9 && rail.views[7] === "tabs" &&
-        rail.views[8] === "tags" &&
+        rail.views.length === 10 && rail.views[7] === "tabs" &&
+        rail.views[8] === "tags" && rail.views[9] === "todos" &&
         rail.railViews.join(",") === rail.views.join(","),
         rail.views.join(","));
       check("1280: the Tabs icon uses the new #nb-icon-tabs sprite",
@@ -942,8 +942,8 @@ async function main() {
       const labels = await page.evaluate(() => Array.from(
         document.querySelectorAll("#mobile-views-sheet .mobile-more-label"))
         .map((el) => el.textContent));
-      check("390: the More sheet lists Search then Tabs in its Views group",
-        labels.join(",") === "Search,Tabs,Tags,Settings", labels.join(","));
+      check("390: the More sheet lists Search, Tabs, Tags then Todos in its Views group",
+        labels.join(",") === "Search,Tabs,Tags,Todos,Settings", labels.join(","));
 
       await page.locator("#mobile-views-sheet .mobile-more-row")
         .filter({ hasText: "Tabs" }).first().click();

@@ -244,6 +244,12 @@ uses `vimMode: true` → `"source-vim"`, else `"hybrid"`. A stored `defaultEditM
 `vimMode`. The phone ignores the key and always edits in hybrid mode
 ([`../ui/edit-modes.md`](../ui/edit-modes.md) §5, §8).
 
+### Todos
+
+| Key | Effect |
+| --- | --- |
+| `todosShowDone` | The Todos side-panel view also lists `[DONE: …]` markers, struck through. Default `false`; a missing or non-boolean hand-edited value reads as `false` (`docs/ui/todos-view.md` §3) |
+
 ### Search
 
 | Key | Effect |

@@ -54,6 +54,9 @@
     [EDIT_MODE_SOURCE_PLAIN]: "toggleSourcePlain",
   };
   const EXIT_EDIT_LABEL = "Exit edit mode";
+  // The transient jump highlight on a rendered todo row (§4.2 / §6): 1600 ms.
+  const TODO_FLASH_CLASS = "nb-todo-flash";
+  const TODO_FLASH_MS = 1600;
 
   // path -> { content, editMode, savedContent }
   const cache = new Map();
@@ -70,6 +73,9 @@
   let activateToken = 0;
   let showPreview = true;  // preview pane visible in edit mode
   let liveTimer = null;    // debounce timer for live preview
+  // The row currently painted with the todo jump highlight, and its timer.
+  let todoFlashEl = null;
+  let todoFlashTimer = null;
   // The source editor's explicit save while its POST is in flight. The
   // Close button awaits it before deciding whether the buffer is dirty:
   // savedContent is only updated when the write resolves, so without this
@@ -656,7 +662,11 @@
     }
     resetHeadingIds(viewerContentEl);
     if (window.marked) {
-      viewerContentEl.innerHTML = marked.parse(src, { gfm: true, breaks: false });
+      // Todo markers render as a generated raw HTML block (§4.1); the
+      // preprocessor leaves every other byte untouched.
+      const source = (NB.todoMarkers && NB.todoMarkers.toHtml)
+        ? NB.todoMarkers.toHtml(src) : src;
+      viewerContentEl.innerHTML = marked.parse(source, { gfm: true, breaks: false });
       // Mark authored raw blocks before the category pass so a raw-HTML
       // list stays frozen; the category pass skips the marker, then the
       // marker is stripped so the reader DOM carries no hybrid bookkeeping.
@@ -2090,9 +2100,92 @@
       }
       return false;
     },
+
+    /* Jump to a todo marker in the page (docs/architecture/todo-markers.md
+     * §6). Reader/hybrid: match the `.nb-todo` rows by trimmed text, pick
+     * the occurrence-th (else the first), flash and scroll it. Source-edit
+     * mode when clean: select the marker line's character range and reveal
+     * it. Dirty source or no target returns false. */
+    jumpToTodo(item) {
+      if (!item) return false;
+      const t = cur();
+      if (!t) return false;
+      const text = String(item.text == null ? "" : item.text);
+      cancelReadPosRestore();
+      if (t.editMode && isSourceMode(t.editMode)) {
+        if (viewer.isDirty(active)) return false;
+        if (!NB.cmEditor || !NB.cmEditor.getValue || !NB.cmEditor.revealRange) {
+          return false;
+        }
+        const range = lineRangeInText(NB.cmEditor.getValue(), item.line);
+        if (!range) return false;
+        NB.cmEditor.revealRange(range.from, range.to);
+        return true;
+      }
+      const matches = Array.from(
+        viewerContentEl.querySelectorAll(".nb-todo"))
+        .filter((el) => (el.textContent || "").trim() === text);
+      if (!matches.length) return false;
+      const occurrence = (Number.isInteger(item.occurrence) &&
+        item.occurrence >= 0) ? item.occurrence : 0;
+      const target = occurrence < matches.length ? matches[occurrence] : matches[0];
+      clearTodoFlash();
+      target.classList.add(TODO_FLASH_CLASS);
+      todoFlashEl = target;
+      todoFlashTimer = setTimeout(() => {
+        todoFlashTimer = null;
+        if (todoFlashEl) {
+          todoFlashEl.classList.remove(TODO_FLASH_CLASS);
+          todoFlashEl = null;
+        }
+      }, TODO_FLASH_MS);
+      target.scrollIntoView({ behavior: "smooth", block: "center" });
+      return true;
+    },
   };
 
   function escapeRegex(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
+
+  /* Remove the transient todo jump highlight (and its pending timer). */
+  function clearTodoFlash() {
+    if (todoFlashTimer) {
+      clearTimeout(todoFlashTimer);
+      todoFlashTimer = null;
+    }
+    if (todoFlashEl) {
+      todoFlashEl.classList.remove(TODO_FLASH_CLASS);
+      todoFlashEl = null;
+    }
+    if (viewerContentEl) {
+      viewerContentEl.querySelectorAll("." + TODO_FLASH_CLASS)
+        .forEach((el) => el.classList.remove(TODO_FLASH_CLASS));
+    }
+  }
+
+  /* Character range [from, to) of 1-based line `lineNo` in `text`,
+   * splitting only on CRLF, CR and LF (the todo scanner's terminators).
+   * Returns null when the line does not exist. */
+  function lineRangeInText(text, lineNo) {
+    if (!Number.isInteger(lineNo) || lineNo < 1) return null;
+    const s = String(text == null ? "" : text);
+    let pos = 0;
+    let current = 1;
+    while (pos < s.length) {
+      let j = pos;
+      while (j < s.length) {
+        const c = s.charCodeAt(j);
+        if (c === 13 || c === 10) break;
+        j++;
+      }
+      if (current === lineNo) return { from: pos, to: j };
+      if (j >= s.length) break;
+      let next = j + 1;
+      if (s.charCodeAt(j) === 13 && s.charCodeAt(next) === 10) next++;
+      current++;
+      pos = next;
+    }
+    return null;
+  }
 
   /* Live dirty dot + live preview: while editing, report changed-dirty
    * so the tab bar can mark the active file's tab without a full
@@ -2247,15 +2340,36 @@
     NB.evt.emit("viewer:conflict", { path, conflict: false });
   });
 
-  /* AI proposal applied (ai.js wrote via POST /api/edit and the watcher
-   * is about to fire file:external-change for the same path). Bypass the
-   * "changed on disk" confirm -- the user just clicked Apply on this
-   * very change. Fresh data arrives in the event payload. */
-  NB.evt.on("ai:applied", ({ path, data }) => {
+  /* One applier for a server-side write that handed the viewer fresh bytes:
+   * the AI patch flow (ai:applied) and the Todos view state toggle
+   * (todos:applied, docs/architecture/todo-markers.md §7.3). A clean note
+   * updates its cache and live surface in place; with `guardDirty` a dirty
+   * note keeps its buffer and goes through the normal external-change
+   * conflict prompt instead of being overwritten. */
+  function applyAppliedContent(path, data, opts) {
     const t = cache.get(path);
     if (!t) return;
+    const guardDirty = !!(opts && opts.guardDirty);
+    const hybridOn = NB.hybrid && typeof NB.hybrid.isActive === "function" &&
+      NB.hybrid.isActive();
+    if (guardDirty) {
+      const dirty = viewer.isDirty(path) ||
+        (path === active && hybridOn && NB.hybrid.isDirty &&
+          NB.hybrid.isDirty());
+      if (dirty) {
+        NB.evt.emit("file:external-change", { path, data });
+        return;
+      }
+    }
     if (NB.watcher) NB.watcher.noteSelfSave(path);
     if (!data) return;
+    // A later write's response must never be replaced by an earlier one
+    // that arrives out of order (two toggles in one note, or an AI patch
+    // racing a toggle). mtime is the server's post-write stamp.
+    if (typeof data.mtime === "number" && typeof t.mtime === "number" &&
+        data.mtime < t.mtime) {
+      return;
+    }
     t.content = data.content;
     t.savedContent = data.content;
     t.mtime = data.mtime;
@@ -2266,8 +2380,6 @@
     // and drop the user back to the preview. Load the patched bytes into
     // the surface that is already open instead; its own change plumbing
     // refreshes the toolbar and the live preview.
-    const hybridOn = NB.hybrid && typeof NB.hybrid.isActive === "function" &&
-      NB.hybrid.isActive();
     if (wasActive && t.editMode) {
       try { NB.cmEditor.setValue(data.content); } catch (_) {}
     } else if (wasActive && hybridOn) {
@@ -2279,6 +2391,21 @@
       render();
     }
     NB.evt.emit("viewer:dirty-changed", { path, dirty: false });
+  }
+
+  /* AI proposal applied (ai.js wrote via POST /api/edit and the watcher
+   * is about to fire file:external-change for the same path). Bypass the
+   * "changed on disk" confirm -- the user just clicked Apply on this
+   * very change. Fresh data arrives in the event payload. */
+  NB.evt.on("ai:applied", ({ path, data }) => {
+    applyAppliedContent(path, data, { guardDirty: false });
+  });
+
+  /* A todo toggle wrote the note through POST /api/todos/state and hands
+   * the viewer the fresh bytes. A clean note refreshes in place; a dirty
+   * one keeps the user's buffer and gets the normal conflict prompt. */
+  NB.evt.on("todos:applied", ({ path, data }) => {
+    applyAppliedContent(path, data, { guardDirty: true });
   });
 
   /* In-app link interception. A Markdown link like

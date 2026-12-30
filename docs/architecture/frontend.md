@@ -42,12 +42,12 @@ registered already.
 
 ```
 cm-bridge → lightbox → blocks → menu → spellcheck → spelling-review → mermaid → wavedrom → katex →
-viz → htmlpreview → svg → copy-image → viewer → editbar → hybrid → table-edit →
+viz → htmlpreview → svg → copy-image → todo-markers → viewer → editbar → hybrid → table-edit →
 list-edit → table-view → table-select → edit-window → table-editor → list-editor →
 layout-editor → watcher → outline → sidebar →
 graph-2d → graph-3d → graph → tags → link-dialog → edit-exit-dialog → tabs → windows → settings → export → mermaid-designer →
 designer-shell → dot-designer → wavedrom-designer → vimnav → ai → activity →
-bookmarks → sessions → tags-view → tab-dialog → tabs-view → sessions-page → shortcuts → mobile → workspaces → app
+bookmarks → sessions → tags-view → todos-view → tab-dialog → tabs-view → sessions-page → shortcuts → mobile → workspaces → app
 ```
 
 Renderer registration order (mermaid, wavedrom, katex, viz, htmlpreview,
@@ -140,8 +140,8 @@ only control `/static/`, so it could never serve the app shell offline
 
 ## 3. Module inventory
 
-All 56 modules after this design lands (55 shipped today + `spelling-review.js`), in script load order. Namespace and purpose are as
-implemented today.
+The app modules (including `todo-markers.js` and `todos-view.js`), in script
+load order. Namespace and purpose are as implemented today.
 
 | File | Lines | Namespace | Purpose |
 | --- | --- | --- | --- |
@@ -186,6 +186,8 @@ implemented today.
 | `tabs-view.js` | 654 | `NB` (no global) | The Tabs side-panel view: the active session's open files as rows with their tag dot, row state, drag-reorder into the strip's order, and the phone drawer's close-on-activate. Reads `NB.tabs.getOpen()`; see [ui/tabs-view.md](../ui/tabs-view.md). |
 | `tag-dialog.js` | 137 | `NB.tagDialog` | The one create/edit tag form: `#tag-dialog` with a name field, six colour radios and an inline error; opened by the tab menu's `New tag…`, the Tags view's `+` and its `Rename…`. See [ui/tag-dialog.md](../ui/tag-dialog.md). |
 | `tags-view.js` | new | `NB` (no global) | The Tags side-panel view: header `+`, one row per tag with its swatch, name and note count, single-row expansion to the tagged notes, and the `Rename…` / `Colour ▸` / `Delete` row menu. Reads `NB.tags.entries(known)`, writes only through `NB.tags`. See [ui/tags-view.md](../ui/tags-view.md). |
+| `todo-markers.js` | new | `NB.todoMarkers` | Pure string code for the todo marker feature: `matchLine`, `scan`, `toHtml` and the text escapes (`[architecture/todo-markers.md](todo-markers.md)` §1, §4). Loaded before `viewer.js`; no DOM, no fetch. |
+| `todos-view.js` | new | `NB` (no global) | The Todos side-panel view: header count, `Show done`, refresh, note groups and rows with checkbox + open button, the scan/toggle/refresh protocol, and jump-to-marker through `NB.viewer.jumpToTodo`. See [ui/todos-view.md](../ui/todos-view.md). |
 | `windows.js` | 284 | `NB.windows` | Makes each settings modal a draggable/resizable floating window with a shared maximize/restore control (double-click the header, or the injected `.win-max` button; see [window-maximize.md](window-maximize.md)). Geometry in `localStorage` under `nb:windowGeometry`; the maximized state is a transient class, never persisted. |
 | `settings.js` | 1760 | `NB.settings` | Settings modal with seven tabs: General, Workspaces (rendered only when `boot.workspace_id` is set), Appearance, Shortcuts, Security, AI, About. Draft-then-commit for live fields. |
 | `export.js` | 1086 | `NB.export` | Export modal. PDF via vendored Paged.js in a hidden same-origin iframe plus `window.print()`; HTML via `Blob`. Options: format, width (fit/80%/full), colors (light/dark), table of contents, scope (current file / section). Reachable from the file-tree, bookmark, and tab right-click menus. There is no top-bar Export button. |
@@ -195,7 +197,7 @@ implemented today.
 | `wavedrom-designer.js` | 1588 | `NB.wavedromDesign` | WaveDrom design window; the parsed object is the model and Apply writes strict JSON. |
 | `vimnav.js` | 533 | `NB.vimnav` | Shell-level vim keymap. Sidebar, editor, and outline act as three windows; Ctrl+W cycles, j/k/gg/G navigate. Vim only — there is no Emacs mode. |
 | `ai.js` | 4246 | `NB.ai` | Agentic assistant. SSE chat; six tools (`list`/`read`/`write`/`patch`/`fetch`/`search`) as ` ```nb-tool ` JSON blocks; legacy ` ```nb-edit ` cards; per-file chats in a versioned store at `localStorage["nb:aiChats"]` with a bar and a manager in the panel; `MAX_TOOL_ROUNDS = 5`. See [ai-assistant.md](ai-assistant.md). |
-| `activity.js` | 1371 | `NB.activity` | Two activity rails and their panels: registers ten views (Explorer, Sessions, Pinned, Bookmarks, Recent, Search, AI, Tabs, Tags, Outline), routes each activation to the view's side, and moves a view's host when its side changes. The Search view has a clear × inside the query field (hidden for an empty/whitespace query); match case, target, grouping, and sort live in the Advanced disclosure. `openSearch()` activates Search on its home side, expands that panel or phone drawer, and focuses the query. Boots each side into whichever `.side-panel-view` host the server rendered visible (`adoptShellView`). Exposes `barItems()`, `phoneBarItems()` and `railSlotLimit` so the desktop and phone order editors render from one model. |
+| `activity.js` | 1371 | `NB.activity` | Two activity rails and their panels: registers eleven views (Explorer, Sessions, Pinned, Bookmarks, Recent, Search, AI, Tabs, Tags, Todos, Outline), routes each activation to the view's side, and moves a view's host when its side changes. The Search view has a clear × inside the query field (hidden for an empty/whitespace query); match case, target, grouping, and sort live in the Advanced disclosure. `openSearch()` activates Search on its home side, expands that panel or phone drawer, and focuses the query. Boots each side into whichever `.side-panel-view` host the server rendered visible (`adoptShellView`). Exposes `barItems()`, `phoneBarItems()` and `railSlotLimit` so the desktop and phone order editors render from one model. |
 | `bookmarks.js` | 453 | `NB.bookmarks` | Bookmarks side-panel view: ordered list, star toggle, drag reorder, context menu, auto-prune, rename re-key. |
 | `tags.js` | new | `NB.tags` | Tab tags: the three shared maps (`tabTags`, `tagColors`, `tagCustom`), the twelve-colour palette and the per-tag custom colour, the caps, sanitise/set, boot prune, rename re-key, and the one painter `paint(el, spec)`. Persists through `NB.app.setTabTags`; loaded before `tabs.js`, which paints the mark. See [tab-tags.md](tab-tags.md) and [tag-colours.md](../ui/tag-colours.md). |
 | `shortcuts.js` | 411 | `NB.shortcuts` | Configurable keymap: save `Mod+S`, openSearch `/`, tabPrev `Alt+H`, tabNext `Alt+L`, toggleEdit (Source (Vim)) `Mod+Shift+E`, toggleSourcePlain `""` (unbound), toggleHybrid `Mod+E`, windowCycle `Mod+W`, toggleTopbar `Mod+Shift+T`, toggleTabbar `Mod+Shift+B`, openSettings `Mod+comma`. See [ui/edit-modes.md](../ui/edit-modes.md) §6.3. |
@@ -448,7 +450,7 @@ current number would, and none does.
 
 ### Activity bar views
 
-`NB.activity` registers ten side-panel views (`activity.js`) across two rails and two panels
+`NB.activity` registers eleven side-panel views (`activity.js`) across two rails and two panels
 ([`ui/secondary-sidebar.md`](../ui/secondary-sidebar.md)):
 
 | View | What it shows |
@@ -462,6 +464,7 @@ current number would, and none does.
 | AI | Assistant chat panel |
 | Tabs | The active session's open files as rows ([ui/tabs-view.md](../ui/tabs-view.md)) |
 | Tags | The tag manager: create, rename, recolour and delete tags, with their note counts ([ui/tags-view.md](../ui/tags-view.md)) |
+| Todos | Every `[TODO: …]` marker across the workspace, grouped by note; toggle done, optional done list, open at the marker ([ui/todos-view.md](../ui/todos-view.md), [todo-markers.md](todo-markers.md)) |
 | Outline | H1–H6 table of contents with scroll-spy and click-to-jump; homed right by default ([ui/secondary-sidebar.md](../ui/secondary-sidebar.md) §5) |
 
 Registration order is rail order. Mounts are lazy: a view's host stays empty

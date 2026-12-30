@@ -102,6 +102,12 @@ _CONFIG_LOCK = threading.Lock()
 # the workspace delete cleanup and the startup split). Lock order is
 # _CONFIG_LOCK before _STATE_LOCK, and only the startup split takes both.
 _STATE_LOCK = threading.Lock()
+# Serialises every in-process note read-modify-write: file save, append,
+# patch, create, move, copy, delete and todo-state toggles. A shared lock
+# stops a whole-file write from landing between a todo toggle's read and
+# write, and stops two toggles in one file from losing one change. RLock so
+# a route that holds it can call a helper that takes it again.
+_note_write_lock = threading.RLock()
 # Auth lives in its own file so the UI-prefs blob (POSTed by any client) can
 # never accidentally include hashed credentials. Schema:
 #   {"secret": "<hex>", "admin_password_hash": "<bcrypt>", "viewer_password_hash": "<bcrypt>",
@@ -236,7 +242,7 @@ app.config["TEMPLATES_AUTO_RELOAD"] = True
 # forbidden; `private` prevents shared caches from holding it.
 _GATED_READ_PATHS = (
     "/api/tree", "/api/ls", "/api/file", "/api/search", "/api/config", "/api/info",
-    "/api/workspaces", "/api/graph", "/api/workspace-state",
+    "/api/workspaces", "/api/graph", "/api/workspace-state", "/api/todos",
 )
 
 @app.after_request
@@ -439,6 +445,19 @@ def atomic_write(path, content):
     tmp = "%s.%s.tmp" % (path, _tmp_suffix())
     with open(tmp, "w", encoding="utf-8") as f:
         f.write(content)
+    os.replace(tmp, path)
+
+
+def atomic_write_bytes(path, data):
+    """Write `data` (bytes) to `path` atomically (temp file + os.replace).
+
+    Same unique temp name and replace as atomic_write(), opened "wb" so
+    newline translation cannot alter the bytes written (used by the todo
+    toggle, which preserves the file's original line endings).
+    """
+    tmp = "%s.%s.tmp" % (path, _tmp_suffix())
+    with open(tmp, "wb") as f:
+        f.write(data)
     os.replace(tmp, path)
 
 
@@ -1456,7 +1475,7 @@ _ACCENTS = ("blue", "red", "orange", "yellow", "green", "teal", "violet", "pink"
 # ships; tests/test_app.py enforces that. "graph" is an overlay, not a
 # view, so it is deliberately absent.
 _ACTIVE_VIEWS = ("explorer", "sessions", "pinned", "bookmarks", "recent",
-                 "search", "ai", "tabs", "tags", "outline")
+                 "search", "ai", "tabs", "tags", "todos", "outline")
 # Default rail home per view. Must equal the `side:` value each view passes
 # to activity.js register(); tests/test_app.py keeps the two in sync. Only
 # the outline defaults right -- every other view starts on the left rail.
@@ -4635,7 +4654,8 @@ def file_save():
     if not os.path.isdir(parent):
         return err("Parent folder does not exist", 400)
     try:
-        atomic_write(abs_path, content)
+        with _note_write_lock:
+            atomic_write(abs_path, content)
     except OSError as exc:
         return err("Could not write file: %s" % exc, 500)
     return jsonify({"path": rel, "size": len(content)})
@@ -4673,13 +4693,14 @@ def file_append():
         return err("File not found (pass \"create\": true to create it)", 404)
     payload = memoryview(content.encode("utf-8"))
     try:
-        fd = os.open(abs_path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
-        try:
-            while payload:
-                payload = payload[os.write(fd, payload):]
-            size = os.fstat(fd).st_size
-        finally:
-            os.close(fd)
+        with _note_write_lock:
+            fd = os.open(abs_path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
+            try:
+                while payload:
+                    payload = payload[os.write(fd, payload):]
+                size = os.fstat(fd).st_size
+            finally:
+                os.close(fd)
     except OSError as exc:
         return err("Could not append to file: %s" % exc, 500)
     return jsonify({"path": rel, "size": size,
@@ -4728,20 +4749,21 @@ def file_edit():
         return err("Invalid path", 400)
     if not os.path.isfile(abs_path):
         return err("File not found", 404)
-    try:
-        with open(abs_path, "r", encoding="utf-8", errors="replace") as f:
-            original = f.read()
-    except OSError as exc:
-        return err("Could not read file: %s" % exc, 500)
-    try:
-        patched = _apply_edits(original, edits)
-    except _EditError as exc:
-        # Nothing has been written: batches are all-or-nothing.
-        return err(str(exc), 400)
-    try:
-        atomic_write(abs_path, patched)
-    except OSError as exc:
-        return err("Could not write file: %s" % exc, 500)
+    with _note_write_lock:
+        try:
+            with open(abs_path, "r", encoding="utf-8", errors="replace") as f:
+                original = f.read()
+        except OSError as exc:
+            return err("Could not read file: %s" % exc, 500)
+        try:
+            patched = _apply_edits(original, edits)
+        except _EditError as exc:
+            # Nothing has been written: batches are all-or-nothing.
+            return err(str(exc), 400)
+        try:
+            atomic_write(abs_path, patched)
+        except OSError as exc:
+            return err("Could not write file: %s" % exc, 500)
     return jsonify({"path": rel, "size": len(patched), "applied": len(edits)})
 
 
@@ -4783,22 +4805,23 @@ def create():
     abs_path = safe_path(rel, current_root())
     if abs_path is None:
         return err("Invalid path", 400)
-    if os.path.exists(abs_path):
-        if not upsert:
-            return err("Already exists", 409)
-        if item_type == "file" and not os.path.isfile(abs_path):
-            return err("Already exists (as a folder)", 409)
-        if item_type == "dir" and not os.path.isdir(abs_path):
-            return err("Already exists (as a file)", 409)
-        return jsonify({"path": rel, "existed": True})
-    try:
-        if item_type == "file":
-            os.makedirs(os.path.dirname(abs_path), exist_ok=True)
-            atomic_write(abs_path, content or "")
-        else:
-            os.makedirs(abs_path, exist_ok=False)
-    except OSError as exc:
-        return err("Could not create: %s" % exc, 500)
+    with _note_write_lock:
+        if os.path.exists(abs_path):
+            if not upsert:
+                return err("Already exists", 409)
+            if item_type == "file" and not os.path.isfile(abs_path):
+                return err("Already exists (as a folder)", 409)
+            if item_type == "dir" and not os.path.isdir(abs_path):
+                return err("Already exists (as a file)", 409)
+            return jsonify({"path": rel, "existed": True})
+        try:
+            if item_type == "file":
+                os.makedirs(os.path.dirname(abs_path), exist_ok=True)
+                atomic_write(abs_path, content or "")
+            else:
+                os.makedirs(abs_path, exist_ok=False)
+        except OSError as exc:
+            return err("Could not create: %s" % exc, 500)
     return jsonify({"path": rel, "existed": False})
 
 
@@ -4859,57 +4882,58 @@ def move():
     if src == dst or (_same_entry(src, dst)
                       and not _same_file_ignoring_case(src, dst)):
         return err("Source and destination are the same path", 400)
-    if not os.path.exists(src):
-        return err("Source not found", 404)
-    src_is_dir = os.path.isdir(src) and not os.path.islink(src)
+    with _note_write_lock:
+        if not os.path.exists(src):
+            return err("Source not found", 404)
+        src_is_dir = os.path.isdir(src) and not os.path.islink(src)
 
-    # A case-only rename names the source under another spelling; rename in
-    # place rather than take the conflict branch, which would delete it.
-    if _same_file_ignoring_case(src, dst):
-        try:
-            os.rename(src, dst)
-        except OSError as exc:
-            return err("Could not move: %s" % exc, 500)
-        return jsonify({"from": data["from"], "to": data["to"]})
+        # A case-only rename names the source under another spelling; rename in
+        # place rather than take the conflict branch, which would delete it.
+        if _same_file_ignoring_case(src, dst):
+            try:
+                os.rename(src, dst)
+            except OSError as exc:
+                return err("Could not move: %s" % exc, 500)
+            return jsonify({"from": data["from"], "to": data["to"]})
 
-    # A destination inside the source is refused before the conflict branch
-    # can delete the subtree that the failing rename would leave destroyed.
-    if src_is_dir and _is_within(dst, src):
-        return err("Cannot move a folder into itself", 400)
+        # A destination inside the source is refused before the conflict branch
+        # can delete the subtree that the failing rename would leave destroyed.
+        if src_is_dir and _is_within(dst, src):
+            return err("Cannot move a folder into itself", 400)
 
-    if os.path.exists(dst):
-        response, proceed = _conflict_response("to", data["to"], on_conflict)
-        if not proceed:
-            return response
-        try:
-            _remove_path(dst)
-        except OSError as exc:
-            return err("Could not replace destination: %s" % exc, 500)
+        if os.path.exists(dst):
+            response, proceed = _conflict_response("to", data["to"], on_conflict)
+            if not proceed:
+                return response
+            try:
+                _remove_path(dst)
+            except OSError as exc:
+                return err("Could not replace destination: %s" % exc, 500)
 
-    os.makedirs(os.path.dirname(dst), exist_ok=True)
-    # Atomic move-if-absent for files: link() refuses to clobber.
-    moved = False
-    if not src_is_dir and not os.path.islink(src):
-        # Symlinked sources go straight to rename() below: link() would
-        # hardlink the link's TARGET and unlink would then drop the
-        # user's symlink, silently changing what the notebook points at.
-        # rename() moves the link itself (the mv(1) behaviour).
-        try:
-            os.link(src, dst)
-            os.unlink(src)
-            moved = True
-        except FileExistsError:
-            # Lost a race: something created dst after our check. The
-            # conflict was already resolved above; surface it plainly
-            # rather than guessing between skip/overwrite twice.
-            return err("Destination already exists", 409)
-        except OSError:
-            moved = False   # hardlinks unsupported -> classic rename below
-    if not moved:
-        try:
-            os.rename(src, dst)
-        except OSError as exc:
-            return err("Could not move: %s" % exc, 500)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        # Atomic move-if-absent for files: link() refuses to clobber.
+        moved = False
+        if not src_is_dir and not os.path.islink(src):
+            # Symlinked sources go straight to rename() below: link() would
+            # hardlink the link's TARGET and unlink would then drop the
+            # user's symlink, silently changing what the notebook points at.
+            # rename() moves the link itself (the mv(1) behaviour).
+            try:
+                os.link(src, dst)
+                os.unlink(src)
+                moved = True
+            except FileExistsError:
+                # Lost a race: something created dst after our check. The
+                # conflict was already resolved above; surface it plainly
+                # rather than guessing between skip/overwrite twice.
+                return err("Destination already exists", 409)
+            except OSError:
+                moved = False   # hardlinks unsupported -> classic rename below
+        if not moved:
+            try:
+                os.rename(src, dst)
+            except OSError as exc:
+                return err("Could not move: %s" % exc, 500)
     return jsonify({"from": data["from"], "to": data["to"]})
 
 
@@ -4947,49 +4971,50 @@ def copy():
     # Two spellings can name one entry through a symlinked parent.
     if src == dst or _same_entry(src, dst):
         return err("Source and destination are the same path", 400)
-    if not os.path.exists(src):
-        return err("Source not found", 404)
-    src_is_dir = os.path.isdir(src) and not os.path.islink(src)
+    with _note_write_lock:
+        if not os.path.exists(src):
+            return err("Source not found", 404)
+        src_is_dir = os.path.isdir(src) and not os.path.islink(src)
 
-    # A copy onto itself under another case is refused untouched: the
-    # conflict branch would delete the source before copying it.
-    if _same_file_ignoring_case(src, dst):
-        return err("Source and destination are the same path", 400)
+        # A copy onto itself under another case is refused untouched: the
+        # conflict branch would delete the source before copying it.
+        if _same_file_ignoring_case(src, dst):
+            return err("Source and destination are the same path", 400)
 
-    # A destination inside the source is refused before the conflict branch
-    # can delete the subtree that the failing copy would leave destroyed.
-    # A symlinked folder source is included: it cannot be copied as a file.
-    if os.path.isdir(src) and _is_within(dst, src):
-        return err("Cannot copy a folder into itself", 400)
+        # A destination inside the source is refused before the conflict branch
+        # can delete the subtree that the failing copy would leave destroyed.
+        # A symlinked folder source is included: it cannot be copied as a file.
+        if os.path.isdir(src) and _is_within(dst, src):
+            return err("Cannot copy a folder into itself", 400)
 
-    if os.path.exists(dst):
-        response, proceed = _conflict_response("to", data["to"], on_conflict)
-        if not proceed:
-            return response
-        try:
-            _remove_path(dst)
-        except OSError as exc:
-            return err("Could not replace destination: %s" % exc, 500)
-
-    os.makedirs(os.path.dirname(dst), exist_ok=True)
-    try:
-        if src_is_dir:
-            shutil.copytree(src, dst)
-        else:
+        if os.path.exists(dst):
+            response, proceed = _conflict_response("to", data["to"], on_conflict)
+            if not proceed:
+                return response
             try:
-                with open(dst, "xb") as out, open(src, "rb") as inp:
-                    shutil.copyfileobj(inp, out)
-            except FileExistsError:
-                # Lost a race after the pre-check; same answer as above.
-                if on_conflict == "skip":
-                    return jsonify({"to": data["to"], "skipped": True})
-                return err("Destination already exists", 409)
-            except OSError:
-                _remove_path(dst)   # drop any partial copy
-                raise
-            shutil.copystat(src, dst)
-    except OSError as exc:
-        return err("Could not copy: %s" % exc, 500)
+                _remove_path(dst)
+            except OSError as exc:
+                return err("Could not replace destination: %s" % exc, 500)
+
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        try:
+            if src_is_dir:
+                shutil.copytree(src, dst)
+            else:
+                try:
+                    with open(dst, "xb") as out, open(src, "rb") as inp:
+                        shutil.copyfileobj(inp, out)
+                except FileExistsError:
+                    # Lost a race after the pre-check; same answer as above.
+                    if on_conflict == "skip":
+                        return jsonify({"to": data["to"], "skipped": True})
+                    return err("Destination already exists", 409)
+                except OSError:
+                    _remove_path(dst)   # drop any partial copy
+                    raise
+                shutil.copystat(src, dst)
+        except OSError as exc:
+            return err("Could not copy: %s" % exc, 500)
     return jsonify({"to": data["to"]})
 
 
@@ -5005,12 +5030,13 @@ def delete():
     abs_path = safe_path(data["path"], current_root())
     if abs_path is None or abs_path == os.path.normpath(current_root()):
         return err("Invalid path", 400)
-    if not os.path.exists(abs_path):
-        return err("Not found", 404)
-    try:
-        _remove_path(abs_path)
-    except OSError as exc:
-        return err("Could not delete: %s" % exc, 500)
+    with _note_write_lock:
+        if not os.path.exists(abs_path):
+            return err("Not found", 404)
+        try:
+            _remove_path(abs_path)
+        except OSError as exc:
+            return err("Could not delete: %s" % exc, 500)
     return jsonify({"path": data["path"]})
 
 
@@ -5393,6 +5419,286 @@ def search():
     if scoped is not None:
         resp["file"] = rel_from(scoped, root)
     return jsonify(resp)
+
+
+# --------------------------------------------------------------------------- #
+# Routes: todo markers
+# --------------------------------------------------------------------------- #
+# The marker grammar and scanner are shared with the browser scanner
+# (static/js/todo-markers.js) and the fixture tests/fixtures/todo_markers.json.
+# Neither side parses Markdown; both walk the source with this state machine.
+_TODO_LINE_RE = re.compile(
+    r"^\[(TODO|DONE):[ \t]+((?:\\.|[^\]\\])+)\]$",
+    re.IGNORECASE | re.ASCII,
+)
+_TODO_FENCE_OPEN_RE = re.compile(r"^( {0,3})(`{3,}|~{3,})(.*)$")
+_TODO_FENCE_CLOSE_RE = re.compile(r"^( *)(`{3,}|~{3,})[ \t]*$")
+_TODO_HTML_COMMENT_OPEN_RE = re.compile(r"^ {0,3}<!--")
+_TODO_RAW_HTML_OPEN_RE = re.compile(
+    r"^ {0,3}<(script|pre|style|textarea)(?=[\s>]|$)", re.IGNORECASE)
+# Only \\ and \] are escapes; any other \x stays literally \x.
+_TODO_UNESCAPE_RE = re.compile(r"\\([\\\]])")
+
+
+def _split_todo_lines(text):
+    """Split on CRLF, CR or LF only, returning (content, eol) pairs.
+
+    str.splitlines() also splits on \v, \f, \x1c-\x1e, \x85, \u2028 and
+    \u2029, which the browser scanner does not treat as line breaks, so the
+    shared scanner carries its own three-terminator scan. An empty input
+    has no lines; a trailing terminator does not create an extra line.
+    """
+    lines = []
+    i = 0
+    n = len(text)
+    while i < n:
+        start = i
+        while i < n and text[i] not in "\r\n":
+            i += 1
+        content = text[start:i]
+        if i < n:
+            if text[i] == "\r":
+                if i + 1 < n and text[i + 1] == "\n":
+                    eol = "\r\n"
+                    i += 2
+                else:
+                    eol = "\r"
+                    i += 1
+            else:
+                eol = "\n"
+                i += 1
+        else:
+            eol = ""
+        lines.append((content, eol))
+    return lines
+
+
+def _todo_match_line(line):
+    """Return {state, text} for one candidate marker line, or None."""
+    m = _TODO_LINE_RE.match(line)
+    if not m:
+        return None
+    text = _TODO_UNESCAPE_RE.sub(r"\1", m.group(2)).strip(" \t")
+    if not text:
+        return None
+    return {"state": m.group(1).lower(), "text": text}
+
+
+def _scan_todo_markers(text):
+    """Scan note text for qualifying todo markers; pure (no I/O).
+
+    Returns [{line, state, text, occurrence}] in line order. Fenced code
+    and raw HTML regions (comments, pre/script/style/textarea) suspend
+    recognition; a run of candidate lines qualifies only with a blank line
+    (or the file edge) on both sides. `occurrence` counts earlier markers
+    in the same file with the same text, regardless of state.
+    """
+    lines = _split_todo_lines(text)
+    n = len(lines)
+    statuses = [None] * n
+    candidates = [None] * n
+    i = 0
+    while i < n:
+        line = lines[i][0]
+        fence_m = _TODO_FENCE_OPEN_RE.match(line)
+        if fence_m and not (
+                fence_m.group(2)[0] == "`" and "`" in fence_m.group(3)):
+            indent = len(fence_m.group(1))
+            fence = fence_m.group(2)
+            fence_char = fence[0]
+            fence_len = len(fence)
+            statuses[i] = "ignored"
+            i += 1
+            while i < n:
+                statuses[i] = "ignored"
+                close_m = _TODO_FENCE_CLOSE_RE.match(lines[i][0])
+                i += 1
+                if (close_m
+                        and len(close_m.group(1)) == indent
+                        and close_m.group(2)[0] == fence_char
+                        and len(close_m.group(2)) >= fence_len):
+                    break
+            continue
+        is_comment = bool(_TODO_HTML_COMMENT_OPEN_RE.match(line))
+        raw_m = None if is_comment else _TODO_RAW_HTML_OPEN_RE.match(line)
+        if is_comment or raw_m:
+            tag = raw_m.group(1).lower() if raw_m else None
+            while i < n:
+                statuses[i] = "ignored"
+                current = lines[i][0]
+                if is_comment:
+                    closed = "-->" in current
+                else:
+                    closed = ("</" + tag) in current.lower()
+                i += 1
+                if closed:
+                    break
+            continue
+        match = _todo_match_line(line)
+        if match is not None:
+            statuses[i] = "candidate"
+            candidates[i] = match
+        elif line.strip(" \t") == "":
+            statuses[i] = "blank"
+        else:
+            statuses[i] = "text"
+        i += 1
+
+    items = []
+    occurrences = {}
+    idx = 0
+    while idx < n:
+        if statuses[idx] != "candidate":
+            idx += 1
+            continue
+        start = idx
+        while idx < n and statuses[idx] == "candidate":
+            idx += 1
+        end = idx
+        before_ok = start == 0 or statuses[start - 1] == "blank"
+        after_ok = end == n or statuses[end] == "blank"
+        if not (before_ok and after_ok):
+            continue
+        for j in range(start, end):
+            match = candidates[j]
+            text = match["text"]
+            count = occurrences.get(text, 0)
+            occurrences[text] = count + 1
+            items.append({
+                "line": j + 1,
+                "state": match["state"],
+                "text": text,
+                "occurrence": count,
+            })
+    return items
+
+
+@app.route("/api/todos", methods=["GET"])
+@read_login_required
+def todos_list():
+    """Scan every note in the active workspace for todo markers.
+
+    Response: {items: [{file, line, state, text, occurrence}], timedOut}.
+    Strict UTF-8 per file; unreadable or non-UTF-8 files are skipped.
+    """
+    error = _unknown_workspace_response()
+    if error:
+        return error
+    root = current_root()
+    budget = _ScanBudget(SCAN_TIMEOUT_SECONDS)
+    items = []
+    for rel, full in _iter_search_targets(None, "", root, budget):
+        if _scan_expired(budget):
+            break
+        try:
+            with open(full, "r", encoding="utf-8") as f:
+                text = f.read()
+        except (OSError, UnicodeDecodeError):
+            continue
+        for item in _scan_todo_markers(text):
+            items.append({
+                "file": rel,
+                "line": item["line"],
+                "state": item["state"],
+                "text": item["text"],
+                "occurrence": item["occurrence"],
+            })
+    items.sort(key=lambda item: (item["file"], item["line"]))
+    return jsonify({"items": items, "timedOut": budget.tripped})
+
+
+@app.route("/api/todos/state", methods=["POST"])
+@admin_required
+def todo_set_state():
+    """Toggle one todo marker's keyword, preserving every other byte.
+
+    Body: {path, line, text, expectState, state}. Validation errors are 400,
+    a missing note is 404, a stale line/text/state is 409 (code "stale").
+    """
+    error = _unknown_workspace_response()
+    if error:
+        return error
+    data, error = expect_json()
+    if error:
+        return error
+    path = data.get("path")
+    line = data.get("line")
+    text = data.get("text")
+    expect_state = data.get("expectState")
+    state = data.get("state")
+    if (not isinstance(path, str)
+            or isinstance(line, bool) or not isinstance(line, int) or line < 1
+            or not isinstance(text, str)
+            or expect_state not in ("todo", "done")
+            or state not in ("todo", "done")
+            or state == expect_state):
+        return err("Invalid todo state request", 400)
+    root = current_root()
+    abs_path = safe_path(path, root)
+    if abs_path is None:
+        return err("Invalid path", 400)
+    rel = rel_from(abs_path, root)
+    if (any(seg.startswith(".") for seg in path.split("/"))
+            or not path.lower().endswith(".md")
+            or any(seg.startswith(".") for seg in rel.split("/"))
+            or not rel.lower().endswith(".md")):
+        return err("Invalid path", 400)
+    with _note_write_lock:
+        if not os.path.isfile(abs_path):
+            return err("File not found", 404)
+        try:
+            with open(abs_path, "r", encoding="utf-8", newline="") as f:
+                original = f.read()
+        except UnicodeDecodeError:
+            return err("Note is not valid UTF-8", 400)
+        except OSError as exc:
+            return err("Could not read file: %s" % exc, 500)
+        match = None
+        for item in _scan_todo_markers(original):
+            if (item["line"] == line and item["text"] == text
+                    and item["state"] == expect_state):
+                match = item
+                break
+        if match is None:
+            return err("This todo changed or moved. Refresh the list.",
+                       409, code="stale")
+        keyword = "DONE" if state == "done" else "TODO"
+        lines = _split_todo_lines(original)
+        content, eol = lines[line - 1]
+        lines[line - 1] = ("[" + keyword + content[5:], eol)
+        updated = "".join(c + e for c, e in lines)
+        try:
+            atomic_write_bytes(abs_path, updated.encode("utf-8"))
+        except OSError as exc:
+            return err("Could not write file: %s" % exc, 500)
+        try:
+            mtime = os.stat(abs_path).st_mtime
+        except OSError as exc:
+            return err("Could not stat file: %s" % exc, 500)
+    new_item = None
+    for item in _scan_todo_markers(updated):
+        if (item["line"] == line and item["text"] == text
+                and item["state"] == state):
+            new_item = item
+            break
+    if new_item is None:
+        new_item = {"line": line, "state": state, "text": text,
+                    "occurrence": match["occurrence"]}
+    rel = rel_from(abs_path, root)
+    content_lf = updated.replace("\r\n", "\n").replace("\r", "\n")
+    return jsonify({
+        "path": rel,
+        "item": {
+            "file": rel,
+            "line": new_item["line"],
+            "state": new_item["state"],
+            "text": new_item["text"],
+            "occurrence": new_item["occurrence"],
+        },
+        "content": content_lf,
+        "size": len(content_lf),
+        "mtime": mtime,
+    })
 
 
 # --------------------------------------------------------------------------- #

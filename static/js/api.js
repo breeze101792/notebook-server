@@ -131,6 +131,9 @@
       return request("GET", "/api/search?" + p.toString());
     },
     getGraph:      () => request("GET",  "/api/graph"),
+    // Global todo markers across notes (docs/architecture/todo-markers.md).
+    getTodos:      () => request("GET",  "/api/todos"),
+    setTodoState:  (payload) => request("POST", "/api/todos/state", payload),
     getConfig:     () => request("GET",  "/api/config"),
     saveConfig:    (cfg)       => request("POST", "/api/config", cfg),
     getInfo:       () => request("GET",  "/api/info"),

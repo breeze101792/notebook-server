@@ -300,12 +300,15 @@
   // `language-*` class is content and stays; the token spans hljs builds
   // are unwrapped as chrome.
   const PLUGIN_EDITING_CLASS = "hybrid-plugin-editing";
+  // The transient jump highlight viewer.js paints on a rendered todo row.
+  // Chrome: ignored by the change hash and removed before a save.
+  const TODO_FLASH_CLASS = "nb-todo-flash";
   // The task-item marker hybrid adds when it repairs a native Enter split or
   // converts an item with the Task button. marked does not render it, so it
   // is editor state, never content: keying it made every newly created task
   // item read as a divergence on the next save and rebuilt the view.
   const CHROME_CLASSES = CHROME_CLASS_TOKENS.concat(
-    [HLJS_CLASS, PLUGIN_EDITING_CLASS, "task-list-item"]);
+    [HLJS_CLASS, PLUGIN_EDITING_CLASS, "task-list-item", TODO_FLASH_CLASS]);
   // Attributes the viewer and the editing engine inject, never note content:
   // the editing flag, the captured fence language, the viewer's heading
   // slug, the authored id kept for serialization, and highlight.js state.
@@ -648,10 +651,90 @@
         return "**-- " + title + " --**";
       },
     });
+    // Todo marker runs: one `.nb-todo-group` div holding one `.nb-todo`
+    // child per marker line. Registered LAST so it outranks the paragraph
+    // and raw-HTML rules (addRule unshifts); the §5.1 exemptions keep the
+    // div out of raw-HTML provenance and the change hash's chrome walk.
+    // Each child serializes to `[STATE: escaped text]`; empty children are
+    // dropped, stray text directly in the group becomes one trailing
+    // plain line, and a group with nothing left emits nothing.
+    turndownSvc.addRule("todo-group", {
+      filter: (node) => node.nodeType === 1 && node.tagName === "DIV" &&
+        node.classList && node.classList.contains("nb-todo-group"),
+      replacement: (content, node) => {
+        const lines = [];
+        for (const child of node.children) {
+          if (!child.matches ||
+              !child.matches(".nb-todo[data-nb-todo-state]")) continue;
+          const state = String(child.getAttribute("data-nb-todo-state") || "")
+            .toLowerCase() === "done" ? "DONE" : "TODO";
+          const text = collapseTodoWhitespace(
+            todoText(child.childNodes, false)).trim();
+          if (!text) continue;
+          lines.push("[" + state + ": " + escapeTodoText(text) + "]");
+        }
+        const stray = collapseTodoWhitespace(
+          todoText(node.childNodes, true)).trim();
+        if (!lines.length && !stray) return "";
+        // Stray text is prose, not a marker line: escape it like any
+        // other Turndown text (Markdown syntax now, HTML entities in the
+        // post pass), and keep a blank line between it and the markers so
+        // the marker run stays a qualifying blank-bounded run. A raw
+        // `[x](javascript:...)` would otherwise be written as prose.
+        let out = "";
+        if (lines.length) out += "\n\n" + lines.join("\n") + "\n\n";
+        if (stray) out += "\n\n" + turndownSvc.escape(stray) + "\n\n";
+        return out;
+      },
+    });
     // An EMPTY heading ("##" with no text yet) is handled in
     // domToMarkdown, not here: turndown's isBlank() check runs before any
     // added rule, so the fix must happen on the clone. See that method.
     return turndownSvc;
+  }
+
+  /* Flatten a todo row's children into plain text: text nodes contribute
+   * their value, <br> one space, and a block child (DIV/P) a space before
+   * and after its own text. Never raw textContent: <br> and block
+   * boundaries would then contribute no characters. With `skipTodo`,
+   * direct `.nb-todo[data-nb-todo-state]` children are skipped (stray text
+   * directly in the group). */
+  function todoText(nodes, skipTodo) {
+    let out = "";
+    for (const child of nodes) {
+      if (skipTodo && child.nodeType === Node.ELEMENT_NODE &&
+          child.matches && child.matches(".nb-todo[data-nb-todo-state]")) {
+        continue;
+      }
+      if (child.nodeType === Node.TEXT_NODE) {
+        out += child.nodeValue;
+      } else if (child.nodeType === Node.ELEMENT_NODE) {
+        if (child.tagName === "BR") { out += " "; continue; }
+        const block = child.tagName === "DIV" || child.tagName === "P";
+        if (block) out += " ";
+        out += todoText(child.childNodes, false);
+        if (block) out += " ";
+      }
+    }
+    return out;
+  }
+
+  function collapseTodoWhitespace(text) {
+    return String(text).replace(COLLAPSIBLE_SPACE_RE, " ");
+  }
+
+  function escapeTodoText(text) {
+    if (NB.todoMarkers && NB.todoMarkers.escapeText) {
+      return NB.todoMarkers.escapeText(text);
+    }
+    return String(text).replace(/\\/g, "\\\\").replace(/\]/g, "\\]");
+  }
+
+  /* Clear the viewer's transient todo jump highlight from the live DOM. */
+  function clearTodoFlash() {
+    if (!viewerContentEl) return;
+    viewerContentEl.querySelectorAll("." + TODO_FLASH_CLASS)
+      .forEach((el) => el.classList.remove(TODO_FLASH_CLASS));
   }
 
   function isActive() { return active; }
@@ -676,6 +759,8 @@
   function isAuthoredRawElement(node) {
     if (node.nodeType !== Node.ELEMENT_NODE || !node.tagName) return false;
     if (node.hasAttribute("data-nb-list-category")) return false;
+    if (node.hasAttribute("data-nb-todo-state")) return false;
+    if (node.closest && node.closest(".nb-todo-group")) return false;
     if (!node.hasAttribute(AUTHORED_ATTR)) return false;
     if (node.hasAttribute(RAW_HTML_ATTR)) return false;
     if (node.hasAttribute("data-wikilink-raw") ||
@@ -1340,6 +1425,14 @@
    * "&amp;" becomes "&amp;amp;" and reads back as the literal "&amp;". */
   function escapeRawHtmlEntities(md) {
     const lines = md.split("\n");
+    // A qualifying todo marker's text is plain text: toHtml() HTML-escapes
+    // it on every render, so escaping "<tag>"/"&entity;" here would change
+    // the item's visible text (`use <b>` -> `use &lt;b&gt;`). Only lines the
+    // scanner actually recognizes as markers are exempt.
+    const markerLines = (NB.todoMarkers &&
+      typeof NB.todoMarkers.scan === "function")
+      ? new Set(NB.todoMarkers.scan(md).map((it) => it.line))
+      : null;
     let fence = null;   // the opening delimiter, e.g. "```" or "~~~~"
     for (let i = 0; i < lines.length; i++) {
       // Track the WHOLE delimiter (char + length) as escapeLeadingHashes
@@ -1352,6 +1445,7 @@
         continue;
       }
       if (fence) continue;
+      if (markerLines && markerLines.has(i + 1)) continue;
       lines[i] = escapeRawHtmlOnLine(lines[i]);
     }
     return lines.join("\n");
@@ -1487,6 +1581,9 @@
    * the pre-step-4 behavior exactly. */
   function domToMarkdown() {
     finalizeListCategories();
+    // A save starts here for every write caller: drop any active todo jump
+    // highlight before serializing or taking the render signature.
+    clearTodoFlash();
     const spliced = spliceSave();
     return spliced != null ? spliced : wholeDomMarkdown();
   }
@@ -1659,6 +1756,10 @@
     // A category title span is content the serializer owns through its own
     // rule; it is never authored-raw HTML and is never unwrapped as chrome.
     if (node.hasAttribute && node.hasAttribute("data-nb-list-category")) return null;
+    // The generated todo block and its rows are content with their own
+    // serializer rule, never chrome.
+    if (node.hasAttribute && node.hasAttribute("data-nb-todo-state")) return null;
+    if (node.closest && node.closest(".nb-todo-group")) return null;
     if (node.matches && node.matches(CHROME_NODE_SELECTOR)) return CHROME_REMOVE;
     if (node.matches && node.matches(RULE_FILL_SELECTOR)) return CHROME_REMOVE;
     if (node.matches && node.matches(RULE_END_SELECTOR)) return CHROME_REMOVE;
@@ -1847,8 +1948,14 @@
       if (boundary) { edgeStart = true; prevSpace = false; }
       // An unmarked <div> is the browser's or a paste's block wrapper; the
       // paragraph rule writes it as <p> with no attributes, so the key
-      // must see exactly that.
-      const unmarkedDiv = node.tagName === "DIV" &&
+      // must see exactly that. The generated todo group and its rows are
+      // the exception: they key as their own DIVs with their class and
+      // state attributes, so a group never collides with a paragraph.
+      const todoDiv = node.tagName === "DIV" && (
+        (node.classList && node.classList.contains("nb-todo-group")) ||
+        (node.classList && node.classList.contains("nb-todo")) ||
+        node.hasAttribute("data-nb-todo-state"));
+      const unmarkedDiv = node.tagName === "DIV" && !todoDiv &&
         !node.hasAttribute(RAW_HTML_ATTR) &&
         !node.hasAttribute(AUTHORED_ATTR);
       out += "\u0001<" + (unmarkedDiv ? "P" : node.tagName);
@@ -2346,11 +2453,13 @@
    * a detached root, normalized like a saved render, and keyed with the
    * same savedElementKey the render check uses. Null when the raw does
    * not parse to exactly one element. */
-  function savedTokenKey(raw) {
+  function savedTokenKey(raw, plain) {
     if (!window.marked || !raw) return null;
     const holder = document.createElement("div");
+    const source = plain ? raw : todoMarkdownSource(raw);
     try {
-      holder.innerHTML = window.marked.parse(raw, { gfm: true, breaks: false });
+      holder.innerHTML = window.marked.parse(source,
+        { gfm: true, breaks: false });
     } catch (_) { return null; }
     normalizeForComparison(holder);
     normalizePluginForCompare(holder);
@@ -2376,8 +2485,25 @@
       let leadingGap = "";
       let firstTok = -1;
       let lastTok = -1;
+      // A token's raw parsed alone has artificial BOF/EOF boundaries: a
+      // marker-shaped paragraph that is NOT a qualifying run in the full
+      // source (e.g. directly after a heading, no blank line) would
+      // otherwise be keyed as a todo group. Qualify against the whole
+      // source's scanner lines and only preprocess tokens that really are
+      // todo runs.
+      const wholeSource = tokens.map((t) => (t && t.raw) || "").join("");
+      const markerLines = (NB.todoMarkers &&
+        typeof NB.todoMarkers.scan === "function")
+        ? new Set(NB.todoMarkers.scan(wholeSource).map((it) => it.line))
+        : null;
+      let nextLine = 1;
       for (let ti = 0; ti < tokens.length; ti++) {
         const tok = tokens[ti];
+        const tokRaw = (tok && tok.raw) || "";
+        const tokenFirstLine = nextLine;
+        for (let k = 0; k < tokRaw.length; k++) {
+          if (tokRaw.charCodeAt(k) === 10) nextLine++;
+        }
         if (!tok) return { ok: false, reason: "source-shape" };
         if (tok.type === "space") continue;
         if (tok.type === "def") return { ok: false, reason: "source-shape" };
@@ -2392,7 +2518,8 @@
         if (!raw) return { ok: false, reason: "source-shape" };
         const core = raw.replace(/\n+$/, "");
         const tail = raw.slice(core.length);
-        const savedKey = savedTokenKey(raw);
+        const isTodoRun = !!(markerLines && markerLines.has(tokenFirstLine));
+        const savedKey = savedTokenKey(raw, !isTodoRun);
         if (savedKey == null) return { ok: false, reason: "source-shape" };
         entries.push({
           tokenIndex: ti, raw: raw, core: core, tail: tail, savedKey: savedKey,
@@ -3031,6 +3158,10 @@
     if (!scope || !scope.children) return;
     Array.from(scope.children).forEach((el) => {
       if (el.hasAttribute(RAW_HTML_ATTR)) return;
+      // The generated todo group (and its rows) is app-owned content with
+      // its own Turndown rule, not authored raw HTML.
+      if (el.classList && el.classList.contains("nb-todo-group")) return;
+      if (el.hasAttribute("data-nb-todo-state")) return;
       if (el.getAttribute("contenteditable") === "false") return;
       if (PLUGIN_CONTAINER_SELECTOR && el.matches(PLUGIN_CONTAINER_SELECTOR)) return;
       // A block tag outside Markdown's output, or a Markdown block (a
@@ -3048,6 +3179,8 @@
     markRawBlockProvenance(scope);
     scope.querySelectorAll("*").forEach((el) => {
       if (el.hasAttribute("data-nb-list-category")) return;
+      if (el.hasAttribute("data-nb-todo-state")) return;
+      if (el.closest && el.closest(".nb-todo-group")) return;
       if (el.hasAttribute(AUTHORED_ATTR)) return;
       if (el.closest("[" + RAW_HTML_ATTR + "]")) return;
       if (PLUGIN_CONTAINER_SELECTOR && el.closest(PLUGIN_CONTAINER_SELECTOR)) return;
@@ -3078,9 +3211,19 @@
       a.name === "data-wikilink" || a.name === "data-wikilink-raw");
   }
 
+  /* Apply the todo marker preprocessor to note source before marked.parse
+   * (docs/architecture/todo-markers.md §4.1). Every hybrid site that parses
+   * note content goes through this one helper. */
+  function todoMarkdownSource(md) {
+    const source = md == null ? "" : md;
+    return (NB.todoMarkers && NB.todoMarkers.toHtml)
+      ? NB.todoMarkers.toHtml(source) : source;
+  }
+
   function renderMarkdown(md) {
     if (!window.marked) return;
-    viewerContentEl.innerHTML = marked.parse(md, { gfm: true, breaks: false });
+    viewerContentEl.innerHTML = marked.parse(todoMarkdownSource(md),
+      { gfm: true, breaks: false });
     markRawHtmlBlocks(viewerContentEl);
     // Drop marked's task-item separator space (see viewer.js
     // stripTaskItemSpaces): without this the caret at an item's start
@@ -10241,6 +10384,7 @@
     // classes/attributes HERE, synchronously -- anything left in the
     // DOM after this returns leaks into the editable document, the
     // turndown round-trip, and the undo snapshot.
+    clearTodoFlash();
     NB.evt.emit("hybrid:will-enter", activePath);
     // The preview DOM is reused (it is not re-rendered from source), so
     // capture fence languages and drop highlight.js's auto-detected
@@ -10804,7 +10948,7 @@
   function savedRenderSignature(md) {
     if (!window.marked) return null;
     const root = document.createElement("div");
-    root.innerHTML = window.marked.parse(md == null ? "" : md,
+    root.innerHTML = window.marked.parse(todoMarkdownSource(md),
       { gfm: true, breaks: false });
     normalizeForComparison(root);
     normalizePluginForCompare(root);

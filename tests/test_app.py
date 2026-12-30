@@ -20,6 +20,7 @@ import shutil
 import socket
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import xml.etree.ElementTree as ET
@@ -326,7 +327,7 @@ class TestIndexAndSeed(BaseTest):
         # bumped one (site-icon.md AC11).
         with open(os.path.join(ROOT, "static/sw.js")) as fh:
             sw = fh.read()
-        self.assertIn('const CACHE = "notebook-v55";', sw)
+        self.assertIn('const CACHE = "notebook-v56";', sw)
         precache = re.search(r"const PRECACHE = \[(.*?)\];", sw, re.S)
         self.assertIsNotNone(precache)
         for url in nb._SITE_ICON_URLS.values():
@@ -781,7 +782,8 @@ class TestIndexAndSeed(BaseTest):
         from urllib.parse import quote
         for path in ("/api/tree", "/api/ls", "/api/info",
                      "/api/config", "/api/search?q=foo",
-                     "/api/file?path=" + quote("Welcome.md")):
+                     "/api/file?path=" + quote("Welcome.md"),
+                     "/api/todos"):
             r = self.client.get(path)
             self.assertEqual(r.headers.get("Cache-Control"), "no-store, private",
                 "missing/incorrect Cache-Control on %s: %r" % (path, r.headers.get("Cache-Control")))
@@ -803,7 +805,7 @@ class TestIndexAndSeed(BaseTest):
                 "viewer_password_hash": _bcrypt.hashpw(b"viewer-pw", _bcrypt.gensalt(4)).decode(),
             }, f)
         for path in ("/api/tree", "/api/file?path=" + _quote("Welcome.md"),
-                     "/api/search?q=foo", "/api/config"):
+                     "/api/search?q=foo", "/api/config", "/api/todos"):
             r = self.client.get(path)
             self.assertEqual(r.status_code, 401,
                 "%s should be 401, got %s" % (path, r.status_code))
@@ -835,7 +837,8 @@ class TestIndexAndSeed(BaseTest):
                 # no viewer_password_hash -- this is the admin-only mode
             }, f)
         for path in ("/api/tree", "/api/file?path=" + _quote("Welcome.md"),
-                     "/api/search?q=Welcome", "/api/config", "/api/info"):
+                     "/api/search?q=Welcome", "/api/config", "/api/info",
+                     "/api/todos"):
             r = self.client.get(path)
             self.assertEqual(r.status_code, 401,
                 "admin-only mode: %s should be 401, got %s" % (path, r.status_code))
@@ -2429,6 +2432,464 @@ class TestGraph(BaseTest):
         self.assertIn(("Welcome.md", "anchor.md"), pairs)
 
 
+class TestTodoScan(unittest.TestCase):
+    """The shared todo-marker line scanner (docs/architecture/todo-markers.md §1)."""
+
+    def test_shared_fixture_cases(self):
+        fixture = os.path.join(ROOT, "tests", "fixtures", "todo_markers.json")
+        with open(fixture, "r", encoding="utf-8") as f:
+            cases = json.load(f)
+        self.assertTrue(cases)
+        for case in cases:
+            with self.subTest(case=case["name"]):
+                self.assertEqual(
+                    nb._scan_todo_markers(case["markdown"]), case["items"])
+
+    def test_crlf_matches_lf(self):
+        lf = "text\n\n[TODO: a]\n[DONE: b]\n\nmore\n"
+        expected = [
+            {"line": 3, "state": "todo", "text": "a", "occurrence": 0},
+            {"line": 4, "state": "done", "text": "b", "occurrence": 0},
+        ]
+        self.assertEqual(nb._scan_todo_markers(lf), expected)
+        self.assertEqual(
+            nb._scan_todo_markers(lf.replace("\n", "\r\n")), expected)
+
+    def test_lone_cr_terminators(self):
+        self.assertEqual(
+            nb._scan_todo_markers("[TODO: a]\r\rtext\r"),
+            [{"line": 1, "state": "todo", "text": "a", "occurrence": 0}])
+
+    def test_missing_final_newline(self):
+        text = "text\n\n[TODO: a]"
+        self.assertEqual(
+            nb._scan_todo_markers(text),
+            [{"line": 3, "state": "todo", "text": "a", "occurrence": 0}])
+
+    def test_u2028_does_not_shift_line_numbers(self):
+        text = "line one\u2028still one\n\n[TODO: a]"
+        self.assertEqual(
+            nb._scan_todo_markers(text),
+            [{"line": 3, "state": "todo", "text": "a", "occurrence": 0}])
+
+    def test_case_insensitive_states(self):
+        text = "[todo: a]\n\n[DoNe: b]"
+        self.assertEqual(
+            nb._scan_todo_markers(text),
+            [
+                {"line": 1, "state": "todo", "text": "a", "occurrence": 0},
+                {"line": 3, "state": "done", "text": "b", "occurrence": 0},
+            ])
+
+    def test_occurrence_counts_across_states(self):
+        text = "[TODO: same]\n\n[DONE: same]\n\n[TODO: same]"
+        self.assertEqual(
+            nb._scan_todo_markers(text),
+            [
+                {"line": 1, "state": "todo", "text": "same", "occurrence": 0},
+                {"line": 3, "state": "done", "text": "same", "occurrence": 1},
+                {"line": 5, "state": "todo", "text": "same", "occurrence": 2},
+            ])
+
+    def test_only_backslash_and_bracket_unescape(self):
+        self.assertEqual(
+            nb._scan_todo_markers("[TODO: a\\]b\\\\c\\nd]"),
+            [{"line": 1, "state": "todo", "text": "a]b\\c\\nd",
+              "occurrence": 0}])
+
+
+class TestTodosApi(BaseTest):
+    """GET /api/todos and POST /api/todos/state (todo-markers.md §2, §3)."""
+
+    ADMIN_PW = "admin-pw"
+    VIEWER_PW = "viewer-pw"
+
+    def setUp(self):
+        super().setUp()
+        nb._login_failures.clear()
+        shutil.rmtree(nb.DATA_DIR)
+        os.makedirs(nb.DATA_DIR)
+
+    # --- helpers --------------------------------------------------------
+    def _write(self, rel, content):
+        full = os.path.join(nb.DATA_DIR, rel)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        if isinstance(content, bytes):
+            with open(full, "wb") as f:
+                f.write(content)
+        else:
+            with open(full, "w", encoding="utf-8", newline="") as f:
+                f.write(content)
+        return full
+
+    def _enable_auth(self):
+        import bcrypt as _bcrypt
+        with open(nb.AUTH_FILE, "w", encoding="utf-8") as f:
+            json.dump({
+                "secret": "test-secret",
+                "admin_password_hash": _bcrypt.hashpw(
+                    self.ADMIN_PW.encode("utf-8"),
+                    _bcrypt.gensalt(4)).decode(),
+                "viewer_password_hash": _bcrypt.hashpw(
+                    self.VIEWER_PW.encode("utf-8"),
+                    _bcrypt.gensalt(4)).decode(),
+            }, f)
+
+    def _login_session(self, password):
+        client = nb.app.test_client()
+        r = client.post("/api/login", json={"password": password})
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        return client
+
+    def _todos(self, client=None):
+        r = (client or self.client).get("/api/todos")
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        return r.get_json()
+
+    def _state_body(self, **overrides):
+        body = {"path": "a.md", "line": 1, "text": "fix",
+                "expectState": "todo", "state": "done"}
+        body.update(overrides)
+        return body
+
+    # --- GET /api/todos -------------------------------------------------
+    def test_get_auth_roles_and_no_store(self):
+        self._write("a.md", "[TODO: fix]\n")
+        r = self.client.get("/api/todos")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.headers.get("Cache-Control"), "no-store, private")
+        self._enable_auth()
+        anon = self.client.get("/api/todos")
+        self.assertEqual(anon.status_code, 401)
+        self.assertEqual(anon.headers.get("Cache-Control"), "no-store, private")
+        for pw in (self.ADMIN_PW, self.VIEWER_PW):
+            client = self._login_session(pw)
+            r = client.get("/api/todos")
+            self.assertEqual(r.status_code, 200, pw)
+            self.assertEqual(r.headers.get("Cache-Control"), "no-store, private")
+            self.assertEqual(r.get_json()["items"], [{
+                "file": "a.md", "line": 1, "state": "todo",
+                "text": "fix", "occurrence": 0,
+            }])
+
+    def test_get_unknown_workspace_is_404(self):
+        r = self.client.get("/api/todos",
+                            headers={nb.WORKSPACE_HEADER: "ghost"})
+        self.assertEqual(r.status_code, 404)
+        self.assertEqual(r.get_json()["code"], "unknown_workspace")
+        self.assertEqual(r.headers.get("Cache-Control"), "no-store, private")
+
+    def test_get_excludes_hidden_and_non_markdown(self):
+        self._write("visible.md", "[TODO: visible]\n")
+        self._write("notes.txt", "[TODO: text]\n")
+        self._write(".hidden.md", "[TODO: hidden file]\n")
+        self._write(".hiddendir/a.md", "[TODO: hidden dir]\n")
+        self._write("sub/.hidden/b.md", "[TODO: hidden nested]\n")
+        data = self._todos()
+        self.assertEqual(
+            [(i["file"], i["text"]) for i in data["items"]],
+            [("visible.md", "visible")])
+
+    def test_get_skips_invalid_utf8_and_unreadable(self):
+        self._write("good.md", "[TODO: good]\n")
+        self._write("bad.md", b"[TODO: bad]\n\xff\n")
+        self._write("unreadable.md", "[TODO: unreadable]\n")
+        orig_open = open
+
+        def fake_open(path, *args, **kwargs):
+            if os.path.basename(str(path)) == "unreadable.md":
+                raise OSError("denied")
+            return orig_open(path, *args, **kwargs)
+
+        with mock.patch("builtins.open", side_effect=fake_open):
+            data = self._todos()
+        self.assertEqual(
+            [(i["file"], i["text"]) for i in data["items"]],
+            [("good.md", "good")])
+
+    def test_get_sorts_by_file_then_line(self):
+        self._write("b.md", "text\n\n[TODO: b3]\n")
+        self._write("a.md", "[TODO: a1]\n\ntext\n\n[TODO: a5]\n")
+        data = self._todos()
+        self.assertFalse(data["timedOut"])
+        self.assertEqual(
+            [(i["file"], i["line"], i["text"]) for i in data["items"]],
+            [("a.md", 1, "a1"), ("a.md", 5, "a5"), ("b.md", 3, "b3")])
+
+    def test_get_timed_out_with_zero_budget(self):
+        self._write("a.md", "[TODO: fix]\n")
+        with mock.patch.object(nb, "SCAN_TIMEOUT_SECONDS", 0):
+            r = self.client.get("/api/todos")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.get_json(), {"items": [], "timedOut": True})
+
+    def test_get_occurrences_across_states(self):
+        self._write("a.md", "[TODO: same]\n\n[DONE: same]\n\n[TODO: same]\n")
+        data = self._todos()
+        self.assertEqual(
+            [(i["line"], i["state"], i["occurrence"]) for i in data["items"]],
+            [(1, "todo", 0), (3, "done", 1), (5, "todo", 2)])
+
+    def test_get_item_shape(self):
+        self._write("a.md", "[DONE: fix]\n")
+        item = self._todos()["items"][0]
+        self.assertEqual(set(item), {"file", "line", "state", "text",
+                                     "occurrence"})
+
+    # --- POST /api/todos/state validation -------------------------------
+    def test_post_viewer_is_403(self):
+        self._write("a.md", "[TODO: fix]\n")
+        self._enable_auth()
+        client = self._login_session(self.VIEWER_PW)
+        r = client.post("/api/todos/state", json=self._state_body())
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(self._write_bytes("a.md"), b"[TODO: fix]\n")
+
+    def _write_bytes(self, rel):
+        with open(os.path.join(nb.DATA_DIR, rel), "rb") as f:
+            return f.read()
+
+    def test_post_field_validation_is_400(self):
+        self._write("a.md", "[TODO: fix]\n")
+        before = self._write_bytes("a.md")
+        cases = [
+            {},
+            {k: v for k, v in self._state_body().items() if k != "text"},
+            self._state_body(path=123),
+            self._state_body(line=0),
+            self._state_body(line=-1),
+            self._state_body(line="1"),
+            self._state_body(line=True),
+            self._state_body(line=1.5),
+            self._state_body(text=None),
+            self._state_body(expectState="open"),
+            self._state_body(state="open"),
+            self._state_body(expectState="todo", state="todo"),
+            self._state_body(expectState="done", state="done"),
+        ]
+        for body in cases:
+            with self.subTest(body=body):
+                r = self.client.post("/api/todos/state", json=body)
+                self.assertEqual(r.status_code, 400)
+        self.assertEqual(self._write_bytes("a.md"), before)
+
+    def test_post_invalid_paths_are_400(self):
+        self._write("a.md", "[TODO: fix]\n")
+        for path in ("/etc/passwd.md", "../x.md", "a/../b.md", "./b.md",
+                     ".hidden/../b.md", " .hidden.md",
+                     ".hidden.md", "sub/.hidden/a.md", "a.txt", ".md"):
+            with self.subTest(path=path):
+                r = self.client.post("/api/todos/state",
+                                     json=self._state_body(path=path))
+                self.assertEqual(r.status_code, 400)
+                self.assertEqual(r.get_json()["error"], "Invalid path")
+
+    def test_post_missing_file_is_404(self):
+        r = self.client.post("/api/todos/state",
+                             json=self._state_body(path="missing.md"))
+        self.assertEqual(r.status_code, 404)
+        self.assertEqual(r.get_json()["error"], "File not found")
+        os.makedirs(os.path.join(nb.DATA_DIR, "folder.md"))
+        r = self.client.post("/api/todos/state",
+                             json=self._state_body(path="folder.md"))
+        self.assertEqual(r.status_code, 404)
+
+    def test_post_non_utf8_file_is_400(self):
+        self._write("a.md", b"[TODO: fix]\n\xff\n")
+        before = self._write_bytes("a.md")
+        r = self.client.post("/api/todos/state", json=self._state_body())
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(r.get_json()["error"],
+                         "Note is not valid UTF-8")
+        self.assertEqual(self._write_bytes("a.md"), before)
+
+    def test_post_stale_is_409_and_file_unchanged(self):
+        self._write("a.md", "[TODO: fix]\n")
+        before = self._write_bytes("a.md")
+        for body in (self._state_body(line=2),
+                     self._state_body(text="other"),
+                     self._state_body(expectState="done", state="todo")):
+            with self.subTest(body=body):
+                r = self.client.post("/api/todos/state", json=body)
+                self.assertEqual(r.status_code, 409)
+                data = r.get_json()
+                self.assertEqual(data["code"], "stale")
+                self.assertEqual(data["error"],
+                                 "This todo changed or moved. Refresh the list.")
+                self.assertEqual(self._write_bytes("a.md"), before)
+
+    # --- POST /api/todos/state behavior ---------------------------------
+    def test_post_happy_both_directions_and_response_shape(self):
+        original = "before\n\n[TODO: fix]\n\n[DONE: other]\n\nafter"
+        self._write("a.md", original)
+        updated = "before\n\n[DONE: fix]\n\n[DONE: other]\n\nafter"
+        r = self.client.post("/api/todos/state",
+                             json=self._state_body(line=3))
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        body = r.get_json()
+        self.assertEqual(set(body), {"path", "item", "content", "size",
+                                     "mtime"})
+        self.assertEqual(body["path"], "a.md")
+        self.assertEqual(body["item"], {
+            "file": "a.md", "line": 3, "state": "done",
+            "text": "fix", "occurrence": 0,
+        })
+        self.assertEqual(body["content"], updated)
+        self.assertEqual(body["size"], len(updated))
+        self.assertIsInstance(body["mtime"], float)
+        self.assertEqual(body["mtime"],
+                         os.stat(os.path.join(nb.DATA_DIR, "a.md")).st_mtime)
+        self.assertEqual(self._write_bytes("a.md"), updated.encode("utf-8"))
+        # Toggle back done -> todo.
+        r = self.client.post("/api/todos/state", json=self._state_body(
+            line=3, expectState="done", state="todo"))
+        self.assertEqual(r.status_code, 200)
+        body = r.get_json()
+        self.assertEqual(body["item"]["state"], "todo")
+        self.assertEqual(body["content"], original)
+        self.assertEqual(self._write_bytes("a.md"), original.encode("utf-8"))
+        # Only the keyword changed; other marker bytes untouched.
+        self.assertIn("[DONE: other]", body["content"])
+
+    def test_post_writes_canonical_keyword_and_leaves_other_lowercase(self):
+        self._write("a.md", "[todo: fix]\n\n[todo: keep]\n")
+        r = self.client.post("/api/todos/state", json=self._state_body())
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(self._write_bytes("a.md"),
+                         b"[DONE: fix]\n\n[todo: keep]\n")
+        self.assertEqual(r.get_json()["item"]["text"], "fix")
+        self.assertEqual(r.get_json()["item"]["state"], "done")
+
+    def test_post_preserves_crlf_on_disk_and_returns_lf_content(self):
+        self._write("a.md",
+                    b"title\r\n\r\n[TODO: fix]\r\n\r\nend\r\n")
+        r = self.client.post("/api/todos/state", json=self._state_body(line=3))
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        body = r.get_json()
+        expected_lf = "title\n\n[DONE: fix]\n\nend\n"
+        self.assertEqual(body["content"], expected_lf)
+        self.assertEqual(body["size"], len(expected_lf))
+        self.assertEqual(self._write_bytes("a.md"),
+                         b"title\r\n\r\n[DONE: fix]\r\n\r\nend\r\n")
+        r_get = self.client.get("/api/file?path=a.md")
+        self.assertEqual(r_get.status_code, 200)
+        self.assertEqual(r_get.get_json()["content"], body["content"])
+
+    def test_post_preserves_lone_cr_line_endings(self):
+        self._write("a.md", b"title\r\r[TODO: fix]\r\rend\r")
+        r = self.client.post("/api/todos/state", json=self._state_body(line=3))
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        self.assertEqual(self._write_bytes("a.md"),
+                         b"title\r\r[DONE: fix]\r\rend\r")
+        self.assertEqual(r.get_json()["content"],
+                         "title\n\n[DONE: fix]\n\nend\n")
+
+    def test_post_preserves_missing_final_newline(self):
+        self._write("a.md", b"[TODO: fix]")
+        r = self.client.post("/api/todos/state", json=self._state_body())
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        self.assertEqual(self._write_bytes("a.md"), b"[DONE: fix]")
+        body = r.get_json()
+        self.assertEqual(body["content"], "[DONE: fix]")
+        self.assertEqual(body["size"], len("[DONE: fix]"))
+
+    def test_post_returns_current_occurrence(self):
+        self._write("a.md", "[TODO: same]\n\n[TODO: same]\n\n[TODO: same]\n")
+        r = self.client.post("/api/todos/state", json=self._state_body(
+            line=3, text="same"))
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        item = r.get_json()["item"]
+        self.assertEqual(item["line"], 3)
+        self.assertEqual(item["state"], "done")
+        self.assertEqual(item["occurrence"], 1)
+        data = self._todos()
+        self.assertEqual(
+            [(i["line"], i["state"], i["occurrence"]) for i in data["items"]],
+            [(1, "todo", 0), (3, "done", 1), (5, "todo", 2)])
+
+    # --- lock -----------------------------------------------------------
+    def test_held_write_lock_blocks_todo_toggle(self):
+        self._write("a.md", "[TODO: fix]\n")
+        acquired = threading.Event()
+        release = threading.Event()
+        result = queue.Queue()
+
+        def holder():
+            with nb._note_write_lock:
+                acquired.set()
+                release.wait(5)
+
+        def toggler():
+            client = nb.app.test_client()
+            r = client.post("/api/todos/state", json=self._state_body())
+            result.put((r.status_code, r.get_json()))
+
+        holder_thread = threading.Thread(target=holder)
+        holder_thread.start()
+        self.assertTrue(acquired.wait(2))
+        worker = threading.Thread(target=toggler)
+        worker.start()
+        try:
+            time.sleep(0.2)
+            self.assertTrue(result.empty(),
+                            "toggle completed while _note_write_lock was held")
+        finally:
+            release.set()
+            holder_thread.join(2)
+            worker.join(2)
+        status, body = result.get_nowait()
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body["item"]["state"], "done")
+        self.assertEqual(self._write_bytes("a.md"), b"[DONE: fix]\n")
+
+    def test_delete_contends_with_toggle_after_the_write(self):
+        self._write("a.md", "[TODO: fix]\n")
+        entered = threading.Event()
+        release = threading.Event()
+        first = {"call": True}
+        orig_scan = nb._scan_todo_markers
+
+        def slow_scan(text):
+            items = orig_scan(text)
+            if first["call"]:
+                first["call"] = False
+                entered.set()
+                release.wait(5)
+            return items
+
+        toggle_result = queue.Queue()
+        delete_result = queue.Queue()
+
+        def toggler():
+            client = nb.app.test_client()
+            r = client.post("/api/todos/state", json=self._state_body())
+            toggle_result.put(r.status_code)
+
+        def deleter():
+            client = nb.app.test_client()
+            r = client.post("/api/delete", json={"path": "a.md"})
+            delete_result.put(r.status_code)
+
+        with mock.patch.object(nb, "_scan_todo_markers", side_effect=slow_scan):
+            worker = threading.Thread(target=toggler)
+            worker.start()
+            self.assertTrue(entered.wait(2))
+            deleter_thread = threading.Thread(target=deleter)
+            deleter_thread.start()
+            try:
+                time.sleep(0.2)
+                self.assertTrue(
+                    delete_result.empty(),
+                    "delete completed while the todo toggle held the lock")
+            finally:
+                release.set()
+                worker.join(2)
+                deleter_thread.join(2)
+        self.assertEqual(toggle_result.get_nowait(), 200)
+        self.assertEqual(delete_result.get_nowait(), 200)
+        self.assertFalse(os.path.exists(os.path.join(nb.DATA_DIR, "a.md")))
+
+
 class TestConfig(BaseTest):
     def test_default_empty(self):
         code, data = self.jget("/api/config")
@@ -2570,6 +3031,9 @@ class TestAuth(BaseTest):
             ("/api/move",   {"from": "Welcome.md", "to": "x.md"}),
             ("/api/copy",   {"from": "Welcome.md", "to": "x.md"}),
             ("/api/delete", {"path": "Welcome.md"}),
+            ("/api/todos/state", {"path": "Welcome.md", "line": 1,
+                                   "text": "x", "expectState": "todo",
+                                   "state": "done"}),
             ("/api/config", {"theme": "dark"}),
         ]:
             r = client.post(path, json=body)
@@ -2595,6 +3059,14 @@ class TestAuth(BaseTest):
         self.assertEqual(r.status_code, 200)
         # delete
         r = client.post("/api/delete", json={"path": "sub/c.md"})
+        self.assertEqual(r.status_code, 200)
+        # todo state
+        r = client.post("/api/file", json={"path": "sub/todo.md",
+                                           "content": "[TODO: x]\n"})
+        self.assertEqual(r.status_code, 200)
+        r = client.post("/api/todos/state", json={
+            "path": "sub/todo.md", "line": 1, "text": "x",
+            "expectState": "todo", "state": "done"})
         self.assertEqual(r.status_code, 200)
         # config
         r = client.post("/api/config", json={"theme": "light"})
@@ -6893,6 +7365,10 @@ class WorkspaceTestBase(BaseTest):
         ("post", "/api/delete", {"path": "a.md"}),
         ("get", "/api/search?q=x", None),
         ("get", "/api/graph", None),
+        ("get", "/api/todos", None),
+        ("post", "/api/todos/state", {"path": "x.md", "line": 1,
+                                      "text": "x", "expectState": "todo",
+                                      "state": "done"}),
     )
     # Routes that serve shell/auth/registry-level data: an unknown workspace
     # id must NOT 404 here, or a tab whose workspace was removed would be
@@ -9319,7 +9795,7 @@ class TestWorkspaceCacheHeaders(WorkspaceTestBase):
     GATED_URLS = (
         "/api/tree", "/api/ls", "/api/file?path=Welcome.md",
         "/api/search?q=Welcome", "/api/config", "/api/info",
-        "/api/workspaces", "/api/graph",
+        "/api/workspaces", "/api/graph", "/api/todos",
     )
 
     def test_gated_reads_carry_the_vary_and_no_store_headers(self):

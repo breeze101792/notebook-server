@@ -13033,6 +13033,329 @@ details.ai-tool-trace .ai-tool-out { display: block; margin-top: 4px; }
   #link-dialog .settings-action { min-height: var(--control-h-touch); }
 }
 
+/* ------------------------------------------------------------------ */
+/* Todo markers in a note (docs/architecture/todo-markers.md §4.2)     */
+/* One generated block per qualifying marker run; the checkbox is a    */
+/* drawn pseudo-element because the reader has no interactive control. */
+/* ------------------------------------------------------------------ */
+.markdown-body .nb-todo-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: .7em 0;
+}
+.markdown-body .nb-todo {
+  position: relative;
+  padding-left: 1.7em;
+  min-height: 1.5em;
+  line-height: var(--lh-normal);
+  color: var(--fg);
+}
+.markdown-body .nb-todo::before {
+  content: "";
+  position: absolute;
+  left: .2em;
+  top: .3em;
+  width: 1em;
+  height: 1em;
+  box-sizing: border-box;
+  border: var(--stroke-1) solid var(--fg-muted);
+  border-radius: 3px;
+  background: transparent;
+}
+.markdown-body .nb-todo[data-nb-todo-state="done"] {
+  color: var(--fg-muted);
+  text-decoration: line-through;
+}
+.markdown-body .nb-todo[data-nb-todo-state="done"]::before {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.markdown-body .nb-todo[data-nb-todo-state="done"]::after {
+  content: "";
+  position: absolute;
+  left: calc(.2em + .32em);
+  top: calc(.3em + .08em);
+  width: .3em;
+  height: .55em;
+  border: solid var(--accent-fg);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+@keyframes nb-todo-flash {
+  0% { background: var(--accent-soft); }
+  100% { background: transparent; }
+}
+.markdown-body .nb-todo.nb-todo-flash {
+  border-radius: var(--radius-xs);
+  animation: nb-todo-flash 1.6s var(--ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .markdown-body .nb-todo.nb-todo-flash {
+    animation: none;
+    background: var(--accent-soft);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Todos view (docs/ui/todos-view.md §10.2)                            */
+/* The marker list: open items grouped by note, Show done from the     */
+/* cached response, one checkbox plus one open button per row.         */
+/* ------------------------------------------------------------------ */
+
+/* The host is a size container so the header can shed the count and the
+ * toggle's label at the 140 px floor. */
+.side-panel-view[data-view="todos"] { container-type: inline-size; }
+
+/* The scroller: .tabs-list / .tags-list values. */
+.todos-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-right: var(--space-2);
+  padding: 6px 6px 10px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+}
+.todos-list[hidden] { display: none; }
+
+/* The count chip hides via [hidden]; its display rule would outrank it. */
+.todos-total[hidden] { display: none; }
+
+/* Show done: a ghost text toggle (controls.md §2.1), 24 high in the header. */
+.todos-toggle {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--control-h-sm);
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text-muted);
+  font: var(--fw-medium) var(--text-ui)/var(--lh-flat) var(--font-ui);
+  cursor: pointer;
+  transition: background var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out);
+}
+.todos-toggle:hover { background: var(--accent-soft); color: var(--text-primary); }
+.todos-toggle[aria-pressed="true"] { background: var(--accent-soft); color: var(--text-primary); }
+.todos-toggle:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
+.todos-toggle-icon { display: none; }
+.todos-toggle-icon svg { display: block; width: var(--icon-sm); height: var(--icon-sm); }
+
+/* Refresh: 24 px header icon button with the Explorer refresh's one-shot spin. */
+.todos-refresh {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.todos-refresh:hover { background: var(--accent-soft); color: var(--text-primary); }
+.todos-refresh:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
+.todos-refresh[aria-busy="true"] { cursor: progress; }
+.todos-refresh svg { display: block; width: var(--icon-md); height: var(--icon-md); }
+.todos-refresh.spinning .refresh-glyph {
+  animation: sidebar-refresh-spin var(--dur-4) var(--ease-out);
+}
+
+/* The status line (controls.md §2.14). */
+.todos-status {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--lh-snug);
+}
+.todos-status[hidden] { display: none; }
+.todos-status-dot {
+  flex: 0 0 var(--space-2);
+  width: var(--space-2);
+  height: var(--space-2);
+  margin-top: calc((var(--text-sm) * var(--lh-snug) - var(--space-2)) / 2);
+  border-radius: var(--radius-circle);
+  background: var(--warn);
+}
+.todos-status.is-error .todos-status-dot { background: var(--danger); }
+
+/* The note group: heading (label role, case preserved) + items (row contract). */
+.todo-group { flex: 0 0 auto; min-width: 0; }
+.todo-group-head {
+  margin: 0;
+  padding: 3px 6px 2px;
+  color: var(--text-muted);
+  font: var(--fw-semibold) var(--text-xs)/var(--lh-tight) var(--font-ui);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.todo-group-dir { font-weight: var(--fw-regular); }
+.todo-items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-hair);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A row: the list-row contract (guidelines.md §2.1). */
+.todo-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 3px 6px;
+  border-radius: var(--radius-xs);
+  min-width: 0;
+}
+.todo-row:hover { background: var(--accent-soft); }
+.todo-row[aria-busy="true"] { cursor: progress; }
+
+/* The checkbox: 24 hit around a 16 drawn box, the reader's task-list glyph. */
+.todo-check-wrap {
+  flex: 0 0 var(--control-h-sm);
+  display: grid;
+  place-items: center;
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
+  margin-block: calc(-1 * var(--space-1));
+  cursor: pointer;
+}
+.todo-check-wrap:has(.todo-check:disabled) { cursor: not-allowed; }
+.todo-check {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  width: var(--icon-md);
+  height: var(--icon-md);
+  margin: 0;
+  border: var(--stroke-1) solid var(--border-strong);
+  border-radius: var(--radius-xs);
+  background: transparent;
+  cursor: pointer;
+}
+.todo-check:checked { border-color: var(--accent); background: var(--accent); }
+.todo-check:checked::after {
+  content: "";
+  position: absolute;
+  left: 32%;
+  top: 8%;
+  width: 30%;
+  height: 55%;
+  border: solid var(--text-on-accent);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.todo-check:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
+.todo-check:disabled { opacity: var(--opacity-disabled); cursor: not-allowed; }
+
+/* The open control: the row's text, one line, ellipsis, full text in title. */
+.todo-open {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  font: var(--fw-regular) var(--text-body)/var(--lh-normal) var(--font-ui);
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.todo-open:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset-inset); }
+.todo-row.is-done .todo-open { color: var(--text-muted); text-decoration: line-through; }
+
+/* The empty / loading / error block (side-panel-views.md §1.5; .tags-empty). */
+.todos-empty {
+  padding: var(--space-6) var(--space-4);
+  max-width: calc(60 * var(--space-2));
+  color: var(--text-muted);
+  font-size: var(--text-ui);
+  line-height: var(--lh-snug);
+}
+.todos-empty[hidden] { display: none; }
+.todos-empty p { margin: 0 0 var(--space-2); }
+.todos-empty code { font-family: var(--font-mono); font-size: inherit; }
+.todos-empty.is-error p { color: var(--danger); }
+.todos-retry {
+  min-height: var(--control-h-sm);
+  padding: 0 var(--space-2);
+  border: var(--stroke-1) solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font: var(--fw-medium) var(--text-ui)/var(--lh-flat) var(--font-ui);
+  cursor: pointer;
+}
+.todos-retry:hover { background: var(--accent-soft); border-color: var(--accent); }
+.todos-retry:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
+
+/* 140 px floor: the count leaves the line, the toggle becomes its glyph. */
+@container (max-width: 199px) {
+  .side-panel-view[data-view="todos"] > .panel-header {
+    padding: 0 var(--space-2);
+    gap: var(--space-1);
+  }
+  .side-panel-view[data-view="todos"] .todos-total {
+    position: absolute;
+    min-width: 0;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+  .todos-toggle { width: var(--control-h-sm); padding: 0; justify-content: center; }
+  .todos-toggle-label { display: none; }
+  .todos-toggle-icon { display: grid; place-items: center; }
+  .todos-toggle[aria-pressed="true"] { color: var(--accent); }
+  .todos-toggle:hover { color: var(--accent); } /* icon-only: the glyph carries state */
+}
+
+/* phone: the drawer is the host; every target reaches the 44 px floor. */
+@media (max-width: 860px), ((pointer: coarse) and (max-width: 1023px)) {
+  .todos-list { padding: var(--space-2) var(--space-2) var(--space-3); margin-right: 0; }
+  .todo-group-head { padding: var(--space-2) var(--space-2) var(--space-1); }
+  .todo-row { min-height: var(--m-hit); padding: 0 var(--space-2) 0 var(--space-3); }
+  .todo-check-wrap {
+    flex-basis: var(--m-hit);
+    width: var(--m-hit);
+    height: var(--m-hit);
+    margin-block: 0;
+  }
+  .todos-toggle { padding: 0; justify-content: center; border-radius: var(--radius-md); }
+  .todos-toggle-label { display: none; }
+  .todos-toggle-icon { display: grid; place-items: center; }
+  .todos-toggle[aria-pressed="true"] { color: var(--accent); }
+  .todos-toggle:hover { color: var(--accent); }
+  #todos-view .panel-header-actions button { width: var(--m-hit); height: var(--m-hit); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .todos-toggle { transition: none; }
+  .todos-refresh.spinning .refresh-glyph { animation: none; }
+}
+
 /* ---------- Edit-exit dialog (docs/ui/edit-exit-dialog.md §7) ---------- */
 /* dialogs.md §10.2 E3/E7/E8 and the guidelines §2 hover-danger rule, scoped
  * to this dialog: the dialogs.md selectors name only the shipped overlay ids. */

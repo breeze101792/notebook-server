@@ -139,8 +139,18 @@
       suspendedMode = null;   // a hidden-tab resume must not restart it
     },
 
-    /* Called by viewer.save() so the observer can swallow the echo. */
-    noteSelfSave(path) { selfSaveUntil.set(path, Date.now() + SELF_SAVE_WINDOW_MS); },
+    /* Called by viewer.save() so the observer can swallow the echo.
+     * Returns the previous deadline so a caller whose write was refused
+     * (an HTTP error means nothing was written) can put it back. */
+    noteSelfSave(path) {
+      const prev = selfSaveUntil.get(path);
+      selfSaveUntil.set(path, Date.now() + SELF_SAVE_WINDOW_MS);
+      return prev;
+    },
+    restoreSelfSave(path, prev) {
+      if (prev == null) selfSaveUntil.delete(path);
+      else selfSaveUntil.set(path, prev);
+    },
 
     /* Re-check the file tree and refresh the sidebar if it changed.
      * Public so callers (and tests) can trigger a sync on demand. */
