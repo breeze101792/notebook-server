@@ -119,7 +119,10 @@ back to plain text.
 Rendered SVG sizing: font-scale response, the wide/tall/huge/tiny layout
 matrix, per-engine units (Graphviz pt, WaveDrom px, Mermaid viewBox, inline-SVG
 viewBox/explicit), the tall-mode page-growth contract (no nested scroller or
-scroll a11y), no inner scrollbars for math/code/error sources (KaTeX
+scroll a11y; no height shrink in a note; the AI chat host keeps the 3-viewport
+cap), the library-diagram font floor (a small-label diagram grows to prose size
+capped at card width; an inline ` ```svg ` stays at its viewBox size), no inner
+scrollbars for math/code/error sources (KaTeX
 fit-to-width and wrapped code), the Preview button on a tall diagram
 and the lightbox it opens, the phone
 reference token, the HTML-export wrapper/print tokens plus the inline math fit

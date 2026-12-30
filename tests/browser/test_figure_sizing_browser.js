@@ -474,20 +474,102 @@ async function main() {
       id: "f-huge", mod: "mermaid", cardClass: "mermaid-container",
       attrs: { viewBox: "0 0 100 2000" },
     }, { contentW: 1000, ref: 14, viewportH: 500 });
-    check("a diagram over 3 viewports uses fit mode",
-      huge.mode === "fit" && near(huge.svgHeight, 500) &&
-      huge.svgHeight <= 500 + 1,
+    check("a note diagram over 3 viewports keeps its width-fitted size",
+      huge.mode === "tall" && near(huge.svgWidth, 100) &&
+      near(huge.svgHeight, 2000),
       JSON.stringify({ mode: huge.mode, w: huge.svgWidth, h: huge.svgHeight }));
     // No mode gets a bounded wrapper or an inner scrollbar.
-    check("fit mode shrinks without an inner scrollbar",
+    check("the huge note diagram has no inner scrollbar",
       huge.vpInlineHeight === "" && huge.vpInlineMaxHeight === "" &&
       huge.vpInlineOverflowY === "" && huge.vpInlineScrollbarGutter === "" &&
       huge.overflowY === "visible" &&
       huge.scrollHeight <= huge.clientHeight + 1 &&
-      near(huge.svgHeight, 500),
+      near(huge.svgHeight, 2000),
       JSON.stringify({ vpH: huge.vpInlineHeight,
         vpOverflow: huge.vpInlineOverflowY, scrollH: huge.scrollHeight,
         clientH: huge.clientHeight, h: huge.svgHeight }));
+
+    const aiHuge = await installAndLayout({
+      id: "f-ai-huge", mod: "mermaid", cardClass: "mermaid-container",
+      attrs: { viewBox: "0 0 100 2000" },
+    }, { contentW: 1000, ref: 14, viewportH: 500, capHeight: true });
+    check("the AI chat host still shrinks a huge diagram to the viewport",
+      aiHuge.mode === "fit" && near(aiHuge.svgHeight, 500) &&
+      near(aiHuge.svgWidth, 25),
+      JSON.stringify({ mode: aiHuge.mode, w: aiHuge.svgWidth,
+        h: aiHuge.svgHeight }));
+
+    const gutterHosts = await page.evaluate(() => {
+      const probe = document.createElement("div");
+      probe.className = "ai-chat-log";
+      document.body.appendChild(probe);
+      const ai = getComputedStyle(probe).scrollbarGutter;
+      probe.remove();
+      return {
+        viewer: getComputedStyle(document.getElementById("viewer-scroll"))
+          .scrollbarGutter,
+        ai: ai,
+      };
+    });
+    check("the figure hosts reserve the scrollbar gutter",
+      gutterHosts.viewer === "stable" && gutterHosts.ai === "stable",
+      JSON.stringify(gutterHosts));
+
+    // Font floor: a library diagram whose labels render below prose size
+    // grows until labels match prose, capped at the card width.
+    const floorNote = await installAndLayout({
+      id: "f-floor-note", mod: "mermaid", cardClass: "mermaid-container",
+      attrs: { viewBox: "0 0 200 100" },
+      text: "Alpha", textSize: "8",
+    }, { contentW: 1000, ref: 14, viewportH: 500 });
+    check("font floor: an 8px-label mermaid grows to 14px prose (1.75x)",
+      floorNote.mode === "normal" && near(floorNote.svgWidth, 350, 1) &&
+      near(floorNote.svgHeight, 175, 1) &&
+      near(floorNote.textScreenFont, 14, 0.3),
+      JSON.stringify({ mode: floorNote.mode, w: floorNote.svgWidth,
+        h: floorNote.svgHeight, text: floorNote.textScreenFont }));
+
+    const floorCapped = await installAndLayout({
+      id: "f-floor-capped", mod: "mermaid", cardClass: "mermaid-container",
+      attrs: { viewBox: "0 0 200 100" },
+      text: "Alpha", textSize: "8",
+    }, { contentW: 300, ref: 14, viewportH: 500 });
+    check("font floor: growth stops at the card width",
+      near(floorCapped.svgWidth, 300, 1) &&
+      near(floorCapped.textScreenFont, 12, 0.3),
+      JSON.stringify({ w: floorCapped.svgWidth,
+        text: floorCapped.textScreenFont }));
+
+    const floorAtProse = await installAndLayout({
+      id: "f-floor-prose", mod: "mermaid", cardClass: "mermaid-container",
+      attrs: { viewBox: "0 0 200 100" },
+      text: "Alpha", textSize: "16",
+    }, { contentW: 1000, ref: 14, viewportH: 500 });
+    check("font floor: labels at prose size or larger are not upscaled",
+      near(floorAtProse.svgWidth, 200, 1) &&
+      near(floorAtProse.textScreenFont, 16, 0.3),
+      JSON.stringify({ w: floorAtProse.svgWidth,
+        text: floorAtProse.textScreenFont }));
+
+    const floorAi = await installAndLayout({
+      id: "f-floor-ai", mod: "mermaid", cardClass: "mermaid-container",
+      attrs: { viewBox: "0 0 200 100" },
+      text: "Alpha", textSize: "8",
+    }, { contentW: 1000, ref: 14, viewportH: 500, capHeight: true });
+    check("font floor: the AI chat host has no font floor",
+      near(floorAi.svgWidth, 200, 1),
+      JSON.stringify({ w: floorAi.svgWidth, text: floorAi.textScreenFont }));
+
+    const floorInline = await installAndLayout({
+      id: "f-floor-inline", mod: "svg", cardClass: "svg-container",
+      attrs: { viewBox: "0 0 200 100" },
+      text: "Alpha", textSize: "8",
+    }, { contentW: 1000, ref: 14, viewportH: 500 });
+    check("font floor: inline ```svg keeps its authored viewBox size",
+      near(floorInline.svgWidth, 200, 1) &&
+      near(floorInline.textScreenFont, 8, 0.3),
+      JSON.stringify({ w: floorInline.svgWidth,
+        text: floorInline.textScreenFont }));
 
     const tiny = await installAndLayout({
       id: "f-tiny", mod: "mermaid", cardClass: "mermaid-container",

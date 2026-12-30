@@ -535,30 +535,43 @@ card is a text-selection surface and only its Preview button opens the lightbox.
 ### 6.2 Sizing model
 
 All four SVG types hand their SVG to `NB.blocks.prepareSvg`
-(`blocks.js:536-576`). It wraps the SVG in `.nb-figure-viewport` (`:3565-3576`) and
-records a unitless natural-size factor. The reference is the prose font at the card:
+(`blocks.js:542-589`). It wraps the SVG in `.nb-figure-viewport` (`style.css:4732-4740`)
+and records a unitless natural-size factor. The reference is the prose font at the card:
 `1rem` on desktop, `calc(16px * var(--font-scale))` on the phone (`--nb-ref-size`,
 `style.css:41`, `:6988`). Library diagrams store natural px / 14; Graphviz converts `pt`
 to CSS px first; an inline SVG's explicit physical `width`/`height` wins; a viewBox-only
-SVG is font-sized at its viewBox dimensions (`blocks.js:279-300`, `:530-576`;
+SVG is font-sized at its viewBox dimensions (`blocks.js:279-300`, `:542-589`;
 `architecture/markdown.md:168-213`).
 
-`planFigure` picks one of three modes from the card's content width and 70 % of the
-nearest scrolling host's `clientHeight` (`blocks.js:280`, `:588-612`):
+The layout scale is measured from the card's content width and, on library diagrams
+in a note, from the diagram's rendered label size (`blocks.js:280`, `:691-729`).
 
-| Mode | Condition | Result |
+| Rule | Condition | Result |
 |---|---|---|
-| `normal` | fits width and viewport | width-fitted size |
-| `tall` | fits width, taller than one viewport, up to 3 | keep the width-fitted size; the card grows; the note scrolls |
-| `fit` | more than 3 viewports tall | scale the whole drawing down to the viewport; never upscale |
+| Width fit | wider than the card | scale down to the card width; never wider than the page |
+| Font floor | mermaid / Graphviz / WaveDrom labels render smaller than the card's prose size | scale up to prose size, capped by page width (`min(contentW / naturalW, max(1, fontTarget))`); never shrinks and never upscales a diagram already at prose size |
+| No height cap (note) | any height | keep the fitted size; the card grows and the note page scrolls |
+| Height cap (AI panel) | `.ai-chat-log` reply, more than 3 viewports tall | keep the old `normal` / `tall` / `fit` matrix: scale down to 70 % host height, never upscale |
 
-There is no inner diagram scrollbar, no height cap on `.nb-figure-viewport`, and no
-scroll-specific focus state (`blocks.js:661-672`; `tests/dom/test_dom.js:6218-6224`).
-The lightbox is the detail view for a `fit` diagram.
+The font floor is measured from visible leaf text elements with
+`getComputedStyle(el).fontSize` × the `getScreenCTM()` user-to-px scale (or the SVG
+viewport's rendered-width / viewBox-width scale for HTML inside a `foreignObject`),
+normalized by the current fitted scale, median of up to 200 sampled text elements;
+nothing measurable turns the floor off. Inline ` ```svg ` keeps its authored viewBox size
+(no font floor). The measurement is not cached. The AI chat host keeps the height cap
+and has no font floor.
+
+`data-nb-mode` is `normal` or `tall` (fitted height ≤ 70 % of host height or more); on
+the AI host `fit` is still reported for the capped case. There is no inner diagram
+scrollbar, no height cap on `.nb-figure-viewport`, and no scroll-specific focus state
+(`blocks.js:816-878`; `tests/dom/test_dom.js:7647-7652`). `#viewer-scroll` and
+`.ai-chat-log` carry `scrollbar-gutter: stable` so a scrollbar appearing for a taller
+card cannot change the card width and re-trigger the fit. The lightbox Preview and the
+HTML/PDF export use the natural size; the font floor is on-screen only.
 
 Re-layout runs after each render and on resize, a guarded `ResizeObserver` on each figure
 host, font-size changes, the phone/desktop flip, and a `<details>` open
-(`architecture/markdown.md:199-213`).
+(`architecture/markdown.md:168-300`).
 
 ### 6.3 Actions
 
@@ -742,7 +755,7 @@ Use `html-live` only for self-contained, offline demos
 | Image | browser load | intrinsic ratio, max-width 100 % | broken glyph + alt | no figure wrapper from marked | downscales width | same, 350 px measure |
 | Figure | browser load | raw `<figure>` + unstyled caption | broken glyph + alt | caption only via raw HTML | grows page | same |
 | Math | fence while KaTeX loads | centred card, 2-pass fit | in-card red source + warn border | fence stays a code block after 2.5 s | font shrinks, never scrolls | re-fits at 16 px prose |
-| Mermaid | fence | card + SVG + copy image | warn box + source + toast | warn box `bundle not available` | card grows; `fit` beyond 3 viewports | card fits measure, 44 px copy |
+| Mermaid | fence | card + SVG + copy image | warn box + source + toast | warn box `bundle not available` | card grows; note page scrolls; labels grow to prose size up to card width; AI host caps at 3 viewports | card fits measure, 44 px copy |
 | WaveDrom | fence | **white** card + SVG + copy image | warn box + source + toast | fence stays a code block | same | same; white card on dark |
 | Graphviz | fence | card + SVG + copy image | warn box + source + toast | fence stays a code block | same | same |
 | SVG | n/a | card + sanitised SVG + copy image | warn box + source | no bundle | same | same |
@@ -1411,7 +1424,7 @@ Each is testable and names the file or test that observes it.
 | AC12 | A rectangle drag paints the inclusive cells and copies TSV + HTML | `static/js/table-select.js:1-22`; `style.css:1125-1133` | `.nb-ts-range` on the rectangle; `text/plain` is TSV; `text/html` is a `<table>` |
 | AC13 | Display math is centred, fitted in at most two passes, and never scrolls | `katex.js:34-39`, `:83-99`; `style.css:3496-3517` | Wide equation's `.katex` width ≤ card width; `overflow-x` on the card is hidden; no scrollbar |
 | AC14 | Inline `$…$` is not rendered | `katex.js:187` | A paragraph with `$x$` shows the literal characters |
-| AC15 | Each SVG card uses the shared sizing model and never scrolls internally | `blocks.js:536-630`; `style.css:3565-3591` | `.nb-figure-viewport` wraps every SVG; `data-nb-mode` is normal/tall/fit; the wrapper has no max-height or overflow |
+| AC15 | Each SVG card uses the shared sizing model and never scrolls internally | `blocks.js:542-878`; `style.css:4732-4760` | `.nb-figure-viewport` wraps every SVG; `data-nb-mode` is normal/tall in a note and normal/tall/fit in the AI panel; the wrapper has no max-height or overflow; a tall note diagram is not shrunk; a library diagram whose labels render below prose size is scaled up to prose size, capped at card width; inline ` ```svg ` never grows past its viewBox size |
 | AC16 | A diagram card loads as its fence and swaps only on success | `mermaid.js:187-219`; `wavedrom.js:155-189`; `viz.js:111-140` | Before resolution the `pre > code.language-*` exists; after, the card exists |
 | AC17 | Every card carries Copy text and Copy image (math: text only), and the four diagram cards also carry Preview, 26 px / 44 px; only Preview opens the lightbox | `copy-image.js:1144-1157`; `lightbox.js`; `style.css` | Two copy buttons per non-math card, text then image, plus `.nb-preview-btn` on the four diagram cards; text writes the dataset source; box sizes; clicking a copy button or the card leaves the overlay hidden |
 | AC18 | AI replies skip WaveDrom and keep it as a code block | `blocks.js:880-897`; `wavedrom.js:294` | In `test_ai_blocks_browser.js`, `.wavedrom-container` absent, `pre > code.language-wavedrom` present with a copy button |

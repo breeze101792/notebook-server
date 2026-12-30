@@ -262,24 +262,30 @@
   /* Rendered-figure sizing                                             */
   /* ------------------------------------------------------------------ */
   /* The four SVG renderers share one sizing model. A diagram keeps its
-   * current (medium) size and follows the prose font scale. The measured
-   * card width and 70% of the viewer height decide one of three layouts:
+   * current (medium) size and follows the prose font scale. Width is the
+   * only cap in a note (the card grows and #viewer-scroll is the only
+   * scroller); the AI chat host keeps the 3-viewport height cap.
    *
-   *   normal  the whole diagram fits the measured viewport
-   *   tall    it fits the width but is taller than the viewport (up to
-   *           TALL_MAX_VIEWS); keep the width-fitted size and let the
-   *           card grow so the note page scrolls. No nested scroller.
-   *   fit     it is more than TALL_MAX_VIEWS tall; scale it down to the
-   *           viewport height and leave the lightbox for detail
+   *   Note host (#viewer-scroll):
+   *     scale = min(contentW / naturalW, max(1, refPx / labelPxAtScale1))
+   *     Library diagrams (mermaid / viz / wavedrom) grow until their labels
+   *     match the card's prose font or the card hits page width. A diagram
+   *     whose labels already match is never upscaled; inline ```svg is
+   *     excluded. Mode is "normal" (height <= 70% host) or "tall".
+   *   AI chat host (.ai-chat-log):
+   *     normal / tall / fit from the card content width and 70% host height,
+   *     never upscaled; no font floor.
    *
-   * Diagrams are never upscaled past their natural size at the current
-   * reference. The reference is the card's computed prose font size:
-   * 1rem on desktop and 16px * --font-scale on the phone (the CSS token
-   * --nb-ref-size mirrors that). */
+   * The reference is the card's computed prose font size: 1rem on desktop
+   * and 16px * --font-scale on the phone (the CSS token --nb-ref-size
+   * mirrors that). */
   const CSS_BASE_PX = 14;          // the app's medium font size / design base
   const VIEWPORT_RATIO = 0.7;      // share of the figure host height
-  const TALL_MAX_VIEWS = 3;        // taller than this -> shrink-to-fit
+  const TALL_MAX_VIEWS = 3;        // AI host: taller than this -> shrink-to-fit
   const VIEWPORT_CLASS = "nb-figure-viewport";
+  const NOTE_HOST_ID = "viewer-scroll";
+  const LIBRARY_MODS = ["mermaid", "viz", "wavedrom"];
+  const LABEL_SAMPLE_MAX = 200;    // cap on measured text elements per pass
   const FIGURE_SELECTOR =
     ".mermaid-container, .wavedrom-container, .viz-container, .svg-container";
   const RELAYOUT_DEBOUNCE_MS = 80;
@@ -582,32 +588,144 @@
     return { sizing: nat.kind, viewport: vp };
   }
 
-  /* planFigure(naturalW, naturalH, contentW, viewportH) -> the layout
-   * matrix. Kept pure so the DOM tests can cover every case without
-   * layout or a browser. */
-  function planFigure(naturalW, naturalH, contentW, viewportH) {
-    if (!(naturalW > 0) || !(naturalH > 0) ||
-        !(contentW > 0) || !(viewportH > 0)) {
+  /* isNoteHost(host) -- the note page is the only host with the font floor
+   * and no height cap; the AI chat log keeps the old capped matrix. */
+  function isNoteHost(host) {
+    if (!host) return false;
+    if (host.id === NOTE_HOST_ID) return true;
+    return !!(host.closest && host.closest("#" + NOTE_HOST_ID));
+  }
+
+  /* ownsText(el) -- true when el directly owns a non-whitespace text node.
+   * A wrapper (mermaid's label div, a <text> holding a <tspan>) owns none,
+   * so each visible label counts once at the leaf that draws it. */
+  function ownsText(el) {
+    const nodes = el && el.childNodes;
+    if (!nodes) return false;
+    for (let i = 0; i < nodes.length; i++) {
+      const n = nodes[i];
+      if (n.nodeType === 3 && /\S/.test(n.nodeValue || "")) return true;
+    }
+    return false;
+  }
+
+  /* elementUserScale(el) -> CSS px per user unit (or per HTML CSS px inside
+   * a foreignObject). SVG elements use getScreenCTM(), which includes the
+   * fitted scale and any group transform; HTML elements inside a
+   * foreignObject have no getScreenCTM, so they use the nearest SVG
+   * viewport's rendered width / viewBox width. */
+  function elementUserScale(el) {
+    if (typeof el.getScreenCTM === "function") {
+      const ctm = el.getScreenCTM();
+      if (ctm) {
+        const s = Math.hypot(ctm.a, ctm.b);
+        if (s > 0 && isFinite(s)) return s;
+      }
+    }
+    const host = el.closest ? el.closest("svg") : null;
+    if (!host) return 0;
+    const rect = host.getBoundingClientRect ? host.getBoundingClientRect() : null;
+    const vb = viewBoxSize(host);
+    if (rect && rect.width > 0 && vb && vb.w > 0) return rect.width / vb.w;
+    return 0;
+  }
+
+  /* measureLabelPx(svg) -> median rendered CSS px of the visible leaf text
+   * elements, or 0 when nothing is measurable. getComputedStyle().fontSize
+   * is in the element's local user units; elementUserScale() maps it to
+   * rendered CSS px, including the SVG's current fitted scale. */
+  function measureLabelPx(svg) {
+    if (!svg || !svg.querySelectorAll) return 0;
+    const els = svg.querySelectorAll("*");
+    const cands = [];
+    for (let i = 0; i < els.length; i++) {
+      if (ownsText(els[i])) cands.push(els[i]);
+    }
+    if (!cands.length) return 0;
+    const stride = Math.max(1, Math.ceil(cands.length / LABEL_SAMPLE_MAX));
+    const vals = [];
+    for (let i = 0; i < cands.length; i += stride) {
+      const el = cands[i];
+      if (el.getClientRects && el.getClientRects().length === 0) continue;
+      let fs = 0;
+      try {
+        fs = parseFloat(window.getComputedStyle(el).fontSize);
+      } catch (_) { continue; }
+      if (!(fs > 0) || !isFinite(fs)) continue;
+      const scale = elementUserScale(el);
+      if (!(scale > 0)) continue;
+      const px = fs * scale;
+      if (!(px > 0) || !isFinite(px)) continue;
+      vals.push(px);
+    }
+    if (!vals.length) return 0;
+    vals.sort((a, b) => a - b);
+    const mid = vals.length >> 1;
+    return (vals.length % 2) ? vals[mid] : (vals[mid - 1] + vals[mid]) / 2;
+  }
+
+  /* fontTarget(svg, naturalW, refPx, metrics) -> refPx / label size at
+   * scale 1, or 1 when the label size cannot be established. A seam
+   * metrics.labelPx gives the scale-1 label px directly (tests). */
+  function fontTarget(svg, naturalW, refPx, metrics) {
+    let atScale1 = 0;
+    if (metrics && metrics.labelPx != null) {
+      atScale1 = metrics.labelPx;
+    } else {
+      const rendered = measureLabelPx(svg);
+      if (!(rendered > 0)) return 1;
+      const rect = svg.getBoundingClientRect ? svg.getBoundingClientRect() : null;
+      const currentScale = (rect && rect.width > 0) ? rect.width / naturalW : 0;
+      if (!(currentScale > 0)) return 1;
+      atScale1 = rendered / currentScale;
+    }
+    if (!(atScale1 > 0) || !isFinite(atScale1)) return 1;
+    return refPx / atScale1;
+  }
+
+  /* planFigure(naturalW, naturalH, opts) -> the layout matrix. Kept pure so
+   * the DOM tests can cover every case without layout or a browser.
+   * opts: { contentW, viewportH, capHeight, fontTarget }. capHeight true is
+   * the AI chat host (normal / tall / fit, never upscaled); false is the
+   * note host (width cap + font floor, no height shrink). */
+  function planFigure(naturalW, naturalH, opts) {
+    const o = opts || {};
+    const contentW = o.contentW;
+    const viewportH = o.viewportH;
+    if (!(naturalW > 0) || !(naturalH > 0) || !(contentW > 0)) {
       return { mode: "fallback", scale: 1, width: 0, height: 0 };
     }
-    const widthScale = Math.min(1, contentW / naturalW);
-    const height = naturalH * widthScale;
-    if (height <= viewportH) {
+    if (o.capHeight) {
+      if (!(viewportH > 0)) {
+        return { mode: "fallback", scale: 1, width: 0, height: 0 };
+      }
+      const widthScale = Math.min(1, contentW / naturalW);
+      const height = naturalH * widthScale;
+      if (height <= viewportH) {
+        return {
+          mode: "normal", scale: widthScale,
+          width: naturalW * widthScale, height: height,
+        };
+      }
+      if (height <= viewportH * TALL_MAX_VIEWS) {
+        return {
+          mode: "tall", scale: widthScale,
+          width: naturalW * widthScale, height: height,
+        };
+      }
+      const scale = Math.min(widthScale, viewportH / naturalH);
       return {
-        mode: "normal", scale: widthScale,
-        width: naturalW * widthScale, height: height,
+        mode: "fit", scale: scale,
+        width: naturalW * scale, height: naturalH * scale,
       };
     }
-    if (height <= viewportH * TALL_MAX_VIEWS) {
-      return {
-        mode: "tall", scale: widthScale,
-        width: naturalW * widthScale, height: height,
-      };
-    }
-    const scale = Math.min(widthScale, viewportH / naturalH);
+    const ft = (o.fontTarget > 0 && isFinite(o.fontTarget)) ? o.fontTarget : 1;
+    const scale = Math.min(contentW / naturalW, Math.max(1, ft));
+    const width = naturalW * scale;
+    const height = naturalH * scale;
     return {
-      mode: "fit", scale: scale,
-      width: naturalW * scale, height: naturalH * scale,
+      mode: (viewportH > 0 && height > viewportH) ? "tall" : "normal",
+      scale: scale, width: width, height: height,
     };
   }
 
@@ -688,10 +806,13 @@
   }
 
   /* layoutFigure(card[, metrics]) -- apply the matrix to one card.
-   * metrics is a test seam: { contentW, ref, viewportH, remPx, emPx }.
-   * remPx/emPx may be numbers or (for the app's shared per-pass rem)
-   * getters; in the app the values are measured from the card's host
-   * (see hostOf) and the document root. */
+   * metrics is a test seam: { contentW, ref, viewportH, remPx, emPx,
+   * labelPx, host, capHeight }. remPx/emPx may be numbers or (for the
+   * app's shared per-pass rem) getters; in the app the values are
+   * measured from the card's host (see hostOf) and the document root.
+   * labelPx replaces the DOM label measurement (scale-1 px); host and
+   * capHeight pin the note / AI chat host choice when no live host
+   * exists. */
   function layoutFigure(card, metrics) {
     if (!card) return;
     const vp = card.querySelector(":scope > ." + VIEWPORT_CLASS);
@@ -704,8 +825,14 @@
       return;
     }
     const refPx = (metrics && metrics.ref) || readRefPx(card);
-    const viewportH = (metrics && metrics.viewportH) || measureViewportH();
-    if (!(viewportH > 0)) return;
+    const viewportH = (metrics && metrics.viewportH != null)
+      ? metrics.viewportH
+      : measureViewportH();
+    const host = (metrics && metrics.host) || null;
+    const capHeight = (metrics && metrics.capHeight != null)
+      ? !!metrics.capHeight
+      : (!!host && !isNoteHost(host));
+    if (capHeight && !(viewportH > 0)) return;
 
     // Drop legacy scroll-bar state before measuring the full card width.
     // The wrapper no longer scrolls; the card grows and the note page owns
@@ -735,7 +862,17 @@
       natural = { w: fw * refPx, h: fh * refPx };
     }
 
-    const plan = planFigure(natural.w, natural.h, contentW, viewportH);
+    const mod = svg.dataset.nbMod || "svg";
+    let ft = 1;
+    if (!capHeight && LIBRARY_MODS.indexOf(mod) !== -1) {
+      ft = fontTarget(svg, natural.w, refPx, metrics);
+    }
+    const plan = planFigure(natural.w, natural.h, {
+      contentW: contentW,
+      viewportH: viewportH,
+      capHeight: capHeight,
+      fontTarget: ft,
+    });
     applyPlan(vp, svg, plan);
   }
 
@@ -802,10 +939,12 @@
           viewportH: measureViewportH(host),
           ref: readRefPx(card),
           remPx: remPx,
+          host: host,
+          capHeight: !isNoteHost(host),
         };
         hosts.set(host, metrics);
       }
-      if (!(metrics.viewportH > 0)) continue;
+      if (metrics.capHeight && !(metrics.viewportH > 0)) continue;
       layoutFigure(card, metrics);
     }
   }

@@ -3360,6 +3360,9 @@ body[data-theme="light"] .mobile-accent-dot[data-swatch="pink"] { background: #b
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior-y: contain;
+  /* A taller figure can make the scrollbar appear. The reserved gutter
+   * keeps the card width unchanged, so the figure fit does not re-trigger. */
+  scrollbar-gutter: stable;
 }
 /* The page. Direct parent of the rendered blocks, and the hybrid
  * contentEditable root. It carries the padding and, in "scroll" mode, the
@@ -4721,9 +4724,10 @@ body > #nb-menu .submenu.open {
 }
 
 /* Shared sizing wrapper for every rendered SVG diagram. It never
- * scrolls or caps its height: a tall diagram keeps its width-fitted size
- * and the card grows, so #viewer-content (the note page) owns the only
- * scrollbar. blocks.js writes the per-figure width/height/mode at layout
+ * scrolls or caps its height: in a note a tall diagram keeps its
+ * width-fitted size and the card grows, so #viewer-content (the note
+ * page) owns the only scrollbar; the AI chat host keeps its height cap
+ * in JS. blocks.js writes the per-figure width/height/mode at layout
  * time; the rules below are the no-JS / exported-HTML baseline. */
 .nb-figure-viewport {
   display: block;
@@ -6396,6 +6400,7 @@ body > #nb-menu .submenu.open {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   padding: 4px 12px 12px;
   display: flex;
   flex-direction: column;
@@ -10270,9 +10275,10 @@ body[data-theme="light"] #dw-designer-overlay {
   .svg-container,
   .katex-container {
     max-width: 100%;
-    /* Diagrams fit the measure (widthScale never upsizes) and the card
-     * grows for a tall one; the note page owns the only vertical
-     * scrollbar. KaTeX fits its equation; no inner scroller. */
+    /* Diagrams fit the measure, a small-label library diagram grows to
+     * prose size up to the card width, and the card grows for a tall
+     * one; the note page owns the only vertical scrollbar. KaTeX fits its
+     * equation; no inner scroller. */
     overflow: hidden;
   }
   .nb-tv-controls,

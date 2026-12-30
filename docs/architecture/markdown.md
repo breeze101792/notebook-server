@@ -181,20 +181,55 @@ viewBox dimensions — the viewBox is the design size, not permission to
 stretch the drawing's internal text to the reading column. Unknown sizes
 stay on the safe intrinsic-CSS fallback.
 
-The matrix is measured at layout time from the card's content width and
-70% of the nearest scrolling host's `clientHeight` — `#viewer-scroll` for a
-note, `.ai-chat-log` for an AI reply — found by shape, so a render root
-outside the viewer fits its own pane.
+The layout scale is measured at layout time from the card's content width
+and, on library diagrams in the note, from the diagram's own rendered label
+size. The nearest scrolling host is found by shape: `#viewer-scroll` for a
+note, `.ai-chat-log` for an AI reply.
 
-- **normal** — the diagram fits the width and the measured viewport.
-- **tall** — it fits the width but is taller than the viewport, up to
-  three viewports. The width-fitted size is kept; the card grows and the
-  note scrollport (`#viewer-scroll`) is the only scroller. There is no nested
-  diagram scroller, no bounded wrapper height, and no scroll-specific
-  focus/tab/ARIA state.
-- **fit** — it is more than three viewports tall; the whole diagram is
-  scaled down to the viewport height (never upscaled) and the lightbox is
-  the detail view. It still does not scroll internally.
+**Note host (`#viewer-scroll`).** Width is the only cap and there is no
+height shrink, so a tall diagram keeps its width-fitted size and the note
+page scrolls. The card grows; `#viewer-scroll` is the only scroller. There
+is no nested diagram scroller, no bounded wrapper height, and no
+scroll-specific focus/tab/ARIA state. `data-nb-mode` is `normal` when the
+fitted height is at most 70% of the host height and `tall` otherwise; the
+label is informational and no longer changes the scale.
+
+- **Width fit** — `widthScale = min(1, contentW / naturalW)`. A diagram
+  wider than the card is scaled down to the card; it is never wider than
+  the page.
+- **Font floor (mermaid, Graphviz, WaveDrom only)** — after that width fit
+  the rendered label size is compared with the card's prose size (`refPx`).
+  When the labels render smaller than the prose, the scale is raised to
+  `fontTarget = refPx / labelPxAtScale1`, capped by `contentW / naturalW`.
+  So a diagram grows until its labels match the prose font or the card hits
+  page width, whichever comes first. The final scale is
+  `min(contentW / naturalW, max(1, fontTarget))`. A diagram whose labels
+  are already at or above the prose size is not upscaled, and a diagram
+  already at page width cannot grow. Inline ` ```svg ` is excluded: its
+  viewBox stays the authored design size.
+
+Label size measurement is scale-independent and transform-safe: for every
+visible leaf text element inside the SVG (the element that directly owns a
+non-whitespace text node, so a `<tspan>` or a mermaid `foreignObject`
+`.nodeLabel` counts once and wrapper `div`s do not), take
+`getComputedStyle(el).fontSize` multiplied by the user-to-CSS-px scale of
+`el.getScreenCTM()` (HTML elements inside a `foreignObject` have no CTM, so
+they use the nearest SVG viewport's rendered width / viewBox width), divided
+by the SVG's current fitted scale, and use the median. The sample is capped
+at 200 elements. Elements with no client rects
+(`<defs>`, `display:none`), a zero/non-finite size, or `font-size: 0` are
+skipped. When nothing is measurable (no text, jsdom, detached SVG, text
+drawn as outlines) the floor is off (`fontTarget = 1`) and only the width
+fit applies. The measurement is not cached across layout passes.
+
+**AI chat host (`.ai-chat-log`).** Model output stays height-capped: the
+old three-mode matrix applies unchanged (`normal`, `tall` up to three
+viewports, `fit` above that scaled down to 70% of the host height, never
+upscaled). No font floor there.
+
+`#viewer-scroll` and `.ai-chat-log` carry `scrollbar-gutter: stable`, so a
+taller card that makes the scrollbar appear does not change the card width
+and re-trigger the fit in a loop.
 
 The card itself stays at the reading measure; `width: fit-content` is not
 used because it collapses a viewBox-only SVG or live HTML. The
@@ -203,13 +238,66 @@ sets a height cap or `overflow`. Layout recomputes after each render and
 on window resize, a guarded `ResizeObserver` on each figure host (the
 viewer and the AI chat log: sidebar/outline/panel drags and split-pane
 changes), font-size changes, the phone/desktop flip, and a `<details>`
-open. The exported HTML carries the
+open. The HTML export and PDF print use the natural size only (the exported
+CSS width is `--nb-w × --nb-ref-size`, capped by `max-width: 100%`, and
+print adds its 180mm page cap), so the font floor is an on-screen behavior
+and the lightbox Preview opens at the natural size. The exported HTML carries the
 same wrapper and tokens (its body prose is 16px, so that is its
 reference); on screen a tall figure grows the exported page, and in print
 a 180mm page cap scales the whole figure to fit. KaTeX fits a wide
 equation by reducing the display font-size (`katex.js` `fitOne`), so it
 never scrolls or clips; live HTML keeps its content-height iframe and
 sandbox, with only a print-time one-page cap.
+
+### Implementation contract (`blocks.js`)
+
+- `LIBRARY_MODS = ["mermaid", "viz", "wavedrom"]` — the only mods eligible
+  for the font floor (`svg` is excluded).
+- `NOTE_HOST_ID = "viewer-scroll"`; `isNoteHost(host)` is true for
+  `host.id === NOTE_HOST_ID` or any host inside `#viewer-scroll`
+  (`host.closest("#viewer-scroll")`).
+- `elementUserScale(el)` → CSS px per user unit: `Math.hypot(ctm.a, ctm.b)`
+  from `getScreenCTM()`, or the nearest SVG viewport's
+  `rect.width / viewBox.w` for HTML inside a `foreignObject`.
+- `measureLabelPx(svg)` → median rendered CSS px, 0 when unmeasurable.
+  Collects the elements that own a direct non-whitespace text node
+  (`ownsText`), samples every `ceil(n / LABEL_SAMPLE_MAX)`-th
+  (`LABEL_SAMPLE_MAX = 200`, so measurement work is bounded), keeps one
+  with `getClientRects().length > 0` and a finite
+  `getComputedStyle(el).fontSize > 0`, and records
+  `fontSize * elementUserScale(el)`.
+- `fontTarget(svg, naturalW, refPx, metrics)` → `refPx / labelPxAtScale1`,
+  or 1 when the label size cannot be established. `labelPxAtScale1` is
+  `measureLabelPx(svg) / currentScale`, where
+  `currentScale = svg.getBoundingClientRect().width / natural.w` (skip when
+  not `> 0`); the seam `metrics.labelPx` supplies it directly.
+- `planFigure(naturalW, naturalH, { contentW, viewportH, capHeight, fontTarget })`:
+  - `capHeight` true (AI host): the existing width/height matrix, plus the
+    existing `normal` / `tall` / `fit` mode.
+  - `capHeight` false (note host):
+    `scale = Math.min(contentW / naturalW, Math.max(1, fontTarget || 1))`;
+    `height = naturalH * scale`; mode `height <= viewportH ? "normal" : "tall"`
+    (`viewportH <= 0` reports `normal`).
+  - Invalid inputs keep returning `{ mode: "fallback", scale: 1, width: 0,
+    height: 0 }`.
+- `layoutFigure(card, metrics)` test seam:
+  `{ contentW, ref, viewportH, remPx, emPx, labelPx, host, capHeight }`.
+  `metrics.labelPx` (scale-1 label px) replaces the DOM measurement;
+  `metrics.host` / `metrics.capHeight` pin the host choice. `layoutAll`
+  passes `host` and `capHeight: !isNoteHost(host)`; `viewportH` stays for
+  the mode label and the AI cap. `measureViewportH`, `VIEWPORT_RATIO`,
+  `TALL_MAX_VIEWS` stay for the AI host.
+- `style.css`: add `scrollbar-gutter: stable` to `#viewer-scroll` and
+  `.ai-chat-log`; update the sizing comments at `:4726-4760` and `:10278`
+  (width no longer only shrinks in a note).
+- Tests: `tests/dom/test_dom.js` pure `planFigure` cases (no height shrink,
+  font floor upscale, width cap, `capHeight` keeps `fit`) plus
+  `layoutFigure` with `metrics.labelPx` and the two CSS gutter rules;
+  `tests/browser/test_figure_sizing_browser.js` real Chromium cases
+  (small-label synthetic mermaid card upscales to prose capped at width;
+  tall note diagram is not shrunk; AI chat host still caps; the two hosts
+  reserve the scrollbar gutter; `notebook/Syntax.md` 420px regression
+  unchanged).
 
 ### No inner scrollbars
 

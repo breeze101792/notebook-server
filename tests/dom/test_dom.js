@@ -7646,24 +7646,43 @@ function typeKey(target, text, key) {
         !vp.getAttribute("role") && !vp.getAttribute("aria-label");
     };
 
-    // Matrix: never upscale; wide-but-short is normal; tall grows the card
-    // up to 3 viewports; anything taller shrinks to fit.
-    let p = window.NB.blocks.planFigure(100, 50, 1000, 500);
+    // Matrix (note host, capHeight falsy): width is the only cap; a font
+    // target above 1 upscales until prose size or page width, and the mode
+    // label still reports normal / tall from 70% of the host height.
+    let p = window.NB.blocks.planFigure(100, 50, { contentW: 1000, viewportH: 500 });
     check("sizing matrix: a small diagram is not upscaled",
       p.mode === "normal" && near(p.width, 100) && near(p.height, 50),
       JSON.stringify(p));
-    p = window.NB.blocks.planFigure(800, 300, 400, 500);
+    p = window.NB.blocks.planFigure(800, 300, { contentW: 400, viewportH: 500 });
     check("sizing matrix: wide-but-short fits the width",
       p.mode === "normal" && near(p.width, 400) && near(p.height, 150),
       JSON.stringify(p));
-    p = window.NB.blocks.planFigure(100, 1000, 1000, 500);
+    p = window.NB.blocks.planFigure(100, 1000, { contentW: 1000, viewportH: 500 });
     check("sizing matrix: tall-but-narrow keeps its width-fitted size",
       p.mode === "tall" && near(p.width, 100) && near(p.height, 1000),
       JSON.stringify(p));
-    p = window.NB.blocks.planFigure(100, 2000, 1000, 500);
-    check("sizing matrix: more than 3 viewports shrinks to fit",
+    p = window.NB.blocks.planFigure(100, 2000, { contentW: 1000, viewportH: 500 });
+    check("sizing matrix: a note never shrinks a tall diagram to the viewport",
+      p.mode === "tall" && near(p.width, 100) && near(p.height, 2000),
+      JSON.stringify(p));
+    p = window.NB.blocks.planFigure(100, 50, { contentW: 4000, viewportH: 500, fontTarget: 1.4 });
+    check("sizing matrix: the font floor upscales a small-label diagram",
+      p.mode === "normal" && near(p.width, 140) && near(p.height, 70),
+      JSON.stringify(p));
+    p = window.NB.blocks.planFigure(100, 50, { contentW: 4000, viewportH: 500, fontTarget: 0.8 });
+    check("sizing matrix: a font target below 1 never shrinks",
+      near(p.width, 100) && near(p.height, 50), JSON.stringify(p));
+    p = window.NB.blocks.planFigure(100, 50, { contentW: 120, viewportH: 500, fontTarget: 1.4 });
+    check("sizing matrix: the font floor is capped by page width",
+      near(p.width, 120) && near(p.height, 60), JSON.stringify(p));
+    p = window.NB.blocks.planFigure(100, 2000, { contentW: 1000, viewportH: 500, capHeight: true });
+    check("sizing matrix: the AI host still shrinks over 3 viewports",
       p.mode === "fit" && near(p.height, 500) && near(p.width, 25),
       JSON.stringify(p));
+    p = window.NB.blocks.planFigure(100, 50, { contentW: 4000, viewportH: 500,
+      capHeight: true, fontTarget: 1.4 });
+    check("sizing matrix: the AI host ignores the font target",
+      near(p.width, 100) && near(p.height, 50), JSON.stringify(p));
 
     // Mermaid: viewBox px -> factor relative to the 14px base; the
     // library's inline max-width is cleared and the height attr removed.
@@ -7705,11 +7724,64 @@ function typeKey(target, text, key) {
     const hugeCard = mkCard("mermaid-container", hugeSvg, "mermaid", "graph TD; A-->B;");
     window.NB.blocks.prepareSvg(hugeSvg, { mod: "mermaid", card: hugeCard });
     window.NB.blocks.layoutFigure(hugeCard, { contentW: 1000, ref: 14, viewportH: 500 });
-    check("sizing: huge diagrams shrink to fit without a nested scroller",
-      mode(hugeCard) === "fit" && noInnerScroll(hugeCard) &&
-      hugeSvg.style.height === "500px",
+    check("sizing: a huge note diagram grows instead of shrinking to the viewport",
+      mode(hugeCard) === "tall" && noInnerScroll(hugeCard) &&
+      hugeSvg.style.height === "2000px",
       "mode=" + mode(hugeCard) + " h=" + hugeSvg.style.height +
         " vpHeight=" + JSON.stringify(fig(hugeCard).style.height));
+
+    // AI chat host keeps the 3-viewport cap (capHeight pins the host even
+    // though jsdom has no .ai-chat-log element).
+    const aiHugeSvg = mkSvg({ viewBox: "0 0 140 2000" });
+    const aiHugeCard = mkCard("mermaid-container", aiHugeSvg, "mermaid", "graph TD; A-->B;");
+    window.NB.blocks.prepareSvg(aiHugeSvg, { mod: "mermaid", card: aiHugeCard });
+    window.NB.blocks.layoutFigure(aiHugeCard, {
+      contentW: 1000, ref: 14, viewportH: 500, capHeight: true,
+    });
+    check("sizing: the AI chat host still shrinks a huge diagram to the viewport",
+      mode(aiHugeCard) === "fit" && aiHugeSvg.style.height === "500px",
+      "mode=" + mode(aiHugeCard) + " h=" + aiHugeSvg.style.height);
+
+    // Font floor seam: labelPx is the rendered label px at scale 1.
+    const floorSvg = mkSvg({ viewBox: "0 0 140 70" });
+    const floorCard = mkCard("mermaid-container", floorSvg, "mermaid", "graph TD; A-->B;");
+    window.NB.blocks.prepareSvg(floorSvg, { mod: "mermaid", card: floorCard });
+    window.NB.blocks.layoutFigure(floorCard, {
+      contentW: 1000, ref: 14, viewportH: 500, labelPx: 10,
+    });
+    check("sizing font floor: a 10px-label mermaid grows to 14px prose (1.4x)",
+      mode(floorCard) === "normal" &&
+      floorSvg.style.width === "196px" && floorSvg.style.height === "98px",
+      "w=" + floorSvg.style.width + " h=" + floorSvg.style.height);
+    window.NB.blocks.layoutFigure(floorCard, {
+      contentW: 150, ref: 14, viewportH: 500, labelPx: 10,
+    });
+    check("sizing font floor: growth stops at the card width",
+      near(parseFloat(floorSvg.style.width), 150, 0.01),
+      "w=" + floorSvg.style.width);
+    window.NB.blocks.layoutFigure(floorCard, {
+      contentW: 1000, ref: 14, viewportH: 500, labelPx: 16,
+    });
+    check("sizing font floor: labels at or above prose size never upscale",
+      floorSvg.style.width === "140px" && floorSvg.style.height === "70px",
+      "w=" + floorSvg.style.width + " h=" + floorSvg.style.height);
+    window.NB.blocks.layoutFigure(floorCard, {
+      contentW: 1000, ref: 14, viewportH: 500, labelPx: 10, capHeight: true,
+    });
+    check("sizing font floor: the AI host has no font floor",
+      floorSvg.style.width === "140px" && floorSvg.style.height === "70px",
+      "w=" + floorSvg.style.width);
+
+    const floorInlineSvg = mkSvg({ viewBox: "0 0 100 50" });
+    const floorInlineCard = mkCard("svg-container", floorInlineSvg, "svg",
+      '<svg viewBox="0 0 100 50"></svg>');
+    window.NB.blocks.prepareSvg(floorInlineSvg, { mod: "svg", card: floorInlineCard });
+    window.NB.blocks.layoutFigure(floorInlineCard, {
+      contentW: 1000, ref: 14, viewportH: 500, labelPx: 6,
+    });
+    check("sizing font floor: inline ```svg keeps its authored viewBox size",
+      floorInlineSvg.style.width === "100px" && floorInlineSvg.style.height === "50px",
+      "w=" + floorInlineSvg.style.width);
 
     // WaveDrom: width/height attributes are px.
     const wdSvg = mkSvg({ viewBox: "0 0 480 60", width: "480", height: "60" });
@@ -7870,6 +7942,9 @@ function typeKey(target, text, key) {
     check("sizing css: font sizing rule exists and no fluid rule remains",
       /data-nb-sizing="font"/.test(sizingCss) &&
       !/data-nb-sizing="fluid"/.test(sizingCss));
+    check("sizing css: figure hosts reserve the scrollbar gutter",
+      /#viewer-scroll\s*\{[^}]*scrollbar-gutter:\s*stable/.test(sizingCss) &&
+      /\.ai-chat-log\s*\{[^}]*scrollbar-gutter:\s*stable/.test(sizingCss));
     const preRule = (sizingCss.match(/\.markdown-body pre\s*\{[^}]*\}/) || [""])[0];
     check("sizing css: code blocks wrap with no inner horizontal scroller",
       /white-space:\s*pre-wrap/.test(preRule) &&
@@ -7898,6 +7973,9 @@ function typeKey(target, text, key) {
       /pre\.replaceWith\(container\);\s*\n\s*fitOne\(container\)/.test(katexSrc));
     check("sizing js: shared relayout calls katex.fitAll before figure returns",
       /NB\.katex\.fitAll\(scope\)/.test(blocksSrc));
+    check("sizing js: note-host font floor and AI-host cap constants exist",
+      /LIBRARY_MODS\s*=\s*\[\s*"mermaid",\s*"viz",\s*"wavedrom"\s*\]/.test(blocksSrc) &&
+      /NOTE_HOST_ID\s*=\s*"viewer-scroll"/.test(blocksSrc));
     check("sizing export: inline standalone math fit script is present",
       /function mathFitScript\s*\(/.test(exportSrc) &&
       /__nbFitMath/.test(exportSrc) &&
