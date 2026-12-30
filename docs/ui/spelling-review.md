@@ -1,12 +1,13 @@
 # Spelling review — the `Review spelling…` edit window
 
-Status: Current spec — pre-implementation (new surface; nothing shipped yet).
+Status: Current spec — revised 2026-12-30 for row context (§3.5) and the custom replacement
+field (§3.6); the window shipped in `a17d2a6`.
 
 Reference mockup: [`spelling-review-mockup.html`](spelling-review-mockup.html) — one page with a
 dark/light theme toggle: the window open on the table (header, bar, body, footer), staged
-choices with a chosen candidate and checked rows, the stale read-only notice, the empty body, the
-720-width footer wrap, and the `Review spelling…` entry in the Spelling block of the hybrid menu.
-It is illustrative; this document is normative.
+choices with a chosen candidate, a typed custom replacement and checked rows, the stale read-only
+notice, the empty body, the 720-width footer wrap, and the `Review spelling…` entry in the
+Spelling block of the hybrid menu. It is illustrative; this document is normative.
 
 **Normative source.** This document owns the content of `#spelling-review-overlay`: the entry,
 the four-column table, the staged selection and candidate choice, the status line, the stale
@@ -39,7 +40,10 @@ prose menu's Spelling block stay [`spellcheck.md`](spellcheck.md)'s. The require
 a dozen typos, half of them product names, needs a window: every unique misspelled spelling on
 one table row with a checkbox to say whether to fix it, its actions, and its candidate
 corrections side by side; pick a candidate per row, tick the rest, and Apply the lot in one undo
-step.
+step. Each row also carries the **context** of the word — up to three surrounding snippets from
+the note with the misspelled word marked — so the reader sees what the word is meant to be, and
+a **custom replacement** field, because the dictionary's candidates are sometimes wrong or
+absent.
 
 ---
 
@@ -102,7 +106,7 @@ The order is load-bearing and mirrors the sibling windows (`table-editor.js:2013
    `false` when any fails or the window is already open.
 2. Clear the staged model and the stale flag.
 3. Scan the note (`NB.spellcheck.misspellings()`) and build the rows: word, count, up to five
-   candidates per row.
+   candidates per row, and the first three hits' context snippets (§3.5).
 4. Unhide `#spelling-review-overlay`, render the table, sync the bar and the footer, seed the
    window history, write the opening status (`3 words`, `3 words · 1 with no suggestions`).
 5. `NB.dialog.open(overlay, { fallbackFocus: firstControl, onCloseRequest: close })` inerts the
@@ -154,9 +158,9 @@ document order of their first occurrence.
 | # | Column | Width | Content |
 |---|---|---|---|
 | 1 | Check | 34 px | row checkbox; head checkbox (`#spelling-review-check-all`) in the `<th scope="col">` |
-| 2 | Word | 22 %, min 110 px | the word (`--text-body`, weight 600) and its count (`3×` `aria-hidden` + visually hidden `3 occurrences`) |
+| 2 | Word | 32 %, min 160 px | the word (`--text-body`, weight 600), its count (`3×` `aria-hidden` + visually hidden `3 occurrences`), and up to three context snippets (§3.5) |
 | 3 | Actions | 196 px, nowrap (112 px stacked below 560 px) | `Add to dictionary`, `Ignore` ghost buttons |
-| 4 | Candidates | rest | up to 5 candidate chips in a wrapping flex row, or `No suggestions` |
+| 4 | Candidates | rest | up to 5 candidate chips in a wrapping flex row, or `No suggestions`; below them the custom replacement input (§3.6) |
 
 ```html
 <div id="spelling-review-overlay" class="settings-overlay" hidden>
@@ -226,6 +230,12 @@ rendered shape, not a hand-written copy. The `<th>` cells carry the column class
   <td class="spelling-review-word-cell">
     <span class="spelling-review-word">recieve</span>
     <span class="spelling-review-count"><span class="sr-only">3 occurrences</span><span aria-hidden="true">3×</span></span>
+    <span class="spelling-review-contexts">
+      <span class="spelling-review-context">…the <mark class="spelling-review-context-hit">recieve</mark> call returns…</span>
+      <span class="spelling-review-context">…if you <mark class="spelling-review-context-hit">recieve</mark> a frame…</span>
+      <span class="spelling-review-context">…<mark class="spelling-review-context-hit">recieve</mark> the reply.</span>
+      <span class="spelling-review-context-more"><span class="sr-only">1 more occurrence not shown</span><span aria-hidden="true">+1 more</span></span>
+    </span>
   </td>
   <td class="spelling-review-actions-cell">
     <div class="spelling-review-act">
@@ -236,11 +246,17 @@ rendered shape, not a hand-written copy. The `<th>` cells carry the column class
     </div>
   </td>
   <td class="spelling-review-candidates-cell">
-    <div class="spelling-review-candidates" role="group" aria-label="Candidates for recieve">
-      <button type="button" class="spelling-review-chip" aria-pressed="true"
-              aria-label="Replace recieve with receive">receive</button>
-      <button type="button" class="spelling-review-chip" aria-pressed="false"
-              aria-label="Replace recieve with relieve">relieve</button>
+    <div class="spelling-review-replace">
+      <div class="spelling-review-candidates" role="group" aria-label="Candidates for recieve">
+        <button type="button" class="spelling-review-chip" aria-pressed="true"
+                aria-label="Replace recieve with receive">receive</button>
+        <button type="button" class="spelling-review-chip" aria-pressed="false"
+                aria-label="Replace recieve with relieve">relieve</button>
+      </div>
+      <input type="text" class="spelling-review-custom" data-role="custom"
+             data-key="recieve" autocomplete="off" spellcheck="false"
+             placeholder="Custom replacement"
+             aria-label="Replace recieve with a custom spelling">
     </div>
   </td>
 </tr>
@@ -248,13 +264,15 @@ rendered shape, not a hand-written copy. The `<th>` cells carry the column class
 
 | Part | Rule |
 |---|---|
-| Checkbox | native input, `aria-label="Select <word>"`; disabled on a row with no candidate; **toggles the row in the staged set only** |
-| Head checkbox | `checked` when every candidate row is checked (and there is at least one), `indeterminate` when some are, unchecked otherwise; clicking it checks every candidate row when not fully checked, and clears all when fully checked; never counts a no-candidate row |
+| Checkbox | native input, `aria-label="Select <word>"`; disabled on a row with no candidate **and** an empty custom field (§3.6); **toggles the row in the staged set only** |
+| Head checkbox | `checked` when every fixable row (§3.6) is checked (and there is at least one), `indeterminate` when some are, unchecked otherwise; clicking it checks every fixable row when not fully checked, and clears all when fully checked; never counts an unfixable row |
 | Word | `--text-body`, weight 600, `--lh-snug`, wraps anywhere (up to 64 characters); `data-key` carries the folded key |
 | Count | the number of occurrences Apply will replace; `3×` is `aria-hidden` and the visually hidden text carries `3 occurrences` / `1 occurrence`; `--text-sm`, `--text-muted`, its own line under the word |
+| Context | up to three snippets under the count (§3.5); each is a wrapped prose excerpt from the note with the word marked; read-only, not a control |
 | Actions | two ghost buttons; accessible names include the word; below 560 px they stack; they act **immediately** (§5.2) |
-| Candidate chip | the `controls.md` chip: `--control-h-md` 30 high, `--surface-raised`, `--border-strong`, radius `--radius-pill`, `--text-ui`; hover `--accent-soft` face and `--accent` border; click picks it for the row and checks the row; the chosen chip is `aria-pressed="true"` with class `is-chosen` (`--accent-soft` face, `--accent` border and text) |
-| No suggestions | `<span class="spelling-review-none">No suggestions</span>` in place of the chips; the checkbox is disabled; both actions stay |
+| Candidate chip | the `controls.md` chip: `--control-h-md` 30 high, `--surface-raised`, `--border-strong`, radius `--radius-pill`, `--text-ui`; hover `--accent-soft` face and `--accent` border; click picks it for the row, clears the row's custom text and checks the row; the chosen chip is `aria-pressed="true"` with class `is-chosen` (`--accent-soft` face, `--accent` border and text); no chip is chosen while the row's custom field is non-empty |
+| No suggestions | `<span class="spelling-review-none">No suggestions</span>` in place of the chips; both actions stay; the custom field below it is the only way to stage a fix for the row |
+| Custom replacement | a one-line text input under the chips or `No suggestions` (§3.6), the same cell; placeholder `Custom replacement` is a hint, never the name |
 | Row box | no row fill and no hover face on the row itself; the controls are the targets |
 
 ### 3.3 Row geometry
@@ -266,10 +284,10 @@ rendered shape, not a hand-written copy. The `<th>` cells carry the column class
 | Head cell | same padding, `border-bottom: 1px solid var(--border)`, `--text-xs` weight 600, `--tracking-label`, `--text-muted`, left aligned |
 | Row divider | `1px --border` on the `td`s; last row none |
 | Checkbox | 16 × 16, `margin: 3px 0 0`, `accent-color: var(--accent)`; the cell is the hit target |
-| Word cell | word line 1, count line 2, gap 2 px |
+| Word cell | word line 1, count line 2 (gap 2 px), context block below (margin-top `--space-2`, lines gap 2 px), 32 % wide, min 160 px |
 | Actions cell | flex, gap `--space-1`; below 560 px `flex-direction: column; align-items: flex-start` |
-| Candidates cell | flex, wrap, gap `--space-1` |
-| Row height | grows with content (the 21 px line box plus 16 px padding at rest) |
+| Candidates cell | inner `.spelling-review-replace` flex column, gap `--space-2`; the chips row is flex, wrap, gap `--space-1` |
+| Row height | grows with content (the 21 px line box plus 16 px padding at rest; more with contexts and the custom field) |
 
 ### 3.4 Scroll and empty
 
@@ -277,6 +295,52 @@ The body is the window's only scroller (`edit-window.md` §1.1): the `<thead>` i
 top of `#spelling-review-scroll` so the column labels stay visible on a long list. An empty scan
 hides the table and shows `No misspellings found.` centred, `--text-sm`, `--text-muted`, padding
 `28px 0`.
+
+### 3.5 Context — what the word is meant to be
+
+Every row shows the surrounding prose of up to the first **three** replaceable occurrences, in
+document order, so the reader can decide the correction from the sentence, not the bare word.
+The snippets are computed by the scan (§2 of `../architecture/spelling-review.md`): the block's
+prose text, whitespace collapsed, ~40 characters each side of the hit cut at a word boundary,
+`…` where clipped. They never include a code block, a rendered diagram, or a neighbouring block.
+
+| Property | Value |
+|---|---|
+| Snippet text | `…the recieve call returns…` — plain text of the note, never HTML |
+| Marked word | the misspelled spelling inside the snippet is a `<mark class="spelling-review-context-hit">` with `--accent-soft` face, `--accent` text, `padding: 0 1px`, `border-radius: 2px`; the text is written with `textContent`, never parsed as HTML |
+| Typography | `--text-sm`, `--text-muted`, `line-height: 1.5`, `overflow-wrap: anywhere` |
+| Layout | one snippet per line inside `.spelling-review-contexts` (flex column, gap 2 px), under the count, inside the Word cell |
+| Over the cap | the fourth and later occurrences are not shown: `<span class="spelling-review-context-more">` with visible `+N more` (`aria-hidden`) and visually hidden `N more occurrence(s) not shown`; only shown when the row has more replaceable occurrences than snippets |
+| No context | a hit always has a context object; a one-word block yields `{before:"", match, after:""}` and renders the marked word alone; only a hit whose context is missing (defensive) renders no context block |
+| More count | `more = count − snippets shown` (the row's replaceable occurrences minus the rendered snippets), so a skipped context never inflates `+N more` |
+| Interaction | none — context is read-only text; it is not focusable and clicking it does not jump to the occurrence (§12 P6) |
+| History | context lives on the row as scan data but is never part of a history snapshot, and the write path never reads it |
+
+### 3.6 Custom replacement
+
+The dictionary's candidates are sometimes wrong and sometimes absent. Every row has a one-line
+text field under its candidates, in the Candidates cell, so the user can type the replacement
+themselves. The field is the row's replacement while it holds text; clearing it hands the row
+back to its chosen candidate.
+
+| Property | Value |
+|---|---|
+| Control | `<input type="text" class="spelling-review-custom" data-role="custom" data-key="<key>" autocomplete="off" spellcheck="false" placeholder="Custom replacement">` |
+| Name | `aria-label="Replace <word> with a custom spelling"` (the placeholder is never the name) |
+| Geometry | own line under the chips, `width: min(320px, 100%)`, height `--control-h-md` (30), padding `0 var(--space-2)`, border `1px solid var(--border-strong)`, radius `--radius-sm`, `--surface-raised` face, `--text-ui`, `--text-primary`; placeholder `--text-muted`; focus `border-color: var(--accent)` plus the table's inset focus ring (§10) |
+| Typing | a non-empty trimmed value is the row's replacement **and** checks the row; the chips lose `aria-pressed` (no chip is chosen while the field holds text) |
+| Clearing | an empty or whitespace-only value drops the custom text and the row falls back to its chosen candidate; a row with no candidate and no custom text becomes unfixable: its checkbox clears and disables (§5.1) |
+| Picking a chip | clears the row's custom text (the field empties) and picks the chip, as §3.2 |
+| Fixable | a row is **fixable** when it has at least one candidate **or** a non-empty custom field; the row checkbox, the head checkbox and the `· N checked` count cover fixable rows |
+| No suggestions row | the field is its only fix path: `No suggestions` stays above it, typing enables the checkbox and checks the row |
+| Apply | the trimmed custom text replaces every replaceable occurrence of the row's spelling (all occurrences, like a candidate — never one occurrence); a value identical to the spelling, apostrophe-folded, is skipped, so it writes nothing |
+| Stale | the field is disabled with every other table control (§6.1) |
+| History | each typing burst is one coalesced undo step; moving to another row's field breaks the burst (a `focusin` on a different `data-key`); undo/redo restores the field's text (and focus stays on the field when it had it) |
+| IME | composing text does not update the model (`input` with `isComposing` is ignored) until `compositionend`; `Esc` and `Ctrl/Cmd+Z` during a composition are left to the IME, never closing the window or stepping its history |
+
+No validation beyond trimming: the replacement is arbitrary single-line text (a word, a hyphen
+compound, a phrase), inserted into the note as plain text. There is no autocomplete, no
+dictionary check of the replacement and no second Apply per row (§14).
 
 ---
 
@@ -299,7 +363,7 @@ the next model change.
 |---|---|
 | Open, no no-candidate rows | `3 words` |
 | Open, some rows with no candidate | `3 words · 1 with no suggestions` |
-| A checkbox, head checkbox or candidate changes the selection | the counts again, with `· N checked` when any row is checked: `3 words · 1 checked · 1 with no suggestions` |
+| A checkbox, head checkbox, candidate change or custom-replacement edit changes the selection | the counts again, with `· N checked` when any fixable row is checked: `3 words · 1 checked · 1 with no suggestions` |
 | `Add to dictionary` | `Added "zephyr" to dictionary.` · at the 1,000 cap: `Added "zephyr" to dictionary; the oldest word was dropped (cap 1,000).` |
 | `Ignore` | `Ignored "zephyr" for this session.` |
 | Stale | `This note changed outside the window. Nothing was applied.` |
@@ -311,21 +375,26 @@ the feedback for the action that just happened.
 ### 4.3 History
 
 The window's history is modal-local and never a note write: the shared `NB.editWindow` stack
-(`edit-window.md` §6), attached once with `ownsKey: () => true` (the window has no editable
-field). Cap 100 snapshots / 4 M characters; no coalescing; seed = the opening model.
+(`edit-window.md` §6), attached once with `ownsKey: (e) => !(e && (e.isComposing || e.keyCode === 229))`
+— the chord stays the window's inside the custom-replacement field, exactly as the table editor's
+cells keep it inside theirs, except during an IME composition (§8.2).
+Cap 100 snapshots / 4 M characters; seed = the opening model. Discrete steps do not coalesce; a
+typing burst in a custom field does (`capture("text")`, `edit-window.js:21` 350 ms window), so a
+typed word is one undo step.
 
 | Undoable — one step per | Not undoable |
 |---|---|
 | a row checkbox toggle | a restore that changes nothing |
 | the head checkbox | the status line |
-| a candidate click (picks it and checks the row) | `Add to dictionary` and `Ignore` (they rescan and reset the seed) |
-| | stale, open, close, Apply, Cancel (the note's own undo is theirs) |
+| a candidate click (picks it, clears the row's custom text and checks the row) | `Add to dictionary` and `Ignore` (they rescan and reset the seed) |
+| one typing burst in a custom field (the text and the check it causes) | stale, open, close, Apply, Cancel (the note's own undo is theirs) |
 
 `Ctrl/Cmd+Z`, `Ctrl/Cmd+Shift+Z`, `Ctrl/Cmd+Y` belong to the window throughout; a restore
-re-renders the table from the unchanged rows, restores the checked set and every chosen
-candidate, re-syncs the head checkbox and the footer, and keeps focus on the control that had it
-when it still exists, else the first row's checkbox, else `Cancel`. The history pair starts dead
-and tracks `canUndo()` / `canRedo()`; both are `aria-disabled` and dead while stale.
+re-renders the table from the unchanged rows, restores the checked set, every chosen candidate
+and every custom field's text, re-syncs the head checkbox and the footer, and keeps focus on the
+control that had it when it still exists (including a custom field, whose caret starts at the
+end), else the first row's checkbox, else `Cancel`. The history pair starts dead and tracks
+`canUndo()` / `canRedo()`; both are `aria-disabled` and dead while stale.
 
 ---
 
@@ -335,11 +404,16 @@ and tracks `canUndo()` / `canRedo()`; both are `aria-disabled` and dead while st
 
 Everything in the table is a draft until Apply:
 
-- a **candidate click** picks that candidate for the row and checks the row;
-- a **checkbox** includes or excludes the row; the default candidate for a checked row is its
-  first;
-- the **head checkbox** checks every candidate row or clears all; a head click never lands in
-  the indeterminate state — partial sets come only from row checkboxes;
+- a **candidate click** picks that candidate for the row, clears the row's custom text and
+  checks the row;
+- **typing in a custom field** makes the trimmed text the row's replacement and checks the row;
+  clearing the field drops the custom text and falls back to the chosen candidate; a row with
+  no candidate and no custom text is **unfixable** — its checkbox clears and disables;
+- a **checkbox** includes or excludes the row; the default replacement for a checked row is its
+  custom text when present, else its first candidate; a row with no candidate can be checked
+  only while its custom field holds text;
+- the **head checkbox** checks every fixable row or clears all; a head click never lands in the
+  indeterminate state — partial sets come only from row checkboxes;
 - nothing is written to the note, marked dirty or added to the note's history by any of these;
 - `Apply` writes the checked rows (§7.1); `Cancel` discards them (§7.2).
 
@@ -361,17 +435,19 @@ only the staged fixes. Both stay enabled on a row with no candidate.
 
 | # | State | Body | Bar | Footer | Focus |
 |---|---|---|---|---|---|
-| 1 | Open, rows present | table, nothing checked, first candidate marked `aria-pressed="true"` | history dead | status `N words`; Apply enabled | first row's checkbox |
-| 2 | A candidate picked | that chip `aria-pressed="true"`, row checked | undo live | status counts with `· N checked` | the chip |
+| 1 | Open, rows present | table, nothing checked, first candidate marked `aria-pressed="true"`, context snippets under each word, custom field empty | history dead | status `N words`; Apply enabled | first row's checkbox |
+| 2 | A candidate picked | that chip `aria-pressed="true"`, the row's custom field empty, row checked | undo live | status counts with `· N checked` | the chip |
+| 2a | Custom text typed | the field holds the text, its row checked, no chip pressed; a no-candidate row's checkbox now enabled and checked | undo live (coalesced burst) | status counts with `· N checked` | the field |
 | 3 | Rows checked | checked boxes; head box unchecked / indeterminate / checked | undo live | status counts | — |
 | 4 | Empty scan | `No misspellings found.`; table hidden | history dead | status `0 words`; Apply enabled (closes as a no-op) | `Cancel` |
-| 5 | **Stale** (§6.1) | notice strip; table `aria-readonly`, controls disabled | history dead, actions `aria-disabled` | status `This note changed outside the window. Nothing was applied.`; Apply visible and disabled; Cancel enabled | `Cancel` |
+| 5 | **Stale** (§6.1) | notice strip; table `aria-readonly`, controls disabled (checkboxes, chips, row actions, custom fields) | history dead, actions `aria-disabled` | status `This note changed outside the window. Nothing was applied.`; Apply visible and disabled; Cancel enabled | `Cancel` |
 | 6 | Add or Ignore | the row is gone; table rescanned | history reset, dead | status message | the control that had focus, else the same-position row's checkbox, else `Cancel` |
 | 7 | Restore failed | unchanged | dead until the next step | status `The saved state could not be restored` | unchanged |
 | 8 | Closed by Apply / Cancel | — | — | — | caret restored and `#viewer-content` focused (§7.3) |
 | 9 | Loading / failed / switch off / phone | item absent from the menu; `open()` returns `false` | — | — | — |
 | 10 | Long list | the body scrolls; the head row is sticky | — | — | — |
 | 11 | Long word (64 chars) | wraps in its cell | — | — | — |
+| 12 | Row with more than 3 occurrences | three context snippets, then `+N more` | — | — | — |
 
 There is no applying state: Apply is synchronous, like the table and the list editor
 (`edit-window.md` §7.1). No spinner, no `aria-busy`, no disabled Apply during a write.
@@ -387,7 +463,7 @@ switch off.
 | Part | State |
 |---|---|
 | Notice strip | `#spelling-review-notice`, visible directly under the bar: `This note changed outside the window.` (`--text-ui`, `--text-primary`), `Nothing was applied. Cancel closes the window.` (`--text-sm`, `--text-muted`), `--warn` warning glyph (`controls.md` §2.14 banner) |
-| Table | `aria-readonly="true"`; checkboxes, chips and row actions disabled; the head checkbox disabled |
+| Table | `aria-readonly="true"`; checkboxes, chips, row actions and custom fields disabled; the head checkbox disabled |
 | Bar | history dead; both buttons `aria-disabled` |
 | Footer | status as §6; **Apply visible and disabled**; Cancel enabled |
 | Focus | moves to `#spelling-review-cancel` |
@@ -406,9 +482,10 @@ region (`edit-window.md` §4.2).
 The mechanism is [`../architecture/spelling-review.md`](../architecture/spelling-review.md) §3.5.
 This section owns the contract:
 
-1. **What Apply writes.** Every checked row's chosen candidate (default: its first) replaces
-   every replaceable occurrence of that exact spelling in the note. Unchecked rows and
-   no-candidate rows are untouched.
+1. **What Apply writes.** Every checked fixable row's replacement replaces every replaceable
+   occurrence of that exact spelling in the note. The replacement is the row's trimmed custom
+   text when its field holds any, else its chosen candidate (default: its first). A replacement
+   identical to the row's spelling is skipped. Unchecked rows and unfixable rows are untouched.
 2. **One Apply is exactly one note-level undo step.** The whole batch is one `Ctrl`/`Cmd`+`Z`
    after the window closes.
 3. **Nothing checked, or no live hit, writes nothing.** Apply closes the window, adds no dirty
@@ -448,7 +525,7 @@ runs, so `NB.dialog.close` has no usable invoker (`table-editor.js:2084-2092`).
 
 DOM order, no positive `tabindex`:
 `[maximize] → [close] → [undo] → [redo] → (empty actions) → head checkbox → row 1: checkbox,
-actions, chips → row 2 … → Cancel → Apply`. Undo/redo are skipped while disabled; `Apply` is
+actions, chips, custom field → row 2 … → Cancel → Apply`. Undo/redo are skipped while disabled; `Apply` is
 skipped while stale; a disabled row checkbox is skipped. Initial focus is the first row's
 checkbox (or its first candidate chip / action when the box is disabled; `Cancel` on an empty
 table).
@@ -459,15 +536,16 @@ table).
 |---|---|---|
 | `Tab` / `Shift+Tab` | native order through the controls | wrapped at the dialog edges by `NB.dialog` |
 | `Space` on a checkbox | toggles the row / all rows | — |
-| `Enter` / `Space` on a chip | picks the candidate and checks the row | — |
+| `Enter` / `Space` on a chip | picks the candidate, clears the row's custom text and checks the row | — |
 | `Enter` / `Space` on a row action | Add / Ignore | — |
-| `Ctrl/Cmd+Z` | the window's history (undo the last staged change) | the window's — never the note while the window is open |
+| typing in a custom field | native text entry; the model updates on `input` (composing input waits for `compositionend`); `Enter` does nothing (never applies the window) | — |
+| `Ctrl/Cmd+Z` | the window's history (undo the last staged change), including inside a custom field; during an IME composition the chord is left to the IME | the window's — never the note while the window is open |
 | `Ctrl/Cmd+Shift+Z`, `Ctrl/Cmd+Y` | the window's history (redo) | the window's |
-| `Esc` | Cancel (discard the model) | Cancel |
+| `Esc` | Cancel (discard the model), also while a custom field has focus, unless an IME composition is active | Cancel |
 | `Enter` on Cancel / Apply | native activation | — |
 
 No arrow-key grid: the table is not a grid or listbox; rows are not selectable as a whole and
-every control is a native `<button>` or `<input type="checkbox">`.
+every control is a native `<button>`, `<input type="checkbox">` or `<input type="text">`.
 
 ### 8.3 Roles and attributes
 
@@ -475,9 +553,11 @@ every control is a native `<button>` or `<input type="checkbox">`.
 |---|---|
 | Modal | `role="dialog" aria-modal="true" aria-labelledby="spelling-review-title" tabindex="-1"` |
 | Table | native `<table>`, `<thead>` with `<th scope="col">` for Check, Word, Actions, Candidates |
-| Row checkbox | `<input type="checkbox">` with `aria-label="Select <word>"`; disabled without a candidate |
+| Row checkbox | `<input type="checkbox">` with `aria-label="Select <word>"`; disabled while the row is unfixable (no candidate and empty custom field) |
 | Head checkbox | `aria-label="Select all words"`; native `indeterminate` |
 | Candidate chip | `<button aria-pressed="true\|false">` with `aria-label="Replace <word> with <candidate>"`; the group is `role="group" aria-label="Candidates for <word>"` |
+| Custom replacement | `<input type="text">` with `aria-label="Replace <word> with a custom spelling"`, `autocomplete="off"`, `spellcheck="false"`; the placeholder is not its name; all chips are `aria-pressed="false"` while it holds text |
+| Context | plain text in `<span>`s, the word in a `<mark>`; not focusable, no role, `aria-hidden` on the `+N more` label with the visually hidden sentence beside it |
 | Row action | `<button>` with `aria-label="Add <word> to dictionary"` / `"Ignore <word> for this session"` |
 | Count | visually hidden `N occurrences`, the visible `3×` `aria-hidden` |
 | Status | the footer span, `role="status" aria-live="polite" aria-atomic="true"` |
@@ -488,10 +568,12 @@ every control is a native `<button>` or `<input type="checkbox">`.
 ### 8.4 What a screen reader hears
 
 The dialog name from the `<h2>`; the History group by name; then the table: column headers,
-each row's checkbox, word with its count (`recieve, 3 occurrences`), the two actions, the
-candidate group with each chip's pressed state. A candidate click announces the checked state
-and updates the status (`… · 1 checked`); an Add/Ignore speaks its message; stale announces the
-footer status and moves focus to Cancel.
+each row's checkbox, word with its count (`recieve, 3 occurrences`), the context snippets read
+as the sentences they are, the two actions, the candidate group with each chip's pressed state,
+and the custom field named `Replace recieve with a custom spelling`. A candidate click announces
+the checked state and updates the status (`… · 1 checked`); typing in a custom field announces
+the row as checked the first time and the status updates; an Add/Ignore speaks its message;
+stale announces the footer status and moves focus to Cancel.
 
 ---
 
@@ -503,11 +585,11 @@ no phone board. The window keeps the shared edit-window geometry (`edit-window.m
 
 | Width | Window | Note |
 |---|---|---|
-| ≥ 1375 | 1320 × 85vh | default; the four columns sit comfortably |
-| 861 | 96vw | the table stretches; candidates wrap |
+| ≥ 1375 | 1320 × 85vh | default; the four columns sit comfortably, context snippets read as one or two lines |
+| 861 | 96vw | the table stretches; candidates and custom fields wrap to the column |
 | 720 | 691 wide | the footer wraps (status on its own row, then Cancel/Apply); actions still inline |
 | 560 | `96vw` = 538 wide | the Actions cell stacks its two buttons |
-| ≤ 520 | the table family's 520 rule applies (`edit-window.md` §9.3): 520 × 100vh, radius 0; the hint hides | word 22 % ≈ 113 px wraps; chips wrap |
+| ≤ 520 | the table family's 520 rule applies (`edit-window.md` §9.3): 520 × 100vh, radius 0; the hint hides | word 32 % ≈ 165 px; contexts wrap to several lines; chips wrap; the custom field shrinks to the column (min 140 px) |
 
 Touch note: the shared box's `touch-action: none` (`style.css:2685`) leaves the scroller
 keyboard/wheel/scrollbar only, the shared frame's known gap (`dialogs.md` E8 not applied); P5
@@ -530,9 +612,14 @@ box metrics; its own rules are scoped under `.spelling-review-modal`.
 | Table | `.spelling-review-table` | `width: 100%; border-collapse: collapse; table-layout: fixed;` |
 | Head | `.spelling-review-table thead th` | `position: sticky; top: 0; z-index: 1; background: var(--surface-panel); padding: 8px 8px 8px 0; border-bottom: 1px solid var(--border); text-align: left; font-size: var(--text-xs); font-weight: 600; letter-spacing: var(--tracking-label); color: var(--text-muted);` |
 | Check column | `.spelling-review-col-check` | `width: 34px;` cell `cursor: pointer` |
-| Word column | `.spelling-review-word-cell` (`th` and `td`) | `width: 22%; min-width: 110px;` |
+| Word column | `.spelling-review-word-cell` (`th` and `td`) | `width: 32%; min-width: 160px;` |
 | Actions column | `.spelling-review-actions-cell` (`th` and `td`) | `width: 196px; white-space: nowrap;` (a fixed layout column ignores a `1%` hint and the nowrap buttons would overlap the candidates column); the inner `.spelling-review-act` flex gap `--space-1`; at `max-width: 560px` the cell `width: 112px` and `.spelling-review-act` column, align start, `white-space: normal` |
-| Candidates column | `.spelling-review-candidates-cell` (`th` and `td`) + inner `.spelling-review-candidates` | cell `min-width: 0`; inner `display: flex; flex-wrap: wrap; gap: var(--space-1);` |
+| Candidates column | `.spelling-review-candidates-cell` (`th` and `td`) + inner `.spelling-review-replace` + `.spelling-review-candidates` | cell `min-width: 0`; `.spelling-review-replace { display: flex; flex-direction: column; gap: var(--space-2); }`; the chips row `display: flex; flex-wrap: wrap; gap: var(--space-1);` |
+| Context block | `.spelling-review-contexts` | `display: flex; flex-direction: column; gap: 2px; margin-top: var(--space-2);` |
+| Context snippet | `.spelling-review-context` | `font-size: var(--text-sm); line-height: 1.5; color: var(--text-muted); overflow-wrap: anywhere;` |
+| Marked word | `.spelling-review-context-hit` | `mark`: `background: var(--accent-soft); color: var(--accent); border-radius: 2px; padding: 0 1px;` |
+| More count | `.spelling-review-context-more` | `font-size: var(--text-sm); color: var(--text-muted);` |
+| Custom field | `.spelling-review-custom` | `width: min(320px, 100%); min-width: 140px; height: var(--control-h-md); padding: 0 var(--space-2); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface-raised); color: var(--text-primary); font-family: inherit; font-size: var(--text-ui);` placeholder `--text-muted`; `:focus { border-color: var(--accent); }` (the table's focus ring rule adds the inset ring); `:disabled { opacity: var(--opacity-disabled); cursor: default; }` |
 | Row | `.spelling-review-row td` | `padding: 8px 8px 8px 0; vertical-align: top; border-bottom: 1px solid var(--border);` last row none |
 | Word | `.spelling-review-word` | `display: block; font-size: var(--text-body); font-weight: 600; line-height: var(--lh-snug); overflow-wrap: anywhere;` |
 | Count | `.spelling-review-count` | `display: block; margin-top: 2px; font-size: var(--text-sm); color: var(--text-muted);` |
@@ -572,6 +659,8 @@ gaining one item (`spellcheck.md` §2.1) and the underline no longer painting in
 | P3 | Sort or group controls (A–Z, by count, by paragraph) | document order is the reading order; a sort tool would join the bar |
 | P4 | A `Remove from dictionary` action for a word added by mistake | the Settings Personal words editor is the remove path today |
 | P5 | Finger-drag scrolling on touch/pen desktops | needs the shared box's `touch-action` fix (`dialogs.md` E8), not applied anywhere |
+| P6 | Clicking a context snippet jumps to that occurrence in the note | the window is modal and the note is inert; jumping would have to close the window or scroll behind it; read-only snippets answer the question the user asked |
+| P7 | Applying a replacement to one occurrence only, instead of every occurrence of the spelling | the row is keyed by exact spelling and Apply writes all of its occurrences (`spelling-review.md` D1); a per-occurrence write would need an occurrence index in the staged model and a second action |
 
 ---
 
@@ -582,19 +671,22 @@ gaining one item (`spellcheck.md` §2.1) and the underline no longer painting in
 | AC1 | In desktop hybrid with the dictionary ready and the switch on, every hybrid context menu has `Review spelling…` at the top: on a misspelled word it follows the Spelling block (suggestions → separator → `Add to dictionary`, `Ignore` → separator → `Review spelling…` → separator → `Copy`); on a correct word, whitespace, a table cell or a code block it is the first item (`Review spelling…` → separator → `Copy` → …); `History` and `Save` stay last | T-SPELL-21 |
 | AC2 | The item is absent when the dictionary is loading or failed, the switch is off, on the phone, or in preview/source mode | T-SPELL-21 |
 | AC3 | Opening renders the shared edit-window frame: 65 px header (`Spelling review`, maximize before `×`, no badge), 57 px bar with the history pair dead and an empty actions slot, the table body, 69 px footer with status, hint `Esc cancels`, `Cancel`, `Apply`; geometry saves under `spelling-review-overlay` | T-SPELL-22 |
-| AC4 | The table has `<th scope="col">` headers Check, Word, Actions, Candidates; one row per unique misspelled spelling in document order, its count of replaceable occurrences, up to 5 candidate chips; `Teh` and `teh` are two rows; two wikilink hits plus one prose hit shows `1×` | T-SPELL-20, T-SPELL-22, T-SPELL-27 |
-| AC5 | A row with no candidate shows `No suggestions`, keeps both row actions, and its checkbox is disabled and skipped by the head checkbox | T-SPELL-22 |
-| AC6 | Initial focus is the first row's checkbox (its first candidate chip or action when the box is disabled; `Cancel` on an empty table); every checkbox is named `Select <word>`, every chip `Replace <word> with <candidate>`, every row action includes its word; the count is read as `N occurrences` | T-SPELL-22 |
-| AC7 | A candidate click picks it (`aria-pressed="true"`) and checks the row; a checkbox toggles the row; the head checkbox is unchecked / indeterminate / checked and toggles every candidate row; **nothing is written to the note** until Apply; in-window Undo/Redo restore the checked set and choices; `Ctrl+Z` inside the window never touches the note | T-SPELL-23 |
-| AC8 | `Apply` writes every checked row's chosen candidate (default first) to every replaceable occurrence of that spelling, marks the tab dirty, clears its underline, closes the window and is exactly **one** note undo step; `Ctrl+Z` after close reverts the whole Apply | T-SPELL-24 |
+| AC4 | The table has `<th scope="col">` headers Check, Word, Actions, Candidates; one row per unique misspelled spelling in document order, its count of replaceable occurrences, up to 5 candidate chips and a custom replacement field; `Teh` and `teh` are two rows; two wikilink hits plus one prose hit shows `1×` | T-SPELL-20, T-SPELL-22, T-SPELL-27 |
+| AC5 | A row with no candidate shows `No suggestions`, keeps both row actions and the custom field, and its checkbox is disabled and skipped by the head checkbox until custom text is typed | T-SPELL-22 |
+| AC6 | Initial focus is the first row's checkbox (its first candidate chip or action when the box is disabled; `Cancel` on an empty table); every checkbox is named `Select <word>`, every chip `Replace <word> with <candidate>`, the custom field `Replace <word> with a custom spelling`, every row action includes its word; the count is read as `N occurrences` | T-SPELL-22 |
+| AC7 | A candidate click picks it (`aria-pressed="true"`), clears the row's custom text and checks the row; a checkbox toggles the row; the head checkbox is unchecked / indeterminate / checked and toggles every fixable row; **nothing is written to the note** until Apply; in-window Undo/Redo restore the checked set, choices and custom texts; `Ctrl+Z` inside the window never touches the note | T-SPELL-23 |
+| AC8 | `Apply` writes every checked row's replacement — its trimmed custom text when present, else its chosen candidate (default first) — to every replaceable occurrence of that spelling, marks the tab dirty, clears its underline, closes the window and is exactly **one** note undo step; `Ctrl+Z` after close reverts the whole Apply | T-SPELL-24 |
 | AC9 | `Apply` with nothing checked, or with no live hit, closes with no write, no dirty mark, no note undo step and no POST | T-SPELL-25 |
 | AC10 | `Add to dictionary` writes `spellcheckWords`, persists across reload, removes the row at once, resets the window history, and reports the cap drop at 1,000; `Ignore` removes the row for the session and the word returns next session; neither writes the note | T-SPELL-26 |
 | AC11 | A misspelling that appears only inside a resolved wikilink, an unresolved `[[…]]`, or raw HTML (`style`, `script`) is not listed, the prose menu shows no Spelling block on it, and its text is never rewritten | T-SPELL-28 |
-| AC12 | `hybrid:rerendered`, `hybrid:exited`, a failed dictionary state and a remote switch-off enter the stale state: notice strip, read-only table, dead history, status `This note changed outside the window. Nothing was applied.`, Apply visible and disabled, focus on Cancel; nothing is written; a `config:changed` rescan keeps checks and choices for surviving rows and preserves focus | T-SPELL-29, T-SPELL-30 |
+| AC12 | `hybrid:rerendered`, `hybrid:exited`, a failed dictionary state and a remote switch-off enter the stale state: notice strip, read-only table (custom fields disabled too), dead history, status `This note changed outside the window. Nothing was applied.`, Apply visible and disabled, focus on Cancel; nothing is written; a `config:changed` rescan keeps checks, choices and custom texts for surviving rows and preserves focus | T-SPELL-29, T-SPELL-30 |
 | AC13 | `Cancel`, `×`, `Esc` and backdrop close with no write and restore the caret and focus to `#viewer-content` while hybrid is active; after `hybrid:exited` they leave focus alone; an empty table's Apply closes as a no-op | T-SPELL-25, T-SPELL-29 |
 | AC14 | Status copy follows §4.2: counts at rest, `· N checked` when any row is checked, the Add/Ignore messages, the stale sentence, the restore-failed sentence; the footer status is a polite live region and is never colour alone | T-SPELL-22, T-SPELL-29 |
 | AC15 | The footer wraps at 720, the Actions cell stacks below 560, the hint hides at ≤520, and the table family's 520 box rule applies, as the other edit windows do | browser visual assertion, T-SPELL-22 |
 | AC16 | Both the overlay's markup and its CSS follow the template: built from `templates/_edit_window.html` with prefix `spelling-review`, `#spelling-review-overlay` in the shared shell token block, `.spelling-review-modal` reusing the table box metrics, no chrome of the window reaching the note | T-SPELL-22 + inspection |
+| AC17 | Every row shows context: the first three replaceable occurrences in document order as block-scoped, whitespace-collapsed prose snippets with the word in a `<mark>`-styled span and `…` where clipped; code blocks and rendered plugins are never quoted; a row with more than three occurrences ends with `+N more` (visually hidden `N more occurrence(s) not shown`); the snippets are plain text, never parsed HTML | T-SPELL-20, T-SPELL-22 |
+| AC18 | The custom field replaces the candidate: typing non-empty text checks the row and clears every chip's pressed state; a no-candidate row becomes fixable (checkbox enabled and checked); whitespace-only text keeps a no-candidate row unfixable; a checkbox toggle never writes custom text; clicking a chip empties the field and picks the chip (even the already-chosen chip after custom text, which is one undo step); clearing the field falls back to the chosen candidate and unchecks and disables a no-candidate row; Apply writes the trimmed custom text (multi-word text included) to every replaceable occurrence, a custom text equal to the spelling (apostrophe-folded) is skipped (no write), and `Enter` in the field never applies | T-SPELL-23, T-SPELL-24 |
+| AC19 | A typing burst in a custom field is one coalesced undo step and moving to another field starts a new step; `Ctrl+Z` inside the field undoes the window's last staged change and restores the field's text with focus on it; composing input waits for `compositionend` and `Esc`/`Ctrl+Z` during composition leave the window and its history alone; the field is disabled while stale; Add/Ignore drops the row's custom text with the row and keeps other rows' custom texts | T-SPELL-23, T-SPELL-29 |
 
 ---
 
@@ -611,3 +703,6 @@ gaining one item (`spellcheck.md` §2.1) and the underline no longer painting in
 - No change to the underline, the Spelling block, the Settings Spelling group, the edit bar, or
   the menu around the new item.
 - No new config key, no server route, no new vendored asset.
+- No jump-to-occurrence from a context snippet (P6) and no single-occurrence apply (P7).
+- No dictionary check, autocomplete, inline suggestion list or multi-line editor on the custom
+  replacement field; no second Apply button per row.

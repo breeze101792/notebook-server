@@ -8646,7 +8646,7 @@ body.nb-ly-drag { cursor: grabbing; user-select: none; }
 }
 .spelling-review-modal .spelling-review-col-check { width: 34px; }
 .spelling-review-modal td.spelling-review-col-check { cursor: pointer; }
-.spelling-review-modal .spelling-review-word-cell { width: 22%; min-width: 110px; }
+.spelling-review-modal .spelling-review-word-cell { width: 32%; min-width: 160px; }
 .spelling-review-modal .spelling-review-actions-cell {
   width: 196px;
   white-space: nowrap;
@@ -8656,6 +8656,11 @@ body.nb-ly-drag { cursor: grabbing; user-select: none; }
   gap: var(--space-1);
 }
 .spelling-review-modal .spelling-review-candidates-cell { min-width: 0; }
+.spelling-review-modal .spelling-review-replace {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
 .spelling-review-modal .spelling-review-candidates {
   display: flex;
   flex-wrap: wrap;
@@ -8679,6 +8684,28 @@ body.nb-ly-drag { cursor: grabbing; user-select: none; }
 .spelling-review-modal .spelling-review-count {
   display: block;
   margin-top: 2px;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+.spelling-review-modal .spelling-review-contexts {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: var(--space-2);
+}
+.spelling-review-modal .spelling-review-context {
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.spelling-review-modal .spelling-review-context-hit {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-radius: 2px;
+  padding: 0 1px;
+}
+.spelling-review-modal .spelling-review-context-more {
   font-size: var(--text-sm);
   color: var(--text-muted);
 }
@@ -8739,6 +8766,28 @@ body.nb-ly-drag { cursor: grabbing; user-select: none; }
 .spelling-review-modal .spelling-review-none {
   font-size: var(--text-sm);
   color: var(--text-muted);
+}
+.spelling-review-modal .spelling-review-custom {
+  width: min(320px, 100%);
+  min-width: 140px;
+  height: var(--control-h-md);
+  padding: 0 var(--space-2);
+  border: var(--stroke-1) solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: var(--text-ui);
+}
+.spelling-review-modal .spelling-review-custom::placeholder {
+  color: var(--text-muted);
+}
+.spelling-review-modal .spelling-review-custom:focus {
+  border-color: var(--accent);
+}
+.spelling-review-modal .spelling-review-custom:disabled {
+  opacity: var(--opacity-disabled);
+  cursor: default;
 }
 .spelling-review-modal .spelling-review-empty {
   margin: 0;

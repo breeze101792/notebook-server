@@ -326,7 +326,7 @@ class TestIndexAndSeed(BaseTest):
         # bumped one (site-icon.md AC11).
         with open(os.path.join(ROOT, "static/sw.js")) as fh:
             sw = fh.read()
-        self.assertIn('const CACHE = "notebook-v54";', sw)
+        self.assertIn('const CACHE = "notebook-v55";', sw)
         precache = re.search(r"const PRECACHE = \[(.*?)\];", sw, re.S)
         self.assertIsNotNone(precache)
         for url in nb._SITE_ICON_URLS.values():

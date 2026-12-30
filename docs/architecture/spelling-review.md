@@ -1,33 +1,38 @@
 # Spelling review window (hybrid mode) — implementation blueprint
 
-Status: blueprint (pre-implementation, 2026-12-29, revised after adversarial
-review). The sibling blueprint is [list-editor.md](list-editor.md) (shipped);
-the shared chrome contract is [../ui/edit-window.md](../ui/edit-window.md); the
-visual spec is [../ui/spelling-review.md](../ui/spelling-review.md). One new
-file (`static/js/spelling-review.js`), small edits to `spellcheck.js`,
-`hybrid.js`, `index.html`, `style.css`, `sw.js`, plus the scan and write
-helpers specified below. No server change, no new config key, no new vendored
-asset. Every `file:line` was verified against the working tree on 2026-12-29.
+Status: implemented and revised 2026-12-30 for row context and the custom
+replacement field (the window shipped in `a17d2a6`). The sibling blueprint is
+[list-editor.md](list-editor.md) (shipped); the shared chrome contract is
+[../ui/edit-window.md](../ui/edit-window.md); the visual spec is
+[../ui/spelling-review.md](../ui/spelling-review.md). Existing files
+`spellcheck.js`, `spelling-review.js`, `style.css`, `sw.js`; no `hybrid.js`
+change for this revision. No server change, no new config key, no new vendored
+asset. `file:line` references predate the revision and name the function or
+test rather than a current line.
 
 Feature (settled): the hybrid context menu's `Review spelling…` item, at the top of every
 hybrid menu (after the Spelling block when it shows, first item otherwise),
 opens an edit window that lists every unique misspelled spelling in the note as
-a four-column table — **check · word · actions · candidates**. The window works
-on a staged model: a candidate click picks that correction for the row and
-checks it, the checkbox selects the row, the head checkbox selects or clears all
-rows with candidates. **Apply** writes every checked row's chosen candidate to
-the note (all occurrences of each spelling, in one undo step); **Cancel** writes
-nothing. `Add to dictionary` and `Ignore` act immediately on the personal list
-and the session ignore set. The window uses the shared edit-window chrome
-(header, bar with the in-window history pair, body, footer with status, hint,
-Cancel, Apply) exactly like the table, list and layout editors.
+a four-column table — **check · word · actions · candidates**. Each row also
+carries the **context** of the word (up to three prose snippets from the note,
+the word marked) and a **custom replacement** field, because the dictionary's
+candidates are sometimes wrong or absent. The window works on a staged model: a
+candidate click picks that correction for the row and checks it, the checkbox
+selects the row, the head checkbox selects or clears all fixable rows, typing in
+the custom field replaces the candidate and checks the row. **Apply** writes every
+checked row's replacement (custom text, else chosen candidate) to the note (all
+occurrences of each spelling, in one undo step); **Cancel** writes nothing.
+`Add to dictionary` and `Ignore` act immediately on the personal list and the
+session ignore set. The window uses the shared edit-window chrome (header, bar
+with the in-window history pair, body, footer with status, hint, Cancel, Apply)
+exactly like the table, list and layout editors.
 
 ```mermaid
 flow LR
   H[hybrid.js context menu<br/>Review spelling...] --> M[NB.spellingReview.open]
-  M --> S[misspellings scan<br/>rows: key, word, count, candidates]
-  S --> T[#spelling-review table<br/>checkbox · word · actions · candidates]
-  T -->|candidate click / checkbox / head box| W[staged model + in-window history]
+  M --> S[misspellings scan<br/>rows: key, word, count, contexts, candidates]
+  S --> T[#spelling-review table<br/>checkbox · word + context · actions · candidates + custom]
+  T -->|candidate click / checkbox / head box / custom text| W[staged model + in-window history]
   W -->|Apply| F[applySpellingFixes<br/>fresh hitsFor(keys), one undo step]
   F --> C[onContentChange snapshotNow<br/>refresh immediate]
   C --> X[close + caret back to the note]
@@ -40,7 +45,7 @@ flow LR
 |---|---|---|
 | D1 | Rows group by **exact spelling** (case-sensitive; curly apostrophe folded to `'`), never lower-cased | typo-js's `suggest()` mirrors the input's casing (`static/vendor/typo.js:1717-1727`); a lower-cased key would write `the` over `Teh` at a sentence start. `Teh` and `teh` are two rows |
 | D2 | The window **stages** choices; Apply writes them all in one undo step; Cancel writes nothing | the edit-window template (`edit-window.md` §4.5, §6): one Apply is one note-level undo step, Cancel discards |
-| D3 | A candidate click picks that candidate for its row and checks the row; the checkbox only selects; the head checkbox selects or clears every row that has candidates | the user's layout and words: select the words to fix, apply one at a time or all at once |
+| D3 | A candidate click picks that candidate for its row, clears the row's custom text and checks the row; the checkbox only selects; the head checkbox selects or clears every fixable row (a candidate or custom text) | the user's layout and words: select the words to fix, apply one at a time or all at once |
 | D4 | The scan lives in `NB.spellcheck`; `NB.hybrid` never re-tokenises or re-folds | one predicate for the underline, the menu and the window (`spellcheck.md` §4); `fold` stays module-private |
 | D5 | A hit inside `a[data-wikilink]`, `[data-wikilink-raw]`, or raw HTML (`style`, `script`, `template`, `noscript`) is **not replaceable**: excluded from the scan rows, refused by `fixWord`, no Spelling block in the menu | replacing anchor text serializes `[[Recieve]]` as `[[Recieve\|Receive]]` (`hybrid.js:517-523`); replacing the raw `[[Recieve]]` text rewrites the target; raw HTML in those tags is not prose |
 | D6 | A row's **count** is the number of occurrences the row will replace (replaceable hits only) | the count, the status and the underline agree: a word with two wikilink hits and one prose hit shows `1×` and replaces 1 |
@@ -48,6 +53,8 @@ flow LR
 | D8 | `Add to dictionary` and `Ignore` act immediately, outside the note and outside the window history; they rescan the rows and reset the in-window history | they write the personal list (config) and the session ignore set, not the note; the note's Apply/Cancel contract does not cover them |
 | D9 | Entry is one menu item at the **top of every hybrid menu** while the app owns spelling and the dictionary is ready: after the Spelling block when it shows, the first item otherwise; no edit-bar button, no shortcut | always reachable from any right-click; spelling stays one kind (the per-word block and the note-wide review together); the block's head and `History`/`Save` are unchanged; the shipped `Copy`-first assertions on a correct word move to `Review spelling…` then `Copy` (`../ui/spelling-review.md` §1.2) |
 | D10 | Desktop hybrid only | the phone never enters the spellcheck (`spellcheck.md` D7); source mode has no menu surface |
+| D11 | **Context** is computed in `NB.spellcheck` at scan time and returned as structured text `{ before, match, after }` per hit; the window shows the first three hits per row | the scan owns the prose walk, the exclusion list and the block boundaries (`spellcheck.js` `BLOCK_TAGS`, `EXCLUSION_SELECTOR`); the window renders the three strings with `textContent` and never parses HTML; a window-side walk would duplicate the exclusion rules and could quote code blocks or diagrams |
+| D12 | A row's **replacement** is its trimmed custom text when the field holds any, else its chosen candidate (default the first); a replacement whose **folded** form equals the row's folded spelling is skipped (`recieve’s` / `recieve's` are one row); a row with no candidate is **fixable** once custom text is typed | the dictionary's suggestions are sometimes wrong or missing (`Typo.suggest` is a ranking heuristic); the user asked for a manual override. Keeping the row keyed by exact spelling means Apply still rewrites every occurrence, one undo step; the folded skip covers a row whose hits carry both apostrophe forms and keeps "Apply writes nothing when there is nothing to fix" honest |
 
 Not in scope: editing a wikilink target, languages other than en_US, the window
 in source or preview mode, on the phone, a keyboard shortcut.
@@ -103,9 +110,10 @@ needs the boolean `true` (`dialog.js:138-141`).
 ### 1.3 OWNS
 
 The overlay `#spelling-review-overlay` and its DOM; the staged model
-`{ rows, checked: Set<key>, choice: Map<key, index> }`; the in-window history
-snapshot `{ checked: key[], choice: { key: index } }`; the stale flag; the four
-lifecycle listeners; the status line.
+`{ rows, checked: Set<key>, choice: Map<key, index>, custom: Map<key, string> }`;
+the in-window history snapshot `{ checked: key[], choice: { key: index },
+custom: { key: string } }`; the stale flag; the four lifecycle listeners; the
+status line.
 
 ### 1.4 INVARIANTS
 
@@ -123,6 +131,12 @@ lifecycle listeners; the status line.
    window closes.
 7. `Add to dictionary` and `Ignore` are the only actions that change state
    outside the window's staged model before Apply.
+8. A replacement (candidate or custom) and a context snippet reach the DOM only as
+   plain text: context through `textContent`, the note write through one
+   `insertNode(document.createTextNode(replacement))` per hit. Nothing the user
+   types is parsed as HTML or Markdown.
+9. Context snippets are scan data: the staged model, the history snapshots and
+   the write path never read them.
 
 ### 1.5 ERRORS
 
@@ -142,11 +156,15 @@ lifecycle listeners; the status line.
 
 ```js
 NB.spellcheck.misspellings()
-// -> [{ key, word, count, hits: [{ node, start, end, word, key, replaceable: true }] }]
+// -> [{ key, word, count, hits: [{ node, start, end, word, key,
+//                                  replaceable: true,
+//                                  context: { before, match, after } }] }]
 
 NB.spellcheck.hitsFor(keys)
 // keys: string[] -> [{ node, start, end, word, key, replaceable: true }]
 ```
+
+(`hitsFor` is the write path and carries no `context`.)
 
 | Rule | Contract |
 |---|---|
@@ -155,7 +173,30 @@ NB.spellcheck.hitsFor(keys)
 | `replaceable` | `true` unless the hit is inside `a[data-wikilink]`, `[data-wikilink-raw]` (`viewer.js:495-502`), or `style`, `script`, `template`, `noscript` (D5) |
 | List visibility | rows only when a replaceable hit exists; `count`/`hits` cover replaceable hits only (D6) |
 | `hitsFor(keys)` | fresh walk, hits whose `key` is in `keys`, replaceable and valid (connected node, substring still equals `word`), document order |
+| Context | computed per replaceable hit inside `misspellings()` (§2.1); plain strings, never HTML |
 | Degraded | `[]` when `state() !== "ready"`, no session, or the switch is off |
+
+### 2.1 Context — `contextFor(hit)`
+
+The snippet is the hit's **block** prose, collapsed and windowed. Rules:
+
+| Step | Rule |
+|---|---|
+| Block | the nearest ancestor of `hit.node` inside `root` whose `tagName` is in `CONTEXT_BLOCK_TAGS` = `BLOCK_TAGS` plus `SECTION`, `ARTICLE`, `DETAILS`, `SUMMARY`, `FIGURE`, `UL`, `OL`, `TABLE`, `TR`, `MAIN`, `HEADER`, `FOOTER`, `ASIDE`, `NAV`; `root` itself when none matches. `BLOCK_TAGS` itself is unchanged (it is the underline's inline-flow boundary in `edgeChar`) |
+| Nested blocks | a block's prose is only the text nodes whose **own** nearest `CONTEXT_BLOCK_TAGS` ancestor is that block. A nested list item, table cell, blockquote or `<p>` is its own block, so an outer `<li>` never quotes its nested `<ul>`, and raw-HTML block elements are blocks too — context never crosses a block boundary and never falls back to the whole note |
+| Prose | those text nodes in document order whose parent is not inside `EXCLUSION_SELECTOR` — a `code`/`pre`/`kbd` span or a rendered plugin inside the block is skipped entirely, so code is never quoted |
+| Collapse and join | each node's `data` with runs of whitespace replaced by one space. Concatenate the nodes into one string, adding a single space between two nodes only when the joined text does not already end with one and the next node's collapsed text does not start with one; if the next text starts with a space and the joined text ends with one, drop that one leading space (recorded as `trimmed = 1`). Missing-space nodes (`the` + `<em>fox</em>`) get a separator, so text never glues and never doubles |
+| Hit offset | recorded **while concatenating**: each node stores `start = joined.length` before its collapsed text is appended (after any separator). The hit offset is `start + max(0, collapse(raw.slice(0, hit.start)).length − trimmed)`. Never `text.indexOf(word)` — a block often contains the word twice and the wrong occurrence would be marked |
+| Window | `CONTEXT_RADIUS = 40` characters each side of the hit (`at`, `end = at + hit.word.length`) |
+| Word boundary | the left cut `left = max(0, at − 40)` advances to one past the first whitespace in `[left, at − 1)`; the right cut `right = min(len, end + 40)` pulls back to the last whitespace in `(end, right)`. Both searches require at least one character of context on that side and are bounded by the hit: a side with no usable boundary keeps its raw cut, so neither cut can empty the side, cross the hit, or invert |
+| Fields | `before = text.slice(left, at)` with leading whitespace trimmed, prefixed `…` when `left > 0`; `match = hit.word`; `after = text.slice(end, right)` with trailing whitespace trimmed, suffixed `…` when `right < text.length`. Outer-end trimming only — the space beside the mark stays |
+| Length | `before.length` and `after.length` are `CONTEXT_RADIUS + 1` (the ellipsis) at most; a side with no whitespace to cut on keeps the raw radius cut, so it is still bounded, just mid-token |
+| Cost | prose is built once per **block** and cached in a `Map<Element, { text, entries }>` for the duration of the `misspellings()` call, so a paragraph with k hits is walked once. Each hit then costs one slice/collapse of its own text-node prefix, bounded by that node's length |
+| Determinism | pure function of the live DOM at scan time; a hit whose node is not connected or whose data no longer holds the word contributes no row (already the `misspellings()` filter), so its context is never computed |
+| Excluded from `hitsFor` | the write path does not compute context |
+
+`misspellings()` still returns the same rows/keys/counts; adding `context` to `hits` is additive for
+every existing caller (`test_spellcheck.js` T-SPELL-20 asserts `hits` shape and count).
 
 `NB.spellcheck` exports three existing functions: `enabled()` (the switch,
 `spellcheck.js:89-92`), `addToDictionary(word, cb)` and `ignoreWord(word, cb)`
@@ -177,7 +218,11 @@ Every hit carries `replaceable: boolean`. `menuItems(hit, cb)` returns `[]` when
 1. `open(opts)` checks §1.1; on failure or already open returns `false`.
 2. Unhide `#spelling-review-overlay`; clear the staged model and the stale flag.
 3. Scan `NB.spellcheck.misspellings()`; build rows
-   `{ key, word, count, candidates: suggest(word, 5) }`.
+   `{ key, word, count, candidates: suggest(word, 5), contexts, more: count - contexts.length }`
+   where `contexts` is the first `CONTEXT_LIMIT` (3) hits' non-null `context`
+   objects in document order (`CONTEXT_LIMIT = 3` in `spelling-review.js`). A
+   hit without a context object contributes no snippet and the `more` count
+   still uses the row's true count of replaceable occurrences.
 4. Render the table (§3.4), sync the bar and the footer, seed the history.
 5. `NB.dialog.open(overlay, { fallbackFocus: firstControl })` — the first row's
    checkbox, else its first candidate chip, else its first action button, else
@@ -189,69 +234,136 @@ Every hit carries `replaceable: boolean`. `menuItems(hit, cb)` returns `[]` when
 
 | State | Type | Lifetime |
 |---|---|---|
-| `rows` | `[{ key, word, count, candidates }]` | one open |
+| `rows` | `[{ key, word, count, candidates, contexts, more }]` — `contexts`/`more` are scan data, never in a snapshot or the write path | one open |
 | `checked` | `Set<string>` of keys | one open |
 | `choice` | `Map<key, index>` | one open; default 0 when absent |
+| `custom` | `Map<key, string>` of the raw field values | one open; default absent |
 | `stale` | boolean | one open |
-| history snapshot | `{ checked: key[], choice: { key: index } }` | one open |
+| history snapshot | `{ checked: key[], choice: { key: index }, custom: { key: string } }` | one open |
+
+Derived helpers: `customValue(row) = (custom.get(row.key) || "").trim()`;
+`replacementFor(row) = customValue(row) || row.candidates[chosenIndexFor(row)] || ""`;
+`isFixable(row) = replacementFor(row) !== ""` (a row with a candidate or with
+custom text).
 
 History: the shared `NB.editWindow` **stack** mode (`edit-window.md` §6),
-attached once in `wire()` with `ownsKey: () => true` (no editable field in the
-window, so the table's mode applies). Cap 100 snapshots / 4 M characters; no
-coalescing (every step is one discrete activation); seed = the opening model
-after the scan; cleared on close. Undoable: a checkbox toggle, the head
-checkbox, a candidate click (one step each). Not undoable: selection-free view
-state, the status line, Add/Ignore (they rescan and reset the history seed —
-`editWindow.reset` with the current model), stale, open/close, Apply/Cancel
-(the note's own undo is theirs).
+attached once in `wire()` with `ownsKey: (e) => !(e && (e.isComposing ||
+e.keyCode === 229))` (the chord stays the window's inside the custom field,
+except during an IME composition, as the table editor keeps it inside its
+cells). Cap 100 snapshots / 4 M characters; seed = the opening model after the
+scan; cleared on close. Discrete steps capture `"structural"` and do not
+coalesce (a checkbox toggle, the head checkbox, a candidate click, including
+a click that only clears custom text); a custom field edit captures `"text"`,
+which coalesces inside the 350 ms `HISTORY_COALESCE_MS` window so one typed
+word is one step. A `focusin` on a different field's `data-key` calls
+`hist.breakCoalesce()` first, so typing in two fields never merges into one
+snapshot. Not undoable: selection-free view state, the status line, Add/Ignore
+(they rescan and reset the history seed — `editWindow.reset` with the current
+model), stale, open/close, Apply/Cancel (the note's own undo is theirs).
 
 `Ctrl/Cmd+Z`, `Ctrl/Cmd+Shift+Z`, `Ctrl/Cmd+Y` belong to the window; a restore
-re-renders the table from the (unchanged) rows, restores `checked` and
-`choice` from the snapshot, re-syncs the head checkbox / footer / status and
-keeps focus on the control that had it when that control still exists, else
-the first row's checkbox, else `Apply`/`Cancel`.
+re-renders the table from the (unchanged) rows, restores `checked`, `choice`
+and `custom` from the snapshot, re-syncs the head checkbox / footer / status and
+keeps focus on the control that had it when that control still exists (a custom
+field by `data-role="custom"` and `data-key`), else the first row's checkbox,
+else `Apply`/`Cancel`.
 
 ### 3.3 Actions
 
 | Action | Model change | Note write |
 |---|---|---|
-| Row checkbox | toggle `key` in `checked` | none |
-| Head checkbox | checked when every row with candidates is checked, else checks all of them; a full set clears | none |
-| Candidate chip for row `{key, candidates[i]}` | `choice.set(key, i)`, `checked.add(key)` | none |
-| `Add to dictionary` | `NB.spellcheck.addToDictionary(word)`; rescan rows, drop the key, reset history | none (config) |
-| `Ignore` | `NB.spellcheck.ignoreWord(word)`; rescan rows, drop the key, reset history | none (session set) |
+| Row checkbox | toggle `key` in `checked` (only when `isFixable(row)`) | none |
+| Head checkbox | checked when every fixable row is checked, else checks all of them; a full set clears | none |
+| Candidate chip for row `{key, candidates[i]}` | `choice.set(key, i)`, `custom.delete(key)` (the field empties), `checked.add(key)` | none |
+| Custom field `input` | `value.trim()` non-empty: `custom.set(key, value)`, `checked.add(key)`; empty: `custom.delete(key)`, and if `!isFixable(row)` then `checked.delete(key)`. Updates in place — never re-renders the table (the field would lose focus and caret): every chip `aria-pressed="false"` when custom text is present (the chosen chip is re-pressed when it clears), the row checkbox `disabled = !isFixable(row)` and `checked`, the head checkbox, and the status | none |
+| `Add to dictionary` | `NB.spellcheck.addToDictionary(word)`; rescan rows, drop the key (and its `custom`/`choice`/`checked` entry; surviving rows keep their `custom` text as well as their `choice`/`checked`), reset history | none (config) |
+| `Ignore` | `NB.spellcheck.ignoreWord(word)`; rescan rows, drop the key, surviving rows keep their `custom`/`choice`/`checked`, reset history | none (session set) |
 | `Apply` | see §3.5 | one batch write |
 | `Cancel`, `×`, `Esc`, backdrop | discard | none |
 
-A row with no candidate has a disabled checkbox and no chips; it cannot be
-checked, so Apply never touches it. `Add to dictionary` and `Ignore` stay
-enabled on such a row.
+A row with no candidate and an empty custom field is **unfixable**: its
+checkbox is disabled, it has no chips, and Apply never touches it. Typing into
+its custom field makes it fixable and checks it. `Add to dictionary` and
+`Ignore` stay enabled on every row.
+
+Delegation: one `input`, one `compositionend`, one `focusin` and the existing
+`change`/`click` listeners on `#spelling-review-tbody` (bound once in
+`ensureWired`). The custom handler **returns unless `e.target` has class
+`spelling-review-custom`** — a checkbox fires `input` too and carries
+`data-key`, so an unfiltered handler would store `"on"` as custom text. An
+`input` during IME composition (`e.isComposing || e.keyCode === 229`) is
+ignored and the final value is applied on `compositionend`; the overlay's
+`Esc` handler and the history's `ownsKey` ignore composing keys for the same
+reason. `focusin` breaks history coalescing when the focused custom field's
+`data-key` differs from the last one.
 
 ### 3.4 Table render
 
 Static `<thead>` with `<th scope="col">` for Check (the head checkbox,
 `#spelling-review-check-all`), Word, Actions, Candidates; `<tbody>` rebuilt on
-every scan or history restore. Row: checkbox (`aria-label="Select <word>"`,
-disabled with no candidate), word + count (`3×` `aria-hidden` plus a visually
-hidden `3 occurrences`), `Add to dictionary` / `Ignore` ghost buttons
-(`aria-label` carries the word), candidate chips (`aria-label="Replace <word>
-with <candidate>"`; the chosen one is `aria-pressed="true"` and class
-`is-chosen`). Head checkbox: `checked` when every candidate row is checked (and
-there is at least one), `indeterminate` when some are, unchecked otherwise.
+every scan or history restore. Row, in cell order:
+
+- **Word cell**: the word (`--text-body` 600) + count (`3×` `aria-hidden` plus a
+  visually hidden `3 occurrences`), then `.spelling-review-contexts`: one
+  `.spelling-review-context` per entry of `row.contexts`, built as
+  `before` text node + `<mark class="spelling-review-context-hit">` with
+  `context.match` as text + `after` text node (all `document.createTextNode` /
+  `textContent`, no `innerHTML`), then `.spelling-review-context-more` with
+  `<span class="sr-only">N more occurrence(s) not shown</span><span aria-hidden="true">+N more</span>`
+  when `row.more > 0`.
+- **Checkbox**: `aria-label="Select <word>"`, `disabled` when `!isFixable(row)`.
+- **Actions**: `Add to dictionary` / `Ignore` ghost buttons (`aria-label` carries
+  the word).
+- **Candidates cell**: `.spelling-review-replace` wrapping the chip group
+  (`aria-label="Candidates for <word>"`; a chip is `aria-pressed="true"` and
+  `is-chosen` only when it is the chosen index **and** `customValue(row)` is
+  empty) or `No suggestions` when `candidates` is empty, then the custom field
+  `<input type="text" class="spelling-review-custom" data-role="custom"
+  data-key="<key>" placeholder="Custom replacement" autocomplete="off"
+  spellcheck="false" aria-label="Replace <word> with a custom spelling">` with
+  `value` = `custom.get(key) || ""` (set as `.value` on the element, never
+  interpolated into HTML); `disabled` when stale.
+
+Head checkbox: `checked` when every fixable row is checked (and there is at
+least one), `indeterminate` when some are, unchecked otherwise.
 Empty scan: table hidden, `#spelling-review-empty` shown (`No misspellings
 found.`), Apply still enabled (it closes as a no-op).
+
+`updateRowChoice(row)` re-reads the model for one row: it presses the chosen
+chip **only** while custom text is empty (so typing unpresses every chip and a
+chip click re-presses the clicked one after the field is cleared), and sets the
+row checkbox's `disabled`/`checked` from `isFixable(row)` and `model.checked`.
+A chip click clears the field and captures `"structural"` whenever anything
+changed — including a click on the already-chosen first chip that only clears
+typed custom text (`wasChosen` folds `!customValue(row)` into the test, so the
+no-op guard cannot skip that change). `syncRowCheckboxes()` and
+`syncHeadCheckbox()` use `isFixable(row)`. Focus descriptors (§8.1 in
+`../ui/spelling-review.md`) gain `data-role="custom"` so `describeFocus` /
+`controlFor` round-trip the field across a rescan or a history restore.
 
 ### 3.5 Apply
 
 ```
 Apply:
   1. if (stale || !NB.hybrid.isActive()) refuse — Apply is disabled in the stale state
-  2. entries = rows.filter(r => checked.has(r.key) && r.candidates.length)
-                  .map(r => ({ key: r.key, replacement: r.candidates[choice.get(r.key) || 0] }))
+  2. entries = rows.filter(r => checked.has(r.key) && isFixable(r))
+                  .map(r => ({ key: r.key, word: r.word, replacement: replacementFor(r) }))
+                  .filter(e => fold(e.replacement) !== fold(e.word))   // same-as-word (apostrophe-folded)
+  // applySpellingFixes reads only `key` and `replacement`; the extra `word` field is ignored
   3. if (entries.length === 0) { close with no write; return; }
   4. n = NB.hybrid.applySpellingFixes(entries)
   5. close with no further write (applySpellingFixes already scheduled the save)
 ```
+
+`replacementFor(row)` is `customValue(row) || row.candidates[chosenIndexFor(row)] || ""`
+(§3.2): the custom text wins over any chip. `applySpellingFixes`
+(`hybrid.js:13219`) already accepts any string replacement and inserts it as one
+text node per hit, so neither `hybrid.js` nor `spellcheck.js`'s write path
+changes. A custom replacement never reaches that function for a row whose text
+equals the spelling (step 2 filters it, comparing curly and ASCII apostrophes as
+one form so a row holding `recieve’s` and `recieve's` is skipped only when the
+replacement matches both), and a row that is checked but no longer fixable
+(custom text cleared, no candidate) is filtered too.
 
 `applySpellingFixes(fixes)` on `NB.hybrid` (`hybrid.js:12806` export object)
 walks §5 of `spellcheck.md` once per call:
@@ -292,7 +404,7 @@ callback is the only return path (`table-editor.js:2084-2092`).
 | `hybrid:rerendered` | `renderMarkdown` (`hybrid.js:3055`) — external change, AI patch, `rebuildFromSaved`, draft recovery | enter stale (§4.1) |
 | `hybrid:exited` | `hybrid.js:10129` | enter stale |
 | `spellcheck:state` | `NB.spellcheck` | state ≠ `"ready"` → stale |
-| `config:changed` | `app.js` | `!enabled()` or state ≠ ready → stale; else rescan rows, keep `checked`/`choice` for keys still present, drop gone keys; reset the history seed only when the scanned key list actually changed (the window's own Add/Ignore save leaves the history and the Add/Ignore status message intact); re-render and keep focus on the same control when it exists (including unchanged chrome such as the bar buttons) |
+| `config:changed` | `app.js` | `!enabled()` or state ≠ ready → stale; else rescan rows (contexts recomputed), keep `checked`/`choice`/`custom` for keys still present, drop gone keys; reset the history seed only when the scanned key list actually changed (the window's own Add/Ignore save leaves the history and the Add/Ignore status message intact); re-render and keep focus on the same control when it exists (including unchanged chrome such as the bar buttons) |
 
 ### 4.1 Stale
 
@@ -301,9 +413,9 @@ The list editor's read-only state applied to this window
 
 - `#spelling-review-notice` strip under the bar: line 1 `This note changed
   outside the window.`; line 2 `Nothing was applied. Cancel closes the window.`
-- the table is `aria-readonly="true"`; checkboxes, chips and row actions are
-  disabled; the bar history pair and any window action are `aria-disabled`;
-  the head checkbox is disabled;
+- the table is `aria-readonly="true"`; checkboxes, chips, row actions and
+  custom fields are disabled; the bar history pair and any window action are
+  `aria-disabled`; the head checkbox is disabled;
 - the footer status reads `This note changed outside the window. Nothing was
   applied.`; **Apply is visible and disabled**; Cancel is enabled and focused;
 - Apply refuses even if reached (`!NB.hybrid.isActive()` or `stale`, §3.5 step 1);
@@ -371,34 +483,43 @@ const items = [ ...spelling, ...review, { label: "Copy", … }, … ];
 
 1. `static/js/spellcheck.js`: `style, script, template, noscript` in
    `EXCLUSION_SELECTOR`; `replaceable` on every hit; `key` on scan hits;
-   `misspellings()`, `hitsFor()`; export `enabled`, `addToDictionary`,
-   `ignoreWord`; `menuItems` returns `[]` when `hit.replaceable === false`.
-2. `static/js/hybrid.js`: `applySpellingFixes`; `fixWord` guard; the menu item
-   in `buildItems`; export `applySpellingFixes`.
-3. `static/js/spelling-review.js` (new): §3, §4.
-4. `templates/index.html`: the overlay after `#list-editor-overlay`, built on
-   the `templates/_edit_window.html` macros with prefix `spelling-review`
-   (header without a badge, bar with an empty actions slot, footer with the
-   hint `Esc cancels`); the deferred
-   `<script src="/static/js/spelling-review.js?v={{ asset_v }}" defer>` after
-   `spellcheck.js` (`index.html:2489`).
-5. `static/css/style.css`: `#spelling-review-overlay` added to the shared shell
-   token selector block (`style.css:12050-12055`); `.spelling-review-modal`
-   reuses the `.table-editor-modal` box metrics (`style.css:5812-5817`); the
-   table, notice strip, row and chip rules scoped under `.spelling-review-modal`.
-6. `static/sw.js`: `"/static/js/spelling-review.js"` in `PRECACHE`; `CACHE`
-   bumped `notebook-v50` → `notebook-v51` with the reason comment.
-7. `tests/dom/test_dom.js`: module list and fixture DOM for the overlay and the
-   menu item; `tests/static/test_spellcheck.js`: scan unit tests;
-   `tests/browser/test_hybrid_browser.js`: the rows below.
-8. Docs: this file; `spellcheck.md` §1, §2.1, §2.4, §4, §5, §10; `frontend.md`
-   chain and inventory; `context-menus.md` §4.5; `testing/frontend.md`;
-   `testing/README.md`; `../ui/spelling-review.md`; `../ui/edit-window.md` §1,
-   §3.3, §4.2, §4.4, §4.5, §5.1, §5.5, §6.1, §7.1, §8.3 (register the sixth window);
-   `../ui/spellcheck.md` §2.1; `../ui/README.md`; `../ui/guidelines.md` §4;
-   `../requirements/features/spellcheck.md` §F8; `../README.md` indexes.
+   `misspellings()` with per-hit `context` (§2.1, per-block cache),
+   `hitsFor()`; export `enabled`, `addToDictionary`, `ignoreWord`; `menuItems`
+   returns `[]` when `hit.replaceable === false`.
+2. `static/js/hybrid.js`: shipped — `applySpellingFixes`, the `fixWord` guard,
+   the menu item in `buildItems`, the export; **unchanged** by the
+   context/custom-text revision (`applySpellingFixes` already accepts any
+   replacement string).
+3. `static/js/spelling-review.js`: §3 — context render, custom field, the
+   `input` delegation, `custom` in the model and the history snapshot,
+   `replaceable`-row filters as `isFixable`; §4.
+4. `templates/index.html`: the overlay's `<thead>` and markup are **unchanged**
+   (context stays in the Word cell; the custom field is built per row by
+   `spelling-review.js`).
+5. `static/css/style.css`: the new `.spelling-review-contexts`,
+   `.spelling-review-context`, `.spelling-review-context-hit`,
+   `.spelling-review-context-more`, `.spelling-review-replace`,
+   `.spelling-review-custom` rules under `.spelling-review-modal`; the Word
+   column width `22%` → `32%`, `min-width: 110px` → `160px`.
+6. `static/sw.js`: `CACHE` bumped `notebook-v54` → `notebook-v55` with the
+   reason comment (the shell, `spellcheck.js`, `spelling-review.js` and
+   `style.css` change together; `PRECACHE` is unchanged).
+7. `tests/static/test_spellcheck.js`: T-SPELL-20 gains context assertions and
+   T-SPELL-31 covers context extraction (clip, block boundary, exclusion,
+   duplicate word in one block, whitespace collapse, long token).
+   `tests/dom/test_dom.js`: row markup (contexts, `+N more`, custom field),
+   the `input` delegation, fixability, history snapshot shape, stale disable —
+   with a local `NB.spellcheck` stub (`state/enabled/suggest/misspellings`)
+   and a stubbed `NB.hybrid.applySpellingFixes`, because jsdom has no
+   dictionary and keeps spellcheck `"failed"` (T-SPELL-23/24/29; the live
+   dictionary path is browser-only). `tests/browser/test_hybrid_browser.js`:
+   the rows below.
+8. Docs: this file; `../ui/spelling-review.md`;
+   `../ui/spelling-review-mockup.html`; `../requirements/features/spellcheck.md`
+   §F8.
 
-No change to `app.py`, `config/config.json` keys, `agent.md`, or the AI prompt.
+No change to `app.py`, `config/config.json` keys, `agent.md`, `hybrid.js`, or
+the AI prompt.
 
 ---
 
@@ -407,10 +528,11 @@ No change to `app.py`, `config/config.json` keys, `agent.md`, or the AI prompt.
 | Clause | Proof | Test |
 |---|---|---|
 | §2 scan: exact-spelling grouping, folded `key`, document order, `count` = replaceable hits; parity with the underline pass; curly apostrophe folded for the key; `hitsFor(keys)` matches by `key` | host unit (`tests/static/test_spellcheck.js`) | T-SPELL-20 |
+| §2.1 context: `before`/`match`/`after` per replaceable hit, block-scoped, whitespace collapsed, clipped at a word boundary with `…`, excluded subtrees skipped, the right occurrence marked when a block repeats the word, a long unbroken run keeping the radius cut; `hitsFor` carries no `context` | host unit (`tests/static/test_spellcheck.js`) | T-SPELL-20, T-SPELL-31 |
 | §5 menu item: shown on every hybrid menu while `appOwnsSpellcheck()` and ready — last item of the Spelling block on a misspelled, replaceable hit (suggestions → Add → Ignore → `Review spelling…` → separator → `Copy`), first item otherwise (`Review spelling…` → separator → `Copy` → …); absent on phone, switch off, failed load, preview/source, module absent; `History` / `Save` stay last | browser + jsdom | T-SPELL-21 |
-| §3.1/§3.4 open and render: four-column table (`<th scope="col">` Check/Word/Actions/Candidates), row per unique spelling, count, ≤5 candidate chips, `No suggestions` row with a disabled checkbox, empty state, initial focus, per-word accessible names, count named `N occurrences`, status counts | browser | T-SPELL-22 |
-| §3.2/§3.3 staged model: checkbox toggle, head checkbox unchecked/indeterminate/checked and toggles every candidate row, candidate click picks and checks, nothing written to the note until Apply; in-window Undo/Redo restore the model; `Ctrl+Z` inside the window never touches the note | browser | T-SPELL-23 |
-| §3.5 Apply: one undo step for all checked rows; each row uses its chosen candidate (default first); no-candidate rows untouched; one `Ctrl+Z` after close reverts the whole Apply; a word with mixed prose and wikilink hits replaces only its prose hits | browser | T-SPELL-24 |
+| §3.1/§3.4 open and render: four-column table (`<th scope="col">` Check/Word/Actions/Candidates), row per unique spelling, count, ≤5 candidate chips, `No suggestions` row with a disabled checkbox and a custom field, context snippets with the marked word and `+N more`, empty state, initial focus, per-word accessible names, count named `N occurrences`, status counts | browser | T-SPELL-22 |
+| §3.2/§3.3 staged model: checkbox toggle (leaves `custom` untouched), head checkbox unchecked/indeterminate/checked and toggles every fixable row, a candidate click picks the candidate, clears the row's custom text and checks the row (including a click on the chosen chip that only clears custom text), custom text checks the row and makes a no-candidate row fixable, clearing falls back to the chosen candidate / unchecks the no-candidate row, nothing written to the note until Apply; in-window Undo/Redo restore checked/choice/custom (a typing burst coalesces, a field change breaks coalescing); IME composition inputs are deferred to `compositionend` and `Esc`/`Ctrl+Z` during composition leave the composition and the window alone; `Ctrl+Z` inside the window never touches the note | browser + jsdom | T-SPELL-23 |
+| §3.5 Apply: one undo step for all checked rows; each row uses its trimmed custom text when present, else its chosen candidate (default first); a same-as-word (apostrophe-folded) replacement is skipped; no-candidate rows with custom text are written; unfixable rows untouched; one `Ctrl+Z` after close reverts the whole Apply; a word with mixed prose and wikilink hits replaces only its prose hits | browser | T-SPELL-24 |
 | §3.5 step 3: Apply with nothing checked or with no live hit closes with no write, no dirty mark, no note undo step | browser + host unit (`test_dom.js` stub) | T-SPELL-25 |
 | §3.3 Add and Ignore: Add persists to `spellcheckWords` and survives reload; Ignore removes the row and returns after re-entry; cap-drop status at 1,000; both reset the window history | browser | T-SPELL-26 |
 | D1 casing: `Teh` and `teh` are two rows; Apply with `The` writes `The`, with `the` writes `the` | browser | T-SPELL-27 |

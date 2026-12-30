@@ -6627,6 +6627,93 @@ async function main() {
         await leaveSpell();
       }
 
+      // --- T-SPELL-31: row context and the custom replacement field ------
+      {
+        const file = "notes/spell-review-context.md";
+        const SRC =
+          "The quick brown fox jumps over the lazy dog before you " +
+          "recieve the frame from the driver and then recieve it again.\n";
+        await enterSpellNote(file, SRC);
+        await openReviewFrom("recieve");
+        const ctx = await page.evaluate(() => {
+          const tr = document.querySelector(
+            '#spelling-review-tbody tr[data-key="recieve"]');
+          const lines = Array.from(tr.querySelectorAll(".spelling-review-context"));
+          const input = tr.querySelector(".spelling-review-custom");
+          return {
+            count: lines.length,
+            texts: lines.map((l) => l.textContent),
+            marks: lines.map((l) => {
+              const m = l.querySelector("mark.spelling-review-context-hit");
+              return m ? m.textContent : null;
+            }),
+            plain: lines.every((l) => Array.from(l.childNodes)
+              .every((n) => n.nodeType === 3 || n.nodeName === "MARK")),
+            more: !!tr.querySelector(".spelling-review-context-more"),
+            input: input ? {
+              label: input.getAttribute("aria-label"),
+              placeholder: input.placeholder,
+              disabled: input.disabled,
+              value: input.value,
+            } : null,
+          };
+        });
+        check("T-SPELL-31: a row shows its context snippets with the word marked",
+          ctx.count === 2 && ctx.marks.every((m) => m === "recieve") &&
+          ctx.texts[0].indexOf("before you") !== -1 &&
+          ctx.texts[0].indexOf("the frame") !== -1 &&
+          ctx.texts[1].indexOf("it again") !== -1 && ctx.plain &&
+          ctx.more === false,
+          JSON.stringify(ctx));
+        check("T-SPELL-31: the custom replacement field is named and empty on open",
+          !!ctx.input &&
+          ctx.input.label === "Replace recieve with a custom spelling" &&
+          ctx.input.placeholder === "Custom replacement" &&
+          ctx.input.disabled === false && ctx.input.value === "",
+          JSON.stringify(ctx.input));
+
+        await page.fill(
+          '#spelling-review-tbody tr[data-key="recieve"] .spelling-review-custom',
+          "receive");
+        const typed = await page.evaluate(() => {
+          const tr = document.querySelector(
+            '#spelling-review-tbody tr[data-key="recieve"]');
+          return {
+            chips: Array.from(tr.querySelectorAll(".spelling-review-chip"))
+              .map((c) => c.getAttribute("aria-pressed")),
+            checked: tr.querySelector(".spelling-review-check").checked,
+            status: document.getElementById("spelling-review-status").textContent,
+            focusRole: document.activeElement &&
+              document.activeElement.getAttribute("data-role"),
+          };
+        });
+        check("T-SPELL-31: typing custom text checks the row and unpresses every chip",
+          typed.chips.length > 0 &&
+          typed.chips.every((p) => p === "false") &&
+          typed.checked === true &&
+          typed.status.indexOf("1 checked") !== -1 &&
+          typed.focusRole === "custom",
+          JSON.stringify(typed));
+
+        await page.click("#spelling-review-apply");
+        await reviewWaitClosed();
+        await page.waitForTimeout(200);
+        const appliedText = await page.evaluate(() =>
+          document.querySelector("#viewer-content p").textContent.trim());
+        check("T-SPELL-31: Apply writes the custom text over every occurrence",
+          appliedText ===
+            "The quick brown fox jumps over the lazy dog before you " +
+            "receive the frame from the driver and then receive it again.",
+          appliedText);
+        await page.keyboard.press("Control+z");
+        await page.waitForTimeout(200);
+        const undoneText = await page.evaluate(() =>
+          document.querySelector("#viewer-content p").textContent.trim());
+        check("T-SPELL-31: one note undo reverts the custom replacement",
+          undoneText === SRC.trim(), undoneText);
+        await leaveSpell();
+      }
+
       check("real browser spell: no uncaught page errors",
         pageErrors.length === 0, pageErrors.join(" | "));
     }

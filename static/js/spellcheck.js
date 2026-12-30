@@ -19,6 +19,7 @@
   const REFRESH_DEBOUNCE_MS = 200;
   const MAX_SUGGESTIONS = 5;
   const MAX_WORD_LENGTH = 64;
+  const CONTEXT_RADIUS = 40;
   const WORD_LIST_MAX = 1000;
   const HIGHLIGHT_NAME = "nb-spelling";
   const VENDOR_SCRIPT = "/static/vendor/typo.js";
@@ -222,6 +223,13 @@
   const BLOCK_TAGS = new Set([
     "P", "LI", "DIV", "BLOCKQUOTE", "TD", "TH", "H1", "H2", "H3", "H4",
     "H5", "H6", "FIGCAPTION", "DT", "DD",
+  ]);
+  // The review window's context boundary: BLOCK_TAGS plus the other block
+  // containers authored HTML may use, so a hit in raw HTML never falls back
+  // to the whole note.
+  const CONTEXT_BLOCK_TAGS = new Set([
+    ...BLOCK_TAGS, "SECTION", "ARTICLE", "DETAILS", "SUMMARY", "FIGURE",
+    "UL", "OL", "TABLE", "TR", "MAIN", "HEADER", "FOOTER", "ASIDE", "NAV",
   ]);
 
   /* The character just past `node` in the given direction, walking out
@@ -651,15 +659,106 @@
     return items;
   }
 
+  /* --- review-window context (architecture §2.1) -------------------- */
+
+  function collapseSpaces(text) {
+    return String(text).replace(/\s+/g, " ");
+  }
+
+  /* The hit's block: the nearest ancestor inside `root` named in
+   * CONTEXT_BLOCK_TAGS, else `root` itself. Context never crosses a block. */
+  function blockOf(node) {
+    let el = node.parentElement;
+    while (el && el !== root && !CONTEXT_BLOCK_TAGS.has(el.tagName)) {
+      el = el.parentElement;
+    }
+    return el || root;
+  }
+
+  /* One block's prose: every non-excluded text node whose nearest block is
+   * this block (a nested list or table cell is its own block), whitespace
+   * collapsed and joined with one space, plus each node's start offset in
+   * the joined text so a hit's offset survives the collapse. */
+  function blockProse(block) {
+    const entries = [];
+    let joined = "";
+    const walker = document.createTreeWalker(block, SHOW_TEXT, null);
+    let node = walker.nextNode();
+    while (node) {
+      if (blockOf(node) === block && !isExcluded(node) &&
+          typeof node.data === "string" && node.data) {
+        const raw = node.data;
+        let text = collapseSpaces(raw);
+        let trimmed = 0;
+        if (text && joined) {
+          if (text.charAt(0) === " ") {
+            text = text.slice(1);
+            trimmed = 1;
+          }
+          if (text && joined.charAt(joined.length - 1) !== " ") {
+            joined += " ";
+          }
+        }
+        if (text) {
+          const start = joined.length;
+          entries.push({ node: node, start: start, trimmed: trimmed,
+            text: text, raw: raw });
+          joined += text;
+        }
+      }
+      node = walker.nextNode();
+    }
+    return { text: joined, entries: entries };
+  }
+
+  function contextFor(hit, cache) {
+    const block = blockOf(hit.node);
+    let prose = cache.get(block);
+    if (!prose) {
+      prose = blockProse(block);
+      cache.set(block, prose);
+    }
+    let entry = null;
+    for (const item of prose.entries) {
+      if (item.node === hit.node) { entry = item; break; }
+    }
+    if (!entry) return null;
+    const prefix = collapseSpaces(entry.raw.slice(0, hit.start));
+    let at = entry.start + Math.max(0, prefix.length - entry.trimmed);
+    const text = prose.text;
+    if (at < 0 || at + hit.word.length > text.length) return null;
+    const end = at + hit.word.length;
+    let left = Math.max(0, at - CONTEXT_RADIUS);
+    let right = Math.min(text.length, end + CONTEXT_RADIUS);
+    if (left > 0) {
+      for (let i = left; i < at - 1; i++) {
+        if (/\s/.test(text.charAt(i))) { left = i + 1; break; }
+      }
+    }
+    if (right < text.length) {
+      for (let i = right; i > end + 1; i--) {
+        if (/\s/.test(text.charAt(i - 1))) { right = i - 1; break; }
+      }
+    }
+    const before = text.slice(left, at).replace(/^\s+/, "");
+    const after = text.slice(end, right).replace(/\s+$/, "");
+    return {
+      before: (left > 0 ? "\u2026" : "") + before,
+      match: hit.word,
+      after: after + (right < text.length ? "\u2026" : ""),
+    };
+  }
+
   /* The review window's scan (docs/architecture/spelling-review.md §2):
    * rows grouped by exact folded spelling in document order of first hit;
    * count and hits cover replaceable hits only, so wikilink-only words are
-   * omitted. */
+   * omitted. Each replaceable hit carries its context snippet (§2.1). */
   function misspellings() {
     if (!root || lifecycle !== "ready" || !enabled()) return [];
     collectCodeVocab();
     const skip = skipWords();
     const rows = new Map();
+    const cache = new Map();
     eachProseHit(skip, (hit) => {
       if (!hit.replaceable || !hit.node.isConnected) return;
       let row = rows.get(hit.key);
@@ -667,6 +766,8 @@
         row = { key: hit.key, word: hit.word, count: 0, hits: [] };
         rows.set(hit.key, row);
       }
+      try { hit.context = contextFor(hit, cache); }
+      catch (_) { hit.context = null; }
       row.count += 1;
       row.hits.push(hit);
     });

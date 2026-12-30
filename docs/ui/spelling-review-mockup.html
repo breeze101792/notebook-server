@@ -240,13 +240,17 @@ html[data-theme="light"] .board { box-shadow: 0 8px 24px rgba(0, 0, 0, .06); }
 }
 .spelling-review-table th.col-check, .spelling-review-table td.col-check { width: 34px; }
 .spelling-review-table td.col-check { cursor: pointer; }
-.spelling-review-table th.col-word { width: 22%; min-width: 110px; }
+.spelling-review-table th.col-word { width: 32%; min-width: 160px; }
 .spelling-review-table th.col-actions { width: 196px; }
 @media (max-width: 560px) { .spelling-review-table th.col-actions { width: 112px; } }
 .spelling-review-row td { padding: 10px 8px 10px 0; vertical-align: top; border-bottom: 1px solid var(--border); }
 .spelling-review-row:last-child td { border-bottom: 0; }
 .spelling-review-word { display: block; font-size: var(--text-body); font-weight: var(--fw-semibold); line-height: var(--lh-snug); overflow-wrap: anywhere; }
 .spelling-review-count { display: block; margin-top: 2px; font-size: var(--text-sm); color: var(--text-muted); }
+.spelling-review-contexts { display: flex; flex-direction: column; gap: 2px; margin-top: var(--space-2); }
+.spelling-review-context { font-size: var(--text-sm); line-height: 1.5; color: var(--text-muted); overflow-wrap: anywhere; }
+.spelling-review-context-hit { background: var(--accent-soft); color: var(--accent); border-radius: 2px; padding: 0 1px; }
+.spelling-review-context-more { font-size: var(--text-sm); color: var(--text-muted); }
 .spelling-review-check { width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--accent); cursor: pointer; }
 .spelling-review-check:disabled { cursor: not-allowed; }
 .spelling-review-act { display: flex; gap: var(--space-1); white-space: nowrap; }
@@ -258,7 +262,17 @@ html[data-theme="light"] .board { box-shadow: 0 8px 24px rgba(0, 0, 0, .06); }
 }
 .win-cell-btn:hover { background: var(--accent-soft); color: var(--text-primary); }
 .win-cell-btn[disabled] { opacity: var(--opacity-disabled); cursor: not-allowed; }
+.spelling-review-replace { display: flex; flex-direction: column; gap: var(--space-2); }
 .spelling-review-candidates { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.spelling-review-custom {
+  width: min(320px, 100%); min-width: 140px; height: var(--control-h-md); padding: 0 var(--space-2);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+  background: var(--surface-raised); color: var(--text-primary);
+  font-family: inherit; font-size: var(--text-ui);
+}
+.spelling-review-custom::placeholder { color: var(--text-muted); }
+.spelling-review-custom:focus, .spelling-review-custom.focus { border-color: var(--accent); outline: var(--focus-ring); outline-offset: -2px; }
+.spelling-review-custom[disabled] { opacity: var(--opacity-disabled); cursor: not-allowed; }
 .spelling-review-chip {
   height: var(--control-h-md); padding: 0 var(--space-3);
   border: 1px solid var(--border-strong); border-radius: var(--radius-pill);
@@ -321,10 +335,11 @@ html[data-theme="light"] .board { box-shadow: 0 8px 24px rgba(0, 0, 0, .06); }
     <p class="lede">
       The sixth edit window: the shared chrome of <code>edit-window.md</code> (header 65, bar 57
       with the history pair, footer 69 with status, hint, Cancel, Apply) around a staged
-      four-column table — check · word · actions · candidates — for every unique misspelled
-      spelling in the note. Nothing reaches the note until Apply; a candidate click picks a
-      correction and checks its row; in-window Undo/Redo step the staged choices. Toggle the
-      theme to check both palettes.
+      four-column table — check · word (with context) · actions · candidates (with a custom
+      replacement field) — for every unique misspelled spelling in the note. Nothing reaches the
+      note until Apply; a candidate click picks a correction and checks its row, custom text
+      overrides the candidates, context snippets show the word in its sentence; in-window
+      Undo/Redo step the staged choices. Toggle the theme to check both palettes.
     </p>
     <div class="doc-tools">
       <button id="theme-btn" class="doc-btn" type="button" aria-pressed="false">Light theme</button>
@@ -340,9 +355,12 @@ html[data-theme="light"] .board { box-shadow: 0 8px 24px rgba(0, 0, 0, .06); }
     <p class="lede">
       Header 65 (title, no badge, maximize before close), bar 57 (Undo/Redo dead, actions slot
       empty), body, footer 69 (status counts, <code>Esc cancels</code>, Cancel, Apply). One row per
-      unique misspelled spelling in document order. Row 1 carries initial focus on its checkbox;
+      unique misspelled spelling in document order, with up to three <em>context</em> snippets
+      under the word (the word marked, <code>+N more</code> past three) and a <em>custom
+      replacement</em> field under the candidates. Row 1 carries initial focus on its checkbox;
       its first candidate is the default choice (<code>aria-pressed="true"</code>). Row 2 has no
-      candidate: <code>No suggestions</code>, both row actions live, checkbox disabled.
+      candidate: <code>No suggestions</code>, both row actions live, checkbox disabled until
+      text is typed, the custom field is its only fix path.
     </p>
     <div class="board">
       <div class="board-head"><span class="dot"></span><span class="name">Spelling review — open</span><span class="grow"></span><span>960 wide · 1280 viewport</span></div>
@@ -380,6 +398,11 @@ html[data-theme="light"] .board { box-shadow: 0 8px 24px rgba(0, 0, 0, .06); }
                     <td>
                       <span class="spelling-review-word">recieve</span>
                       <span class="spelling-review-count"><span class="sr-only">3 occurrences</span><span aria-hidden="true">3×</span></span>
+                      <span class="spelling-review-contexts">
+                        <span class="spelling-review-context">…the <mark class="spelling-review-context-hit">recieve</mark> call returns the frame…</span>
+                        <span class="spelling-review-context">…if you <mark class="spelling-review-context-hit">recieve</mark> a zero-length…</span>
+                        <span class="spelling-review-context">…<mark class="spelling-review-context-hit">recieve</mark> the reply before the timeout.</span>
+                      </span>
                     </td>
                     <td>
                       <div class="spelling-review-act">
@@ -388,10 +411,13 @@ html[data-theme="light"] .board { box-shadow: 0 8px 24px rgba(0, 0, 0, .06); }
                       </div>
                     </td>
                     <td>
-                      <div class="spelling-review-candidates" role="group" aria-label="Candidates for recieve">
-                        <button class="spelling-review-chip" type="button" aria-pressed="true" aria-label="Replace recieve with receive">receive</button>
-                        <button class="spelling-review-chip" type="button" aria-pressed="false" aria-label="Replace recieve with relieve">relieve</button>
-                        <button class="spelling-review-chip" type="button" aria-pressed="false" aria-label="Replace recieve with relive">relive</button>
+                      <div class="spelling-review-replace">
+                        <div class="spelling-review-candidates" role="group" aria-label="Candidates for recieve">
+                          <button class="spelling-review-chip" type="button" aria-pressed="true" aria-label="Replace recieve with receive">receive</button>
+                          <button class="spelling-review-chip" type="button" aria-pressed="false" aria-label="Replace recieve with relieve">relieve</button>
+                          <button class="spelling-review-chip" type="button" aria-pressed="false" aria-label="Replace recieve with relive">relive</button>
+                        </div>
+                        <input class="spelling-review-custom" type="text" data-role="custom" data-key="recieve" autocomplete="off" spellcheck="false" placeholder="Custom replacement" aria-label="Replace recieve with a custom spelling">
                       </div>
                     </td>
                   </tr>
@@ -399,7 +425,13 @@ html[data-theme="light"] .board { box-shadow: 0 8px 24px rgba(0, 0, 0, .06); }
                     <td class="col-check"><input class="spelling-review-check" type="checkbox" aria-label="Select firmwar-live" disabled></td>
                     <td>
                       <span class="spelling-review-word">firmwar-live</span>
-                      <span class="spelling-review-count"><span class="sr-only">1 occurrence</span><span aria-hidden="true">1×</span></span>
+                      <span class="spelling-review-count"><span class="sr-only">4 occurrences</span><span aria-hidden="true">4×</span></span>
+                      <span class="spelling-review-contexts">
+                        <span class="spelling-review-context">…the <mark class="spelling-review-context-hit">firmwar-live</mark> path skips the boot step…</span>
+                        <span class="spelling-review-context">…rebuilt the <mark class="spelling-review-context-hit">firmwar-live</mark> tree from scratch…</span>
+                        <span class="spelling-review-context">…<mark class="spelling-review-context-hit">firmwar-live</mark> flashing needs the probe.</span>
+                        <span class="spelling-review-context-more"><span class="sr-only">1 more occurrence not shown</span><span aria-hidden="true">+1 more</span></span>
+                      </span>
                     </td>
                     <td>
                       <div class="spelling-review-act">
@@ -407,7 +439,12 @@ html[data-theme="light"] .board { box-shadow: 0 8px 24px rgba(0, 0, 0, .06); }
                         <button class="win-cell-btn" type="button" aria-label="Ignore firmwar-live for this session">Ignore</button>
                       </div>
                     </td>
-                    <td><span class="spelling-review-none">No suggestions</span></td>
+                    <td>
+                      <div class="spelling-review-replace">
+                        <span class="spelling-review-none">No suggestions</span>
+                        <input class="spelling-review-custom" type="text" data-role="custom" data-key="firmwar-live" autocomplete="off" spellcheck="false" placeholder="Custom replacement" aria-label="Replace firmwar-live with a custom spelling">
+                      </div>
+                    </td>
                   </tr>
                 </tbody>
               </table>
@@ -422,10 +459,11 @@ html[data-theme="light"] .board { box-shadow: 0 8px 24px rgba(0, 0, 0, .06); }
         </div>
       </div>
     </div>
-    <p class="callout"><b>Geometry.</b> check 34 px · word 22 % (min 110) · actions 196 px ·
-    candidates rest · cell pad 8 8 8 0 · word <code>--text-body</code> 600 · count
-    <code>--text-sm</code> muted · ghost row buttons 30 · chip 30 pill · inset focus ring inside
-    the scroller.</p>
+    <p class="callout"><b>Geometry.</b> check 34 px · word 32 % (min 160) · actions 196 px ·
+    candidates rest · cell pad 8 8 8 0 · word <code>--text-body</code> 600 · count and context
+    <code>--text-sm</code> muted, the marked word <code>--accent-soft</code> face / <code>--accent</code>
+    text · ghost row buttons 30 · chip 30 pill · custom field 30, <code>min(320px, 100%)</code> ·
+    inset focus ring inside the scroller.</p>
   </section>
 
   <!-- ============================================================
@@ -435,11 +473,14 @@ html[data-theme="light"] .board { box-shadow: 0 8px 24px rgba(0, 0, 0, .06); }
     <h2>2 · Staged choices — a candidate picked, rows checked</h2>
     <p class="lede">
       <code>relieve</code> was clicked on row 1: it is the row's chosen candidate
-      (<code>aria-pressed="true"</code>) and the row is checked. Row 2 was checked by its box
-      (default choice: its only candidate). Nothing has been written to the note. Undo is live;
-      Apply writes <code>relieve</code> ×3 and <code>Zephyr's</code> ×2 as one note undo step, then
-      closes and hands the caret back. The head checkbox is checked when every candidate row is
-      checked; with only one of them checked it is <code>indeterminate</code>.
+      (<code>aria-pressed="true"</code>), the row's custom field is empty and the row is checked.
+      Row 2 was checked by its box (default choice: its only candidate). Row 3 has no suggestion:
+      the user typed <code>firmware-live</code> into its custom field, which checks the row and
+      makes its checkbox live — no chip is pressed while the field holds text. Nothing has been
+      written to the note. Undo is live; Apply writes <code>relieve</code> ×3, <code>Zephyr's</code>
+      ×2 and <code>firmware-live</code> ×4 as one note undo step, then closes and hands the caret
+      back. All three fixable rows are checked, so the head checkbox is checked (it is
+      <code>indeterminate</code> when only some fixable rows are checked).
     </p>
     <div class="board">
       <div class="board-head"><span class="dot"></span><span class="name">Spelling review — staged choices</span><span class="grow"></span><span>960 wide · 1280 viewport</span></div>
@@ -465,7 +506,7 @@ html[data-theme="light"] .board { box-shadow: 0 8px 24px rgba(0, 0, 0, .06); }
               <table class="spelling-review-table">
                 <thead>
                   <tr>
-                    <th scope="col" class="col-check"><input class="spelling-review-check" type="checkbox" aria-label="Select all words"></th>
+                    <th scope="col" class="col-check"><input class="spelling-review-check" type="checkbox" aria-label="Select all words" checked></th>
                     <th scope="col" class="col-word">Word</th>
                     <th scope="col" class="col-actions">Actions</th>
                     <th scope="col">Candidates</th>
@@ -477,6 +518,11 @@ html[data-theme="light"] .board { box-shadow: 0 8px 24px rgba(0, 0, 0, .06); }
                     <td>
                       <span class="spelling-review-word">recieve</span>
                       <span class="spelling-review-count"><span class="sr-only">3 occurrences</span><span aria-hidden="true">3×</span></span>
+                      <span class="spelling-review-contexts">
+                        <span class="spelling-review-context">…the <mark class="spelling-review-context-hit">recieve</mark> call returns the frame…</span>
+                        <span class="spelling-review-context">…if you <mark class="spelling-review-context-hit">recieve</mark> a zero-length…</span>
+                        <span class="spelling-review-context">…<mark class="spelling-review-context-hit">recieve</mark> the reply before the timeout.</span>
+                      </span>
                     </td>
                     <td>
                       <div class="spelling-review-act">
@@ -485,10 +531,13 @@ html[data-theme="light"] .board { box-shadow: 0 8px 24px rgba(0, 0, 0, .06); }
                       </div>
                     </td>
                     <td>
-                      <div class="spelling-review-candidates" role="group" aria-label="Candidates for recieve">
-                        <button class="spelling-review-chip" type="button" aria-pressed="false" aria-label="Replace recieve with receive">receive</button>
-                        <button class="spelling-review-chip is-chosen focus" type="button" aria-pressed="true" aria-label="Replace recieve with relieve">relieve</button>
-                        <button class="spelling-review-chip" type="button" aria-pressed="false" aria-label="Replace recieve with relive">relive</button>
+                      <div class="spelling-review-replace">
+                        <div class="spelling-review-candidates" role="group" aria-label="Candidates for recieve">
+                          <button class="spelling-review-chip" type="button" aria-pressed="false" aria-label="Replace recieve with receive">receive</button>
+                          <button class="spelling-review-chip is-chosen focus" type="button" aria-pressed="true" aria-label="Replace recieve with relieve">relieve</button>
+                          <button class="spelling-review-chip" type="button" aria-pressed="false" aria-label="Replace recieve with relive">relive</button>
+                        </div>
+                        <input class="spelling-review-custom" type="text" data-role="custom" data-key="recieve" autocomplete="off" spellcheck="false" placeholder="Custom replacement" aria-label="Replace recieve with a custom spelling">
                       </div>
                     </td>
                   </tr>
@@ -497,6 +546,10 @@ html[data-theme="light"] .board { box-shadow: 0 8px 24px rgba(0, 0, 0, .06); }
                     <td>
                       <span class="spelling-review-word">Zephyr</span>
                       <span class="spelling-review-count"><span class="sr-only">2 occurrences</span><span aria-hidden="true">2×</span></span>
+                      <span class="spelling-review-contexts">
+                        <span class="spelling-review-context">…<mark class="spelling-review-context-hit">Zephyr</mark> boots in 40 ms with the…</span>
+                        <span class="spelling-review-context">…flashed the <mark class="spelling-review-context-hit">Zephyr</mark> board over SWD.</span>
+                      </span>
                     </td>
                     <td>
                       <div class="spelling-review-act">
@@ -505,16 +558,25 @@ html[data-theme="light"] .board { box-shadow: 0 8px 24px rgba(0, 0, 0, .06); }
                       </div>
                     </td>
                     <td>
-                      <div class="spelling-review-candidates" role="group" aria-label="Candidates for Zephyr">
-                        <button class="spelling-review-chip" type="button" aria-pressed="true" aria-label="Replace Zephyr with Zephyr's">Zephyr's</button>
+                      <div class="spelling-review-replace">
+                        <div class="spelling-review-candidates" role="group" aria-label="Candidates for Zephyr">
+                          <button class="spelling-review-chip" type="button" aria-pressed="true" aria-label="Replace Zephyr with Zephyr's">Zephyr's</button>
+                        </div>
+                        <input class="spelling-review-custom" type="text" data-role="custom" data-key="Zephyr" autocomplete="off" spellcheck="false" placeholder="Custom replacement" aria-label="Replace Zephyr with a custom spelling">
                       </div>
                     </td>
                   </tr>
                   <tr class="spelling-review-row">
-                    <td class="col-check"><input class="spelling-review-check" type="checkbox" aria-label="Select firmwar-live" disabled></td>
+                    <td class="col-check"><input class="spelling-review-check" type="checkbox" aria-label="Select firmwar-live" checked></td>
                     <td>
                       <span class="spelling-review-word">firmwar-live</span>
-                      <span class="spelling-review-count"><span class="sr-only">1 occurrence</span><span aria-hidden="true">1×</span></span>
+                      <span class="spelling-review-count"><span class="sr-only">4 occurrences</span><span aria-hidden="true">4×</span></span>
+                      <span class="spelling-review-contexts">
+                        <span class="spelling-review-context">…the <mark class="spelling-review-context-hit">firmwar-live</mark> path skips the boot step…</span>
+                        <span class="spelling-review-context">…rebuilt the <mark class="spelling-review-context-hit">firmwar-live</mark> tree from scratch…</span>
+                        <span class="spelling-review-context">…<mark class="spelling-review-context-hit">firmwar-live</mark> flashing needs the probe.</span>
+                        <span class="spelling-review-context-more"><span class="sr-only">1 more occurrence not shown</span><span aria-hidden="true">+1 more</span></span>
+                      </span>
                     </td>
                     <td>
                       <div class="spelling-review-act">
@@ -522,14 +584,19 @@ html[data-theme="light"] .board { box-shadow: 0 8px 24px rgba(0, 0, 0, .06); }
                         <button class="win-cell-btn" type="button" aria-label="Ignore firmwar-live for this session">Ignore</button>
                       </div>
                     </td>
-                    <td><span class="spelling-review-none">No suggestions</span></td>
+                    <td>
+                      <div class="spelling-review-replace">
+                        <span class="spelling-review-none">No suggestions</span>
+                        <input class="spelling-review-custom focus" type="text" data-role="custom" data-key="firmwar-live" autocomplete="off" spellcheck="false" value="firmware-live" placeholder="Custom replacement" aria-label="Replace firmwar-live with a custom spelling">
+                      </div>
+                    </td>
                   </tr>
                 </tbody>
               </table>
             </div>
           </div>
           <div class="win-foot">
-            <span class="win-status" role="status" aria-live="polite" aria-atomic="true">3 words · 2 checked · 1 with no suggestions</span>
+            <span class="win-status" role="status" aria-live="polite" aria-atomic="true">3 words · 3 checked · 1 with no suggestions</span>
             <span class="win-hint" aria-hidden="true">Esc cancels</span>
             <button class="win-btn" type="button">Cancel</button>
             <button class="win-btn win-btn--primary" type="button">Apply</button>
@@ -593,6 +660,11 @@ html[data-theme="light"] .board { box-shadow: 0 8px 24px rgba(0, 0, 0, .06); }
                     <td>
                       <span class="spelling-review-word">recieve</span>
                       <span class="spelling-review-count"><span class="sr-only">3 occurrences</span><span aria-hidden="true">3×</span></span>
+                      <span class="spelling-review-contexts">
+                        <span class="spelling-review-context">…the <mark class="spelling-review-context-hit">recieve</mark> call returns the frame…</span>
+                        <span class="spelling-review-context">…if you <mark class="spelling-review-context-hit">recieve</mark> a zero-length…</span>
+                        <span class="spelling-review-context">…<mark class="spelling-review-context-hit">recieve</mark> the reply before the timeout.</span>
+                      </span>
                     </td>
                     <td>
                       <div class="spelling-review-act">
@@ -601,9 +673,12 @@ html[data-theme="light"] .board { box-shadow: 0 8px 24px rgba(0, 0, 0, .06); }
                       </div>
                     </td>
                     <td>
-                      <div class="spelling-review-candidates">
-                        <button class="spelling-review-chip" type="button" disabled>receive</button>
-                        <button class="spelling-review-chip" type="button" disabled>relieve</button>
+                      <div class="spelling-review-replace">
+                        <div class="spelling-review-candidates">
+                          <button class="spelling-review-chip" type="button" disabled>receive</button>
+                          <button class="spelling-review-chip" type="button" disabled>relieve</button>
+                        </div>
+                        <input class="spelling-review-custom" type="text" data-role="custom" data-key="recieve" autocomplete="off" spellcheck="false" placeholder="Custom replacement" aria-label="Replace recieve with a custom spelling" disabled>
                       </div>
                     </td>
                   </tr>
@@ -674,7 +749,8 @@ html[data-theme="light"] .board { box-shadow: 0 8px 24px rgba(0, 0, 0, .06); }
     <p class="lede">
       The table family's 520 rule and the 720 footer wrap are the shared edit-window behaviour
       (<code>edit-window.md</code> §4.7, §9). Below 560 px the Actions cell stacks its two ghost
-      buttons; the candidate chips wrap inside their column.
+      buttons; the candidate chips wrap inside their column, the context snippets wrap to the
+      32 % Word column, and the custom field shrinks to the column (min 140 px).
     </p>
     <div class="board">
       <div class="board-head"><span class="dot"></span><span class="name">Spelling review — 691 wide</span><span class="grow"></span><span>720 viewport</span></div>
@@ -712,6 +788,11 @@ html[data-theme="light"] .board { box-shadow: 0 8px 24px rgba(0, 0, 0, .06); }
                     <td>
                       <span class="spelling-review-word">recieve</span>
                       <span class="spelling-review-count"><span class="sr-only">3 occurrences</span><span aria-hidden="true">3×</span></span>
+                      <span class="spelling-review-contexts">
+                        <span class="spelling-review-context">…the <mark class="spelling-review-context-hit">recieve</mark> call returns the frame…</span>
+                        <span class="spelling-review-context">…if you <mark class="spelling-review-context-hit">recieve</mark> a zero-length…</span>
+                        <span class="spelling-review-context">…<mark class="spelling-review-context-hit">recieve</mark> the reply before the timeout.</span>
+                      </span>
                     </td>
                     <td>
                       <div class="spelling-review-act">
@@ -720,9 +801,12 @@ html[data-theme="light"] .board { box-shadow: 0 8px 24px rgba(0, 0, 0, .06); }
                       </div>
                     </td>
                     <td>
-                      <div class="spelling-review-candidates" role="group" aria-label="Candidates for recieve">
-                        <button class="spelling-review-chip" type="button" aria-pressed="true" aria-label="Replace recieve with receive">receive</button>
-                        <button class="spelling-review-chip" type="button" aria-pressed="false" aria-label="Replace recieve with relieve">relieve</button>
+                      <div class="spelling-review-replace">
+                        <div class="spelling-review-candidates" role="group" aria-label="Candidates for recieve">
+                          <button class="spelling-review-chip" type="button" aria-pressed="true" aria-label="Replace recieve with receive">receive</button>
+                          <button class="spelling-review-chip" type="button" aria-pressed="false" aria-label="Replace recieve with relieve">relieve</button>
+                        </div>
+                        <input class="spelling-review-custom" type="text" data-role="custom" data-key="recieve" autocomplete="off" spellcheck="false" placeholder="Custom replacement" aria-label="Replace recieve with a custom spelling">
                       </div>
                     </td>
                   </tr>

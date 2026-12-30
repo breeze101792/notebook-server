@@ -568,6 +568,74 @@ async function main() {
   check("T-SPELL-20: a removed row disappears from the rescan",
     !sc.misspellings().some((r) => r.key === "wrld"));
 
+  console.log("== T-SPELL-31: scan context ==");
+  // docs/architecture/spelling-review.md §2.1: block-scoped, collapsed prose
+  // around each replaceable hit; excluded subtrees skipped; the right
+  // occurrence marked when a block repeats the word; clipped at a word
+  // boundary with an ellipsis.
+  root.innerHTML =
+    '<p id="c1">many extra words before the quick brown fox ' +
+      '<em>recieve</em> a frame from the driver before the timeout ends ' +
+      'here and more words beyond the window are clipped away.</p>' +
+    '<p id="c2">recieve the frame; do not recieve it twice.</p>' +
+    '<p id="c3">recieve <code>tpyo</code> after code text.</p>' +
+    '<p id="c4">alpha recieve omega</p>' +
+    '<p id="c5">zulu foxtrot</p>' +
+    '<p id="c6">' + "a".repeat(60) + ' recieve ' + "b".repeat(60) + '</p>';
+  sc.refresh({ immediate: true });
+  const crows = sc.misspellings();
+  const hitsByKey = (key) => {
+    const r = crows.find((x) => x.key === key);
+    return r ? r.hits : [];
+  };
+  const recvHits = hitsByKey("recieve");
+  check("T-SPELL-31: every replaceable hit carries context",
+    recvHits.length === 6 &&
+    recvHits.every((h) => h.context && h.context.match === "recieve" &&
+      typeof h.context.before === "string" &&
+      typeof h.context.after === "string"),
+    JSON.stringify(recvHits.map((h) => h.context)));
+
+  const c1 = recvHits[0].context;
+  check("T-SPELL-31: context joins inline text across elements with one space",
+    c1.before.trim().endsWith("the quick brown fox") &&
+    c1.after.trim().startsWith("a frame from the driver") &&
+    c1.before.indexOf("  ") === -1 && c1.after.indexOf("  ") === -1,
+    JSON.stringify(c1));
+  check("T-SPELL-31: a clipped side carries an ellipsis and is cut at a word",
+    c1.before.startsWith("\u2026") && c1.after.endsWith("\u2026") &&
+    !/\s\u2026/.test(c1.after) && !/\u2026\s/.test(c1.before) &&
+    c1.before.length <= 43 && c1.after.length <= 43,
+    "before=" + JSON.stringify(c1.before) + " after=" +
+      JSON.stringify(c1.after));
+
+  const c2a = recvHits[1].context;
+  const c2b = recvHits[2].context;
+  check("T-SPELL-31: a repeated word in one block marks the right occurrence",
+    c2a.after.indexOf("recieve") !== -1 &&
+    c2a.before.indexOf("recieve") === -1 &&
+    c2b.before.indexOf("recieve") !== -1,
+    JSON.stringify([c2a, c2b]));
+
+  const c3 = recvHits[3].context;
+  check("T-SPELL-31: context never quotes an excluded subtree",
+    c3.after.indexOf("after code text") !== -1 &&
+    c3.after.indexOf("tpyo") === -1,
+    JSON.stringify(c3));
+
+  const c4 = recvHits[4].context;
+  check("T-SPELL-31: context never crosses a block boundary",
+    c4.before.indexOf("zulu") === -1 && c4.after.indexOf("zulu") === -1,
+    JSON.stringify(c4));
+
+  const c6 = recvHits[5].context;
+  check("T-SPELL-31: a long unbroken run keeps the radius cut and ellipsis",
+    c6.before.startsWith("\u2026") && c6.after.endsWith("\u2026") &&
+    c6.before.length === 41 && c6.after.length === 41,
+    JSON.stringify(c6));
+  check("T-SPELL-31: hitsFor carries no context (write path only)",
+    sc.hitsFor(["recieve"]).every((h) => h.context === undefined));
+
   sc.exit();
   check("T-SPELL-20: no session degrades misspellings() and hitsFor()",
     sc.misspellings().length === 0 && sc.hitsFor(["Teh"]).length === 0);

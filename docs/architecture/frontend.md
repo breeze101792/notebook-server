@@ -410,7 +410,7 @@ Screen icon is `/static/icons/apple-touch-icon-v4.png` (180 px); the root
 probes those paths. Without them the SPA catch-all answered with HTML and iOS
 cached a broken icon.
 
-`static/sw.js` uses cache version `notebook-v54` (`sw.js:108`), bumped from
+`static/sw.js` uses cache version `notebook-v55` (`sw.js:114`), bumped from
 `v53` when `edit-exit-dialog.js` joined the precache. Three
 strategies:
 

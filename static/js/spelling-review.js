@@ -19,6 +19,7 @@
   const STALE_STATUS =
     "This note changed outside the window. Nothing was applied.";
   const NOT_RESTORED = "The saved state could not be restored";
+  const CONTEXT_LIMIT = 3;
 
   let overlayEl = null;
   let noticeEl = null;
@@ -37,6 +38,7 @@
   let model = null;
   let onCloseCb = null;
   let listenersBound = false;
+  let lastCustomKey = null;
   // The Add/Ignore status message survives a rescan (the window's own config
   // save) until an actual model change or a close clears it.
   let statusOverride = null;
@@ -54,12 +56,25 @@
   function scanRows() {
     const list = (NB.spellcheck && NB.spellcheck.misspellings)
       ? NB.spellcheck.misspellings() : [];
-    return list.map((item) => ({
-      key: item.key,
-      word: item.word,
-      count: item.count,
-      candidates: suggest(item.word),
-    }));
+    return list.map((item) => {
+      const hits = Array.isArray(item.hits) ? item.hits : [];
+      const contexts = [];
+      for (const hit of hits) {
+        if (contexts.length >= CONTEXT_LIMIT) break;
+        if (hit && hit.context &&
+            typeof hit.context.match === "string") {
+          contexts.push(hit.context);
+        }
+      }
+      return {
+        key: item.key,
+        word: item.word,
+        count: item.count,
+        candidates: suggest(item.word),
+        contexts: contexts,
+        more: Math.max(0, item.count - contexts.length),
+      };
+    });
   }
 
   function suggest(word) {
@@ -92,6 +107,27 @@
     return raw;
   }
 
+  function customRaw(key) {
+    if (!model || !model.custom.has(key)) return "";
+    return model.custom.get(key);
+  }
+
+  function customValue(row) {
+    return customRaw(row.key).trim();
+  }
+
+  function foldWord(word) {
+    return String(word == null ? "" : word).replace(/\u2019/g, "'");
+  }
+
+  function isFixable(row) {
+    return !!(row.candidates.length || customValue(row));
+  }
+
+  function replacementFor(row) {
+    return customValue(row) || row.candidates[chosenIndexFor(row)] || "";
+  }
+
   /* --- status ------------------------------------------------------- */
 
   function showRaw(text) {
@@ -104,11 +140,8 @@
     let selected = 0;
     let noSuggestions = 0;
     model.rows.forEach((row) => {
-      if (!row.candidates.length) {
-        noSuggestions += 1;
-        return;
-      }
-      if (model.checked.has(row.key)) selected += 1;
+      if (!row.candidates.length) noSuggestions += 1;
+      if (isFixable(row) && model.checked.has(row.key)) selected += 1;
     });
     let text = total + (total === 1 ? " word" : " words");
     if (selected > 0) text += " · " + selected + " checked";
@@ -121,6 +154,38 @@
   function showCounts() { showRaw(countsText()); }
 
   /* --- render ------------------------------------------------------- */
+
+  function buildContexts(row) {
+    const wrap = document.createElement("span");
+    wrap.className = "spelling-review-contexts";
+    row.contexts.forEach((ctx) => {
+      const line = document.createElement("span");
+      line.className = "spelling-review-context";
+      if (ctx.before) line.appendChild(document.createTextNode(ctx.before));
+      const mark = document.createElement("mark");
+      mark.className = "spelling-review-context-hit";
+      mark.textContent = ctx.match;
+      line.appendChild(mark);
+      if (ctx.after) line.appendChild(document.createTextNode(ctx.after));
+      wrap.appendChild(line);
+    });
+    if (row.more > 0) {
+      const more = document.createElement("span");
+      more.className = "spelling-review-context-more";
+      const sr = document.createElement("span");
+      sr.className = "sr-only";
+      sr.textContent = row.more +
+        (row.more === 1 ? " more occurrence not shown"
+          : " more occurrences not shown");
+      more.appendChild(sr);
+      const visible = document.createElement("span");
+      visible.setAttribute("aria-hidden", "true");
+      visible.textContent = "+" + row.more + " more";
+      more.appendChild(visible);
+      wrap.appendChild(more);
+    }
+    return wrap;
+  }
 
   function buildRow(row) {
     const hasCandidates = row.candidates.length > 0;
@@ -138,8 +203,8 @@
     box.setAttribute("data-key", row.key);
     box.setAttribute("data-role", "check");
     box.setAttribute("aria-label", "Select " + row.word);
-    box.checked = hasCandidates && model.checked.has(row.key);
-    box.disabled = !hasCandidates || model.stale;
+    box.checked = isFixable(row) && model.checked.has(row.key);
+    box.disabled = !isFixable(row) || model.stale;
     checkCell.appendChild(box);
     tr.appendChild(checkCell);
 
@@ -160,6 +225,9 @@
     visibleCount.textContent = row.count + "×";
     countEl.appendChild(visibleCount);
     wordCell.appendChild(countEl);
+    if (row.contexts && row.contexts.length) {
+      wordCell.appendChild(buildContexts(row));
+    }
     tr.appendChild(wordCell);
 
     const actionsCell = document.createElement("td");
@@ -189,11 +257,14 @@
 
     const candidatesCell = document.createElement("td");
     candidatesCell.className = "spelling-review-candidates-cell";
+    const replace = document.createElement("div");
+    replace.className = "spelling-review-replace";
     if (hasCandidates) {
       const group = document.createElement("div");
       group.className = "spelling-review-candidates";
       group.setAttribute("role", "group");
       group.setAttribute("aria-label", "Candidates for " + row.word);
+      const customOn = !!customValue(row);
       row.candidates.forEach((candidate, index) => {
         const chip = document.createElement("button");
         chip.type = "button";
@@ -203,36 +274,50 @@
         chip.setAttribute("data-index", String(index));
         chip.setAttribute("aria-label",
           "Replace " + row.word + " with " + candidate);
-        const isChosen = index === chosen;
+        const isChosen = index === chosen && !customOn;
         chip.setAttribute("aria-pressed", isChosen ? "true" : "false");
         if (isChosen) chip.classList.add("is-chosen");
         chip.textContent = candidate;
         chip.disabled = model.stale;
         group.appendChild(chip);
       });
-      candidatesCell.appendChild(group);
+      replace.appendChild(group);
     } else {
       const none = document.createElement("span");
       none.className = "spelling-review-none";
       none.textContent = "No suggestions";
-      candidatesCell.appendChild(none);
+      replace.appendChild(none);
     }
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "spelling-review-custom";
+    input.setAttribute("data-key", row.key);
+    input.setAttribute("data-role", "custom");
+    input.autocomplete = "off";
+    input.spellcheck = false;
+    input.placeholder = "Custom replacement";
+    input.setAttribute("aria-label",
+      "Replace " + row.word + " with a custom spelling");
+    input.value = customRaw(row.key);
+    input.disabled = model.stale;
+    replace.appendChild(input);
+    candidatesCell.appendChild(replace);
     tr.appendChild(candidatesCell);
     return tr;
   }
 
   function syncHeadCheckbox() {
     if (!checkAllEl || !model) return;
-    const withCandidates = model.rows.filter((row) => row.candidates.length);
+    const fixable = model.rows.filter((row) => isFixable(row));
     let selected = 0;
-    withCandidates.forEach((row) => {
+    fixable.forEach((row) => {
       if (model.checked.has(row.key)) selected += 1;
     });
     checkAllEl.disabled = model.stale;
-    checkAllEl.checked = withCandidates.length > 0 &&
-      selected === withCandidates.length;
+    checkAllEl.checked = fixable.length > 0 &&
+      selected === fixable.length;
     checkAllEl.indeterminate =
-      selected > 0 && selected < withCandidates.length;
+      selected > 0 && selected < fixable.length;
   }
 
   function renderTable() {
@@ -249,21 +334,26 @@
     const tr = findRowEl(row.key);
     if (!tr) return;
     const chosen = chosenIndexFor(row);
+    const customOn = !!customValue(row);
     tr.querySelectorAll(".spelling-review-chip").forEach((chip) => {
-      const on = Number(chip.getAttribute("data-index")) === chosen;
+      const on = Number(chip.getAttribute("data-index")) === chosen && !customOn;
       chip.setAttribute("aria-pressed", on ? "true" : "false");
       chip.classList.toggle("is-chosen", on);
     });
     const box = tr.querySelector(".spelling-review-check");
-    if (box) box.checked = model.checked.has(row.key);
+    if (box) {
+      box.disabled = !isFixable(row) || model.stale;
+      box.checked = isFixable(row) && model.checked.has(row.key);
+    }
   }
 
   function syncRowCheckboxes() {
     if (!tbodyEl || !model) return;
     tbodyEl.querySelectorAll(".spelling-review-check").forEach((box) => {
       const row = findRow(box.getAttribute("data-key"));
-      box.checked = !!(row && row.candidates.length &&
-        model.checked.has(row.key));
+      const fixable = !!(row && isFixable(row));
+      box.disabled = !fixable || model.stale;
+      box.checked = fixable && model.checked.has(row.key);
     });
   }
 
@@ -325,6 +415,9 @@
     }
     if (desc.role === "add") return tr.querySelector('[data-role="add"]');
     if (desc.role === "ignore") return tr.querySelector('[data-role="ignore"]');
+    if (desc.role === "custom") {
+      return tr.querySelector('[data-role="custom"]');
+    }
     return null;
   }
 
@@ -336,11 +429,11 @@
 
   /* --- model actions ------------------------------------------------ */
 
-  function afterModelChange() {
+  function afterModelChange(kind) {
     statusOverride = null;
     syncHeadCheckbox();
     showCounts();
-    if (hist) hist.capture("structural");
+    if (hist) hist.capture(kind || "structural");
   }
 
   function onRowCheckChange(e) {
@@ -350,24 +443,63 @@
         !target.classList.contains("spelling-review-check")) return;
     const key = target.getAttribute("data-key");
     const row = findRow(key);
-    if (!row || !row.candidates.length) return;
+    if (!row || !isFixable(row)) return;
     if (target.checked) model.checked.add(key);
     else model.checked.delete(key);
-    afterModelChange();
+    afterModelChange("structural");
+  }
+
+  function applyCustomInput(target) {
+    if (!model || model.stale) return;
+    if (!target || !target.classList ||
+        !target.classList.contains("spelling-review-custom")) return;
+    const key = target.getAttribute("data-key");
+    const row = findRow(key);
+    if (!row) return;
+    const value = target.value;
+    if (value.trim()) {
+      model.custom.set(key, value);
+      model.checked.add(key);
+    } else {
+      model.custom.delete(key);
+      if (!isFixable(row)) model.checked.delete(key);
+    }
+    updateRowChoice(row);
+    afterModelChange("text");
+  }
+
+  function onRowInput(e) {
+    if (e.isComposing || e.keyCode === 229) return;
+    applyCustomInput(e.target);
+  }
+
+  function onRowCompositionEnd(e) {
+    applyCustomInput(e.target);
+  }
+
+  function onRowFocusIn(e) {
+    const target = e.target;
+    if (!target || !target.classList ||
+        !target.classList.contains("spelling-review-custom")) return;
+    const key = target.getAttribute("data-key");
+    if (key !== lastCustomKey) {
+      if (hist) hist.breakCoalesce();
+      lastCustomKey = key;
+    }
   }
 
   function onCheckAllChange() {
     if (!model || model.stale) return;
-    const withCandidates = model.rows.filter((row) => row.candidates.length);
-    if (!withCandidates.length) {
+    const fixable = model.rows.filter((row) => isFixable(row));
+    if (!fixable.length) {
       syncHeadCheckbox();
       return;
     }
-    const full = withCandidates.every((row) => model.checked.has(row.key));
-    if (full) withCandidates.forEach((row) => model.checked.delete(row.key));
-    else withCandidates.forEach((row) => model.checked.add(row.key));
+    const full = fixable.every((row) => model.checked.has(row.key));
+    if (full) fixable.forEach((row) => model.checked.delete(row.key));
+    else fixable.forEach((row) => model.checked.add(row.key));
     syncRowCheckboxes();
-    afterModelChange();
+    afterModelChange("structural");
   }
 
   function onRowClick(e) {
@@ -382,12 +514,18 @@
       const index = Number(target.getAttribute("data-index"));
       if (!Number.isInteger(index) || index < 0 ||
           index >= row.candidates.length) return;
-      const wasChosen = chosenIndexFor(row) === index;
+      const wasChosen = chosenIndexFor(row) === index &&
+        !customValue(row);
       const wasChecked = model.checked.has(row.key);
       model.choice.set(row.key, index);
+      model.custom.delete(row.key);
+      const input = findRowEl(row.key);
+      const field = input
+        ? input.querySelector('[data-role="custom"]') : null;
+      if (field) field.value = "";
       model.checked.add(row.key);
       updateRowChoice(row);
-      if (!wasChosen || !wasChecked) afterModelChange();
+      if (!wasChosen || !wasChecked) afterModelChange("structural");
       return;
     }
     if (role === "add") addRow(row);
@@ -407,9 +545,14 @@
     model.choice.forEach((value, key) => {
       if (keys.has(key)) choice.set(key, value);
     });
+    const custom = new Map();
+    model.custom.forEach((value, key) => {
+      if (keys.has(key)) custom.set(key, value);
+    });
     model.rows = nextRows;
     model.checked = checked;
     model.choice = choice;
+    model.custom = custom;
     renderTable();
     statusOverride = message;
     showRaw(message);
@@ -466,9 +609,14 @@
     model.choice.forEach((value, key) => {
       if (keys.has(key)) choice.set(key, value);
     });
+    const custom = new Map();
+    model.custom.forEach((value, key) => {
+      if (keys.has(key)) custom.set(key, value);
+    });
     model.rows = nextRows;
     model.checked = checked;
     model.choice = choice;
+    model.custom = custom;
     renderTable();
     const rowsChanged = beforeKeys !== afterKeys;
     if (rowsChanged) statusOverride = null;
@@ -517,11 +665,14 @@
     }
     const entries = [];
     model.rows.forEach((row) => {
-      if (!row.candidates.length) return;
+      if (!isFixable(row)) return;
       if (!model.checked.has(row.key)) return;
+      const replacement = replacementFor(row);
+      if (!replacement || foldWord(replacement) === foldWord(row.word)) return;
       entries.push({
         key: row.key,
-        replacement: row.candidates[chosenIndexFor(row)],
+        word: row.word,
+        replacement: replacement,
       });
     });
     if (!entries.length) {
@@ -575,9 +726,12 @@
     if (!model) return "";
     const choiceObj = {};
     model.choice.forEach((value, key) => { choiceObj[key] = value; });
+    const customObj = {};
+    model.custom.forEach((value, key) => { customObj[key] = value; });
     return JSON.stringify({
       checked: Array.from(model.checked),
       choice: choiceObj,
+      custom: customObj,
     });
   }
 
@@ -599,10 +753,20 @@
         if (Number.isInteger(index) && index >= 0) choice.set(key, index);
       });
     }
+    const custom = new Map();
+    if (snap.custom && typeof snap.custom === "object") {
+      Object.keys(snap.custom).forEach((key) => {
+        if (!keys.has(key)) return;
+        if (typeof snap.custom[key] === "string") {
+          custom.set(key, snap.custom[key]);
+        }
+      });
+    }
     const desc = describeFocus();
     statusOverride = null;
     model.checked = checked;
     model.choice = choice;
+    model.custom = custom;
     renderTable();
     showCounts();
     restoreFocus(desc);
@@ -657,6 +821,7 @@
   /* --- wiring ------------------------------------------------------- */
 
   function onOverlayKeydown(e) {
+    if (e.isComposing || e.keyCode === 229) return;
     if (e.key !== "Escape") return;
     e.preventDefault();
     e.stopPropagation();
@@ -683,7 +848,7 @@
         prefix: "spelling-review",
         isOpen: isOpen,
         enabled: () => !!model && !model.stale,
-        ownsKey: () => true,
+        ownsKey: (e) => !(e && (e.isComposing || e.keyCode === 229)),
         snapshot: snapshotState,
         restore: restoreSnapshot,
         onError: (msg) => showRaw(msg || NOT_RESTORED),
@@ -700,6 +865,9 @@
     if (checkAllEl) checkAllEl.addEventListener("change", onCheckAllChange);
     if (tbodyEl) {
       tbodyEl.addEventListener("change", onRowCheckChange);
+      tbodyEl.addEventListener("input", onRowInput);
+      tbodyEl.addEventListener("compositionend", onRowCompositionEnd);
+      tbodyEl.addEventListener("focusin", onRowFocusIn);
       tbodyEl.addEventListener("click", onRowClick);
     }
     return true;
@@ -720,7 +888,14 @@
 
     onCloseCb = typeof options.onClose === "function" ? options.onClose : null;
     statusOverride = null;
-    model = { rows: [], checked: new Set(), choice: new Map(), stale: false };
+    lastCustomKey = null;
+    model = {
+      rows: [],
+      checked: new Set(),
+      choice: new Map(),
+      custom: new Map(),
+      stale: false,
+    };
     if (noticeEl) noticeEl.hidden = true;
     if (tableEl) tableEl.removeAttribute("aria-readonly");
     if (applyBtn) applyBtn.disabled = false;

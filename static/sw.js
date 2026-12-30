@@ -108,7 +108,10 @@
 /* Bumped v53 -> v54: the hybrid edit-exit dialog joins the precache, so an
  * installed worker refreshes the shell, edit-exit-dialog.js, dialog.js,
  * hybrid.js, tabs.js, viewer.js, mobile.js and style.css. */
-const CACHE = "notebook-v54";
+/* Bumped v54 -> v55: the Spelling review window shows row context and a custom
+ * replacement field, so an installed worker refreshes the shell, spellcheck.js,
+ * spelling-review.js and style.css. */
+const CACHE = "notebook-v55";
 // Only the assets needed to boot are precached. The heavy on-demand
 // renderer bundles (mermaid, graphviz, CodeMirror, KaTeX, WaveDrom) are
 // deliberately NOT listed: precaching 6.8MB at install would make the

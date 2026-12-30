@@ -1537,6 +1537,11 @@ const html = `<!DOCTYPE html><html><head>
                       aria-keyshortcuts="Alt+Shift+B">
                 <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.5 3.8 5.3"/></svg>
               </button>
+              <button id="le-sort-done-all" class="le-tool" type="button"
+                      aria-label="Done to very bottom" title="Done to very bottom (Alt+Shift+E)"
+                      aria-keyshortcuts="Alt+Shift+E">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.5 3.8 5.3"/></svg>
+              </button>
             </div>
             <span class="edit-bar-sep" aria-hidden="true"></span>
             <div class="edit-bar-group" role="group" aria-label="Select">
@@ -13101,6 +13106,190 @@ function typeKey(target, text, key) {
         window.NB.hybrid.applySpellingFixes([]) === 0 &&
         window.NB.hybrid.applySpellingFixes() === 0);
 
+      // T-SPELL-23/24/29: review-window rows with stubbed scan data — the
+      // context snippets, the custom replacement field, Apply precedence and
+      // the stale path. Live dictionary rows are browser-only.
+      {
+        const sc = window.NB.spellcheck;
+        const hy = window.NB.hybrid;
+        const saved = {
+          state: sc.state, enabled: sc.enabled, suggest: sc.suggest,
+          misspellings: sc.misspellings, applySpellingFixes: hy.applySpellingFixes,
+        };
+        const ctx = (before, match, after) => ({ before, match, after });
+        let applied = null;
+        try {
+          sc.state = () => "ready";
+          sc.enabled = () => true;
+          sc.suggest = (word) => word === "recieve"
+            ? ["receive", "relieve"] : [];
+          sc.misspellings = () => ([
+            { key: "recieve", word: "recieve", count: 4, hits: [
+              { key: "recieve", word: "recieve", replaceable: true,
+                context: ctx("\u2026the ", "recieve", " call returns") },
+              { key: "recieve", word: "recieve", replaceable: true,
+                context: ctx("if you ", "recieve", " a frame") },
+              { key: "recieve", word: "recieve", replaceable: true,
+                context: ctx("", "recieve", " the reply.") },
+            ] },
+            { key: "firmwar-live", word: "firmwar-live", count: 1, hits: [
+              { key: "firmwar-live", word: "firmwar-live", replaceable: true,
+                context: ctx("the ", "firmwar-live", " path skips") },
+            ] },
+            { key: "recieve's", word: "recieve's", count: 1, hits: [
+              { key: "recieve's", word: "recieve's", replaceable: true,
+                context: ctx("the ", "recieve's", " value") },
+            ] },
+          ]);
+          hy.applySpellingFixes = (entries) => {
+            applied = entries;
+            return entries.length;
+          };
+          check("T-SPELL-23: the review window opens with stubbed scan rows",
+            window.NB.spellingReview.open({}) === true &&
+            window.NB.spellingReview.isOpen() === true);
+          const rowsEls = Array.from($("spelling-review-tbody").children);
+          const rowFor = (key) => rowsEls.find((tr) =>
+            tr.getAttribute("data-key") === key);
+          const recv = rowFor("recieve");
+          const firm = rowFor("firmwar-live");
+          check("T-SPELL-22: a row renders its context snippets and +N more",
+            !!recv &&
+            recv.querySelectorAll(".spelling-review-context").length === 3 &&
+            recv.querySelectorAll(".spelling-review-context-hit").length === 3 &&
+            recv.querySelector(".spelling-review-context-hit").textContent ===
+              "recieve" &&
+            /\+1 more/.test(recv.querySelector(
+              ".spelling-review-context-more").textContent) &&
+            /1 more occurrence not shown/.test(recv.querySelector(
+              ".spelling-review-context-more .sr-only").textContent),
+            recv ? recv.querySelector(".spelling-review-word-cell").textContent
+              : "no row");
+          check("T-SPELL-22: every row carries a named custom replacement field",
+            !!firm &&
+            firm.querySelector(".spelling-review-custom").getAttribute(
+              "aria-label") ===
+                "Replace firmwar-live with a custom spelling" &&
+            recv.querySelector(".spelling-review-custom").placeholder ===
+              "Custom replacement");
+          const firmBox = firm.querySelector(".spelling-review-check");
+          const firmInput = firm.querySelector(".spelling-review-custom");
+          check("T-SPELL-22: a no-candidate row starts unfixable (box disabled)",
+            firm.querySelector(".spelling-review-none") !== null &&
+            firmBox.disabled === true && firmInput.value === "");
+          // IME: composing input defers to compositionend.
+          firmInput.value = "abc";
+          const composing = new window.Event("input", { bubbles: true });
+          Object.defineProperty(composing, "isComposing", { value: true });
+          firmInput.dispatchEvent(composing);
+          check("T-SPELL-23: composing input does not update the model yet",
+            firmBox.disabled === true && firmBox.checked === false);
+          firmInput.dispatchEvent(
+            new window.Event("compositionend", { bubbles: true }));
+          check("T-SPELL-23: compositionend commits the custom text",
+            firmBox.disabled === false && firmBox.checked === true);
+          // Whitespace-only custom text keeps a no-candidate row unfixable.
+          firmInput.value = "   ";
+          firmInput.dispatchEvent(new window.Event("input", { bubbles: true }));
+          check("T-SPELL-23: whitespace-only custom text leaves a no-candidate row unfixable",
+            firmBox.disabled === true && firmBox.checked === false);
+          // Type custom text: the row becomes fixable and checked.
+          firmInput.value = " firmware live ";
+          firmInput.dispatchEvent(new window.Event("input", { bubbles: true }));
+          check("T-SPELL-23: custom text checks a no-candidate row and enables its box",
+            firmBox.disabled === false && firmBox.checked === true &&
+            $("spelling-review-status").textContent.indexOf("1 checked") !== -1,
+            $("spelling-review-status").textContent);
+          // A checkbox toggle fires input too; it must not write custom text.
+          const recvBox = recv.querySelector(".spelling-review-check");
+          const recvInput = recv.querySelector(".spelling-review-custom");
+          recvBox.checked = true;
+          recvBox.dispatchEvent(new window.Event("change", { bubbles: true }));
+          recvBox.dispatchEvent(new window.Event("input", { bubbles: true }));
+          check("T-SPELL-23: a checkbox toggle leaves the custom field empty",
+            recvInput.value === "" &&
+            recv.querySelector(".spelling-review-chip").getAttribute(
+              "aria-pressed") === "true");
+          recvBox.checked = false;
+          recvBox.dispatchEvent(new window.Event("change", { bubbles: true }));
+          // Chip click on the candidate row clears its custom text first.
+          recvInput.value = "recieveX";
+          recvInput.dispatchEvent(new window.Event("input", { bubbles: true }));
+          check("T-SPELL-23: custom text leaves no chip pressed",
+            Array.from(recv.querySelectorAll(".spelling-review-chip"))
+              .every((chip) => chip.getAttribute("aria-pressed") === "false"));
+          const relieve = Array.from(
+            recv.querySelectorAll(".spelling-review-chip"))
+            .find((chip) => chip.textContent === "relieve");
+          relieve.click();
+          check("T-SPELL-23: a chip click clears the custom field and checks the row",
+            recvInput.value === "" &&
+            relieve.getAttribute("aria-pressed") === "true" &&
+            recv.querySelector(".spelling-review-check").checked === true);
+          // Undo restores the previous staged model (custom text + no chip).
+          $("spelling-review-undo").click();
+          await tick(0);
+          const undoRow = Array.from($("spelling-review-tbody").children)
+            .find((tr) => tr.getAttribute("data-key") === "recieve");
+          check("T-SPELL-23: in-window undo restores the custom text",
+            !!undoRow &&
+            undoRow.querySelector(".spelling-review-custom").value ===
+              "recieveX");
+          $("spelling-review-redo").click();
+          await tick(0);
+          // Apply: custom text wins, trimmed; chip candidate for the other row.
+          $("spelling-review-apply").click();
+          check("T-SPELL-24: Apply passes trimmed custom text and the chosen chip",
+            !!applied && applied.length === 2 &&
+            applied.some((e) => e.key === "firmwar-live" &&
+              e.replacement === "firmware live") &&
+            applied.some((e) => e.key === "recieve" &&
+              e.replacement === "relieve"),
+            JSON.stringify(applied));
+          check("T-SPELL-24: Apply closes the window",
+            window.NB.spellingReview.isOpen() === false);
+
+          // Same-as-word replacement is skipped (apostrophe-folded too).
+          applied = null;
+          window.NB.spellingReview.open({});
+          const in2 = $("spelling-review-tbody")
+            .querySelector('tr[data-key="recieve"] .spelling-review-custom');
+          in2.value = "recieve";
+          in2.dispatchEvent(new window.Event("input", { bubbles: true }));
+          const inApos = $("spelling-review-tbody")
+            .querySelector('tr[data-key="recieve\'s"] .spelling-review-custom');
+          inApos.value = "recieve\u2019s";
+          inApos.dispatchEvent(new window.Event("input", { bubbles: true }));
+          check("T-SPELL-24: a same-as-word custom text checks the row",
+            $("spelling-review-tbody")
+              .querySelector('tr[data-key="recieve"] .spelling-review-check')
+              .checked === true);
+          $("spelling-review-apply").click();
+          check("T-SPELL-24: same-as-word replacements are skipped (no write)",
+            applied === null && window.NB.spellingReview.isOpen() === false,
+            JSON.stringify(applied));
+
+          // Stale disables the custom field and Apply.
+          window.NB.spellingReview.open({});
+          const in3 = $("spelling-review-tbody")
+            .querySelector('tr[data-key="recieve"] .spelling-review-custom');
+          window.NB.evt.emit("hybrid:rerendered");
+          check("T-SPELL-29: stale disables the custom field and Apply",
+            in3.disabled === true &&
+            $("spelling-review-apply").disabled === true &&
+            $("spelling-review-cancel").disabled === false &&
+            $("spelling-review-notice").hidden === false);
+          window.NB.spellingReview.close();
+        } finally {
+          window.NB.spellingReview.close();
+          sc.state = saved.state;
+          sc.enabled = saved.enabled;
+          sc.suggest = saved.suggest;
+          sc.misspellings = saved.misspellings;
+          hy.applySpellingFixes = saved.applySpellingFixes;
+        }
+      }
+
       srProse.remove();
       await window.NB.hybrid.exit(false);
       await tick(50);
@@ -23238,8 +23427,8 @@ function typeKey(target, text, key) {
       /table-editor\.js[\s\S]*list-editor\.js/.test(read("templates/index.html")));
     check("list editor: sw.js precaches it",
       read("static/sw.js").includes('"/static/js/list-editor.js"'));
-    check("list editor: 15 tools in 6 groups with 5 separators",
-      $("le-toolbar").querySelectorAll(".le-tool").length === 15 &&
+    check("list editor: 16 tools in 6 groups with 5 separators",
+      $("le-toolbar").querySelectorAll(".le-tool").length === 16 &&
       $("le-toolbar").querySelectorAll(".edit-bar-group").length === 6 &&
       $("le-toolbar").querySelectorAll(".edit-bar-sep").length === 5,
       $("le-toolbar").querySelectorAll(".edit-bar-group").length + "/" +
@@ -23502,6 +23691,61 @@ function typeKey(target, text, key) {
       check("list editor AC10: subtrees stay attached",
         le().getState().rows[1].parentId === le().getState().rows[0].id &&
         le().getState().rows[2].parentId === le().getState().rows[0].id);
+      await leLeave();
+    }
+
+    // --- Done to very bottom: every done row to the end of the list ----
+    {
+      const vc = await leEnter(
+        "- [x] one\n- [ ] two\n    - [x] two-a\n    - [ ] two-b\n- [x] three\n");
+      const ul = vc.querySelector("ul");
+      le().open(items(ul)[0]);
+      check("list editor: done-to-very-bottom moves every done row to the root end",
+        le().doneToVeryBottom() === true &&
+        JSON.stringify(rowTexts()) ===
+          '["two","two-b","one","two-a","three"]',
+        JSON.stringify(rowTexts()));
+      const vbRows = le().getState().rows;
+      check("list editor: done-to-very-bottom lands them at depth 0, subtree attached",
+        vbRows.slice(2).every((r) => r.depth === 0) &&
+        vbRows[1].parentId === vbRows[0].id,
+        JSON.stringify(vbRows.map((r) => [r.ownText, r.depth])));
+      check("list editor: done-to-very-bottom status names the very bottom",
+        status().indexOf("Moved 3 done items to the very bottom") !== -1,
+        JSON.stringify(status()));
+      check("list editor: a second done-to-very-bottom is a no-op",
+        le().doneToVeryBottom() === false);
+      await leLeave();
+    }
+
+    // --- Done to very bottom crosses category sections -------------------
+    {
+      const vc = await leEnter(
+        "- **-- Bug --**\n- [x] b1\n- [ ] b2\n- **-- Done --**\n- [ ] d1\n- [x] d2\n");
+      const ul = vc.querySelector("ul");
+      le().open(items(ul)[0]);
+      check("list editor: done-to-very-bottom moves done rows past every category",
+        le().doneToVeryBottom() === true &&
+        JSON.stringify(le().getState().rows.map((r) => r.ownText)) ===
+          '["Bug","b2","Done","d1","b1","d2"]',
+        JSON.stringify(le().getState().rows.map((r) => r.ownText)));
+      check("list editor: done-to-very-bottom keeps category rows in place",
+        le().getState().rows[0].category === "Bug" &&
+        le().getState().rows[2].category === "Done");
+      await leLeave();
+    }
+
+    // --- Done to very bottom refuses with no done rows -------------------
+    {
+      const vc = await leEnter("- a\n- b\n");
+      const ul = vc.querySelector("ul");
+      le().open(items(ul)[0]);
+      check("list editor: done-to-very-bottom refuses with no done rows",
+        le().doneToVeryBottom() === false &&
+        status().indexOf("No done items to move.") !== -1,
+        JSON.stringify(status()));
+      check("list editor: the done-to-very-bottom button is disabled then",
+        $("le-sort-done-all").getAttribute("aria-disabled") === "true");
       await leLeave();
     }
 

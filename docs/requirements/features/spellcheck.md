@@ -1,6 +1,7 @@
 # Feature: Spelling corrections in the hybrid page menu
 
-Status: Shipped, plus the review window (F8) pre-implementation. The mechanism is
+Status: Shipped, including the review window (F8) and its row context and custom
+replacement field. The mechanism is
 [`../../architecture/spellcheck.md`](../../architecture/spellcheck.md); the review
 window's mechanism is
 [`../../architecture/spelling-review.md`](../../architecture/spelling-review.md); the
@@ -32,6 +33,8 @@ types, and pays for it with one dictionary, one underline and one switch.
 | Not have two spellcheckers argue | one mark, one verdict, one "Add to dictionary" |
 | Reach the browser's own menu when I want it | `Shift`+right-click keeps it |
 | Fix every typo in the note in one pass | `Review spelling…` (top of every hybrid right-click menu) opens a table of every unique misspelled word with its candidates; pick a candidate per row, check rows, and Apply writes them all in one undo step |
+| Judge a word from the sentence it sits in | each review row shows up to three context snippets from the note with the word marked, so the correction is chosen from the prose, not the bare spelling |
+| Override a wrong or missing suggestion | each review row has a custom replacement field; typing in it becomes the row's replacement and makes even a no-suggestion row fixable |
 | Add my note's vocabulary from the same list | `Add to dictionary` in the review row, no trip to Settings |
 
 ## 4. Scope
@@ -138,17 +141,24 @@ appends to the same list afterwards.
    top item of the menu (after the Spelling block's suggestions when the pointer is on
    a misspelled word).
 2. A table lists every unique misspelled spelling in document order: a checkbox, the
-   word with its count, `Add to dictionary` and `Ignore`, and up to five candidate
-   chips. A row with no candidate says `No suggestions`, keeps both actions, and its
-   checkbox is disabled.
+   word with its count and up to three context snippets from the note (the word
+   marked), `Add to dictionary` and `Ignore`, up to five candidate chips, and a
+   custom replacement field. A row with no candidate says `No suggestions`, keeps
+   both actions and the field, and its checkbox is disabled until custom text is
+   typed.
 3. The user clicks a candidate chip: it becomes the row's chosen candidate
-   (`aria-pressed="true"`) and the row is checked. The user may check or clear rows by
-   their checkboxes, or the head checkbox to check or clear every candidate row.
-   Nothing is written to the note yet; in-window Undo/Redo (`Ctrl`/`Cmd`+`Z`) step
-   through these staged changes only.
-4. The user clicks `Apply`: every occurrence of each checked row's chosen candidate
-   (default: its first) is replaced, the underline clears, the window closes, and the
-   whole batch is one `Ctrl`/`Cmd`+`Z` on the note afterwards.
+   (`aria-pressed="true"`, clearing any custom text) and the row is checked. Or the
+   user types in the row's custom replacement field: the trimmed text becomes the
+   row's replacement and the row is checked; clearing the field falls back to the
+   chosen candidate. The user may check or clear rows by their checkboxes, or the
+   head checkbox to check or clear every fixable row. Nothing is written to the note
+   yet; in-window Undo/Redo (`Ctrl`/`Cmd`+`Z`) step through these staged changes
+   only.
+4. The user clicks `Apply`: every occurrence of each checked row's replacement — its
+   trimmed custom text when present, else its chosen candidate (default: its first) —
+   is replaced (a replacement identical to the spelling is skipped), the underline
+   clears, the window closes, and the whole batch is one `Ctrl`/`Cmd`+`Z` on the note
+   afterwards.
 5. Or the user clicks `Add to dictionary` (the row disappears at once, the word
    persists across reloads) or `Ignore` (the row disappears for this session); both act
    immediately and are not part of Apply. `Cancel`, `Esc`, `×` and the backdrop close
@@ -189,10 +199,11 @@ listed.
 | Browser without the CSS highlight API | feature treated as failed: browser spellcheck and native menu, note in Settings |
 | `Teh` and `teh` in the same note | two review rows, each with its own casing's suggestions; fixing one leaves the other |
 | A misspelling only inside a wikilink target (resolved or unresolved `[[…]]`) or raw HTML (`style`, `script`, `template`, `noscript`) | not listed in the review window and no Spelling block on right-click; still underlined; its text is never rewritten |
-| A row with no suggestion | `No suggestions`; its checkbox is disabled and the head checkbox never counts it; Apply leaves it untouched |
-| Several rows checked, then a rescan (a config change, another row's Add/Ignore) | a config change keeps the checked rows and choices that still exist; Add/Ignore resets the window history; the head checkbox is indeterminate until every candidate row is checked |
-| A checked row wants a candidate other than the first | the user clicks that chip: it becomes the row's chosen candidate and Apply writes it |
-| The head checkbox is clicked while some rows are checked | every candidate row becomes checked (not cleared) |
+| A row with no suggestion | `No suggestions`, both actions and the custom field; its checkbox is disabled and the head checkbox never counts it until custom text is typed; then it is fixable and Apply writes that text |
+| Several rows checked, then a rescan (a config change, another row's Add/Ignore) | a config change keeps the checked rows, choices and custom texts that still exist; Add/Ignore keeps other rows' custom texts and resets the window history; the head checkbox is indeterminate until every fixable row is checked |
+| A checked row wants a candidate other than the first | the user clicks that chip: it becomes the row's chosen candidate, clears the row's custom text, and Apply writes it |
+| A typed replacement equals the row's spelling (apostrophe-folded) | skipped; Apply writes nothing for that row |
+| The head checkbox is clicked while some rows are checked | every fixable row becomes checked (not cleared) |
 | Apply with nothing checked, or with no live hit | closes, writes nothing, no dirty mark, no note undo step |
 | Another window or the note rebuilds the note while the window is open | stale: notice strip, read-only table, dead history, Apply disabled, focus on Cancel |
 | The note's DOM is rebuilt while the review window is open (external change, AI patch, conflict rebuild) | the window turns stale (notice strip, read-only table, Apply disabled, focus Cancel) and writes nothing |
@@ -229,12 +240,12 @@ Each is observable from the UI or a test; the trace is in
 | AC18 | The Personal words editor saves a pasted list normalised, names the rejected lines in its status, and an open note stops marking those words without a reload. | T-SPELL-17 |
 | AC19 | An all-caps acronym, a camelCase identifier, a hyphen compound of known parts, and a possessive of a known word are not marked; `recieve` in the same paragraph still is. | T-SPELL-18 |
 | AC20 | `Review spelling…` shows at the top of every hybrid context menu while the app owns spelling and the dictionary is ready: last item of the Spelling block on a misspelled word (after `Ignore`, then its separator before `Copy`), the first item on any other target (`Review spelling…`, separator, `Copy`); no other item changes and `History` / `Save` stay last; it is absent while loading or failed, with the switch off, on the phone, and in preview or source mode. | T-SPELL-21 |
-| AC21 | The review window is an edit window (header, bar with undo/redo, body, footer with status, hint, Cancel, Apply) whose body is a four-column table (check, word, actions, candidates) with one row per unique misspelled spelling in document order, its count and up to five candidate chips; `Teh` and `teh` are two rows; a row with no candidate shows `No suggestions`, keeps both row actions, and has a disabled checkbox. | T-SPELL-20, T-SPELL-22, T-SPELL-26 |
-| AC22 | A candidate click picks it for the row and checks the row; checkboxes toggle the set; the head checkbox is unchecked / indeterminate / checked and toggles every candidate row; nothing reaches the note until Apply; in-window Undo/Redo restore the staged set and choices and `Ctrl`/`Cmd`+`Z` inside the window never touches the note. | T-SPELL-23 |
-| AC23 | `Apply` replaces every occurrence of each checked row's chosen candidate (default first) in one note undo step, leaves unchecked and no-candidate rows untouched, marks the tab dirty, clears the underline and closes the window; one `Ctrl`/`Cmd`+`Z` afterwards reverts the whole Apply. An Apply with nothing checked or no live hit closes writing nothing. | T-SPELL-24, T-SPELL-25 |
+| AC21 | The review window is an edit window (header, bar with undo/redo, body, footer with status, hint, Cancel, Apply) whose body is a four-column table (check, word, actions, candidates) with one row per unique misspelled spelling in document order, its count, up to three context snippets from the note with the word marked and `+N more`, up to five candidate chips, and a custom replacement field; `Teh` and `teh` are two rows; a row with no candidate shows `No suggestions`, keeps both row actions, and has a disabled checkbox until custom text is typed. | T-SPELL-20, T-SPELL-22, T-SPELL-26, T-SPELL-31 |
+| AC22 | A candidate click picks it for the row, clears the row's custom text and checks the row; custom text checks the row and makes a no-candidate row fixable; checkboxes toggle the set; the head checkbox is unchecked / indeterminate / checked and toggles every fixable row; nothing reaches the note until Apply; in-window Undo/Redo restore the staged set, choices and custom texts and `Ctrl`/`Cmd`+`Z` inside the window never touches the note. | T-SPELL-23 |
+| AC23 | `Apply` replaces every occurrence of each checked row's replacement — its trimmed custom text when present, else its chosen candidate (default first) — in one note undo step, skips a replacement identical to the spelling (apostrophe-folded), leaves unchecked and unfixable rows untouched, marks the tab dirty, clears the underline and closes the window; one `Ctrl`/`Cmd`+`Z` afterwards reverts the whole Apply. An Apply with nothing checked or no live hit closes writing nothing. | T-SPELL-24, T-SPELL-25 |
 | AC24 | `Add to dictionary` removes the row and the word persists across reload; `Ignore` removes the row for the session and the word returns next session; the cap drop is reported at 1,000 words. | T-SPELL-25 |
-| AC25 | A misspelling only inside a wikilink (resolved or unresolved `[[…]]`) or raw HTML is not listed and is never rewritten; a note rebuild, a hybrid exit, a failed dictionary state or a switch-off turns the window stale (notice, read-only table, dead history, Apply disabled, focus on Cancel) and writes nothing; Cancel restores the caret only while hybrid is active. | T-SPELL-28, T-SPELL-29 |
-| AC26 | `Add to dictionary` and `Ignore` act immediately, outside Apply and the window history, and reset the history; a remote `config:changed` rescans an open window, keeps the checks and choices for surviving rows, and keeps focus inside it. | T-SPELL-26, T-SPELL-30 |
+| AC25 | A misspelling only inside a wikilink (resolved or unresolved `[[…]]`) or raw HTML is not listed, and its text is never rewritten; a note rebuild, a hybrid exit, a failed dictionary state or a switch-off turns the window stale (notice, read-only table with custom fields disabled, dead history, Apply disabled, focus on Cancel) and writes nothing; Cancel restores the caret only while hybrid is active. | T-SPELL-28, T-SPELL-29 |
+| AC26 | `Add to dictionary` and `Ignore` act immediately, outside Apply and the window history, and reset the history while keeping other rows' custom texts; a remote `config:changed` rescans an open window, keeps the checks, choices and custom texts for surviving rows, and keeps focus inside it. | T-SPELL-26, T-SPELL-30 |
 
 ## 8. What must not regress
 
