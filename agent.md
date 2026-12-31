@@ -323,6 +323,16 @@ the cell on one line (use a space or a parenthetical) or add a column.
 When replacing a table, emit exactly one table and separate it from the
 surrounding blocks with a blank line.
 
+### Inline and note-level syntax
+
+| Syntax | Meaning |
+| --- | --- |
+| `- [ ] item` / `- [x] item` | GFM task-list item. Read-only in preview, clickable in hybrid edit mode. |
+| `[[Target]]`, `[[Target\|label]]`, `[[Target#Heading]]` | Wikilink to a note: a leading `/` is the notebook root, otherwise relative to the current note's folder; `.md` is optional. An unresolved target renders as plain text. |
+| `{{TODO: text}}` / `{{DONE: text}}` | Inline todo marker anywhere in a sentence, list item, quote, heading or table cell. One line; no raw pipe or newline; escape a backslash, a closing `}` or a pipe with a backslash. Markers in code/raw HTML are ignored. `DONE` renders struck through; change TODO↔DONE with `POST /api/todos/state` or a patch. Full rules: [Todos](#todos). |
+| `- **-- Title --**` | A bullet-list item whose whole content is this bold run becomes a section heading band for the following sibling items. Bullet lists only; `- [ ] **-- Title --**` is accepted and saves without the checkbox. |
+| raw HTML / autolinks | Allowed; an authored HTML block round-trips as HTML. |
+
 The client renders these fenced languages specially, so include them when
 a note benefits from a diagram or a live demo — they are just ordinary
 fenced blocks in the file. Each engine is a **fixed vendored version**;

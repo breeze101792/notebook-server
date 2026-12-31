@@ -1041,6 +1041,13 @@
       "- ```svg — inline SVG rendered in the note. The block is parsed as SVG XML and sanitized: <script>, <foreignObject>, on* attributes, and external href / xlink:href are removed. Use it for self-contained diagrams; do not reference external files.",
       "- ```html-live — a live preview that RUNS the markup (CSS / SVG animation, inline script, canvas). Plain ```html only shows the source. The frame auto-fits its content; an optional first-line comment like <!-- height: 480 --> sets a minimum height.",
       "  html-live restrictions: the preview is a sandboxed iframe with allow-scripts and NOT allow-same-origin, so it has an opaque origin. Scripts run, but these are BLOCKED: cookies, localStorage / sessionStorage (opaque origin throws), the parent page's DOM, the notebook API (/api/*), same-origin fetch, form submission, window.open / popups, file downloads, alert / confirm / prompt, and top-level navigation. External fetch is subject to CORS. Use it for self-contained, offline demos only.",
+      "",
+      "INLINE / NOTE SYNTAX — besides the fenced languages above, the notebook supports:",
+      "- GFM task lists: `- [ ] item` (open) and `- [x] item` (done). Checkboxes are read-only in preview and clickable in hybrid edit mode.",
+      "- Wikilinks: `[[Target]]`, `[[Target|label]]`, `[[Target#Heading]]`. The target is a note path: a leading `/` is the notebook root, anything else is relative to the current note's folder, and `.md` is optional. An unresolved target renders as plain text. Use them for internal note links.",
+      "- Todo markers: inline `{{TODO: text}}` (open) and `{{DONE: text}}` (done), in a sentence, list item, quote, heading or table cell. One line; raw `|` is not allowed in the text; escape a backslash, a closing `}` or a `|` with a backslash before it. Markers inside code or raw HTML are ignored. Change TODO to DONE to mark a todo done; the Todos view collects these markers. Do not use this syntax for anything else.",
+      "- List categories: in a bullet list, an item whose whole content is `- **-- Title --**` renders as a section heading band for the items that follow (bullet lists only; `- [ ] **-- Title --**` is accepted and saves without the checkbox). Use it to group long checklists; ordered lists and ordinary bold text are unchanged.",
+      "- Autolinks and raw HTML are allowed; an authored HTML block round-trips as HTML.",
     ].join("\n") + customPromptSuffix();
   }
 

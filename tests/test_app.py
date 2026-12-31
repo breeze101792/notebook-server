@@ -1871,11 +1871,11 @@ class TestSearch(BaseTest):
         self.assertIn("Invalid regex", r.get_json()["error"])
 
     def test_regex_alternation(self):
-        # "TODO" lives only in a.md, "capitals" only in b.md; template
-        # notes contain neither word.
+        # "TODO" lives in a.md and the starter Syntax.md (which demonstrates
+        # the inline todo markers); "capitals" only in b.md.
         data = self._matches(r"todo|capitals", regex=True)
         files = {m["file"] for m in data["matches"]}
-        self.assertEqual(files, {"a.md", "b.md"})
+        self.assertEqual(files, {"a.md", "b.md", "Syntax.md"})
 
     def test_regex_respects_case_flag(self):
         # Case-sensitive regex matches only a.md's lowercase "fix this";
@@ -3857,6 +3857,12 @@ class TestAgentGuide(BaseTest):
             "ifModifiedSince",
             "html-live",
             "```mermaid",
+            # Proprietary inline syntax for writing agents.
+            "[[Target]]",
+            "{{TODO: text}}",
+            "{{DONE: text}}",
+            "**-- Title --**",
+            "- [ ]",
             # Fixed vendored versions + html-live sandbox restrictions, so
             # external agents emit only syntax the build supports and do
             # not assume blocked capabilities.

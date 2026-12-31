@@ -9,6 +9,18 @@ the sidebar's
 **Bookmarks** section, and so on. The "how to use" notes under each
 section tell you where to click to exercise the feature.
 
+## Supported syntax at a glance
+
+| Group | Syntax |
+| --- | --- |
+| Standard GFM | headings, paragraphs, lists, blockquotes, tables, task lists (`- [ ]` / `- [x]`), emphasis, strikethrough, links, autolinks, inline code, fenced/indented code, raw HTML, horizontal rules |
+| Wikilinks | `[[Target]]`, `[[Target\|label]]`, `[[Target#Heading]]` |
+| Todo markers | inline `{{TODO: text}}` / `{{DONE: text}}` |
+| List categories | `- **-- Title --**` as a bullet-list section heading |
+| Special fences | ````mermaid````, ````wavedrom````, ````math```` / ````katex````, ````dot```` / ````graphviz````, ````svg````, ````html-live```` |
+
+Standard Markdown is rendered by marked in GFM mode. Everything below is demonstrated live.
+
 ---
 
 ## Markdown basics
@@ -17,6 +29,10 @@ Headings (`# H1`, `## H2`, …) appear in the right-side **Outline**;
 click any heading to jump to it. Headings are also scroll-spy targets
 (the outline item highlights as you scroll past the corresponding
 section).
+
+Raw HTML such as `<kbd>Ctrl</kbd>` or `<mark>highlighted</mark>` and
+autolinks such as <https://example.com> are allowed too; authored HTML blocks
+round-trip in hybrid mode.
 
 > Use a `> blockquote` for callouts. This is just regular Markdown
 > but it gets a different look in our theme so it stands out from
@@ -37,6 +53,25 @@ Inline code like `marked.parse(src)` and **bold**, *italic*, and
 ~~strikethrough~~ are all standard GFM. Links: [README](README.md).
 
 Horizontal rule (the line above this section):
+
+---
+
+## Task lists
+
+GFM task lists render as checkboxes in a note. They are local list items; for
+cross-note todos use the inline **Todo markers** below. In preview the boxes are
+read-only; in hybrid (WYSIWYG) edit mode they can be clicked, and Enter on a
+task item starts the next task item.
+
+```markdown
+- [ ] replace the crystal
+- [x] reflow the solder paste
+```
+
+Rendered live:
+
+- [ ] replace the crystal
+- [x] reflow the solder paste
 
 ---
 
@@ -525,6 +560,69 @@ button returns you to where you were.
 
 ---
 
+## Todo markers (inline)
+
+Write a todo inline in any sentence with `{{TODO: text}}`; mark it done with
+`{{DONE: text}}`. It renders as an inline mark with a checkbox-style box, and a
+done mark is struck through. The **Todos** side-panel view (task icon) collects
+every marker across the notebook, grouped by note.
+
+```markdown
+Tomorrow I'll go to the factory because I {{TODO: hand over test units to Sam}}.
+The meeting room is {{DONE: book the room}} already.
+```
+
+Rules for the syntax:
+
+- One line per marker; the text cannot contain a raw `|` or a newline. Escape a
+  backslash, a closing brace or a pipe as `\\`, `\}` or `\|`.
+- The keyword is case-insensitive when read; marking done rewrites only the
+  keyword (`TODO` ↔ `DONE`), so the text stays the same.
+- Markers inside inline code, fenced/indented code, HTML blocks/comments and
+  HTML tags are ignored.
+- The two markers in the example above appear as rows in the **Todos** view.
+  Tick a row to toggle `TODO`/`DONE`; click its text to open this note at the
+  marker.
+- In hybrid mode the edit bar's **TODO** button (or right-click
+  **Inline ▸ Todo** / **Remove todo**) wraps a selection or inserts an empty
+  mark. Click the left half of the box to put the caret before the mark, the
+  right half to put it after the box; `Left`/`Right` and `Home`/`End` reach the
+  same positions. Enter inside or beside a mark ends the mark at the caret.
+  Deleting the box (Backspace right after it, Delete right before it, or
+  selecting and deleting it) removes the todo syntax and leaves the text plain.
+
+---
+
+## List categories (section headings inside a bullet list)
+
+A bullet-list item whose entire content is one bold `**-- Title --**` run is a
+category: it renders as a section heading band (no bullet, no checkbox) and the
+following sibling bullet items belong to it. Only bullet lists do this; ordered
+lists and ordinary bold text are unchanged. The legacy checkbox form
+`- [ ] **-- Title --**` is accepted for older notes and saves back as
+`- **-- Title --**`.
+
+```markdown
+- **-- Bug --**
+- ADC timeout at 10 kHz
+- DMA callback runs twice
+- **-- Done --**
+- [x] Clock tree verified
+```
+
+Rendered live (the two bold titles become section bands):
+
+- **-- Bug --**
+- ADC timeout at 10 kHz
+- DMA callback runs twice
+- **-- Done --**
+- [x] Clock tree verified
+
+In hybrid mode the category title is editable text; the list editor shows
+category rows as section headings. No colour or metadata is stored.
+
+---
+
 ## File tree + context menu (left panel)
 
 **How to use:**
@@ -709,6 +807,12 @@ this app deliberately does not do:
 - **PDF / image paste** — image embeds via `![](path)` work if the
   path resolves to a file the server can serve; pasting from the
   clipboard does not auto-upload.
+- **Inline math** — `$...$` is plain text; only fenced ```` ```math ```` /
+  ```` ```katex ```` blocks render.
+- **Footnotes, definition lists, superscript/subscript, `==highlight==`, callout
+  blocks and YAML front matter** — not parsed; they show as plain text.
+- **Wikilink embeds** (`![[note]]`) — only plain wikilinks and Markdown image
+  links work.
 
 That's the whole surface. If something here doesn't work the way
 this file says it does, that's a bug — open an issue.

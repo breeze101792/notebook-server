@@ -59,11 +59,25 @@ marked's GFM mode covers standard Markdown plus:
 - Tables (with the preview-only table view in `static/js/table-view.js` and
   rectangular cell copy in `static/js/table-select.js`).
 - Task lists (`- [ ]` / `- [x]`); Turndown emits them back as task items.
-- Fenced and indented code blocks.
-- Autolinks and raw HTML.
+- Fenced and indented code blocks (highlighted; Copy button).
+- Autolinks and raw HTML (authored raw HTML blocks round-trip in hybrid).
 - Strikethrough.
-- Todo markers (`{{TODO: text}}` / `{{DONE: text}}` inline in text, see
-  [Todo markers](#todo-markers)).
+
+Notebook-specific syntax:
+
+- Wikilinks: `[[Target]]`, `[[Target|label]]`, `[[Target#Heading]]` — see
+  [Wikilinks](#wikilinks).
+- Todo markers: inline `{{TODO: text}}` / `{{DONE: text}}` — see
+  [Todo markers](#todo-markers).
+- List categories: a bullet-list item whose whole content is
+  `- **-- Title --**` — see [List categories](#list-categories).
+- Six special fenced blocks: `mermaid`, `wavedrom`, `math`/`katex`,
+  `dot`/`graphviz`, `svg`, `html-live` — see
+  [Special fenced blocks](#special-fenced-blocks).
+
+`notebook.template/Syntax.md` is the live demo of all of this (standard,
+proprietary and fenced syntax); the assistant prompt (`static/js/ai.js`) and
+`agent.md` document the same set for writing agents.
 
 Atx headings (`#` through `######`) become the outline and get anchor ids.
 Setext headings (`===` / `---` underlines) also render, but the outline is
@@ -608,7 +622,7 @@ load (`blocks.js` `register()`). The descriptor names the module, the claimed fe
 languages, the round-trip fence, the selector, the container class, and
 the dataset key or source class.
 
-Adding or changing a renderer touches four places that a test keeps in
+Adding or changing a renderer touches five places that a test keeps in
 sync:
 
 1. The module file itself, loaded by `templates/index.html`.
@@ -616,16 +630,25 @@ sync:
 3. The assistant's system prompt in `static/js/ai.js`
    (`ai.js` `systemPrompt()`).
 4. The `/agent.md` guide (its fenced-languages section).
+5. The starter demo `notebook.template/Syntax.md` (a live example of the
+   fence plus its section).
 
 The registry-completeness guard (the `== blocks registry ==` block in
 `tests/dom/test_dom.js`)
-asserts every registered module appears in all four.
+asserts every registered module appears in the first two and every fence
+is documented in `ai.js`, `agent.md`, and `notebook.template/Syntax.md`.
+The same guard and the docs-sync block check the proprietary inline
+syntax tokens (`[[Target]]`, `{{TODO: text}}`, `{{DONE: text}}`,
+`**-- Title --**`, `- [ ]`) across `ai.js`, `agent.md`,
+`notebook.template/Syntax.md` and this document.
 `TestAgentGuide.test_serves_markdown_with_key_sections`
 (`tests/test_app.py`) asserts the fence languages, the fixed
-versions, and the `html-live` restrictions appear on `/agent.md`.
-Whenever a fence name, a vendored version, or a sandbox restriction
-changes, update `ai.js` and `agent.md` in the same change or the suite
-fails.
+versions, the `html-live` restrictions and the proprietary inline tokens
+appear on `/agent.md`.
+Whenever a fence name, a vendored version, a sandbox restriction, or an
+inline syntax rule changes, update `ai.js`, `agent.md`,
+`notebook.template/Syntax.md` and this document in the same change or the
+suite fails.
 
 ## List categories
 

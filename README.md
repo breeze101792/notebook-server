@@ -26,6 +26,9 @@ are plain `.md` files on disk — no database, no build step.
   WaveDrom, KaTeX, Graphviz, sandboxed live HTML, and inline SVG.
 - Obsidian-style `[[wikilinks]]` between notes, plus a force-directed
   wikilink graph view.
+- Inline todo markers (`{{TODO: text}}` / `{{DONE: text}}`) collected in the
+  Todos side-panel view; `- **-- Title --**` list categories inside bullet
+  lists.
 - Multi-tab editor (CodeMirror 6) with a per-file content cache: a dirty tab
   switch keeps the buffer and offers Recover/Discard on return (source mode is
   undoable with Ctrl+Z), an optional Vim keybinding mode, and a WYSIWYG

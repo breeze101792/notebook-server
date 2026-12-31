@@ -7752,6 +7752,7 @@ function typeKey(target, text, key) {
     const swJs = read("static/sw.js");
     const aiJs = read("static/js/ai.js");
     const agentMd = read("agent.md");
+    const syntaxMd = read("notebook.template/Syntax.md");
     for (const d of reg) {
       check("blocks completeness: " + d.mod + ".js is in index.html",
         idxHtml.indexOf("/static/js/" + d.mod + ".js") !== -1);
@@ -7763,6 +7764,32 @@ function typeKey(target, text, key) {
       check("blocks completeness: " + d.fence + " is documented in agent.md",
         agentMd.indexOf("```" + d.fence) !== -1,
         "fence=" + d.fence);
+      check("blocks completeness: " + d.fence + " is demonstrated in Syntax.md",
+        syntaxMd.indexOf("```" + d.fence) !== -1,
+        "fence=" + d.fence);
+    }
+    // Proprietary / inline syntax must be documented for every audience:
+    // the assistant prompt, the /agent.md guide, the live starter demo and
+    // the canonical Markdown guide.
+    const mdGuide = read("docs/architecture/markdown.md");
+    const inlineDocs = [
+      ["AI prompt", aiJs],
+      ["agent.md", agentMd],
+      ["notebook.template/Syntax.md", syntaxMd],
+      ["docs/architecture/markdown.md", mdGuide],
+    ];
+    const inlineSyntax = [
+      ["wikilink", "[[Target]]"],
+      ["todo marker", "{{TODO: text}}"],
+      ["done marker", "{{DONE: text}}"],
+      ["list category", "**-- Title --**"],
+      ["GFM task list", "- [ ]"],
+    ];
+    for (const [syntaxName, token] of inlineSyntax) {
+      for (const [docName, doc] of inlineDocs) {
+        check("syntax docs: " + syntaxName + " is documented in " + docName,
+          doc.indexOf(token) !== -1, "missing " + token);
+      }
     }
   }
 
