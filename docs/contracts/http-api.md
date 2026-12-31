@@ -370,23 +370,25 @@ deleting the source. `/api/copy` rejects that same-file case with 400
 
 ### Todos
 
-A todo is a standalone marker line in a note (full syntax and scanner rules:
+A todo is an inline marker inside ordinary text — a sentence, list item, quote,
+heading or table cell (grammar and scanner rules:
 [`../architecture/todo-markers.md`](../architecture/todo-markers.md) §0–§1):
 
 ```text
-[TODO: fix the ADC sampling rate]
-[DONE: book the room]
+I {{TODO: hand over test units to Sam}} before the shift ends.
 ```
 
-The marker starts at column 0, needs a blank line (or file edge) around the
-run, and is ignored inside fenced code and raw HTML text blocks. State lives
-only in the note; `DONE` stays in the note. Both routes are workspace-bound
-and reject an unknown workspace with the usual 404.
+`{{TODO: text}}` and `{{DONE: text}}` (keyword case-insensitive; escapes `\\`,
+`\}` and `\|`; no raw `|` or newline) are collected from every `.md` note.
+Markers inside fenced/indented code, HTML blocks/comments, inline code spans and
+HTML tags are ignored. State lives only in the note; `DONE` stays inline and
+renders struck through. Both routes are workspace-bound and reject an unknown
+workspace with the usual 404.
 
 | Method | Path | Auth | Body / params | Response |
 | --- | --- | --- | --- | --- |
-| GET | `/api/todos` (`app.py`) | read | — | `{items: [{file, line, state, text, occurrence}], timedOut}`. Scans every `.md` note in the workspace (the search walker, 5 s budget); `state` is `"todo"` or `"done"`, `line` is 1-based, `occurrence` counts earlier markers in the same file with the same text. Sorted by `(file, line)`. Files that are not valid UTF-8 are skipped. `timedOut: true` means `items` is partial. No-store. |
-| POST | `/api/todos/state` (`app.py`) | admin | `{path, line, text, expectState, state}` | Compare-and-swap on a fresh scan: the marker at `line` must still have `text` and `expectState`; `state` must differ. Rewrites only the 4-character keyword, preserving the rest of the line, line endings and a missing final newline. Returns `{path, item, content, size, mtime}` — `content` is LF-normalized exactly as `GET /api/file` returns it, `size` is its text length, `mtime` is the written file's mtime. `409 {"error", "code": "stale"}` when the marker changed or moved; `400` on bad input, invalid/hidden/non-`.md` path or a non-UTF-8 note; `404` when the file does not exist. |
+| GET | `/api/todos` (`app.py`) | read | — | `{items: [{file, line, col, state, text, occurrence}], timedOut}`. `line` is 1-based; `col` is the 1-based code-point column of the opening `{{`; `state` is `"todo"` or `"done"`; `text` is unescaped and trimmed; `occurrence` counts earlier markers in the same file with the same text. Sorted by `(file, line, col)`. Files that are not valid UTF-8 are skipped. `timedOut: true` means `items` is partial (5 s budget). No-store. |
+| POST | `/api/todos/state` (`app.py`) | admin | `{path, line, col, text, expectState, state}` | Compare-and-swap on a fresh scan: the marker at `line`+`col` must still have `text` and `expectState`; `state` must differ. Rewrites only the 4-character keyword, preserving the rest of the line, line endings and a missing final newline. Returns `{path, item, content, size, mtime}` — `item` carries `col`; `content` is LF-normalized exactly as `GET /api/file` returns it, `size` is its text length, `mtime` is the written file's mtime. `409 {"error", "code": "stale"}` when the marker changed or moved; `400` on bad input, invalid/hidden/non-`.md` path or a non-UTF-8 note; `404` when the file does not exist. |
 
 The write runs under the shared in-process `_note_write_lock` with the other
 note-mutating routes (`POST /api/file`, `/api/file/append`, `/api/edit`,

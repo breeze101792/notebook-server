@@ -816,6 +816,7 @@
     bold: "bold text", italic: "italic text", strike: "strikethrough",
     code: "code", link: "link text", image: "alt text",
   };
+  const TODO_PLACEHOLDER = "todo";
 
   /* Shield link/image destinations, autolinks, and inline-code spans
    * from the inline-emphasis pass: a `*` or `_` inside a URL or a code
@@ -856,6 +857,21 @@
     italic: () => wrap("*",  PLACEHOLDER.italic),
     strike: () => wrap("~~", PLACEHOLDER.strike),
     code:   () => wrap("`",  PLACEHOLDER.code),
+
+    /* Inline todo marker: wrap the selection as `{{TODO: text}}` and
+     * select the inner text so typing replaces it; with no selection,
+     * insert `{{TODO: todo}}` and select the placeholder. */
+    todo() {
+      const { start, end, text } = sel();
+      const escaped = (text && NB.todoMarkers && NB.todoMarkers.escapeText)
+        ? NB.todoMarkers.escapeText(text) : "";
+      const body = escaped || TODO_PLACEHOLDER;
+      const prefix = "{{TODO: ";
+      const insert = prefix + body + "}}";
+      NB.cmEditor.replaceSelection(insert, null);
+      const bodyStart = start + prefix.length;
+      NB.cmEditor.setSelection(bodyStart, bodyStart + body.length);
+    },
 
     h1: () => lineAction("# ",       /^#+\s/),
     h2: () => lineAction("## ",      /^#+\s/),

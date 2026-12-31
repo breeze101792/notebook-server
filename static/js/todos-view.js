@@ -62,7 +62,7 @@
   const STATUS_TOGGLE_FAIL = "Couldn’t update this todo. Try again.";
   const EMPTY_SCANNING = "Scanning notes…";
   const EMPTY_PREFIX = "No open todos. Add ";
-  const EMPTY_CODE = "[TODO: text]";
+  const EMPTY_CODE = "{{TODO: text}}";
   const EMPTY_SUFFIX = " to a note to list it here.";
   const EMPTY_ALL_DONE_PREFIX = "No open todos. Turn on Show done to see ";
   const EMPTY_ALL_DONE_SUFFIX = " done.";
@@ -114,7 +114,7 @@
   let reqSeq = 0;
   // One transient status message at a time: "stale" or "toggle-fail".
   let transient = null;
-  // Rows whose state POST is in flight, keyed by file + line + text.
+  // Rows whose state POST is in flight, keyed by file + line + col.
   const busy = new Set();
   // Per-file promise chain: toggles in one note run one at a time so two
   // responses (each carrying the whole file) can never land out of order
@@ -150,7 +150,7 @@
   }
 
   function rowKey(item) {
-    return item.file + "\u0000" + item.line + "\u0000" + item.text;
+    return item.file + "\u0000" + item.line + "\u0000" + item.col;
   }
 
   function isNoteDirty(file) {
@@ -341,7 +341,7 @@
     row.className = ROW_CLASS + (item.state === "done" ? " " + DONE_CLASS : "");
     row.dataset.file = item.file;
     row.dataset.line = String(item.line);
-    row.dataset.occurrence = String(item.occurrence);
+    row.dataset.col = String(item.col);
 
     const key = rowKey(item);
     const isBusy = busy.has(key);
@@ -451,7 +451,7 @@
       index: rowEls().indexOf(row),
       file: row.dataset.file || "",
       line: row.dataset.line || "",
-      occurrence: row.dataset.occurrence || "",
+      col: row.dataset.col || "",
     };
   }
 
@@ -491,7 +491,7 @@
     for (const row of rows) {
       if (row.dataset.file === keep.file &&
           row.dataset.line === keep.line &&
-          row.dataset.occurrence === keep.occurrence) {
+          row.dataset.col === keep.col) {
         same = row;
         break;
       }
@@ -575,7 +575,7 @@
       const item = items.find((it) =>
         it.file === file &&
         String(it.line) === row.dataset.line &&
-        String(it.occurrence) === row.dataset.occurrence);
+        String(it.col) === row.dataset.col);
       const isBusy = item ? busy.has(rowKey(item)) : false;
       cb.disabled = !!reason || isBusy;
     });
@@ -723,7 +723,12 @@
     const next = data && data.item;
     if (next && typeof next === "object") {
       let idx = items.findIndex((it) =>
-        it.file === item.file && it.line === item.line && it.text === item.text);
+        it.file === item.file && it.line === item.line && it.col === item.col);
+      if (idx < 0) {
+        idx = items.findIndex((it) =>
+          it.file === item.file && it.line === item.line &&
+          it.text === item.text);
+      }
       if (idx < 0) {
         idx = items.findIndex((it) =>
           it.file === item.file && it.line === item.line &&
@@ -767,6 +772,7 @@
     const payload = {
       path: item.file,
       line: item.line,
+      col: item.col,
       text: item.text,
       expectState: item.state,
       state: targetState,

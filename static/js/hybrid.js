@@ -300,9 +300,12 @@
   // `language-*` class is content and stays; the token spans hljs builds
   // are unwrapped as chrome.
   const PLUGIN_EDITING_CLASS = "hybrid-plugin-editing";
-  // The transient jump highlight viewer.js paints on a rendered todo row.
+  // The transient jump highlight viewer.js paints on a rendered todo span.
   // Chrome: ignored by the change hash and removed before a save.
   const TODO_FLASH_CLASS = "nb-todo-flash";
+  // The app-owned inline todo marker span. Content with its own Turndown
+  // rule; exempt from the raw-HTML and chrome paths (docs/architecture/todo-markers.md §5.1).
+  const TODO_SPAN_SELECTOR = "span.nb-todo[data-nb-todo-state]";
   // The task-item marker hybrid adds when it repairs a native Enter split or
   // converts an item with the Task button. marked does not render it, so it
   // is editor state, never content: keying it made every newly created task
@@ -651,40 +654,19 @@
         return "**-- " + title + " --**";
       },
     });
-    // Todo marker runs: one `.nb-todo-group` div holding one `.nb-todo`
-    // child per marker line. Registered LAST so it outranks the paragraph
-    // and raw-HTML rules (addRule unshifts); the §5.1 exemptions keep the
-    // div out of raw-HTML provenance and the change hash's chrome walk.
-    // Each child serializes to `[STATE: escaped text]`; empty children are
-    // dropped, stray text directly in the group becomes one trailing
-    // plain line, and a group with nothing left emits nothing.
-    turndownSvc.addRule("todo-group", {
-      filter: (node) => node.nodeType === 1 && node.tagName === "DIV" &&
-        node.classList && node.classList.contains("nb-todo-group"),
+    // Todo markers are inline spans owned by the renderer. Registered LAST
+    // so it outranks the paragraph and raw-HTML rules (addRule unshifts).
+    // Emits the inline `{{STATE: text}}` marker with no surrounding newlines;
+    // an empty span drops to "".
+    turndownSvc.addRule("todo-inline", {
+      filter: (node) => node.nodeType === 1 && node.tagName === "SPAN" &&
+        node.hasAttribute("data-nb-todo-state"),
       replacement: (content, node) => {
-        const lines = [];
-        for (const child of node.children) {
-          if (!child.matches ||
-              !child.matches(".nb-todo[data-nb-todo-state]")) continue;
-          const state = String(child.getAttribute("data-nb-todo-state") || "")
-            .toLowerCase() === "done" ? "DONE" : "TODO";
-          const text = collapseTodoWhitespace(
-            todoText(child.childNodes, false)).trim();
-          if (!text) continue;
-          lines.push("[" + state + ": " + escapeTodoText(text) + "]");
-        }
-        const stray = collapseTodoWhitespace(
-          todoText(node.childNodes, true)).trim();
-        if (!lines.length && !stray) return "";
-        // Stray text is prose, not a marker line: escape it like any
-        // other Turndown text (Markdown syntax now, HTML entities in the
-        // post pass), and keep a blank line between it and the markers so
-        // the marker run stays a qualifying blank-bounded run. A raw
-        // `[x](javascript:...)` would otherwise be written as prose.
-        let out = "";
-        if (lines.length) out += "\n\n" + lines.join("\n") + "\n\n";
-        if (stray) out += "\n\n" + turndownSvc.escape(stray) + "\n\n";
-        return out;
+        const state = String(node.getAttribute("data-nb-todo-state") || "")
+          .toLowerCase() === "done" ? "DONE" : "TODO";
+        const text = collapseTodoWhitespace(todoText(node.childNodes));
+        if (!text) return "";
+        return "{{" + state + ": " + escapeTodoText(text) + "}}";
       },
     });
     // An EMPTY heading ("##" with no text yet) is handled in
@@ -693,26 +675,20 @@
     return turndownSvc;
   }
 
-  /* Flatten a todo row's children into plain text: text nodes contribute
-   * their value, <br> one space, and a block child (DIV/P) a space before
-   * and after its own text. Never raw textContent: <br> and block
-   * boundaries would then contribute no characters. With `skipTodo`,
-   * direct `.nb-todo[data-nb-todo-state]` children are skipped (stray text
-   * directly in the group). */
-  function todoText(nodes, skipTodo) {
+  /* Flatten a todo span's children into plain text: text nodes contribute
+   * their value, <br> one space, and a block boundary a space before and
+   * after its own text. Never raw textContent: <br> and block boundaries
+   * would then contribute no characters. */
+  function todoText(nodes) {
     let out = "";
     for (const child of nodes) {
-      if (skipTodo && child.nodeType === Node.ELEMENT_NODE &&
-          child.matches && child.matches(".nb-todo[data-nb-todo-state]")) {
-        continue;
-      }
       if (child.nodeType === Node.TEXT_NODE) {
         out += child.nodeValue;
       } else if (child.nodeType === Node.ELEMENT_NODE) {
         if (child.tagName === "BR") { out += " "; continue; }
-        const block = child.tagName === "DIV" || child.tagName === "P";
+        const block = BLOCK_BOUNDARY_TAGS.has(child.tagName);
         if (block) out += " ";
-        out += todoText(child.childNodes, false);
+        out += todoText(child.childNodes);
         if (block) out += " ";
       }
     }
@@ -720,14 +696,19 @@
   }
 
   function collapseTodoWhitespace(text) {
-    return String(text).replace(COLLAPSIBLE_SPACE_RE, " ");
+    return String(text)
+      .replace(COLLAPSIBLE_SPACE_RE, " ")
+      .replace(/^ +| +$/g, "");
   }
 
   function escapeTodoText(text) {
     if (NB.todoMarkers && NB.todoMarkers.escapeText) {
       return NB.todoMarkers.escapeText(text);
     }
-    return String(text).replace(/\\/g, "\\\\").replace(/\]/g, "\\]");
+    return String(text)
+      .replace(/\\/g, "\\\\")
+      .replace(/\}/g, "\\}")
+      .replace(/\|/g, "\\|");
   }
 
   /* Clear the viewer's transient todo jump highlight from the live DOM. */
@@ -759,8 +740,7 @@
   function isAuthoredRawElement(node) {
     if (node.nodeType !== Node.ELEMENT_NODE || !node.tagName) return false;
     if (node.hasAttribute("data-nb-list-category")) return false;
-    if (node.hasAttribute("data-nb-todo-state")) return false;
-    if (node.closest && node.closest(".nb-todo-group")) return false;
+    if (node.closest && node.closest(TODO_SPAN_SELECTOR)) return false;
     if (!node.hasAttribute(AUTHORED_ATTR)) return false;
     if (node.hasAttribute(RAW_HTML_ATTR)) return false;
     if (node.hasAttribute("data-wikilink-raw") ||
@@ -1425,14 +1405,33 @@
    * "&amp;" becomes "&amp;amp;" and reads back as the literal "&amp;". */
   function escapeRawHtmlEntities(md) {
     const lines = md.split("\n");
-    // A qualifying todo marker's text is plain text: toHtml() HTML-escapes
-    // it on every render, so escaping "<tag>"/"&entity;" here would change
-    // the item's visible text (`use <b>` -> `use &lt;b&gt;`). Only lines the
-    // scanner actually recognizes as markers are exempt.
-    const markerLines = (NB.todoMarkers &&
-      typeof NB.todoMarkers.scan === "function")
-      ? new Set(NB.todoMarkers.scan(md).map((it) => it.line))
-      : null;
+    // Inline markers are copied verbatim: their text is plain text that the
+    // renderer HTML-escapes at display time, so escaping "<tag>"/"&entity;"
+    // inside them would change the item's displayed text. Everything outside
+    // the marker ranges still goes through the normal escape pass.
+    const rangesByLine = new Map();
+    if (NB.todoMarkers && typeof NB.todoMarkers.scanRanges === "function") {
+      const lineStarts = [];
+      let off = 0;
+      for (const line of lines) {
+        lineStarts.push(off);
+        off += line.length + 1;
+      }
+      for (const it of NB.todoMarkers.scanRanges(md)) {
+        const ls = lineStarts[it.line - 1];
+        if (ls == null) continue;
+        const lineText = lines[it.line - 1];
+        const start = it.start - ls;
+        const end = it.end - ls;
+        if (start < 0 || end > lineText.length) continue;
+        let list = rangesByLine.get(it.line);
+        if (!list) {
+          list = [];
+          rangesByLine.set(it.line, list);
+        }
+        list.push({ start, end });
+      }
+    }
     let fence = null;   // the opening delimiter, e.g. "```" or "~~~~"
     for (let i = 0; i < lines.length; i++) {
       // Track the WHOLE delimiter (char + length) as escapeLeadingHashes
@@ -1445,8 +1444,9 @@
         continue;
       }
       if (fence) continue;
-      if (markerLines && markerLines.has(i + 1)) continue;
-      lines[i] = escapeRawHtmlOnLine(lines[i]);
+      const ranges = rangesByLine.get(i + 1);
+      if (ranges) ranges.sort((a, b) => a.start - b.start);
+      lines[i] = escapeRawHtmlOnLine(lines[i], ranges);
     }
     return lines.join("\n");
   }
@@ -1461,7 +1461,9 @@
    * escapeRawHtmlSegment. Walking with escapes in mind keeps a literal
    * `\`` from opening a phantom code span that would leave a following
    * tag/entity unescaped. */
-  function escapeRawHtmlOnLine(line) {
+  function escapeRawHtmlOnLine(line, markerRanges) {
+    const ranges = markerRanges || [];
+    let ri = 0;
     let out = "";
     let text = "";
     let i = 0;
@@ -1472,6 +1474,14 @@
       return m ? m[0] : null;
     };
     while (i < n) {
+      while (ri < ranges.length && ranges[ri].end <= i) ri++;
+      if (ri < ranges.length && ranges[ri].start === i) {
+        flush();
+        out += line.slice(ranges[ri].start, ranges[ri].end);
+        i = ranges[ri].end;
+        ri++;
+        continue;
+      }
       const ch = line[i];
       if (ch === "\\" && i + 1 < n) {
         // An escaped character is literal text; its delimiter meaning is
@@ -1581,6 +1591,9 @@
    * the pre-step-4 behavior exactly. */
   function domToMarkdown() {
     finalizeListCategories();
+    // A deleted todo box unwraps its marker before the bytes are computed,
+    // even if the deferred input normalizer has not run yet.
+    normalizeTodoMarks(viewerContentEl);
     // A save starts here for every write caller: drop any active todo jump
     // highlight before serializing or taking the render signature.
     clearTodoFlash();
@@ -1756,10 +1769,9 @@
     // A category title span is content the serializer owns through its own
     // rule; it is never authored-raw HTML and is never unwrapped as chrome.
     if (node.hasAttribute && node.hasAttribute("data-nb-list-category")) return null;
-    // The generated todo block and its rows are content with their own
+    // The inline todo span and its descendants are content with their own
     // serializer rule, never chrome.
-    if (node.hasAttribute && node.hasAttribute("data-nb-todo-state")) return null;
-    if (node.closest && node.closest(".nb-todo-group")) return null;
+    if (node.closest && node.closest(TODO_SPAN_SELECTOR)) return null;
     if (node.matches && node.matches(CHROME_NODE_SELECTOR)) return CHROME_REMOVE;
     if (node.matches && node.matches(RULE_FILL_SELECTOR)) return CHROME_REMOVE;
     if (node.matches && node.matches(RULE_END_SELECTOR)) return CHROME_REMOVE;
@@ -1943,19 +1955,30 @@
         walkChildren(node, preserveSpace, edgeAfter);
         return;
       }
+      // A todo span keys as the single canonical span the serializer
+      // writes: flattened text, collapsed whitespace, state. Nested
+      // formatting, <br>, and trailing spaces must not change the key,
+      // and an emptied span drops out exactly as the Turndown rule
+      // drops it. Otherwise every ordinary edit inside a todo would
+      // fail the I10 render check and rebuild the view on Save.
+      if (node.matches && node.matches(TODO_SPAN_SELECTOR)) {
+        const state = String(node.getAttribute("data-nb-todo-state") || "")
+          .toLowerCase() === "done" ? "done" : "todo";
+        const todoValue = collapseTodoWhitespace(todoText(node.childNodes));
+        if (!todoValue) return;
+        flush(false);
+        out += "\u0001<SPAN class=nb-todo data-nb-todo-state=" + state +
+          ">\u0001t" + todoValue + ">";
+        return;
+      }
       const boundary = isBlockBoundaryNode(node);
       flush(boundary);
       if (boundary) { edgeStart = true; prevSpace = false; }
       // An unmarked <div> is the browser's or a paste's block wrapper; the
       // paragraph rule writes it as <p> with no attributes, so the key
-      // must see exactly that. The generated todo group and its rows are
-      // the exception: they key as their own DIVs with their class and
-      // state attributes, so a group never collides with a paragraph.
-      const todoDiv = node.tagName === "DIV" && (
-        (node.classList && node.classList.contains("nb-todo-group")) ||
-        (node.classList && node.classList.contains("nb-todo")) ||
-        node.hasAttribute("data-nb-todo-state"));
-      const unmarkedDiv = node.tagName === "DIV" && !todoDiv &&
+      // must see exactly that. The inline todo span keys as a SPAN with its
+      // class and data-nb-todo-state attributes (see chromeNodeKind).
+      const unmarkedDiv = node.tagName === "DIV" &&
         !node.hasAttribute(RAW_HTML_ATTR) &&
         !node.hasAttribute(AUTHORED_ATTR);
       out += "\u0001<" + (unmarkedDiv ? "P" : node.tagName);
@@ -2453,12 +2476,11 @@
    * a detached root, normalized like a saved render, and keyed with the
    * same savedElementKey the render check uses. Null when the raw does
    * not parse to exactly one element. */
-  function savedTokenKey(raw, plain) {
+  function savedTokenKey(raw) {
     if (!window.marked || !raw) return null;
     const holder = document.createElement("div");
-    const source = plain ? raw : todoMarkdownSource(raw);
     try {
-      holder.innerHTML = window.marked.parse(source,
+      holder.innerHTML = window.marked.parse(raw,
         { gfm: true, breaks: false });
     } catch (_) { return null; }
     normalizeForComparison(holder);
@@ -2485,25 +2507,8 @@
       let leadingGap = "";
       let firstTok = -1;
       let lastTok = -1;
-      // A token's raw parsed alone has artificial BOF/EOF boundaries: a
-      // marker-shaped paragraph that is NOT a qualifying run in the full
-      // source (e.g. directly after a heading, no blank line) would
-      // otherwise be keyed as a todo group. Qualify against the whole
-      // source's scanner lines and only preprocess tokens that really are
-      // todo runs.
-      const wholeSource = tokens.map((t) => (t && t.raw) || "").join("");
-      const markerLines = (NB.todoMarkers &&
-        typeof NB.todoMarkers.scan === "function")
-        ? new Set(NB.todoMarkers.scan(wholeSource).map((it) => it.line))
-        : null;
-      let nextLine = 1;
       for (let ti = 0; ti < tokens.length; ti++) {
         const tok = tokens[ti];
-        const tokRaw = (tok && tok.raw) || "";
-        const tokenFirstLine = nextLine;
-        for (let k = 0; k < tokRaw.length; k++) {
-          if (tokRaw.charCodeAt(k) === 10) nextLine++;
-        }
         if (!tok) return { ok: false, reason: "source-shape" };
         if (tok.type === "space") continue;
         if (tok.type === "def") return { ok: false, reason: "source-shape" };
@@ -2518,8 +2523,7 @@
         if (!raw) return { ok: false, reason: "source-shape" };
         const core = raw.replace(/\n+$/, "");
         const tail = raw.slice(core.length);
-        const isTodoRun = !!(markerLines && markerLines.has(tokenFirstLine));
-        const savedKey = savedTokenKey(raw, !isTodoRun);
+        const savedKey = savedTokenKey(raw);
         if (savedKey == null) return { ok: false, reason: "source-shape" };
         entries.push({
           tokenIndex: ti, raw: raw, core: core, tail: tail, savedKey: savedKey,
@@ -3158,10 +3162,10 @@
     if (!scope || !scope.children) return;
     Array.from(scope.children).forEach((el) => {
       if (el.hasAttribute(RAW_HTML_ATTR)) return;
-      // The generated todo group (and its rows) is app-owned content with
-      // its own Turndown rule, not authored raw HTML.
-      if (el.classList && el.classList.contains("nb-todo-group")) return;
-      if (el.hasAttribute("data-nb-todo-state")) return;
+      // The inline todo span and its descendants are app-owned content
+      // with their own Turndown rule, not authored raw HTML.
+      if (el.matches && el.matches(TODO_SPAN_SELECTOR)) return;
+      if (el.closest && el.closest(TODO_SPAN_SELECTOR)) return;
       if (el.getAttribute("contenteditable") === "false") return;
       if (PLUGIN_CONTAINER_SELECTOR && el.matches(PLUGIN_CONTAINER_SELECTOR)) return;
       // A block tag outside Markdown's output, or a Markdown block (a
@@ -3179,8 +3183,8 @@
     markRawBlockProvenance(scope);
     scope.querySelectorAll("*").forEach((el) => {
       if (el.hasAttribute("data-nb-list-category")) return;
-      if (el.hasAttribute("data-nb-todo-state")) return;
-      if (el.closest && el.closest(".nb-todo-group")) return;
+      if (el.matches && el.matches(TODO_SPAN_SELECTOR)) return;
+      if (el.closest && el.closest(TODO_SPAN_SELECTOR)) return;
       if (el.hasAttribute(AUTHORED_ATTR)) return;
       if (el.closest("[" + RAW_HTML_ATTR + "]")) return;
       if (PLUGIN_CONTAINER_SELECTOR && el.closest(PLUGIN_CONTAINER_SELECTOR)) return;
@@ -3211,20 +3215,14 @@
       a.name === "data-wikilink" || a.name === "data-wikilink-raw");
   }
 
-  /* Apply the todo marker preprocessor to note source before marked.parse
-   * (docs/architecture/todo-markers.md §4.1). Every hybrid site that parses
-   * note content goes through this one helper. */
-  function todoMarkdownSource(md) {
-    const source = md == null ? "" : md;
-    return (NB.todoMarkers && NB.todoMarkers.toHtml)
-      ? NB.todoMarkers.toHtml(source) : source;
-  }
-
   function renderMarkdown(md) {
     if (!window.marked) return;
-    viewerContentEl.innerHTML = marked.parse(todoMarkdownSource(md),
+    viewerContentEl.innerHTML = marked.parse(md,
       { gfm: true, breaks: false });
     markRawHtmlBlocks(viewerContentEl);
+    // Give inline todo marks their box child, placeholder state and edge
+    // caret slots before anything measures or serializes the DOM.
+    normalizeTodoMarks(viewerContentEl);
     // Drop marked's task-item separator space (see viewer.js
     // stripTaskItemSpaces): without this the caret at an item's start
     // types before the space ("X first") and the text sits one space
@@ -5641,6 +5639,7 @@
    * Named once so the inline toggles and the link flow cannot drift. */
   const MSG_INLINE_ONE_BLOCK =
     "Inline formatting needs a selection inside one block";
+  const MSG_TODO_IN_CODE = "Todo markers can’t go inside code";
 
   /* Toggle bold/italic/strike/inline-code on the current selection with
    * the keyboard (Ctrl/Cmd+B / I / Shift+X / Shift+C). DOM-based, not
@@ -5742,6 +5741,880 @@
     r.selectNodeContents(el);
     sel.addRange(r);
     onContentChange();
+  }
+
+  /* Toggle the inline todo marker on the current selection / caret
+   * (docs/architecture/todo-markers.md §5.3). Start inside a span ->
+   * unwrap it; collapsed caret outside -> insert an empty span and put the
+   * caret inside; non-collapsed selection -> replace its flattened text
+   * with a span (refusing a cross-top-level-block selection). One normal
+   * edit: onContentChange() owns the dirty flag and undo snapshot. */
+  function toggleTodoInline() {
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount) return false;
+    if (!viewerContentEl.contains(sel.anchorNode)) return false;
+    if (!viewerContentEl.contains(sel.focusNode)) return false;
+    const range = sel.getRangeAt(0);
+    const startEl = range.startContainer.nodeType === Node.TEXT_NODE
+      ? range.startContainer.parentElement : range.startContainer;
+    const insideTodo = (startEl && startEl !== viewerContentEl &&
+      startEl.closest) ? startEl.closest(TODO_SPAN_SELECTOR) : null;
+    const todoSpan = (insideTodo && viewerContentEl.contains(insideTodo))
+      ? insideTodo : null;
+    const inCode = (!todoSpan && startEl && startEl !== viewerContentEl &&
+      startEl.closest) ? startEl.closest("code, pre") : null;
+    if (inCode && viewerContentEl.contains(inCode)) {
+      if (NB.app && NB.app.notify) NB.app.notify(MSG_TODO_IN_CODE);
+      return false;
+    }
+    if (todoSpan) {
+      const parent = todoSpan.parentNode;
+      if (!parent) return false;
+      const content = Array.from(todoSpan.childNodes)
+        .filter((n) => !isTodoBoxNode(n));
+      const first = content[0] || null;
+      const last = content[content.length - 1] || null;
+      let after = todoSpan.nextSibling;
+      if (isPureTodoHost(after)) after = after.nextSibling;
+      sel.removeAllRanges();
+      const res = unwrapTodoSpan(todoSpan);
+      refreshTodoCaretHosts(viewerContentEl);
+      const r = document.createRange();
+      if (first && last && first.parentNode && last.parentNode) {
+        r.setStartBefore(first);
+        r.setEndAfter(last);
+      } else if (after && after.parentNode) {
+        r.setStartBefore(after);
+        r.collapse(true);
+      } else if (res && res.parent) {
+        r.selectNodeContents(res.parent);
+        r.collapse(false);
+      } else {
+        return false;
+      }
+      sel.removeAllRanges();
+      sel.addRange(r);
+      onContentChange();
+      return true;
+    }
+    if (range.collapsed) {
+      const span = document.createElement("span");
+      span.className = "nb-todo";
+      span.setAttribute("data-nb-todo-state", "todo");
+      const textNode = document.createTextNode("");
+      span.appendChild(makeTodoBox());
+      span.appendChild(textNode);
+      range.insertNode(span);
+      normalizeTodoMarks(viewerContentEl);
+      setDomCaret(textNode, 0);
+      onContentChange();
+      return true;
+    }
+    const anchorTop = topLevelBlock(textParentEl(range.startContainer));
+    const focusTop = topLevelBlock(textParentEl(range.endContainer));
+    if (!anchorTop || !focusTop || anchorTop !== focusTop) {
+      if (NB.app && NB.app.notify) NB.app.notify(MSG_INLINE_ONE_BLOCK);
+      return false;
+    }
+    const text = collapseTodoWhitespace(String(range.toString()));
+    if (!text) return false;
+    sel.removeAllRanges();
+    range.deleteContents();
+    const span = document.createElement("span");
+    span.className = "nb-todo";
+    span.setAttribute("data-nb-todo-state", "todo");
+    const textNode = document.createTextNode(text);
+    span.appendChild(makeTodoBox());
+    span.appendChild(textNode);
+    range.insertNode(span);
+    normalizeTodoMarks(viewerContentEl);
+    const r = document.createRange();
+    r.selectNodeContents(textNode);
+    sel.removeAllRanges();
+    sel.addRange(r);
+    onContentChange();
+    return true;
+  }
+
+  /* --- Enter inside an inline todo mark -------------------------------- */
+  /* A todo is a mark on text. Native contenteditable Enter keeps the
+   * browser's typing style when the caret sits inside (or just beside) an
+   * inline span, so the new line gets a cloned `.nb-todo` — often empty,
+   * which the placeholder CSS then shows as another "todo". Enter here
+   * splits the block ourselves: the text before the caret keeps its mark,
+   * the text after moves to a new plain block (other todo marks after the
+   * caret move unchanged), and an empty placeholder span is dropped. */
+
+  function isTodoSpanNode(node) {
+    return !!(node && node.nodeType === Node.ELEMENT_NODE &&
+      node.matches && node.matches(TODO_SPAN_SELECTOR));
+  }
+
+  function todoRangeHasSomething(range) {
+    if (!range) return false;
+    if (range.toString() !== "") return true;
+    const frag = range.cloneContents();
+    return !!frag.querySelector("br,img,canvas,svg,iframe,input");
+  }
+
+  function adjacentContentSibling(node, dir) {
+    let n = dir > 0 ? node.nextSibling : node.previousSibling;
+    while (n && n.nodeType === Node.TEXT_NODE && n.nodeValue === "") {
+      n = dir > 0 ? n.nextSibling : n.previousSibling;
+    }
+    return n;
+  }
+
+  /* The todo span the collapsed caret is inside, or immediately before /
+   * after in the same inline flow: { span, where } where `where` is
+   * "before" | "after" | "empty" | "middle". Null when the caret is not
+   * touching a todo mark. */
+  function todoAtCaret(range) {
+    const sc = range.startContainer;
+    const so = range.startOffset;
+    const el = sc.nodeType === Node.TEXT_NODE ? sc.parentElement : sc;
+    if (!el || !viewerContentEl.contains(el)) return null;
+    if (el.closest && el.closest("pre, code, td, th")) return null;
+    const inside = el.closest ? el.closest(TODO_SPAN_SELECTOR) : null;
+    if (inside && viewerContentEl.contains(inside)) {
+      const left = document.createRange();
+      left.selectNodeContents(inside);
+      left.setEnd(sc, so);
+      const right = document.createRange();
+      right.selectNodeContents(inside);
+      right.setStart(sc, so);
+      const hasLeft = todoRangeHasSomething(left);
+      const hasRight = todoRangeHasSomething(right);
+      if (hasLeft && hasRight) return { span: inside, where: "middle" };
+      if (!hasLeft && !hasRight) return { span: inside, where: "empty" };
+      if (!hasLeft) return { span: inside, where: "before" };
+      return { span: inside, where: "after" };
+    }
+    if (sc.nodeType === Node.TEXT_NODE && isPureTodoHost(sc)) {
+      // Any position inside a pure-ZWSP boundary slot is before/after its
+      // mark (including the end of the trailing slot).
+      const nextHop = todoNeighborSpan(sc, 1);
+      if (nextHop) return { span: nextHop, where: "before" };
+      const prevHop = todoNeighborSpan(sc, -1);
+      if (prevHop) return { span: prevHop, where: "after" };
+      return null;
+    }
+    if (sc.nodeType === Node.ELEMENT_NODE) {
+      let ni = so;
+      while (ni < sc.childNodes.length && isSkippableTodoNeighbor(sc.childNodes[ni])) ni++;
+      const next = sc.childNodes[ni];
+      if (isTodoSpanNode(next)) return { span: next, where: "before" };
+      let pi = so - 1;
+      while (pi >= 0 && isSkippableTodoNeighbor(sc.childNodes[pi])) pi--;
+      const prev = sc.childNodes[pi];
+      if (isTodoSpanNode(prev)) return { span: prev, where: "after" };
+    } else if (sc.nodeType === Node.TEXT_NODE) {
+      if (so === sc.nodeValue.length) {
+        const next = todoNeighborSpan(sc, 1);
+        if (isTodoSpanNode(next)) return { span: next, where: "before" };
+      }
+      if (so === 0) {
+        const prev = todoNeighborSpan(sc, -1);
+        if (isTodoSpanNode(prev)) return { span: prev, where: "after" };
+      }
+    }
+    return null;
+  }
+
+  function isSkippableTodoNeighbor(node) {
+    return !!(node && ((node.nodeType === Node.TEXT_NODE &&
+      (node.nodeValue === "" || isPureTodoHost(node))) ||
+      node.nodeType === Node.COMMENT_NODE));
+  }
+
+  function todoNeighborSpan(node, dir) {
+    let n = dir > 0 ? node.nextSibling : node.previousSibling;
+    while (n && isSkippableTodoNeighbor(n)) {
+      n = dir > 0 ? n.nextSibling : n.previousSibling;
+    }
+    return isTodoSpanNode(n) ? n : null;
+  }
+
+  function placeCaretAtBlockStart(block) {
+    const cb = block && block.tagName === "LI" ? taskCheckboxOf(block) : null;
+    const sel = window.getSelection();
+    if (cb) {
+      const host = taskCaretHost(cb);
+      const r = document.createRange();
+      r.setStart(host, 0);
+      r.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(r);
+      return;
+    }
+    caretToStart(block);
+  }
+
+  function ensureEmptyBlockLineBox(block) {
+    if (!block || block.textContent) return;
+    if (block.querySelector("br,img,canvas,svg,iframe,input," +
+        TODO_SPAN_SELECTOR)) return;
+    const br = document.createElement("br");
+    br.setAttribute(CARET_BR_ATTR, "1");
+    block.appendChild(br);
+  }
+
+  /* Trim the ASCII spaces at a split boundary so "book the room | and …"
+   * becomes "book the room" / "and …". Only a TEXT node that actually
+   * sits at the boundary is trimmed: a space after an inline image or
+   * element at the start of the new block is real content, not a boundary
+   * gap. */
+  function firstContentNode(root) {
+    for (let n = root.firstChild; n; n = n.nextSibling) {
+      if (n.nodeType === Node.TEXT_NODE) {
+        if (n.nodeValue) return n;
+        continue;
+      }
+      if (n.nodeType !== Node.ELEMENT_NODE) continue;
+      if (n.tagName === "BR" || n.tagName === "IMG" || n.tagName === "INPUT" ||
+          n.tagName === "SVG" || n.tagName === "CANVAS" ||
+          n.tagName === "IFRAME") {
+        return n;
+      }
+      const inner = firstContentNode(n);
+      return inner || n;
+    }
+    return null;
+  }
+
+  function lastContentNode(root) {
+    for (let n = root.lastChild; n; n = n.previousSibling) {
+      if (n.nodeType === Node.TEXT_NODE) {
+        if (n.nodeValue) return n;
+        continue;
+      }
+      if (n.nodeType !== Node.ELEMENT_NODE) continue;
+      if (n.tagName === "BR" || n.tagName === "IMG" || n.tagName === "INPUT" ||
+          n.tagName === "SVG" || n.tagName === "CANVAS" ||
+          n.tagName === "IFRAME") {
+        return n;
+      }
+      const inner = lastContentNode(n);
+      return inner || n;
+    }
+    return null;
+  }
+
+  function trimSplitBoundarySpace(left, right) {
+    const last = lastContentNode(left);
+    if (last && last.nodeType === Node.TEXT_NODE) {
+      last.nodeValue = last.nodeValue.replace(/[ \t]+$/, "");
+    }
+    const first = firstContentNode(right);
+    if (first && first.nodeType === Node.TEXT_NODE) {
+      first.nodeValue = first.nodeValue.replace(/^[ \t]+/, "");
+    }
+  }
+
+  /* The nearest editable block ancestor of `el` (P / DIV / H1-H6) that is
+   * a real descendant of the editor. Stops at the editor root: the root is
+   * itself a DIV and must never be picked as the block to split. */
+  function editableTodoBlock(el) {
+    let n = el;
+    while (n && n !== viewerContentEl) {
+      if (n.nodeType === Node.ELEMENT_NODE &&
+          /^(P|DIV|H[1-6])$/.test(n.tagName)) {
+        return n;
+      }
+      n = n.parentElement;
+    }
+    return null;
+  }
+
+  /* --- Todo boxes and boundary caret slots ----------------------------- */
+  const TODO_BOX_CLASS = "nb-todo-box";
+  const TODO_EMPTY_ATTR = "data-nb-todo-empty";
+
+  function isTodoBoxNode(node) {
+    return !!(node && node.nodeType === Node.ELEMENT_NODE &&
+      node.classList && node.classList.contains(TODO_BOX_CLASS));
+  }
+
+  function todoBoxOf(span) {
+    if (!span || !span.children) return null;
+    for (const child of span.children) {
+      if (isTodoBoxNode(child)) return child;
+    }
+    return null;
+  }
+
+  function makeTodoBox() {
+    const box = document.createElement("span");
+    box.className = TODO_BOX_CLASS;
+    box.setAttribute("contenteditable", "false");
+    box.setAttribute("aria-hidden", "true");
+    return box;
+  }
+
+  function isPureTodoHost(node) {
+    return !!(node && node.nodeType === Node.TEXT_NODE &&
+      node.nodeValue.length > 0 &&
+      node.nodeValue.replace(/\u200B/g, "") === "");
+  }
+
+  function selectionInNode(node) {
+    const sel = window.getSelection();
+    if (!sel) return false;
+    return sel.anchorNode === node || sel.focusNode === node;
+  }
+
+  /* The editable block holding a todo span: stop before the editor root. */
+  function todoSpanBlock(span) {
+    let n = span ? span.parentElement : null;
+    while (n && n !== viewerContentEl) {
+      if (/^(P|DIV|H[1-6]|LI|TD|TH|BLOCKQUOTE)$/.test(n.tagName)) return n;
+      n = n.parentElement;
+    }
+    return null;
+  }
+
+  function rangeHasInlineContent(range) {
+    if (!range || range.collapsed) return false;
+    if (range.toString().replace(/\u200B/g, "").length) return true;
+    const frag = range.cloneContents();
+    return !!frag.querySelector(
+      "br,img,input,svg,canvas,iframe,hr,.nb-todo,.nb-todo-box");
+  }
+
+  function hasContentBeforeTodo(span, block) {
+    if (!block) return false;
+    const parent = span.parentNode;
+    const idx = Array.prototype.indexOf.call(parent.childNodes, span);
+    const r = document.createRange();
+    try { r.setStart(block, 0); r.setEnd(parent, idx); }
+    catch (_) { return false; }
+    return rangeHasInlineContent(r);
+  }
+
+  function hasContentAfterTodo(span, block) {
+    if (!block) return false;
+    const parent = span.parentNode;
+    const idx = Array.prototype.indexOf.call(parent.childNodes, span);
+    const r = document.createRange();
+    try { r.setStart(parent, idx + 1); r.setEnd(block, block.childNodes.length); }
+    catch (_) { return false; }
+    return rangeHasInlineContent(r);
+  }
+
+  function allTodoTextNodes(span) {
+    const out = [];
+    if (!span) return out;
+    const walker = document.createTreeWalker(span, NodeFilter.SHOW_TEXT, null);
+    let n;
+    while ((n = walker.nextNode())) {
+      const box = n.parentElement && n.parentElement.closest
+        ? n.parentElement.closest(TODO_SPAN_SELECTOR) : null;
+      if (box === span) out.push(n);
+    }
+    return out;
+  }
+
+  function firstTextNodeIn(root) {
+    if (!root) return null;
+    if (root.nodeType === Node.TEXT_NODE) return root;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+    return walker.nextNode();
+  }
+
+  function lastTextNodeIn(root) {
+    if (!root) return null;
+    if (root.nodeType === Node.TEXT_NODE) return root;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+    let n = walker.nextNode(), last = n;
+    while (n) { last = n; n = walker.nextNode(); }
+    return last;
+  }
+
+  function todoSpanHasText(span) {
+    const box = todoBoxOf(span);
+    const nodes = Array.from(span.childNodes).filter((n) => n !== box);
+    return collapseTodoWhitespace(todoText(nodes)).length > 0;
+  }
+
+  /* Keep a zero-width caret slot before / after a todo mark at its block's
+   * leading / trailing edge. The slot is a pure-ZWSP text node (stripped
+   * on save and ignored by the render key). It is only needed when no
+   * text or inline content already exists on that side; once the user
+   * types into it, it becomes ordinary text and no slot is re-added. */
+  function refreshTodoCaretHosts(root) {
+    const scope = root || viewerContentEl;
+    if (!scope || !scope.querySelectorAll) return;
+    scope.querySelectorAll(TODO_SPAN_SELECTOR).forEach((span) => {
+      if (!viewerContentEl.contains(span)) return;
+      const block = todoSpanBlock(span);
+      if (!block || !span.parentNode) return;
+      const prev = span.previousSibling;
+      if (hasContentBeforeTodo(span, block)) {
+        if (isPureTodoHost(prev) && !selectionInNode(prev)) prev.remove();
+      } else if (!isPureTodoHost(prev)) {
+        span.parentNode.insertBefore(
+          document.createTextNode(ZERO_WIDTH_SPACE), span);
+      }
+      const next = span.nextSibling;
+      if (hasContentAfterTodo(span, block)) {
+        if (isPureTodoHost(next) && !selectionInNode(next)) next.remove();
+      } else if (!isPureTodoHost(next)) {
+        span.parentNode.insertBefore(
+          document.createTextNode(ZERO_WIDTH_SPACE), span.nextSibling);
+      }
+    });
+  }
+
+  /* Remove the marker wrapper, keeping the text. The box and the
+   * mark's boundary hosts are chrome: dropped here. Returns the first
+   * moved text node (for caret placement) and the parent. */
+  function unwrapTodoSpan(span) {
+    const parent = span ? span.parentNode : null;
+    if (!parent) return null;
+    const prev = span.previousSibling;
+    const next = span.nextSibling;
+    if (isPureTodoHost(prev)) prev.remove();
+    if (isPureTodoHost(next)) next.remove();
+    const box = todoBoxOf(span);
+    if (box) box.remove();
+    const first = span.firstChild;
+    while (span.firstChild) parent.insertBefore(span.firstChild, span);
+    parent.removeChild(span);
+    return { parent, first };
+  }
+
+  /* Bring the hybrid DOM in step with the marker rules: every todo span
+   * keeps its box as the first child; a span whose box was removed (the
+   * user deleted the checkbox character) loses its marker and keeps its
+   * text; orphan boxes are dropped; edge caret slots are refreshed. */
+  function normalizeTodoMarks(root) {
+    const scope = root || viewerContentEl;
+    if (!scope || !scope.querySelectorAll) return;
+    scope.querySelectorAll(TODO_SPAN_SELECTOR).forEach((span) => {
+      if (!viewerContentEl.contains(span)) return;
+      let box = todoBoxOf(span);
+      if (!box) {
+        unwrapTodoSpan(span);
+        return;
+      }
+      box.setAttribute("contenteditable", "false");
+      box.setAttribute("aria-hidden", "true");
+      if (span.firstChild !== box) span.insertBefore(box, span.firstChild);
+      if (!todoSpanHasText(span)) span.setAttribute(TODO_EMPTY_ATTR, "1");
+      else span.removeAttribute(TODO_EMPTY_ATTR);
+    });
+    scope.querySelectorAll("." + TODO_BOX_CLASS).forEach((box) => {
+      const parent = box.parentElement;
+      const span = parent && parent.closest
+        ? parent.closest(TODO_SPAN_SELECTOR) : null;
+      if (!span || span !== parent) box.remove();
+    });
+    refreshTodoCaretHosts(scope);
+  }
+
+  /* Put the caret in a plain position before a todo mark. At a block
+   * edge this inserts the leading ZWSP slot; with text before it goes to
+   * the end of that text. */
+  function caretBeforeTodo(span, atBlockStart) {
+    const parent = span.parentNode;
+    if (!parent) return;
+    const prev = span.previousSibling;
+    if (isPureTodoHost(prev)) {
+      return setDomCaret(prev, atBlockStart ? 0 : prev.nodeValue.length);
+    }
+    if (prev && prev.nodeType === Node.TEXT_NODE) {
+      return setDomCaret(prev, atBlockStart ? 0 : prev.nodeValue.length);
+    }
+    if (prev) {
+      const last = lastTextNodeIn(prev);
+      if (last) return setDomCaret(last, last.nodeValue.length);
+      return setDomCaret(parent, Array.prototype.indexOf.call(
+        parent.childNodes, span));
+    }
+    const block = todoSpanBlock(span);
+    if (!hasContentBeforeTodo(span, block)) {
+      const host = document.createTextNode(ZERO_WIDTH_SPACE);
+      parent.insertBefore(host, span);
+      return setDomCaret(host, 0);
+    }
+    setDomCaret(parent, 0);
+  }
+
+  /* Put the caret just after the box, at the start of the todo text. */
+  function caretAfterTodoBox(span) {
+    const texts = allTodoTextNodes(span);
+    if (texts.length) return setDomCaret(texts[0], 0);
+    const t = document.createTextNode("");
+    const box = todoBoxOf(span);
+    span.insertBefore(t, box ? box.nextSibling : span.firstChild);
+    setDomCaret(t, 0);
+  }
+
+  function caretAtTodoTextEnd(span) {
+    const texts = allTodoTextNodes(span);
+    if (!texts.length) return caretAfterTodoBox(span);
+    const last = texts[texts.length - 1];
+    setDomCaret(last, last.nodeValue.length);
+  }
+
+  /* Put the caret in a plain position after a todo mark: start of the
+   * following text if one exists, else at/after the trailing ZWSP slot. */
+  function caretAfterTodo(span) {
+    const parent = span.parentNode;
+    if (!parent) return;
+    let next = span.nextSibling;
+    while (next && next.nodeType === Node.TEXT_NODE && next.nodeValue === "") {
+      next = next.nextSibling;
+    }
+    if (next && next.nodeType === Node.TEXT_NODE) return setDomCaret(next, 0);
+    if (isPureTodoHost(next)) return setDomCaret(next, 0);
+    if (next) {
+      const first = firstTextNodeIn(next);
+      if (first) return setDomCaret(first, 0);
+      return setDomCaret(parent, Array.prototype.indexOf.call(
+        parent.childNodes, next));
+    }
+    const host = document.createTextNode(ZERO_WIDTH_SPACE);
+    parent.appendChild(host);
+    setDomCaret(host, 0);
+  }
+
+  function setDomCaret(node, offset) {
+    const sel = window.getSelection();
+    if (!sel) return;
+    const r = document.createRange();
+    try { r.setStart(node, offset); } catch (_) { return; }
+    r.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(r);
+  }
+
+  function deleteLastTodoChar(span) {
+    const texts = allTodoTextNodes(span);
+    let last = null;
+    for (let i = texts.length - 1; i >= 0; i--) {
+      if (texts[i].nodeValue.length) { last = texts[i]; break; }
+    }
+    if (!last) return false;
+    const s = last.nodeValue;
+    const arr = Array.from(s);
+    arr.pop();
+    last.nodeValue = arr.join("");
+    setDomCaret(last, last.nodeValue.length);
+    if (!todoSpanHasText(span)) span.setAttribute(TODO_EMPTY_ATTR, "1");
+    return true;
+  }
+
+  /* Delete the box (or remove the mark via the toolbar/menu): keep the
+   * item text, drop the wrapper, the box and the boundary hosts. */
+  function deleteTodoBox(span) {
+    const parent = span.parentNode;
+    if (!parent) return false;
+    const content = Array.from(span.childNodes)
+      .filter((n) => !isTodoBoxNode(n));
+    let afterNode = span.nextSibling;
+    if (isPureTodoHost(afterNode)) afterNode = afterNode.nextSibling;
+    unwrapTodoSpan(span);
+    refreshTodoCaretHosts(viewerContentEl);
+    const firstText = content.find((n) => n.nodeType === Node.TEXT_NODE &&
+      n.parentNode) || null;
+    if (firstText) {
+      setDomCaret(firstText, 0);
+    } else {
+      const idx = afterNode && afterNode.parentNode === parent
+        ? Array.prototype.indexOf.call(parent.childNodes, afterNode)
+        : parent.childNodes.length;
+      setDomCaret(parent, idx);
+    }
+    onContentChange();
+    return true;
+  }
+
+  /* Collapsed-caret position around a todo mark: returns { span, spot }
+   * with spot "before" | "after-box" | "text" | "text-end" | "after" or
+   * null when the caret is not touching a mark. */
+  function todoCaretSpot(range) {
+    if (!range || !range.collapsed) return null;
+    const sc = range.startContainer;
+    const so = range.startOffset;
+    const el = sc.nodeType === Node.TEXT_NODE ? sc.parentElement : sc;
+    if (!el || !viewerContentEl.contains(el)) return null;
+    if (sc.nodeType === Node.TEXT_NODE && isPureTodoHost(sc)) {
+      const next = adjacentContentSibling(sc, 1);
+      if (isTodoSpanNode(next)) return { span: next, spot: "before", host: sc };
+      const prev = adjacentContentSibling(sc, -1);
+      if (isTodoSpanNode(prev)) return { span: prev, spot: "after", host: sc };
+    }
+    const span = el.closest ? el.closest(TODO_SPAN_SELECTOR) : null;
+    if (span && viewerContentEl.contains(span)) {
+      const box = todoBoxOf(span);
+      if (!box) return null;
+      const texts = allTodoTextNodes(span);
+      const first = texts[0] || null;
+      const last = texts[texts.length - 1] || null;
+      if (sc.nodeType === Node.TEXT_NODE) {
+        if (first && sc === first && so === 0) return { span, spot: "after-box" };
+        if (last && sc === last && so === sc.nodeValue.length) {
+          return { span, spot: "text-end" };
+        }
+        return { span, spot: "text" };
+      }
+      if (sc === span) {
+        if (so === 0) return { span, spot: "before" };
+        if (so <= 1) return { span, spot: "after-box" };
+        if (so >= sc.childNodes.length) return { span, spot: "text-end" };
+        return { span, spot: "text" };
+      }
+      return { span, spot: "text" };
+    }
+    if (sc.nodeType === Node.ELEMENT_NODE) {
+      const next = sc.childNodes[so];
+      if (isTodoSpanNode(next)) return { span: next, spot: "before" };
+      const prev = sc.childNodes[so - 1];
+      if (isTodoSpanNode(prev)) return { span: prev, spot: "after" };
+    }
+    return null;
+  }
+
+  /* Keys that move to / delete across a todo box and its boundary slots.
+   * Returns true when the event is fully handled (caller preventDefaults). */
+  function handleTodoCaretKeys(e) {
+    if (!active || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey ||
+        e.isComposing) {
+      return false;
+    }
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount) return false;
+    const range = sel.getRangeAt(0);
+    if (!range.collapsed) return false;
+    const key = e.key;
+    if (key !== "ArrowLeft" && key !== "ArrowRight" &&
+        key !== "Home" && key !== "End" &&
+        key !== "Backspace" && key !== "Delete") {
+      return false;
+    }
+    const hit = todoCaretSpot(range);
+    if (!hit) return false;
+    const span = hit.span;
+    const spot = hit.spot;
+    const block = todoSpanBlock(span);
+    if (key === "Home") {
+      if (!hasContentBeforeTodo(span, block)) {
+        caretBeforeTodo(span, true);
+        return true;
+      }
+      return false;
+    }
+    if (key === "End") {
+      if (!hasContentAfterTodo(span, block)) {
+        caretAfterTodo(span);
+        return true;
+      }
+      return false;
+    }
+    if (key === "ArrowLeft") {
+      if (spot === "after-box") { caretBeforeTodo(span, false); return true; }
+      if (spot === "after") { caretAtTodoTextEnd(span); return true; }
+      return false;
+    }
+    if (key === "ArrowRight") {
+      if (spot === "before") { caretAfterTodoBox(span); return true; }
+      if (spot === "text-end") { caretAfterTodo(span); return true; }
+      if (spot === "after-box" && !todoSpanHasText(span)) {
+        caretAfterTodo(span);
+        return true;
+      }
+      return false;
+    }
+    if (key === "Delete") {
+      if (spot === "before") return deleteTodoBox(span);
+      if (spot === "after" && hit.host && isPureTodoHost(hit.host)) {
+        // Nothing real lies to the right of the slot; never delete the
+        // invisible ZWSP.
+        return true;
+      }
+      return false;
+    }
+    // Backspace
+    if (spot === "after-box") return deleteTodoBox(span);
+    if (spot === "before" && hit.host && isPureTodoHost(hit.host) &&
+        range.startOffset > 0) {
+      return true; // don't eat the invisible leading slot
+    }
+    if (spot === "after" && hit.host && isPureTodoHost(hit.host)) {
+      if (todoSpanHasText(span)) {
+        if (deleteLastTodoChar(span)) {
+          onContentChange();
+          return true;
+        }
+        return false;
+      }
+      return deleteTodoBox(span);
+    }
+    return false;
+  }
+
+  /* Validate the split at (splitNode, splitOffset) without touching the
+   * DOM. Returns { kind: "li"|"block", li|block, tail } or null when this
+   * context must stay native (code, table cell, raw HTML/plugin block,
+   * unsupported parent such as a span directly inside a blockquote). The
+   * tail range is re-anchored after the caller's span edit. */
+  function resolveTodoSplitTarget(splitNode, splitOffset) {
+    const el = splitNode.nodeType === Node.TEXT_NODE
+      ? splitNode.parentElement : splitNode;
+    if (!el || !viewerContentEl.contains(el)) return null;
+    if (el.closest && el.closest("pre, code, td, th")) return null;
+    const li = el.closest ? el.closest("li") : null;
+    if (li && viewerContentEl.contains(li)) {
+      const tail = document.createRange();
+      try {
+        tail.setStart(splitNode, splitOffset);
+        tail.setEnd(li, li.childNodes.length);
+      } catch (_) { return null; }
+      const cb = taskCheckboxOf(li);
+      if (cb && tail.intersectsNode(cb)) return null;
+      return { kind: "li", li: li, tail: tail };
+    }
+    const block = editableTodoBlock(el);
+    if (!block) return null;
+    if (block.closest && block.closest(
+      "[" + RAW_HTML_ATTR + "],[" + AUTHORED_ATTR + "]" +
+      (PLUGIN_CONTAINER_SELECTOR ? "," + PLUGIN_CONTAINER_SELECTOR : ""))) {
+      return null;
+    }
+    const tail = document.createRange();
+    try {
+      tail.setStart(splitNode, splitOffset);
+      tail.setEnd(block, block.childNodes.length);
+    } catch (_) { return null; }
+    return { kind: "block", block: block, tail: tail };
+  }
+
+  /* Split the block using a target already validated by
+   * resolveTodoSplitTarget: the new plain block gets the content from the
+   * split point to the block end and the caret goes to its start. A list
+   * item splits into a sibling <li> through the existing list helper. */
+  function splitBlockAtTodoCaret(target) {
+    if (!target) return false;
+    if (target.kind === "li") {
+      const right = splitListItemAtCaret(target.li, target.tail);
+      if (!right) return false;
+      trimSplitBoundarySpace(target.li, right);
+      ensureListMarker(right);
+      placeCaretAtBlockStart(right);
+      return true;
+    }
+    const block = target.block;
+    let frag;
+    try { frag = target.tail.extractContents(); } catch (_) { return false; }
+    const tag = (block.tagName === "P" || block.tagName === "DIV")
+      ? block.tagName : "P";
+    const next = document.createElement(tag);
+    next.appendChild(frag);
+    block.after(next);
+    trimSplitBoundarySpace(block, next);
+    ensureEmptyBlockLineBox(block);
+    placeCaretAtBlockStart(next);
+    return true;
+  }
+
+  function splitTodoAtEnter() {
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount) return false;
+    const range = sel.getRangeAt(0);
+    if (!viewerContentEl.contains(range.startContainer) ||
+        !viewerContentEl.contains(range.endContainer)) {
+      return false;
+    }
+    if (!range.collapsed) {
+      // Only a selection wholly inside one todo mark is ours; anything
+      // else keeps the native replace-then-split.
+      const sEl = range.startContainer.nodeType === Node.TEXT_NODE
+        ? range.startContainer.parentElement : range.startContainer;
+      const eEl = range.endContainer.nodeType === Node.TEXT_NODE
+        ? range.endContainer.parentElement : range.endContainer;
+      const sSpan = sEl && sEl.closest ? sEl.closest(TODO_SPAN_SELECTOR) : null;
+      const eSpan = eEl && eEl.closest ? eEl.closest(TODO_SPAN_SELECTOR) : null;
+      if (!sSpan || sSpan !== eSpan) return false;
+      // Refuse before deleting: a refused context must keep its selection
+      // for native Enter. Validation depends only on the span's parent,
+      // so checking the span's own index is a safe gate.
+      const sp = sSpan.parentNode;
+      const spIdx = sp ? Array.prototype.indexOf.call(sp.childNodes, sSpan) : -1;
+      if (spIdx < 0 || !resolveTodoSplitTarget(sp, spIdx)) return false;
+      range.deleteContents();
+      range.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+    const rel = todoAtCaret(range);
+    if (!rel) return false;
+    const span = rel.span;
+    const parent = span.parentNode;
+    if (!parent) return false;
+    const idx = Array.prototype.indexOf.call(parent.childNodes, span);
+    let splitOffset = rel.where === "before" || rel.where === "empty"
+      ? idx : idx + 1;
+    // Validate BEFORE mutating anything: a refused context must leave the
+    // span and the selection exactly as they were for native Enter.
+    const target = resolveTodoSplitTarget(parent, splitOffset);
+    if (!target) return false;
+    if (rel.where === "empty") {
+      // Drop the mark's own boundary slots with the empty span; otherwise
+      // the block still "has text" (ZWSP) and the placeholder-only case
+      // would split into two empty paragraphs.
+      const prevHost = isPureTodoHost(span.previousSibling)
+        ? span.previousSibling : null;
+      const nextHost = isPureTodoHost(span.nextSibling)
+        ? span.nextSibling : null;
+      if (prevHost) prevHost.remove();
+      if (nextHost) nextHost.remove();
+      parent.removeChild(span);
+      if (prevHost) splitOffset -= 1;
+      let block = parent.closest
+        ? parent.closest("p,div,h1,h2,h3,h4,h5,h6,li") : null;
+      if (block === viewerContentEl) block = null;
+      if (block && !block.textContent &&
+          !block.querySelector("br,img,canvas,svg,iframe,input,li")) {
+        // The paragraph held only the unfilled placeholder: drop the span
+        // and leave one plain empty paragraph instead of splitting into
+        // two.
+        placeCaretAtBlockStart(block);
+        return true;
+      }
+    } else if (rel.where === "before" &&
+        isPureTodoHost(span.previousSibling)) {
+      // Enter in the leading slot splits before the slot so the slot and
+      // the mark move together to the new block.
+      splitOffset = idx - 1;
+    } else if (rel.where === "middle") {
+      const tail = document.createRange();
+      try {
+        tail.setStart(range.startContainer, range.startOffset);
+        tail.setEnd(span, span.childNodes.length);
+      } catch (_) { return false; }
+      let frag;
+      try { frag = tail.extractContents(); } catch (_) { return false; }
+      // Move the extracted nodes (text, plus any embedded content the
+      // user put inside the span) verbatim after the span; keeping only
+      // the flattened text would silently drop an image or similar. The
+      // split boundary will trim ASCII spaces from both sides.
+      if (frag.childNodes.length) span.after(frag);
+    }
+    // The span edit changed sibling indexes; re-anchor BOTH ends of the
+    // validated tail range at the split point before extracting the new
+    // block. A live range's end does not move for a node inserted exactly
+    // at its offset, so an end still pointing at the old child count would
+    // extract nothing when the span was the block's last child.
+    try {
+      target.tail.setStart(parent, splitOffset);
+      if (target.kind === "li") {
+        target.tail.setEnd(target.li, target.li.childNodes.length);
+      } else {
+        target.tail.setEnd(target.block, target.block.childNodes.length);
+      }
+    } catch (_) { return false; }
+    return splitBlockAtTodoCaret(target);
   }
 
   /* When the user clicks (mousedown) outside an actively-edited plugin
@@ -6216,6 +7089,27 @@
    * and the language chip handle their own interaction). */
   function onBlockClick(e) {
     if (!active) return;
+    // The todo box is a real one-character inline node: a click on its
+    // left half puts the caret before the mark, its right half after the
+    // box (start of the todo text). From there Delete / Backspace removes
+    // the box, and so the marker.
+    const box = e.target.closest
+      ? e.target.closest("." + TODO_BOX_CLASS) : null;
+    if (box) {
+      const span = box.closest ? box.closest(TODO_SPAN_SELECTOR) : null;
+      if (span) {
+        e.preventDefault();
+        e.stopPropagation();
+        const rect = box.getBoundingClientRect
+          ? box.getBoundingClientRect() : null;
+        const before = !rect || !rect.width ||
+          e.clientX < rect.left + rect.width / 2;
+        if (before) caretBeforeTodo(span, false);
+        else caretAfterTodoBox(span);
+        viewerContentEl.focus();
+        return;
+      }
+    }
     if (e.target.closest(".hybrid-lang-pill")) return;
     if (e.target.closest("pre.hybrid-plugin-editing")) return;
     const hit = codeBlockAt(e.target);
@@ -7988,6 +8882,16 @@
         }
       }
     }
+    // Caret movement and deletion across an inline todo box and its
+    // boundary slots (Home/End, arrows, Backspace/Delete). Runs before the
+    // generic delete branches: a Backspace after the box or Delete before
+    // it removes the marker and keeps the text, even when the box is the
+    // only content in the block.
+    if (handleTodoCaretKeys(e)) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     // A multi-cell selection inside one table: the engine removes whole
     // rows (and leaves an unmarked <br> in the header) when it deletes,
     // which corrupts the table on save. Clear the selected text cell by
@@ -8076,6 +8980,20 @@
         NB.app.notify("Table cells cannot contain line breaks");
       }
       return;
+    }
+    // Enter inside (or right beside) an inline todo mark ends the mark
+    // instead of letting the browser clone the span into the new line.
+    // The block is split here and the new block is plain (other marks
+    // after the caret move unchanged); a placeholder-only span is dropped.
+    if (e.key === "Enter" && !e.shiftKey && !e.altKey && !e.ctrlKey &&
+        !e.metaKey && !e.isComposing) {
+      if (splitTodoAtEnter()) {
+        normalizeTodoMarks(viewerContentEl);
+        e.preventDefault();
+        e.stopPropagation();
+        onContentChange();
+        return;
+      }
     }
     // Enter on an empty quote line at the end of a quote exits it, the
     // same way Enter on an empty list item does.
@@ -8604,7 +9522,7 @@
    * FIRST for the handled acts, and only they are claimed; everything
    * else falls through untouched. */
   const EDIT_BAR_HYBRID_ACTS = [
-    "bold", "italic", "strike", "code",
+    "bold", "italic", "strike", "code", "todo",
     "h1", "h2", "h3", "h4", "h5", "h6",
     "ul", "ol", "quote", "link", "image",
     "codeblock", "example-block", "hr", "table", "task",
@@ -8701,6 +9619,7 @@
       case "italic": execCommand("italic"); break;
       case "strike": execCommand("strikeThrough"); break;
       case "code":   execCommand("code"); break;  // inline code via execCommand may be limited
+      case "todo":   toggleTodoInline(); break;
       case "h1":     wrapBlock("h1"); break;
       case "h2":     wrapBlock("h2"); break;
       case "h3":     wrapBlock("h3"); break;
@@ -10059,6 +10978,9 @@
         inputRuleTimer = setTimeout(() => {
           inputRuleTimer = null;
           if (!active) return;
+          // A deleted box (or a pasted/removed wrapper) becomes a marker
+          // removal / text cleanup here; edge caret slots are refreshed.
+          normalizeTodoMarks(viewerContentEl);
           applyInputRules();
           if (applyCategoryRulesAtCaret()) onContentChange();
           // The browser's default Enter inside a list creates a new empty
@@ -10464,6 +11386,9 @@
     // the undo snapshot are taken. The wrapper is chrome: the serializer
     // and the key see the bare <hr>.
     wrapRules();
+    // Inline todo marks: ensure the box child, the placeholder state and
+    // the edge caret slots exist before the baseline snapshot.
+    normalizeTodoMarks(viewerContentEl);
     // Capture the on-disk baseline and the serializer's output for the
     // entered DOM. The save callers treat a serialization equal to
     // either as a no-op. sessionSerialized must be taken AFTER the
@@ -10948,7 +11873,7 @@
   function savedRenderSignature(md) {
     if (!window.marked) return null;
     const root = document.createElement("div");
-    root.innerHTML = window.marked.parse(todoMarkdownSource(md),
+    root.innerHTML = window.marked.parse(md,
       { gfm: true, breaks: false });
     normalizeForComparison(root);
     normalizePluginForCompare(root);
@@ -13274,6 +14199,16 @@
     });
   }
 
+  /* True when the caret/selection captured at menu-open starts inside an
+   * inline todo span, so the Inline submenu row reads "Remove todo". */
+  function menuCaretInsideTodo() {
+    const range = savedRange;
+    if (!range) return false;
+    const el = textParentEl(range.startContainer);
+    return !!(el && el.closest && el.closest(TODO_SPAN_SELECTOR) &&
+      viewerContentEl && viewerContentEl.contains(el));
+  }
+
   function buildItems(e) {
     // The Spelling block is first: a right-click on a marked word is aimed
     // at the correction (docs/ui/spellcheck.md §2.1). The descriptors come
@@ -13302,12 +14237,15 @@
       { label: "Paste", handler: () => doPaste() },
       { label: "Paste without formatting", handler: () => doPastePlain() },
       { separator: true },
-      // Inline formatting submenu
+      // Inline formatting submenu. The Todo row removes the marker when
+      // the saved caret/selection starts inside one.
       { label: "Inline", submenu: [
         { label: "Bold", handler: () => execCommand("bold") },
         { label: "Italic", handler: () => execCommand("italic") },
         { label: "Strikethrough", handler: () => execCommand("strikeThrough") },
         { label: "Inline code", handler: () => execCommand("code") },
+        { label: menuCaretInsideTodo() ? "Remove todo" : "Todo",
+          handler: () => { restoreCaret(); toggleTodoInline(); } },
         { label: "Clear formatting", handler: () => clearFormatting() },
       ] },
       // Heading submenu
@@ -13841,6 +14779,7 @@
     domToMarkdown,
     flattenTheads,
     markRawBlockProvenance,
+    toggleTodo: toggleTodoInline,
     // Saved equals viewed (I10): the check the save path runs. Exposed so
     // a test can read a signature or force a mismatch; the save path calls
     // through this object, never a module-local binding.

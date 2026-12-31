@@ -1174,6 +1174,13 @@ body.resizing-v { cursor: row-resize; user-select: none; }
 #edit-bar .eb-menu .eb-ov-ico { display: none; }
 #edit-bar .eb-menu .eb-ov-lbl { display: inline; }
 #edit-bar .eb:active { background: var(--accent); color: var(--text-on-accent); }
+/* The inline todo button is a word, not a one-letter glyph: compact it to
+ * stay within the toolbar row at 1280/1100 and the small text scale. */
+#edit-bar .eb[data-act="todo"] {
+  font-size: .78rem;
+  letter-spacing: .04em;
+  padding: 0 5px;
+}
 #edit-bar .eb code,
 #edit-bar .eb b,
 #edit-bar .eb i,
@@ -13034,53 +13041,62 @@ details.ai-tool-trace .ai-tool-out { display: block; margin-top: 4px; }
 }
 
 /* ------------------------------------------------------------------ */
-/* Todo markers in a note (docs/architecture/todo-markers.md §4.2)     */
-/* One generated block per qualifying marker run; the checkbox is a    */
-/* drawn pseudo-element because the reader has no interactive control. */
+/* Todo markers in a note (docs/architecture/todo-markers.md §4)       */
+/* Inline markers: the span wraps with the sentence; the checkbox is   */
+/* a drawn inline-block pseudo-element because the reader has no      */
+/* interactive control.                                                */
 /* ------------------------------------------------------------------ */
-.markdown-body .nb-todo-group {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  margin: .7em 0;
-}
 .markdown-body .nb-todo {
-  position: relative;
-  padding-left: 1.7em;
-  min-height: 1.5em;
-  line-height: var(--lh-normal);
+  display: inline;
+  padding: 0.05em 0.3em;
+  border-radius: var(--radius-xs);
+  background: var(--accent-soft);
   color: var(--fg);
+  vertical-align: baseline;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
-.markdown-body .nb-todo::before {
-  content: "";
-  position: absolute;
-  left: .2em;
-  top: .3em;
-  width: 1em;
-  height: 1em;
+/* The checkbox is a real one-cell inline node at the start of the mark
+ * (so hybrid has caret positions before/after it and can delete it). */
+.markdown-body .nb-todo-box {
+  display: inline-block;
+  width: 0.85em;
+  height: 0.85em;
+  margin-right: 0.35em;
   box-sizing: border-box;
+  vertical-align: -0.1em;
   border: var(--stroke-1) solid var(--fg-muted);
-  border-radius: 3px;
+  border-radius: 0.2em;
   background: transparent;
 }
 .markdown-body .nb-todo[data-nb-todo-state="done"] {
-  color: var(--fg-muted);
+  color: var(--text-muted);
   text-decoration: line-through;
 }
-.markdown-body .nb-todo[data-nb-todo-state="done"]::before {
-  border-color: var(--accent);
-  background: var(--accent);
+/* Done: the box becomes a check mark in the same slot. */
+.markdown-body .nb-todo[data-nb-todo-state="done"] .nb-todo-box {
+  width: 0.55em;
+  height: 0.32em;
+  margin-left: 0.12em;
+  margin-right: 0.45em;
+  vertical-align: 0.08em;
+  border: 0;
+  border-left: 0.14em solid var(--accent);
+  border-bottom: 0.15em solid var(--accent);
+  border-radius: 0;
+  background: transparent;
+  transform: rotate(-45deg);
 }
-.markdown-body .nb-todo[data-nb-todo-state="done"]::after {
-  content: "";
-  position: absolute;
-  left: calc(.2em + .32em);
-  top: calc(.3em + .08em);
-  width: .3em;
-  height: .55em;
-  border: solid var(--accent-fg);
-  border-width: 0 2px 2px 0;
-  transform: rotate(45deg);
+/* Hybrid placeholder for an empty span, CSS-only so it never serializes.
+ * The normalizer sets data-nb-todo-empty="1" while the span has no text. */
+.markdown-body .nb-todo[data-nb-todo-empty="1"] {
+  display: inline-block;
+  min-width: 3.2em;
+}
+.markdown-body .nb-todo[data-nb-todo-empty="1"]::after {
+  content: "todo";
+  color: var(--text-muted);
+  font-style: italic;
 }
 @keyframes nb-todo-flash {
   0% { background: var(--accent-soft); }

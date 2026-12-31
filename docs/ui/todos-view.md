@@ -22,8 +22,8 @@ no second list style. Every claim about existing code cites `file:line`.
 | # | Item | Owner |
 |---|---|---|
 | 1 | `#nb-icon-task` symbol, 16-box, 1.5 stroke, `currentColor` — already in the sprite | `templates/index.html:289-293`; no change |
-| 2 | `GET /api/todos` returns `{items:[{file,line,state:"todo"\|"done",text,occurrence}], timedOut}`; `POST /api/todos/state` changes one marker's state; the response and error codes (including 409 and 404) | `../architecture/todo-markers.md` |
-| 3 | The refresh protocol (when the view rescans) and the open-and-jump hook that lands on the marker line | `../architecture/todo-markers.md` |
+| 2 | `GET /api/todos` returns `{items:[{file,line,col,state:"todo"\|"done",text,occurrence}], timedOut}`; `POST /api/todos/state` changes one marker's state; the response and error codes (including 409 and 404) | `../architecture/todo-markers.md` |
+| 3 | The refresh protocol (when the view rescans) and the open-and-jump hook that lands on the inline marker | `../architecture/todo-markers.md` |
 | 4 | `todosShowDone` boolean, default `false`, an ordinary persisted config key (`app.js` `DEFAULTS`; [`../contracts/configuration.md`](../contracts/configuration.md)) | `static/js/app.js`, server stores it verbatim |
 
 ---
@@ -40,11 +40,11 @@ is no create control, no edit control, and no delete control.
 | Go to the marker in its note | click the row text (not the checkbox); the note opens and scrolls to the marker |
 | Mark a todo done — "remove it from the list" | the row's checkbox; it becomes a `done` marker in the note |
 | Bring a done todo back | `Show done`, then the done row's checkbox; it becomes `todo` again |
-| Remove a todo entirely | not here: edit the marker line out of the note (`../architecture/todo-markers.md`) |
+| Remove a todo entirely | not here: remove the marker from the note (`../architecture/todo-markers.md`) |
 
-**The marker stays in the note.** Marking done writes the marker's state, never deletes the line.
+**The marker stays in the note.** Marking done writes the marker's state, never deletes the marker.
 Setting `done` is the only "remove from the list" action, and the done row is still readable under
-`Show done`. Removing the marker line in the note removes it from the view on the next scan.
+`Show done`. Removing the marker text in the note removes it from the view on the next scan.
 
 ---
 
@@ -238,9 +238,9 @@ rescan. Other notes' rows are unaffected.
 
 **Opening.** Clicking anywhere on `.todo-open` calls the architecture's open-and-jump path: the note
 opens through the existing `NB.tabs.open(file)` and then the view calls
-`NB.viewer.jumpToTodo(item)`, the hook `NB.viewer.jumpToTodo({ line, text, occurrence })` that lands
-on the marker (`../architecture/todo-markers.md` §6; `text` selects the block, `occurrence` picks
-among equal texts, `line` selects the source-mode range). On a phone the drawer closes
+`NB.viewer.jumpToTodo(item)`, the hook `NB.viewer.jumpToTodo({ line, col, text, occurrence })` that
+lands on the marker (`../architecture/todo-markers.md` §6; `text` selects the rendered span,
+`occurrence` picks among equal texts, `line` + `col` select the source-mode range). On a phone the drawer closes
 after the open resolves (`sessions.js:843` pattern, used by `tags-view.md` §9). A failed open is the
 architecture's failure contract; the view adds no alert.
 
@@ -255,7 +255,7 @@ shows the failure line (§6.2). No page reload, no toast, no row-level error mar
 moves to the **next** row's checkbox in DOM order, else the **previous** row's checkbox, else
 `#todos-show-done` — the control that brings the done row back. A rescan that removes rows while
 focus is inside the view moves focus the same way; a rescan that keeps the focused row leaves focus
-on it (same kind, same `file`/`line`/`occurrence`).
+on it (same kind, same `file`/`line`/`col`).
 
 ---
 
@@ -283,7 +283,7 @@ Two separate surfaces, both `flex: 0 0 auto`, above/below the scroller:
 | **Scanning (first load)** | no response yet, first `GET /api/todos` in flight | count `hidden`; toggle and refresh usable | hidden | `.todos-empty`: `Scanning notes…`; list hidden | `role="status"`; `#todos-view` `aria-busy="true"` and `#todos-refresh` `aria-busy="true"` while the request runs; list hidden (no list busy); no spinner (`side-panel-views.md` §2.11) |
 | **Open list** | ≥1 open item, Show done off or on | count = open items | hidden | groups of visible items | host not busy; `.todos-list` `aria-busy="true"` while a scan is in flight (removed when the response lands); `#todos-refresh` `aria-busy="true"` while any scan runs |
 | **Done visible** | Show done pressed | count unchanged (open only) | hidden unless timed out | open + done items in response order; done struck through | toggle `aria-pressed="true"` |
-| **Empty** | response has no items at all | count `0` | hidden | `No open todos. Add [TODO: text] to a note to list it here.` | `role="status"` |
+| **Empty** | response has no items at all | count `0` | hidden | `No open todos. Add {{TODO: text}} to a note to list it here.` | `role="status"` |
 | **All done, Show done off** | zero open, ≥1 done, toggle off | count `0` | hidden | `No open todos. Turn on Show done to see {n} done.` | `role="status"` |
 | **All done, Show done on** | zero open, ≥1 done, toggle on | count `0` | hidden | the done rows only | list, not the block |
 | **Partial scan** | response has `timedOut: true` | as normal | dot `--warn`; `Scan stopped early — the list may be incomplete.` | whichever list/empty state applies | `role="status"` |
@@ -304,7 +304,7 @@ if the last response still carries it. The timeout caveat is never a toast and n
 **A stale response triggers a rescan, not an error.** A 409 or 404 means the marker moved, was
 removed, or changed since the scan; the view starts one scan (coalesced if one is already running),
 shows the status line, and replaces the list from the new response. A row that no longer exists
-simply disappears; a row whose `occurrence` shifted is keyed by the new response. The reading of the
+simply disappears; a row whose `line`/`col` shifted is keyed by the new response. The reading of the
 codes and the rescan trigger are `../architecture/todo-markers.md`.
 
 ### 6.3 The Retry button
@@ -325,7 +325,7 @@ The empty block always names the next action in words:
 
 | Case | Copy |
 |---|---|
-| No markers in the workspace | `No open todos. Add [TODO: text] to a note to list it here.` — `[TODO: text]` is rendered in a `<code>` element (monospace, `--font-mono`, inherited size) |
+| No markers in the workspace | `No open todos. Add {{TODO: text}} to a note to list it here.` — `{{TODO: text}}` is rendered in a `<code>` element (monospace, `--font-mono`, inherited size) |
 | Done exist, none open, Show done off | `No open todos. Turn on Show done to see {n} done.` (`1 done` / `3 done`) |
 
 The empty state names `Show done`, which is on screen; it names no other control. Read-only copy is
@@ -350,7 +350,7 @@ Exact strings. Curly apostrophes are U+2019 (`can’t`, `Couldn’t`); the em da
 | Disabled checkbox title, unsaved note | `Save or discard edits first.` |
 | Busy row | `aria-busy="true"` on `.todo-row`; checkbox `disabled` (no title needed) |
 | Scanning | `Scanning notes…` |
-| Empty, no markers | `No open todos. Add [TODO: text] to a note to list it here.` |
+| Empty, no markers | `No open todos. Add {{TODO: text}} to a note to list it here.` |
 | Empty, all done, Show done off | `No open todos. Turn on Show done to see {n} done.` |
 | Scan error | `Couldn’t load todos.` |
 | Retry button | `Retry` |
@@ -404,7 +404,7 @@ row is two Tab stops: its checkbox, then its open button.
 
 Group ids are index-based and re-emitted on every render, the `tag-notes-{i}` / `recent-option-{i}`
 precedent (`tags-view.md` §8.1). Rows carry no `id`; the view identifies them across a rescan by
-`file` + `line` + `occurrence` (`../architecture/todo-markers.md`).
+`file` + `line` + `col` (`../architecture/todo-markers.md`).
 
 **A re-render never steals focus.** Rendering (a `Show done` press, a rescan, a dirty-state update)
 does not move focus unless the focused control disappears; when focus is outside the view it stays
@@ -765,7 +765,7 @@ the two endpoints the architecture doc defines.
 | Marking done (Show done on) | the row stays, struck through; count drops |
 | Reopening a done row | the row returns to unstruck; count rises |
 | Row busy | `aria-busy="true"` on the row; checkbox disabled; `cursor: progress` |
-| Empty workspace | `No open todos. Add [TODO: text] to a note to list it here.`; count `0` |
+| Empty workspace | `No open todos. Add {{TODO: text}} to a note to list it here.`; count `0` |
 | All done, Show done off | `No open todos. Turn on Show done to see 3 done.`; count `0` |
 | All done, Show done on | done rows; count `0` |
 | Partial scan | `Scan stopped early — the list may be incomplete.` above the list or empty block |
@@ -779,7 +779,7 @@ the two endpoints the architecture doc defines.
 | Phone | More row → drawer; 44 px rows and targets; tap open closes the drawer |
 | Note deleted on disk | its group leaves the list on the next scan |
 | Marker line removed in the note | its row leaves the list on the next scan |
-| Marker text edited in the note | the row shows the new text on the next scan (keyed by file + line + occurrence) |
+| Marker text edited in the note | the row shows the new text on the next scan (keyed by file + line + col) |
 
 ---
 
@@ -804,7 +804,7 @@ value, not a change to a shipped one.
 | # | Proposal | Why | Cost |
 |---|---|---|---|
 | P1 | A per-note count on the group heading (`3 open`) | Shows how much each note carries without expanding | The row contract's trailing meta column, and a second count beside the header count |
-| P2 | A `Create todo` control in the empty state | One click from empty to a marker | Needs an editor to pick the note; the marker lives in a note and typing `[TODO: text]` is the existing path (`../architecture/todo-markers.md`) |
+| P2 | A `Create todo` control in the empty state | One click from empty to a marker | Needs an editor to pick the note; the marker lives in a note and typing `{{TODO: text}}` is the existing path (`../architecture/todo-markers.md`) |
 | P3 | Sticky group headings while the list scrolls | Keeps the note name visible on long lists | A second scroll behaviour; `position: sticky` inside the scroller with the header's z band |
 | P4 | Undo toast after marking done | A safety net for an accidental click | A toast the view does not own, and `Show done` → reopen already is the undo |
 | P5 | Filter by note or by state chip row | Narrow long lists | A filter model and chrome; Search already searches text |
@@ -822,11 +822,11 @@ value, not a change to a shipped one.
 | **AC4** | The count is the number of open items (`state === "todo"`), does not change when `Show done` is pressed, is hidden until the first response and on error, and shows `0` when the list is empty | `static/js/todos-view.js` | Count text for a fixture with 2 open + 1 done reads `2` before and after pressing `Show done`; hidden during scanning and on error; `0` on an empty response; `tests/dom/test_dom.js` |
 | **AC5** | `Show done` is `aria-pressed`, filters done rows from the cached response with no request, and persists `todosShowDone` | `static/js/todos-view.js`, `static/js/app.js` | `aria-pressed` flips; no extra `GET /api/todos`; a config post carries `todosShowDone: true`; a missing or non-boolean stored value starts false; `tests/dom/test_dom.js` |
 | **AC6** | Items are grouped by note with the group order and item order of the response; the heading shows `basename` + ` (parent)` (no parent for a root note), preserves case, and its `title` is the full path | `static/js/todos-view.js` | `notes/hw/pinout.md` → `pinout.md (notes/hw)` with `title="notes/hw/pinout.md"`; `inbox.md` → `inbox.md`; two items in one note under one `<section aria-labelledby>`; `tests/dom/test_dom.js` |
-| **AC7** | A row is a checkbox plus an open button; clicking the checkbox posts once to `/api/todos/state` and does **not** open the note; clicking the text opens the note and jumps to the marker | `static/js/todos-view.js` | Checkbox click: one POST, no tab change; text click: the note is open and `NB.viewer.jumpToTodo` is called with `{ line, text, occurrence }`; checkbox `aria-label` is `Mark done: {text}` / `Reopen: {text}`; `tests/dom/test_dom.js`, `tests/browser/test_todos_view_browser.js` |
+| **AC7** | A row is a checkbox plus an open button; clicking the checkbox posts once to `/api/todos/state` and does **not** open the note; clicking the text opens the note and jumps to the marker | `static/js/todos-view.js` | Checkbox click: one POST, no tab change; text click: the note is open and `NB.viewer.jumpToTodo` is called with `{ line, col, text, occurrence }`; checkbox `aria-label` is `Mark done: {text}` / `Reopen: {text}`; `tests/dom/test_dom.js`, `tests/browser/test_todos_view_browser.js` |
 | **AC8** | A done row is checked, muted and struck through, listed only under `Show done`, and its checkbox posts `todo` and returns it to the open list | `static/js/todos-view.js`, `static/css/style.css` | `.todo-row.is-done .todo-open` has `text-decoration: line-through` and `--text-muted`; reopen POSTs `todo`; with Show done off the reopened row is listed again; `tests/dom/test_dom.js`, `tests/browser/test_todos_view_browser.js` |
 | **AC9** | Row geometry follows `guidelines.md` §2.1 unchanged: 27 px at 1.0, `3px 6px` padding, `--radius-xs`, hover `--accent-soft`, inset focus ring, one-line ellipsis with `title`; the checkbox is a 16 px box in a 24 × 24 hit | `static/css/style.css` | Measured at 240 / 1.0: row height 27, padding `3px 6px`, radius 4; checkbox box 16, wrapper 24 × 24; hover wash `--accent-soft`; `tests/browser/test_todos_view_browser.js` |
 | **AC10** | First load shows `Scanning notes…` in the state block with `role="status"` and the host `aria-busy="true"`; the count is hidden; no spinner | `static/js/todos-view.js` | Before the response resolves: `.todos-empty` holds the text and the role, `.todos-list` is hidden, host `aria-busy="true"`; `tests/dom/test_dom.js` |
-| **AC11** | The empty state is one block and a sibling of the scroller: no-marker copy carries the `[TODO: text]` hint in `<code>`; all-done with Show done off says `Turn on Show done to see {n} done.`; count `0` | `static/js/todos-view.js` | `.todos-empty` and `.todos-list` are siblings; copy matches §7; the list is `[hidden]`; `tests/dom/test_dom.js` |
+| **AC11** | The empty state is one block and a sibling of the scroller: no-marker copy carries the `{{TODO: text}}` hint in `<code>`; all-done with Show done off says `Turn on Show done to see {n} done.`; count `0` | `static/js/todos-view.js` | `.todos-empty` and `.todos-list` are siblings; copy matches §7; the list is `[hidden]`; `tests/dom/test_dom.js` |
 | **AC12** | A scan failure shows `role="alert"` with `Couldn’t load todos.` (`--danger`) and a `Retry` button that re-runs the scan without reloading; success then shows the list | `static/js/todos-view.js`, `static/css/style.css` | Role `alert`; Retry click triggers a second `GET /api/todos`; `.todos-empty.is-error` text colour `--danger`; `tests/dom/test_dom.js` |
 | **AC13** | `timedOut: true` shows the warn status line `Scan stopped early — the list may be incomplete.` while the items stay listed; it clears when a response is not timed out | `static/js/todos-view.js` | `.todos-status` with `role="status"`, dot `--warn`, exact text; rows still present; `tests/dom/test_dom.js` |
 | **AC14** | A 409 or 404 on a state POST triggers an automatic rescan and shows `This list changed on disk — rescanning…`; one rescan only; a vanished marker disappears; no toast | `static/js/todos-view.js` | A 409 fixture causes exactly one follow-up `GET /api/todos`; the status line shows, then clears; `tests/dom/test_dom.js` |
@@ -877,8 +877,8 @@ These change with no edit, because they read the registry: `tests/dom/test_dom.j
 ## 15. What not to build
 
 - No delete control, no per-row remove, no bulk clear. Setting `done` is the only removal-from-list
-  action; the marker line stays in the note, and deleting the line in the note is the way to remove
-  it.
+  action; the marker stays in the note, and removing the marker text in the note is the way to
+  remove it.
 - No create or edit control in the view: no input, no composer, no "New todo" button, no editor for
   the item text. The marker lives in a note.
 - No separate endpoint or call for done items: done rows come from the same `GET /api/todos`

@@ -1,67 +1,70 @@
-/* todo-markers.js -- marker syntax, line scanner, and render-source
- * preprocessor for the global todo feature (docs/architecture/todo-markers.md).
+/* todo-markers.js -- inline todo marker grammar, scanner and escape helpers
+ * for the global todo feature (docs/architecture/todo-markers.md).
  * Pure string code: no DOM, no fetch. Shared by viewer.js, hybrid.js,
  * export.js, and the tests. Extends NB.todoMarkers. */
 (function () {
   "use strict";
   window.NB = window.NB || {};
 
-  // §0.1: a candidate marker occupies the whole line. The keyword is
-  // case-insensitive; the text is one-or-more escaped chars or non-] chars.
-  const CANDIDATE_RE = /^\[(TODO|DONE):[ \t]+((?:\\.|[^\]\\])+)\]$/i;
-  // §1.1: fence opener (0-3 leading spaces, 3+ backticks or tildes).
-  const FENCE_OPEN_RE = /^( {0,3})(`{3,}|~{3,})/;
+  // §0.1: `{{TODO: text}}` / `{{DONE: text}}`, single line, raw `|` invalid.
+  const TODO_AT_RE =
+    /^\{\{(TODO|DONE):[ \t]+((?:\\[^\n\r]|[^}\n\r\\|])+)\}\}/i;
+  const FENCE_OPEN_RE = /^( {0,3})(`{3,}|~{3,})([\s\S]*)$/;
+  const FENCE_CLOSE_RE = /^( *)(`{3,}|~{3,})[ \t]*$/;
   const HTML_COMMENT_OPEN_RE = /^ {0,3}<!--/;
   const HTML_RAW_OPEN_RE = /^ {0,3}<(script|pre|style|textarea)(?=[\s>]|$)/i;
+  const UNESCAPE_RE = /\\([\\}|])/g;
   const BLANK_RE = /^[ \t]*$/;
 
-  // §0.1: `\` escapes only `\` and `]`; any other `\x` stays literal.
+  // §0.1: only \\, \} and \| are escapes; any other \x stays literally \x.
   function unescapeText(raw) {
-    const s = String(raw == null ? "" : raw);
-    let out = "";
-    for (let i = 0; i < s.length; i++) {
-      const ch = s[i];
-      if (ch === "\\" && i + 1 < s.length) {
-        const next = s[i + 1];
-        if (next === "\\" || next === "]") {
-          out += next;
-          i++;
-          continue;
-        }
-      }
-      out += ch;
-    }
-    return out;
+    return String(raw == null ? "" : raw).replace(UNESCAPE_RE, "$1");
   }
 
-  // Canonical serializer escape: `\` -> `\\` then `]` -> `\]`.
+  // Canonical serializer escape: collapse whitespace, trim, then escape
+  // \, } and |.
   function escapeText(text) {
     return String(text == null ? "" : text)
+      .replace(/[ \t\n\r\f]+/g, " ")
+      .replace(/^ +| +$/g, "")
       .replace(/\\/g, "\\\\")
-      .replace(/\]/g, "\\]");
+      .replace(/\}/g, "\\}")
+      .replace(/\|/g, "\\|");
   }
 
   function trimSpacesTabs(text) {
     return text.replace(/^[ \t]+/, "").replace(/[ \t]+$/, "");
   }
 
-  // Candidate-only match (§0.1). Returns { state, text } or null.
-  function matchLine(line) {
-    const s = String(line == null ? "" : line);
-    const m = CANDIDATE_RE.exec(s);
+  // Candidate matching at `pos` (§0.1). Returns { raw, state, text } or null;
+  // the raw match is rejected when its text is empty after unescape+trim.
+  // An opening preceded by a backslash (escaped `\{`) does not match.
+  function matchCandidateAt(s, pos) {
+    const at = pos || 0;
+    if (at > 0 && s[at - 1] === "\\") return null;
+    const m = TODO_AT_RE.exec(s.slice(at));
     if (!m) return null;
+    const state = m[1].toUpperCase() === "DONE" ? "done" : "todo";
     const text = trimSpacesTabs(unescapeText(m[2]));
-    if (!text) return null;
-    return { state: m[1].toLowerCase(), text };
+    return { raw: m[0], state, text };
   }
 
-  /* Split on CRLF, CR and LF only (§0.1). Each entry keeps its own line
-   * terminator so toHtml can reproduce untouched bytes exactly. */
+  // Public anchored matcher used by the marked inline extension.
+  function matchAt(s, pos) {
+    const str = String(s == null ? "" : s);
+    const m = matchCandidateAt(str, pos || 0);
+    if (!m || !m.text) return null;
+    return m;
+  }
+
+  // Split on CRLF, CR and LF only (§1). Each line keeps its own start
+  // offset and line terminator.
   function splitLines(markdown) {
     const s = String(markdown == null ? "" : markdown);
     const lines = [];
     let i = 0;
     while (i < s.length) {
+      const start = i;
       let j = i;
       let eol = "";
       while (j < s.length) {
@@ -83,163 +86,183 @@
         }
         j++;
       }
-      lines.push({ text: s.slice(i, j - eol.length), eol });
+      lines.push({ text: s.slice(start, j - eol.length), eol, start });
       i = j;
     }
     return lines;
   }
 
-  function isBlankLine(text) {
-    return BLANK_RE.test(text);
+  function lineIsIndented(line) {
+    return line.startsWith("    ") || line.startsWith("\t");
   }
 
-  function isFenceClose(line, indentLen, fenceChar, minLen) {
+  // 1-based code-point column of UTF-16 index `idx` in `line`.
+  function columnAt(line, idx) {
+    let col = 1;
     let i = 0;
-    while (i < line.length && line[i] === " ") i++;
-    if (i !== indentLen) return false;
-    let count = 0;
-    while (i < line.length && line[i] === fenceChar) { i++; count++; }
-    if (count < minLen) return false;
-    while (i < line.length) {
-      const c = line[i];
-      if (c !== " " && c !== "\t") return false;
-      i++;
+    while (i < idx) {
+      const cp = line.codePointAt(i);
+      i += cp > 0xffff ? 2 : 1;
+      col++;
     }
-    return true;
+    return col;
   }
 
-  /* Run the §1 state machine over the text. Returns the line array and
-   * the qualifying runs [{ start, end, items }] where items carry the
-   * 1-based line, lowercase state, unescaped text, and occurrence. */
+  /* Scan one normal line for inline markers; return the open inline-code
+   * run length. Mirrors the server's _scan_todo_line state machine:
+   * backtick runs open/close code spans (carried across lines), HTML tags
+   * are skipped, and an escaped `\{` opening is ignored. */
+  function scanLine(line, lineNo, lineStart, codeSpan, occurrences, items,
+    matches) {
+    let pos = 0;
+    const width = line.length;
+    while (pos < width) {
+      const ch = line[pos];
+      if (ch === "`") {
+        let end = pos;
+        while (end < width && line[end] === "`") end++;
+        const run = end - pos;
+        if (codeSpan === 0) codeSpan = run;
+        else if (run === codeSpan) codeSpan = 0;
+        pos = end;
+        continue;
+      }
+      if (codeSpan) {
+        pos += 1;
+        continue;
+      }
+      if (ch === "<") {
+        const nxt = pos + 1 < width ? line[pos + 1] : "";
+        if (/[A-Za-z]/.test(nxt) || nxt === "/" || nxt === "!" ||
+            nxt === "?") {
+          const close = line.indexOf(">", pos + 1);
+          if (close !== -1) {
+            pos = close + 1;
+            continue;
+          }
+        }
+        pos += 1;
+        continue;
+      }
+      if (ch === "{" && line.startsWith("{{", pos)) {
+        if (!(pos > 0 && line[pos - 1] === "\\")) {
+          const m = matchCandidateAt(line, pos);
+          if (m) {
+            if (m.text) {
+              const count = occurrences.get(m.text) || 0;
+              occurrences.set(m.text, count + 1);
+              const col = columnAt(line, pos);
+              const item = {
+                line: lineNo,
+                col,
+                state: m.state,
+                text: m.text,
+                occurrence: count,
+              };
+              items.push(item);
+              if (matches) {
+                matches.push(Object.assign({}, item, {
+                  start: lineStart + pos,
+                  end: lineStart + pos + m.raw.length,
+                  raw: m.raw,
+                }));
+              }
+            }
+            pos += m.raw.length;
+            continue;
+          }
+        }
+        pos += 1;
+        continue;
+      }
+      pos += 1;
+    }
+    return codeSpan;
+  }
+
   function analyze(markdown) {
     const lines = splitLines(markdown);
     const n = lines.length;
-    const candidates = new Array(n).fill(null);
+    const items = [];
+    const matches = [];
+    const occurrences = new Map();
+    let codeSpan = 0;
+    let prevBlankOrIndented = true;
     let i = 0;
     while (i < n) {
-      const text = lines[i].text;
-      // 1. Fenced code region: opener through matching closer (same
-      // indentation, same fence char, at least the opener length, then
-      // only spaces/tabs), or EOF when unclosed.
-      const fm = FENCE_OPEN_RE.exec(text);
-      if (fm) {
+      const line = lines[i].text;
+      const lineStart = lines[i].start;
+      if (lineIsIndented(line) && prevBlankOrIndented) {
+        codeSpan = 0;
+        prevBlankOrIndented = true;
+        i += 1;
+        continue;
+      }
+      const fm = FENCE_OPEN_RE.exec(line);
+      if (fm && !(fm[2][0] === "`" && fm[3].indexOf("`") !== -1)) {
+        const indent = fm[1].length;
         const fence = fm[2];
-        const ch = fence[0];
-        const rest = text.slice(fm[0].length);
-        // A backtick fence's info string contains no backtick.
-        if (!(ch === "`" && rest.indexOf("`") !== -1)) {
-          const indentLen = fm[1].length;
-          let j = i + 1;
-          while (j < n && !isFenceClose(lines[j].text, indentLen, ch, fence.length)) {
-            j++;
+        const fenceChar = fence[0];
+        const fenceLen = fence.length;
+        i += 1;
+        while (i < n) {
+          const close = FENCE_CLOSE_RE.exec(lines[i].text);
+          i += 1;
+          if (close && close[1].length === indent &&
+              close[2][0] === fenceChar && close[2].length >= fenceLen) {
+            break;
           }
-          i = j < n ? j + 1 : n;
-          continue;
         }
-      }
-      // 2. Raw HTML blocks that can span blank lines: comment and the
-      // raw-text tags. The closer may be on the opening line.
-      if (HTML_COMMENT_OPEN_RE.test(text)) {
-        let j = i;
-        while (j < n && lines[j].text.indexOf("-->") === -1) j++;
-        i = j < n ? j + 1 : n;
+        codeSpan = 0;
+        prevBlankOrIndented = false;
         continue;
       }
-      const hm = HTML_RAW_OPEN_RE.exec(text);
-      if (hm) {
-        const closeRe = new RegExp("</" + hm[1].toLowerCase(), "i");
-        let j = i;
-        while (j < n && !closeRe.test(lines[j].text)) j++;
-        i = j < n ? j + 1 : n;
+      const isComment = HTML_COMMENT_OPEN_RE.test(line);
+      const rawMatch = isComment ? null : HTML_RAW_OPEN_RE.exec(line);
+      if (isComment || rawMatch) {
+        const tag = rawMatch ? rawMatch[1].toLowerCase() : null;
+        const closeRe = tag ? new RegExp("</" + tag, "i") : null;
+        while (i < n) {
+          const current = lines[i].text;
+          i += 1;
+          if (isComment ? current.indexOf("-->") !== -1
+            : closeRe.test(current)) {
+            break;
+          }
+        }
+        codeSpan = 0;
+        prevBlankOrIndented = false;
         continue;
       }
-      const m = matchLine(text);
-      if (m) candidates[i] = m;
-      i++;
-    }
-
-    // Maximal consecutive candidate runs, qualified by blank lines (or
-    // file edges) immediately before and after the run.
-    const runs = [];
-    let occurrenceByText = Object.create(null);
-    i = 0;
-    while (i < n) {
-      if (!candidates[i]) { i++; continue; }
-      const start = i;
-      while (i < n && candidates[i]) i++;
-      const end = i - 1;
-      const beforeOk = start === 0 || isBlankLine(lines[start - 1].text);
-      const afterOk = end === n - 1 || isBlankLine(lines[end + 1].text);
-      if (!beforeOk || !afterOk) continue;
-      const items = [];
-      for (let k = start; k <= end; k++) {
-        const c = candidates[k];
-        const occ = occurrenceByText[c.text] || 0;
-        occurrenceByText[c.text] = occ + 1;
-        items.push({
-          line: k + 1,
-          state: c.state,
-          text: c.text,
-          occurrence: occ,
-        });
+      if (BLANK_RE.test(line)) {
+        codeSpan = 0;
+        prevBlankOrIndented = true;
+        i += 1;
+        continue;
       }
-      runs.push({ start, end, items });
+      prevBlankOrIndented = false;
+      codeSpan = scanLine(line, i + 1, lineStart, codeSpan, occurrences,
+        items, matches);
+      i += 1;
     }
-    return { lines, runs };
+    return { items, matches };
   }
 
-  // §1 full scan: [{ line, state, text, occurrence }].
+  // §1 full scan: [{ line, col, state, text, occurrence }].
   function scan(markdown) {
-    const { runs } = analyze(markdown);
-    const items = [];
-    for (const run of runs) {
-      for (const item of run.items) items.push(item);
-    }
-    return items;
+    return analyze(markdown).items;
   }
 
-  function escapeHtml(text) {
-    return String(text)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;");
-  }
-
-  // §4.1: replace each qualifying run with one generated raw HTML block.
-  // Everything outside a run is emitted byte-for-byte unchanged.
-  function toHtml(markdown) {
-    const { lines, runs } = analyze(markdown);
-    if (!runs.length) return String(markdown == null ? "" : markdown);
-    const out = [];
-    let cursor = 0;
-    for (const run of runs) {
-      while (cursor < run.start) {
-        out.push(lines[cursor].text + lines[cursor].eol);
-        cursor++;
-      }
-      const last = lines[run.end];
-      const sep = last.eol || "\n";
-      const parts = ['<div class="nb-todo-group">'];
-      for (const item of run.items) {
-        parts.push(
-          '<div class="nb-todo" data-nb-todo-state="' + item.state + '">' +
-          escapeHtml(item.text) + "</div>");
-      }
-      parts.push("</div>");
-      out.push(parts.join(sep) + last.eol);
-      cursor = run.end + 1;
-    }
-    while (cursor < lines.length) {
-      out.push(lines[cursor].text + lines[cursor].eol);
-      cursor++;
-    }
-    return out.join("");
+  // Same scan with source start/end offsets and raw text for serializers.
+  function scanRanges(markdown) {
+    return analyze(markdown).matches;
   }
 
   NB.todoMarkers = {
-    matchLine,
+    matchAt,
+    matchLine: (line) => matchAt(line, 0),
     scan,
-    toHtml,
+    scanRanges,
     escapeText,
     unescapeText,
   };

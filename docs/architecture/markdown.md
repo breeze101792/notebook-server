@@ -62,7 +62,7 @@ marked's GFM mode covers standard Markdown plus:
 - Fenced and indented code blocks.
 - Autolinks and raw HTML.
 - Strikethrough.
-- Todo markers (`[TODO: text]` / `[DONE: text]` on their own line, see
+- Todo markers (`{{TODO: text}}` / `{{DONE: text}}` inline in text, see
   [Todo markers](#todo-markers)).
 
 Atx headings (`#` through `######`) become the outline and get anchor ids.
@@ -513,31 +513,28 @@ position (the content click handler and its `pushNav` branch in
 
 ## Todo markers
 
-A todo is a standalone line: `[TODO: text]` or `[DONE: text]` at column 0, with
-a blank line (or file edge) around its run; consecutive marker lines may touch.
-The full grammar, the shared line scanner and the API are
-[`todo-markers.md`](todo-markers.md) §0–§2.
+A todo is an inline marker anywhere in ordinary inline text:
+`{{TODO: text}}` or `{{DONE: text}}` (grammar, escapes and the shared line
+scanner: [`todo-markers.md`](todo-markers.md) §0–§1).
 
-Rendering is **not** a marked extension. `NB.todoMarkers.toHtml`
-(`static/js/todo-markers.js`) replaces each qualifying run in the source with
-one raw HTML block, `<div class="nb-todo-group">` holding one
-`<div class="nb-todo" data-nb-todo-state="todo|done">` per marker line
-(HTML-escaped text), and leaves the rest of the source untouched. Callers apply
-it before `marked.parse`:
+Rendering is one marked **inline** extension registered once at load in
+`viewer.js` next to the wikilink extension. It tokenizes `{{TODO: …}}` /
+`{{DONE: …}}` and emits
+`<span class="nb-todo" data-nb-todo-state="todo|done">text</span>` with the text
+HTML-escaped. Because it lives on the shared `window.marked`, viewer preview,
+hybrid editing, HTML/PDF export and AI replies all render it; marked itself
+protects inline code spans, raw HTML tags, link destinations and image alt
+text. There is no source preprocessor and no block token.
 
-- `viewer.js` `render()` (preview and live preview);
-- `hybrid.js` `renderMarkdown`, `savedTokenKey`, `savedRenderSignature`
-  (the comparison/segment parses; `htmlTokenElementCount` parses already-HTML
-  tokens and does not transform);
-- `export.js` `buildExportDoc`'s render.
-
-`ai.js`'s reply render deliberately does not apply it: a marker in an
-assistant message shows as literal text. In hybrid editing the group and its
-children are app-owned editable blocks: the raw-HTML classifiers skip them
-(`markRawBlockProvenance`, `markRawHtmlBlocks`, `isAuthoredRawElement`,
-`chromeNodeKind`, `canonicalSubtree`), and the `todo-group` Turndown rule
-writes each child back as `[TODO: …]` / `[DONE: …]` with `\` and `]` escaped
-(see [Todo markers — hybrid](todo-markers.md) §5). `.nb-todo-group` / `.nb-todo`
+In hybrid editing the span is an app-owned inline editable element: the
+raw-HTML/chrome classifiers skip it (`markRawHtmlBlocks`,
+`isAuthoredRawElement`, `chromeNodeKind`, `canonicalSubtree`,
+`stripHybridChrome`), and a Turndown rule writes it back as the inline marker
+(escapes `\`, `}` and `|`; empty text drops the span). `escapeRawHtmlEntities`
+copies marker ranges verbatim so tag-like item text is not rewritten into
+entities on save. The hybrid edit bar's **TODO** button (and right-click
+`Inline ▸ Todo`, and the source edit bar's `todo` action) creates, wraps or
+removes a marker; see [todo-markers.md](todo-markers.md) §5. `.nb-todo` inline
 styles live in `style.css` and are mirrored in `export.js` `exportCss`.
 
 ## Hybrid editing and the write-back contract

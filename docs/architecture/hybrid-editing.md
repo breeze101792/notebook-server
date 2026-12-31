@@ -2702,21 +2702,53 @@ construct to the §4 matrix: `list category` (title editing, enter/delete, demot
 
 ## Todo markers
 
-A blank-line-separated run of `[TODO: text]` / `[DONE: text]` lines renders as
-one app-owned editable block, `<div class="nb-todo-group">` with one
-`<div class="nb-todo" data-nb-todo-state="todo|done">` child per marker. It is
-not authored raw HTML and not an atomic plugin block: the group and its children
-are exempt in `markRawBlockProvenance`, `markRawHtmlBlocks`,
-`isAuthoredRawElement`, `chromeNodeKind` and `canonicalSubtree` (their classes
-and state attributes stay in the change/render keys), and `stripHybridChrome`
-keeps them. The `todo-group` Turndown rule — registered last, so it outranks
-`paragraph` and the raw-HTML rules — serializes each direct child as
-`[STATE: escaped text]` (blank lines around the group; `\` and `]` escaped;
-empty children dropped; `<br>`/block boundaries become a space via the
-child-walking text helper; stray text in the group appended as one plain line).
-`nb-todo-flash` is a chrome class cleared on hybrid enter/save. Live typing
-does not create a marker; marker text is edited in source mode or by editing
-the block text and re-saving. The full contract is
-[`todo-markers.md`](todo-markers.md) §5 and the syntax
-[`markdown.md`](markdown.md) "Todo markers".
+An inline `{{TODO: text}}` / `{{DONE: text}}` marker renders as an app-owned
+inline editable span `<span class="nb-todo" data-nb-todo-state="todo|done">`
+(whose first child is the real one-cell checkbox `.nb-todo-box`) inside
+ordinary prose — not a block and not a list item. Enter inside or
+immediately beside the span ends the mark instead of letting the browser carry
+it into the new line (§ "Enter inside a mark" below).
+The span and its descendants are exempt from the raw-HTML/chrome classifiers
+(`markRawHtmlBlocks`, `isAuthoredRawElement`, `chromeNodeKind`,
+`stripHybridChrome`, `canonicalSubtree`), so they keep their class and state in
+change/render keys and never serialize as HTML. A Turndown rule registered last
+writes the span back inline as `{{STATE: text}}` (no surrounding newlines;
+`\`, `}` and `|` escaped; `<br>`/block boundaries become a space; empty text
+drops the span; nested inline formatting is flattened). `escapeRawHtmlEntities`
+copies marker ranges verbatim so item text like `<b>` / `&amp;` is untouched;
+the renderer HTML-escapes it on display. `nb-todo-flash` is a chrome class.
 
+The authoring command `toggleTodoInline()` (`NB.hybrid.toggleTodo`) wraps a
+single-block selection in a new todo span (flattening its text), inserts an
+empty span with a CSS `todo` placeholder at a collapsed caret, and unwraps when
+the selection starts inside a span; a cross-block selection is refused with
+`MSG_INLINE_ONE_BLOCK`. It runs through `onContentChange()` so undo and the
+dirty flag are the ordinary ones. The mark starts with a real one-cell
+`.nb-todo-box` child: hybrid keeps boundary ZWSP caret slots at block edges
+(`normalizeTodoMarks`/`refreshTodoCaretHosts`), routes Home/End/arrows and
+box clicks to plain positions before/after the mark (`handleTodoCaretKeys`,
+`onBlockClick`), and removes the marker while keeping the text when the box is
+deleted (Backspace after it, Delete before it, or any later normalization after
+another delete path). Full rules: [`todo-markers.md`](todo-markers.md) §5.5.
+
+**Enter inside a mark.** Native contenteditable Enter carries inline typing
+style into the new line, which cloned a (often empty) `.nb-todo` span and made
+the placeholder look like a second todo. `splitTodoAtEnter()` claims Enter
+when the collapsed caret is inside, immediately before or immediately after a
+todo span (a selection wholly inside one span is reduced first). It splits
+deterministically: text before the caret keeps the mark; text after moves to a
+new plain block (other todo marks after the caret move unchanged); a caret at
+the span start moves the whole marked span down; an empty placeholder span is
+dropped (alone in a block, the block stays one plain empty paragraph); a
+paragraph/div splits into sibling blocks, other blocks into the block plus a
+plain `<p>`, list items through `splitListItemAtCaret` (task checkboxes
+survive); boundary ASCII spaces are trimmed and the caret lands at the start of
+the new block (after a task checkbox). Raw HTML/plugin/code/table-cell contexts
+and selections not wholly inside one span keep native behavior. The visual
+reference is `../ui/todo-inline-enter-mockup.html`; the full contract is
+[`todo-markers.md`](todo-markers.md) §5.4. Entry points: the hybrid edit bar's `TODO`
+button (`data-act="todo"`), the right-click `Inline ▸ Todo` / `Remove todo`
+item, and the source-mode edit bar's `todo` action. The full contract is
+[`todo-markers.md`](todo-markers.md) §5, the syntax
+[`markdown.md`](markdown.md) "Todo markers", and the list view
+[`../ui/todos-view.md`](../ui/todos-view.md).

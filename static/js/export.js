@@ -406,10 +406,8 @@
       content = sliceSection(content, headings, idx);
     }
 
-    // Todo marker runs render as a generated raw HTML block (§4.1).
-    const renderSource = (NB.todoMarkers && NB.todoMarkers.toHtml)
-      ? NB.todoMarkers.toHtml(content) : content;
-    host.innerHTML = marked.parse(renderSource, { gfm: true, breaks: false });
+    // Todo markers render through the shared marked inline extension.
+    host.innerHTML = marked.parse(content, { gfm: true, breaks: false });
     // Match the viewer's render pipeline: provenance-mark raw blocks before
     // the category pass (so a raw-HTML list stays frozen), drop marked's
     // task-item separator space, convert categories, then strip the block
@@ -900,15 +898,16 @@
       // List categories: the neutral reader band, self-contained literals.
       ".markdown-body li[data-nb-category]{position:relative;list-style:none;margin:8px 0 4px}",
       ".markdown-body li[data-nb-category]::before{content:\"\";position:absolute;left:-1.53em;top:50%;transform:translateY(-50%);width:1em;height:.4em;border-radius:4px;background:" + base.muted + ";pointer-events:none}",
-      // Todo marker blocks: one row per marker with a drawn checkbox; done
-      // rows are muted and struck through. Mirrors the reader styles in
-      // style.css (docs/architecture/todo-markers.md §4.2).
-      ".markdown-body .nb-todo-group{display:flex;flex-direction:column;gap:4px;margin:.7em 0}",
-      ".markdown-body .nb-todo{position:relative;padding-left:1.7em;min-height:1.5em;line-height:1.65;color:" + base.fg + "}",
-      ".markdown-body .nb-todo::before{content:\"\";position:absolute;left:.2em;top:.3em;width:1em;height:1em;box-sizing:border-box;border:1px solid " + base.muted + ";border-radius:3px;background:transparent}",
+      // Inline todo markers: the span wraps with the sentence, the checkbox
+      // is a drawn inline-block pseudo-element; done items are muted and
+      // struck through. Mirrors the reader rules in style.css
+      // (docs/architecture/todo-markers.md §4.2).
+      ".markdown-body .nb-todo{display:inline;padding:.05em .3em;border-radius:4px;background:" + base.quoteBg + ";color:" + base.fg + ";vertical-align:baseline;-webkit-box-decoration-break:clone;box-decoration-break:clone}",
+      ".markdown-body .nb-todo-box{display:inline-block;width:.85em;height:.85em;margin-right:.35em;box-sizing:border-box;vertical-align:-.1em;border:1px solid " + base.muted + ";border-radius:.2em;background:transparent}",
       ".markdown-body .nb-todo[data-nb-todo-state=\"done\"]{color:" + base.muted + ";text-decoration:line-through}",
-      ".markdown-body .nb-todo[data-nb-todo-state=\"done\"]::before{border-color:" + base.accent + ";background:" + base.accent + "}",
-      ".markdown-body .nb-todo[data-nb-todo-state=\"done\"]::after{content:\"\";position:absolute;left:.52em;top:.38em;width:.3em;height:.55em;border:solid " + base.onAccent + ";border-width:0 2px 2px 0;transform:rotate(45deg)}",
+      ".markdown-body .nb-todo[data-nb-todo-state=\"done\"] .nb-todo-box{width:.55em;height:.32em;margin-left:.12em;margin-right:.45em;vertical-align:.08em;border:0;border-left:2px solid " + base.accent + ";border-bottom:2px solid " + base.accent + ";border-radius:0;background:transparent;transform:rotate(-45deg)}",
+      ".markdown-body .nb-todo[data-nb-todo-empty=\"1\"]{display:inline-block;min-width:3.2em}",
+      ".markdown-body .nb-todo[data-nb-todo-empty=\"1\"]::after{content:\"todo\";color:" + base.muted + ";font-style:italic}",
       ".markdown-body .nb-todo.nb-todo-flash{background:" + base.quoteBg + ";border-radius:4px}",
       ".markdown-body .nb-list-category-title{display:flex;align-items:center;gap:8px;padding:3px 8px;border-radius:0 6px 6px 0;border-left:3px solid " + base.muted + ";background:" + base.panelBg + ";box-shadow:inset 0 0 0 1px " + base.border + ";font-size:1em;font-weight:650;line-height:1.2;color:" + base.fg + ";white-space:normal}",
       ".markdown-body blockquote{border-left:3px solid " + base.accent + ";margin:.7em 0;padding:.2em 1em;color:" + base.quoteColor + ";background:" + base.quoteBg + ";border-radius:0 6px 6px 0}",

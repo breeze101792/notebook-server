@@ -141,27 +141,32 @@ The side-panel Search view sends `unique`/`order`/`desc`/`name` and persists
 `searchTarget` (default `"content"`; `"name"` hides grouping and drops
 snippets).
 
-**Todos (global todo list).** A todo is a standalone `[TODO: text]` /
-`[DONE: text]` marker line at column 0, separated from other text by blank
-lines (consecutive marker lines form one run); markers inside fenced code, raw
-HTML text blocks/comments and marker-shaped lines in lists, quotes, tables or
-paragraphs are ignored (`docs/architecture/todo-markers.md`). `GET /api/todos`
-scans every `.md` note and returns `{items:[{file,line,state,text,occurrence}],
+**Todos (global todo list).** A todo is an inline marker in ordinary text:
+`{{TODO: text}}` / `{{DONE: text}}` (sentence, list item, quote, heading, table
+cell; single line; escapes `\\`, `\}`, `\|`; raw `|` not allowed). Markers
+inside fenced/indented code, HTML blocks/comments, inline code spans and HTML
+tags are ignored (`docs/architecture/todo-markers.md`). `GET /api/todos` scans
+every `.md` note and returns `{items:[{file,line,col,state,text,occurrence}],
 timedOut}`; `POST /api/todos/state` compare-and-swaps one marker's keyword on a
-fresh scan (409 `code:"stale"` if it changed or moved) and returns
-`{path,item,content,size,mtime}`. State lives only in the note. All
-note-mutating routes share the in-process `_note_write_lock`; a toggle
-preserves line endings and a missing final newline on disk and returns
-LF-normalized `content`. Rendering is a source preprocessor
-(`static/js/todo-markers.js`, `NB.todoMarkers.toHtml`) applied before every
-note-content `marked.parse` (viewer, hybrid `renderMarkdown`/`savedTokenKey`/
-`savedRenderSignature`, export): one `.nb-todo-group` with a `.nb-todo` child
-per marker, an app-owned editable block with the `todo-group` Turndown rule in
-hybrid. AI replies are not preprocessed. The `todos` side-panel view
-(`static/js/todos-view.js`, icon `nb-icon-task`, config `todosShowDone`) lists
-open items grouped by note, toggles done/reopen, opens a row at the marker
-(`NB.viewer.jumpToTodo`) and refreshes an open note through the
-`todos:applied` event.
+fresh scan using `line`+`col`+`text`+`expectState` (409 `code:"stale"` if it
+changed or moved) and returns `{path,item,content,size,mtime}`. State lives
+only in the note. All note-mutating routes share the in-process
+`_note_write_lock`; a toggle preserves line endings and a missing final newline
+on disk and returns LF-normalized `content`. Rendering is one marked **inline**
+extension registered once in `viewer.js` (shared global `marked`, so preview,
+hybrid, export and AI replies render it): it emits
+`<span class="nb-todo" data-nb-todo-state="todo|done">text</span>`.
+`static/js/todo-markers.js` (`NB.todoMarkers`) only holds the pure
+`scan`/escape helpers. Hybrid treats the span as an app-owned inline editable
+element with a Turndown rule writing `{{STATE: text}}`; `escapeRawHtmlEntities`
+copies marker ranges verbatim. Hybrid authoring: the edit bar's `TODO` button
+(`data-act="todo"`), right-click `Inline ▸ Todo` / `Remove todo`, and the source
+edit bar's `todo` action wrap a selection, insert an empty span (CSS `todo`
+placeholder, dropped on save), or unwrap — `NB.hybrid.toggleTodo`. The `todos`
+side-panel view (`static/js/todos-view.js`, icon `nb-icon-task`, config
+`todosShowDone`) lists open items grouped by note, toggles done/reopen, opens a
+row at the marker (`NB.viewer.jumpToTodo({line,col,text,occurrence})`) and
+refreshes an open note through the `todos:applied` event.
 
 **Auth (optional two-password gate).** `config/auth.json` (separate from
 `config.json` so the UI-prefs blob can never include hashed credentials) holds

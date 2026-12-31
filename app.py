@@ -5428,7 +5428,7 @@ def search():
 # (static/js/todo-markers.js) and the fixture tests/fixtures/todo_markers.json.
 # Neither side parses Markdown; both walk the source with this state machine.
 _TODO_LINE_RE = re.compile(
-    r"^\[(TODO|DONE):[ \t]+((?:\\.|[^\]\\])+)\]$",
+    r"\{\{(TODO|DONE):[ \t]+((?:\\.|[^}\n\r\\|])+)\}\}",
     re.IGNORECASE | re.ASCII,
 )
 _TODO_FENCE_OPEN_RE = re.compile(r"^( {0,3})(`{3,}|~{3,})(.*)$")
@@ -5436,8 +5436,8 @@ _TODO_FENCE_CLOSE_RE = re.compile(r"^( *)(`{3,}|~{3,})[ \t]*$")
 _TODO_HTML_COMMENT_OPEN_RE = re.compile(r"^ {0,3}<!--")
 _TODO_RAW_HTML_OPEN_RE = re.compile(
     r"^ {0,3}<(script|pre|style|textarea)(?=[\s>]|$)", re.IGNORECASE)
-# Only \\ and \] are escapes; any other \x stays literally \x.
-_TODO_UNESCAPE_RE = re.compile(r"\\([\\\]])")
+# Only \\, \} and \| are escapes; any other \x stays literally \x.
+_TODO_UNESCAPE_RE = re.compile(r"\\([\\}|])")
 
 
 def _split_todo_lines(text):
@@ -5473,33 +5473,99 @@ def _split_todo_lines(text):
     return lines
 
 
-def _todo_match_line(line):
-    """Return {state, text} for one candidate marker line, or None."""
-    m = _TODO_LINE_RE.match(line)
-    if not m:
-        return None
-    text = _TODO_UNESCAPE_RE.sub(r"\1", m.group(2)).strip(" \t")
-    if not text:
-        return None
-    return {"state": m.group(1).lower(), "text": text}
+def _todo_line_is_indented(line):
+    """True for a line that starts with 4+ spaces or a tab."""
+    return line.startswith("    ") or line.startswith("\t")
+
+
+def _scan_todo_line(line, line_no, code_span, occurrences, items):
+    """Scan one normal line for inline markers; return the open code span.
+
+    `code_span` is the backtick run length of an inline code span carried
+    from the previous line (0 when none). Escaped openings, HTML tags,
+    inline code spans and ignored markers are skipped. Recognised items are
+    appended to `items`; `occurrences` is the per-file text counter.
+    """
+    pos = 0
+    width = len(line)
+    while pos < width:
+        ch = line[pos]
+        if ch == "`":
+            end = pos
+            while end < width and line[end] == "`":
+                end += 1
+            run = end - pos
+            if code_span == 0:
+                code_span = run
+            elif run == code_span:
+                code_span = 0
+            pos = end
+            continue
+        if code_span:
+            pos += 1
+            continue
+        if ch == "<":
+            nxt = line[pos + 1] if pos + 1 < width else ""
+            if (("A" <= nxt <= "Z") or ("a" <= nxt <= "z")
+                    or nxt in "/!?"):
+                close = line.find(">", pos + 1)
+                if close != -1:
+                    pos = close + 1
+                    continue
+            pos += 1
+            continue
+        if ch == "{" and line.startswith("{{", pos):
+            if not (pos > 0 and line[pos - 1] == "\\"):
+                m = _TODO_LINE_RE.match(line, pos)
+                if m:
+                    text = _TODO_UNESCAPE_RE.sub(
+                        r"\1", m.group(2)).strip(" \t")
+                    if text:
+                        state = ("done" if m.group(1).upper() == "DONE"
+                                 else "todo")
+                        count = occurrences.get(text, 0)
+                        occurrences[text] = count + 1
+                        items.append({
+                            "line": line_no,
+                            "col": pos + 1,
+                            "state": state,
+                            "text": text,
+                            "occurrence": count,
+                        })
+                    pos = m.end()
+                    continue
+            pos += 1
+            continue
+        pos += 1
+    return code_span
 
 
 def _scan_todo_markers(text):
-    """Scan note text for qualifying todo markers; pure (no I/O).
+    """Scan note text for inline todo markers; pure (no I/O).
 
-    Returns [{line, state, text, occurrence}] in line order. Fenced code
-    and raw HTML regions (comments, pre/script/style/textarea) suspend
-    recognition; a run of candidate lines qualifies only with a blank line
-    (or the file edge) on both sides. `occurrence` counts earlier markers
-    in the same file with the same text, regardless of state.
+    Returns [{line, col, state, text, occurrence}] sorted by (line, col).
+    `col` is the 1-based code-point column of the opening `{{` in its line.
+    Fenced code, raw HTML regions (comments, pre/script/style/textarea),
+    obvious indented-code lines, inline code spans, HTML tags and escaped
+    openings suspend recognition. `occurrence` counts earlier markers in
+    the same file with the same text, regardless of state.
     """
     lines = _split_todo_lines(text)
     n = len(lines)
-    statuses = [None] * n
-    candidates = [None] * n
+    items = []
+    occurrences = {}
+    code_span = 0
+    # A leading indented line (or one after a blank/indented line) is
+    # treated as an indented-code line.
+    prev_blank_or_indented = True
     i = 0
     while i < n:
         line = lines[i][0]
+        if _todo_line_is_indented(line) and prev_blank_or_indented:
+            code_span = 0
+            prev_blank_or_indented = True
+            i += 1
+            continue
         fence_m = _TODO_FENCE_OPEN_RE.match(line)
         if fence_m and not (
                 fence_m.group(2)[0] == "`" and "`" in fence_m.group(3)):
@@ -5507,10 +5573,8 @@ def _scan_todo_markers(text):
             fence = fence_m.group(2)
             fence_char = fence[0]
             fence_len = len(fence)
-            statuses[i] = "ignored"
             i += 1
             while i < n:
-                statuses[i] = "ignored"
                 close_m = _TODO_FENCE_CLOSE_RE.match(lines[i][0])
                 i += 1
                 if (close_m
@@ -5518,13 +5582,14 @@ def _scan_todo_markers(text):
                         and close_m.group(2)[0] == fence_char
                         and len(close_m.group(2)) >= fence_len):
                     break
+            code_span = 0
+            prev_blank_or_indented = False
             continue
         is_comment = bool(_TODO_HTML_COMMENT_OPEN_RE.match(line))
         raw_m = None if is_comment else _TODO_RAW_HTML_OPEN_RE.match(line)
         if is_comment or raw_m:
             tag = raw_m.group(1).lower() if raw_m else None
             while i < n:
-                statuses[i] = "ignored"
                 current = lines[i][0]
                 if is_comment:
                     closed = "-->" in current
@@ -5533,53 +5598,29 @@ def _scan_todo_markers(text):
                 i += 1
                 if closed:
                     break
+            code_span = 0
+            prev_blank_or_indented = False
             continue
-        match = _todo_match_line(line)
-        if match is not None:
-            statuses[i] = "candidate"
-            candidates[i] = match
-        elif line.strip(" \t") == "":
-            statuses[i] = "blank"
-        else:
-            statuses[i] = "text"
+        if line.strip(" \t") == "":
+            code_span = 0
+            prev_blank_or_indented = True
+            i += 1
+            continue
+        prev_blank_or_indented = False
+        code_span = _scan_todo_line(
+            line, i + 1, code_span, occurrences, items)
         i += 1
-
-    items = []
-    occurrences = {}
-    idx = 0
-    while idx < n:
-        if statuses[idx] != "candidate":
-            idx += 1
-            continue
-        start = idx
-        while idx < n and statuses[idx] == "candidate":
-            idx += 1
-        end = idx
-        before_ok = start == 0 or statuses[start - 1] == "blank"
-        after_ok = end == n or statuses[end] == "blank"
-        if not (before_ok and after_ok):
-            continue
-        for j in range(start, end):
-            match = candidates[j]
-            text = match["text"]
-            count = occurrences.get(text, 0)
-            occurrences[text] = count + 1
-            items.append({
-                "line": j + 1,
-                "state": match["state"],
-                "text": text,
-                "occurrence": count,
-            })
     return items
 
 
 @app.route("/api/todos", methods=["GET"])
 @read_login_required
 def todos_list():
-    """Scan every note in the active workspace for todo markers.
+    """Scan every note in the active workspace for inline todo markers.
 
-    Response: {items: [{file, line, state, text, occurrence}], timedOut}.
-    Strict UTF-8 per file; unreadable or non-UTF-8 files are skipped.
+    Response: {items: [{file, line, col, state, text, occurrence}],
+    timedOut}. Strict UTF-8 per file; unreadable or non-UTF-8 files are
+    skipped.
     """
     error = _unknown_workspace_response()
     if error:
@@ -5599,21 +5640,23 @@ def todos_list():
             items.append({
                 "file": rel,
                 "line": item["line"],
+                "col": item["col"],
                 "state": item["state"],
                 "text": item["text"],
                 "occurrence": item["occurrence"],
             })
-    items.sort(key=lambda item: (item["file"], item["line"]))
+    items.sort(key=lambda item: (item["file"], item["line"], item["col"]))
     return jsonify({"items": items, "timedOut": budget.tripped})
 
 
 @app.route("/api/todos/state", methods=["POST"])
 @admin_required
 def todo_set_state():
-    """Toggle one todo marker's keyword, preserving every other byte.
+    """Toggle one inline todo marker's keyword, preserving every other byte.
 
-    Body: {path, line, text, expectState, state}. Validation errors are 400,
-    a missing note is 404, a stale line/text/state is 409 (code "stale").
+    Body: {path, line, col, text, expectState, state}. Validation errors are
+    400, a missing note is 404, a stale line/col/text/state is 409 (code
+    "stale").
     """
     error = _unknown_workspace_response()
     if error:
@@ -5623,11 +5666,13 @@ def todo_set_state():
         return error
     path = data.get("path")
     line = data.get("line")
+    col = data.get("col")
     text = data.get("text")
     expect_state = data.get("expectState")
     state = data.get("state")
     if (not isinstance(path, str)
             or isinstance(line, bool) or not isinstance(line, int) or line < 1
+            or isinstance(col, bool) or not isinstance(col, int) or col < 1
             or not isinstance(text, str)
             or expect_state not in ("todo", "done")
             or state not in ("todo", "done")
@@ -5655,7 +5700,8 @@ def todo_set_state():
             return err("Could not read file: %s" % exc, 500)
         match = None
         for item in _scan_todo_markers(original):
-            if (item["line"] == line and item["text"] == text
+            if (item["line"] == line and item["col"] == col
+                    and item["text"] == text
                     and item["state"] == expect_state):
                 match = item
                 break
@@ -5665,7 +5711,10 @@ def todo_set_state():
         keyword = "DONE" if state == "done" else "TODO"
         lines = _split_todo_lines(original)
         content, eol = lines[line - 1]
-        lines[line - 1] = ("[" + keyword + content[5:], eol)
+        # Replace only the 4-char keyword after the opening `{{`.
+        start = col + 1
+        lines[line - 1] = (
+            content[:start] + keyword + content[start + 4:], eol)
         updated = "".join(c + e for c, e in lines)
         try:
             atomic_write_bytes(abs_path, updated.encode("utf-8"))
@@ -5677,12 +5726,13 @@ def todo_set_state():
             return err("Could not stat file: %s" % exc, 500)
     new_item = None
     for item in _scan_todo_markers(updated):
-        if (item["line"] == line and item["text"] == text
+        if (item["line"] == line and item["col"] == col
+                and item["text"] == text
                 and item["state"] == state):
             new_item = item
             break
     if new_item is None:
-        new_item = {"line": line, "state": state, "text": text,
+        new_item = {"line": line, "col": col, "state": state, "text": text,
                     "occurrence": match["occurrence"]}
     rel = rel_from(abs_path, root)
     content_lf = updated.replace("\r\n", "\n").replace("\r", "\n")
@@ -5691,6 +5741,7 @@ def todo_set_state():
         "item": {
             "file": rel,
             "line": new_item["line"],
+            "col": new_item["col"],
             "state": new_item["state"],
             "text": new_item["text"],
             "occurrence": new_item["occurrence"],

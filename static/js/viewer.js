@@ -525,6 +525,48 @@
     });
   }
 
+  /* Escape the marker's displayed text for the rendered span (the same
+   * characters the source preprocessor used to escape). */
+  function escapeTodoHtml(text) {
+    return String(text)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+  }
+
+  /* Register the inline todo marker extension once at load, next to the
+   * wikilink extension. It lives on the shared global marked, so preview,
+   * hybrid, export and AI replies all render the span. */
+  function registerTodoExtension() {
+    if (!window.marked || window.marked.__nbTodoInline) return;
+    window.marked.__nbTodoInline = true;
+    window.marked.use({
+      extensions: [{
+        name: "todo-inline",
+        level: "inline",
+        start(src) { return src.indexOf("{{"); },
+        tokenizer(src) {
+          if (!NB.todoMarkers || !NB.todoMarkers.matchAt) return undefined;
+          const m = NB.todoMarkers.matchAt(src, 0);
+          if (!m) return undefined;
+          return {
+            type: "todo-inline",
+            raw: m.raw,
+            state: m.state,
+            text: m.text,
+          };
+        },
+        renderer(token) {
+          const state = token.state === "done" ? "done" : "todo";
+          return '<span class="nb-todo" data-nb-todo-state="' + state +
+            '"><span class="nb-todo-box" contenteditable="false" ' +
+            'aria-hidden="true"></span>' +
+            escapeTodoHtml(token.text) + "</span>";
+        },
+      }],
+    });
+  }
+
   /* normaliseRelPath(baseDir, target) -> string | null. Join a link
    * target onto a folder and resolve "." / ".." segments. Returns null
    * when the path leaves the notebook (a leading ".."). */
@@ -662,11 +704,8 @@
     }
     resetHeadingIds(viewerContentEl);
     if (window.marked) {
-      // Todo markers render as a generated raw HTML block (§4.1); the
-      // preprocessor leaves every other byte untouched.
-      const source = (NB.todoMarkers && NB.todoMarkers.toHtml)
-        ? NB.todoMarkers.toHtml(src) : src;
-      viewerContentEl.innerHTML = marked.parse(source, { gfm: true, breaks: false });
+      // Todo markers render through the shared marked inline extension.
+      viewerContentEl.innerHTML = marked.parse(src, { gfm: true, breaks: false });
       // Mark authored raw blocks before the category pass so a raw-HTML
       // list stays frozen; the category pass skips the marker, then the
       // marker is stripped so the reader DOM carries no hybrid bookkeeping.
@@ -2102,10 +2141,10 @@
     },
 
     /* Jump to a todo marker in the page (docs/architecture/todo-markers.md
-     * §6). Reader/hybrid: match the `.nb-todo` rows by trimmed text, pick
+     * §6). Reader/hybrid: match the `.nb-todo` spans by trimmed text, pick
      * the occurrence-th (else the first), flash and scroll it. Source-edit
-     * mode when clean: select the marker line's character range and reveal
-     * it. Dirty source or no target returns false. */
+     * mode when clean: select the marker's `{{...}}` range from line and
+     * code-point col and reveal it. Dirty source or no target returns false. */
     jumpToTodo(item) {
       if (!item) return false;
       const t = cur();
@@ -2117,9 +2156,16 @@
         if (!NB.cmEditor || !NB.cmEditor.getValue || !NB.cmEditor.revealRange) {
           return false;
         }
-        const range = lineRangeInText(NB.cmEditor.getValue(), item.line);
-        if (!range) return false;
-        NB.cmEditor.revealRange(range.from, range.to);
+        const source = NB.cmEditor.getValue();
+        const start = offsetForLineCol(source, item.line, item.col);
+        if (start == null) return false;
+        let match = null;
+        if (NB.todoMarkers && NB.todoMarkers.matchAt) {
+          match = NB.todoMarkers.matchAt(source, start);
+        }
+        if (!match) return false;
+        if (item.text != null && String(item.text) !== match.text) return false;
+        NB.cmEditor.revealRange(start, start + match.raw.length);
         return true;
       }
       const matches = Array.from(
@@ -2185,6 +2231,25 @@
       pos = next;
     }
     return null;
+  }
+
+  /* Source offset of a 1-based line plus 1-based code-point column:
+   * converts the code-point prefix to UTF-16 length so JS string offsets
+   * match the Python scanner's columns. Returns null when out of range. */
+  function offsetForLineCol(text, lineNo, col) {
+    if (!Number.isInteger(col) || col < 1) return null;
+    const range = lineRangeInText(text, lineNo);
+    if (!range) return null;
+    const lineText = text.slice(range.from, range.to);
+    let utf16 = 0;
+    let cp = 1;
+    while (cp < col && utf16 < lineText.length) {
+      const code = lineText.codePointAt(utf16);
+      utf16 += code > 0xffff ? 2 : 1;
+      cp++;
+    }
+    if (cp < col) return null;
+    return range.from + utf16;
   }
 
   /* Live dirty dot + live preview: while editing, report changed-dirty
@@ -2622,6 +2687,8 @@
   // Register the [[wikilink]] marked extension once at module load so
   // every render (viewer + hybrid) tokenises [[...]] into in-app links.
   registerWikilinkExtension();
+  // Register the inline todo marker extension beside it.
+  registerTodoExtension();
 
   /* --- back button + navStack popstate handler --------------------- */
   /* The back button (#back-btn) in the topbar pops the top of

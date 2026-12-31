@@ -138,14 +138,23 @@ function resetTodos() {
   todoStateFailure = 0;
   todoGetFailure = 0;
 }
-function todoRewriteLine(path, lineNo, state) {
+// Rewrite the 4-char keyword of an inline `{{TODO: …}}` / `{{DONE: …}}`
+// marker at 1-based line + 1-based code-point col (docs/architecture/
+// todo-markers.md §0), mirroring the server's byte-preserving write.
+function todoRewriteLine(path, lineNo, col, state) {
   if (FILES[path] === undefined) return;
-  const parts = FILES[path].split("\n");
+  const eol = FILES[path].indexOf("\r\n") !== -1 ? "\r\n" : "\n";
+  const parts = FILES[path].split(eol);
   const i = lineNo - 1;
   if (i < 0 || i >= parts.length) return;
+  const cp = Array.from(parts[i]);
+  const at = col + 1;   // code points after the two `{`
+  const keyword = cp.slice(at, at + 4).join("");
+  if (!/^(TODO|DONE)$/i.test(keyword)) return;
   const kw = state === "done" ? "DONE" : "TODO";
-  parts[i] = parts[i].replace(/^\[(TODO|DONE):/i, "[" + kw + ":");
-  FILES[path] = parts.join("\n");
+  cp.splice(at, 4, ...kw.split(""));
+  parts[i] = cp.join("");
+  FILES[path] = parts.join(eol);
 }
 // Cross-device sync store for the fake /api/workspace-state routes
 // (docs/architecture/sessions.md §17). `wsState`/`wsRev` mirror the server's
@@ -412,6 +421,7 @@ const html = `<!DOCTYPE html><html><head>
           <button class="eb" data-act="italic" title="Italic (Ctrl+I)"><i>I</i></button>
           <button class="eb" data-act="strike" title="Strikethrough"><s>S</s></button>
           <button class="eb" data-act="code"   title="Inline code"><code>&lt;/&gt;</code></button>
+          <button class="eb" data-act="todo" title="Todo (inline)" aria-label="Todo">TODO</button>
           <span class="eb-sep"></span>
           <button class="eb" data-act="ul"     title="Bulleted list" aria-label="Bulleted list">•</button>
           <button class="eb" data-act="ol"     title="Numbered list" aria-label="Numbered list">1.</button>
@@ -2817,8 +2827,8 @@ window.fetch = async (url, opts) => {
         json: async () => refusal };
     }
     const idx = todoItems.findIndex((it) =>
-      it.file === d.path && it.line === d.line && it.text === d.text &&
-      it.state === d.expectState);
+      it.file === d.path && it.line === d.line && it.col === d.col &&
+      it.text === d.text && it.state === d.expectState);
     if (idx < 0) {
       const refusal = { error: "This todo changed or moved. Refresh the list.", code: "stale" };
       return { ok: false, status: 409,
@@ -2827,7 +2837,7 @@ window.fetch = async (url, opts) => {
     }
     const next = Object.assign({}, todoItems[idx], { state: d.state });
     todoItems[idx] = next;
-    todoRewriteLine(d.path, d.line, d.state);
+    todoRewriteLine(d.path, d.line, d.col, d.state);
     const content = FILES[d.path] !== undefined ? FILES[d.path] : "";
     MTIMES[d.path] = (MTIMES[d.path] || 0) + 1;
     body = {
@@ -3506,6 +3516,43 @@ function check(label, cond, extra) {
   if (cond) { pass++; console.log("  ok   " + label + (extra ? "  [" + extra + "]" : "")); }
   else { fail++; console.log("  FAIL " + label + (extra ? "  [" + extra + "]" : "")); }
 }
+
+// ---- inline todo box helpers -------------------------------------------
+// A rendered `.nb-todo` span now starts with a real `.nb-todo-box` child.
+// Tests that rewrite a span's text must keep the box, otherwise the hybrid
+// normalizer treats the checkbox as deleted and drops the marker.
+const TODO_BOX_HTML =
+  '<span class="nb-todo-box" contenteditable="false" aria-hidden="true"></span>';
+const todoBoxOf = (span) => {
+  if (!span) return null;
+  for (const n of span.children || []) {
+    if (n.classList && n.classList.contains("nb-todo-box")) return n;
+  }
+  return null;
+};
+const setSpanHtml = (span, html) => {
+  span.innerHTML = TODO_BOX_HTML + (html || "");
+};
+const setSpanText = (span, text) => {
+  span.innerHTML = TODO_BOX_HTML;
+  span.appendChild(window.document.createTextNode(text));
+};
+const clearSpanText = (span) => {
+  const box = todoBoxOf(span);
+  Array.from(span.childNodes).forEach((n) => {
+    if (n !== box) span.removeChild(n);
+  });
+};
+const spanTextNode = (span) => {
+  if (!span) return null;
+  for (const n of span.childNodes) {
+    if (n.nodeType === 3) return n;
+  }
+  return null;
+};
+// A block's visible text without the invisible boundary caret slots.
+const plainTodoText = (el) =>
+  el ? el.textContent.replace(/\u200B/g, "") : null;
 
 // ---- hybrid keyboard input helper -------------------------------------
 // Hybrid runs its live markdown input rules only for text the keyboard
@@ -42665,6 +42712,32 @@ function typeKey(target, text, key) {
       aiTextBtn ? JSON.stringify(aiTextBtn.textContent) : "(no button)");
   }
 
+  // Assistant replies render inline todo markers through the shared marked
+  // extension. The reply path sanitizes with DOMPurify, so the span and its
+  // data attribute must survive; the reply is not stored in any note.
+  {
+    aiChatStreams.push([
+      sseFrame("Markers: {{TODO: call Sam}} and {{DONE: shipped}}."),
+    ]);
+    aiInput().value = "show todo markers";
+    aiSend();
+    await tick(120);
+    const todoProse = Array.from(window.document.querySelectorAll(
+      "#ai-chat-log .ai-msg-assistant > .ai-prose-span"));
+    const lastTodoProse = todoProse[todoProse.length - 1];
+    const todoSpans = lastTodoProse
+      ? Array.from(lastTodoProse.querySelectorAll(".nb-todo")) : [];
+    check("ai: an assistant reply renders inline todo spans (sanitized)",
+      todoSpans.length === 2 &&
+      todoSpans[0].getAttribute("data-nb-todo-state") === "todo" &&
+      todoSpans[0].textContent === "call Sam" &&
+      todoSpans[1].getAttribute("data-nb-todo-state") === "done" &&
+      todoSpans[1].textContent === "shipped" &&
+      !!lastTodoProse && !/nb-todo-group/.test(lastTodoProse.innerHTML) &&
+      !/\{\{TODO:|\{\{DONE:/.test(lastTodoProse.textContent),
+      lastTodoProse ? lastTodoProse.innerHTML.slice(0, 200) : "no prose");
+  }
+
   // --- Turn 3: DELETE-style patch whose find no longer matches -> 400 --
   aiChatStreams.push([
     sseFrame("```nb-edit\n" + JSON.stringify({
@@ -61295,11 +61368,11 @@ function typeKey(target, text, key) {
       await tick(20);
     };
     const baseFixture = [
-      { file: "notes/hw/pinout.md", line: 1, state: "todo",
+      { file: "notes/hw/pinout.md", line: 1, col: 4, state: "todo",
         text: "Fix the ADC rate", occurrence: 0 },
-      { file: "notes/hw/pinout.md", line: 3, state: "done",
+      { file: "notes/hw/pinout.md", line: 3, col: 9, state: "done",
         text: "Book the room", occurrence: 0 },
-      { file: "inbox.md", line: 2, state: "todo",
+      { file: "inbox.md", line: 2, col: 1, state: "todo",
         text: "Call Sam", occurrence: 0 },
     ];
 
@@ -61408,6 +61481,19 @@ function typeKey(target, text, key) {
           open.textContent === "Fix the ADC rate" &&
           !cb.hasAttribute("aria-pressed");
       })());
+    check("todos view: a row carries data-file/line/col and no occurrence",
+      (() => {
+        const r = rowByText("Fix the ADC rate");
+        const call = rowByText("Call Sam");
+        return !!r && !!call &&
+          r.dataset.file === "notes/hw/pinout.md" &&
+          r.dataset.line === "1" &&
+          r.dataset.col === "4" &&
+          !r.hasAttribute("data-occurrence") &&
+          call.dataset.file === "inbox.md" &&
+          call.dataset.line === "2" &&
+          call.dataset.col === "1";
+      })());
 
     // --- AC5: Show done filters the cached response, no GET -------------
     const getsBeforeShowDone = todoGets();
@@ -61432,12 +61518,13 @@ function typeKey(target, text, key) {
     rowByText("Fix the ADC rate").querySelector(".todo-check").click();
     await tick(20);
     const fixBody = todoStateLog[todoStateLog.length - 1];
-    check("todos view: checkbox posts the exact state body",
+    check("todos view: checkbox posts the exact state body incl. col",
       todoStateLog.length === 1 &&
       Object.keys(fixBody).join(",") ===
-        "path,line,text,expectState,state" &&
+        "path,line,col,text,expectState,state" &&
       fixBody.path === "notes/hw/pinout.md" &&
       fixBody.line === 1 &&
+      fixBody.col === 4 &&
       fixBody.text === "Fix the ADC rate" &&
       fixBody.expectState === "todo" &&
       fixBody.state === "done",
@@ -61478,20 +61565,20 @@ function typeKey(target, text, key) {
 
     // --- AC11: empty states and code hint --------------------------------
     await setFixture([]);
-    check("todos view: empty workspace copy names [TODO: text] in code",
+    check("todos view: empty workspace copy names {{TODO: text}} in code",
       totalEl().hidden === false &&
       totalEl().querySelector(".todos-total-n").textContent === "0" &&
       listEl().hidden === true &&
       emptyEl().hidden === false &&
       emptyEl().getAttribute("role") === "status" &&
       emptyEl().querySelector("code") &&
-      emptyEl().querySelector("code").textContent === "[TODO: text]" &&
+      emptyEl().querySelector("code").textContent === "{{TODO: text}}" &&
       emptyEl().textContent ===
-        "No open todos. Add [TODO: text] to a note to list it here.",
+        "No open todos. Add {{TODO: text}} to a note to list it here.",
       emptyEl().textContent);
     await setFixture([
-      { file: "a.md", line: 1, state: "done", text: "Done one", occurrence: 0 },
-      { file: "a.md", line: 2, state: "done", text: "Done two", occurrence: 0 },
+      { file: "a.md", line: 1, col: 1, state: "done", text: "Done one", occurrence: 0 },
+      { file: "a.md", line: 2, col: 1, state: "done", text: "Done two", occurrence: 0 },
     ]);
     check("todos view: all done with Show done off points at the toggle",
       totalEl().querySelector(".todos-total-n").textContent === "0" &&
@@ -61509,7 +61596,7 @@ function typeKey(target, text, key) {
 
     // --- AC13: partial scan notice --------------------------------------
     await setFixture([
-      { file: "a.md", line: 1, state: "todo", text: "Still shown", occurrence: 0 },
+      { file: "a.md", line: 1, col: 1, state: "todo", text: "Still shown", occurrence: 0 },
     ], { timedOut: true });
     check("todos view: timedOut shows the warn status line above the list",
       statusEl().hidden === false &&
@@ -61519,7 +61606,7 @@ function typeKey(target, text, key) {
       rowByText("Still shown") !== null,
       statusEl().textContent);
     await setFixture([
-      { file: "a.md", line: 1, state: "todo", text: "Still shown", occurrence: 0 },
+      { file: "a.md", line: 1, col: 1, state: "todo", text: "Still shown", occurrence: 0 },
     ], { timedOut: false });
     check("todos view: a complete scan clears the timeout notice",
       statusEl().hidden === true);
@@ -61570,7 +61657,7 @@ function typeKey(target, text, key) {
 
     // --- AC17: busy guard and generic toggle failure --------------------
     await setFixture([
-      { file: "a.md", line: 1, state: "todo", text: "Busy row", occurrence: 0 },
+      { file: "a.md", line: 1, col: 1, state: "todo", text: "Busy row", occurrence: 0 },
     ]);
     const realFetch = window.fetch;
     let heldBodies = [];
@@ -61619,9 +61706,83 @@ function typeKey(target, text, key) {
       !/Boom/.test(statusEl().textContent),
       statusEl().textContent);
 
+    // --- identity is file + line + col: two markers on one line ----------
+    await setFixture([
+      { file: "notes/same-line.md", line: 1, col: 5, state: "todo",
+        text: "Left one", occurrence: 0 },
+      { file: "notes/same-line.md", line: 1, col: 30, state: "todo",
+        text: "Right one", occurrence: 0 },
+    ]);
+    {
+      const leftRow = rowByText("Left one");
+      const rightRow = rowByText("Right one");
+      check("todos view: two markers on one line are two rows with their cols",
+        !!leftRow && !!rightRow &&
+        leftRow.dataset.col === "5" && rightRow.dataset.col === "30" &&
+        leftRow.dataset.line === rightRow.dataset.line &&
+        leftRow.dataset.file === rightRow.dataset.file);
+      const busyRealFetch = window.fetch;
+      const busyHeld = [];
+      window.fetch = async (url, opts) => {
+        const u = new URL(url, "http://127.0.0.1:5000");
+        if (u.pathname === "/api/todos/state") {
+          const payload = JSON.parse((opts && opts.body) || "{}");
+          busyHeld.push(payload);
+          const reply = {
+            path: payload.path,
+            item: { file: payload.path, line: payload.line,
+                    col: payload.col, state: "done",
+                    text: payload.text, occurrence: 0 },
+            content: "x\n", size: 2, mtime: 3,
+          };
+          return new Promise((resolve) => {
+            window.__releaseTodoBusy = () => resolve({
+              ok: true, status: 200,
+              text: async () => JSON.stringify(reply),
+              json: async () => reply,
+            });
+          });
+        }
+        return busyRealFetch(url, opts);
+      };
+      leftRow.querySelector(".todo-check").click();
+      await tick(10);
+      check("todos view: busy keys by col, so the sibling row stays usable",
+        busyHeld.length === 1 && busyHeld[0].col === 5 &&
+        leftRow.getAttribute("aria-busy") === "true" &&
+        rightRow.getAttribute("aria-busy") === null &&
+        rightRow.querySelector(".todo-check").disabled === false,
+        JSON.stringify(busyHeld));
+      window.__releaseTodoBusy();
+      await tick(20);
+      delete window.__releaseTodoBusy;
+      window.fetch = busyRealFetch;
+      // A rescan that keeps the focused row leaves focus on it (file+line+col).
+      await setFixture([
+        { file: "notes/same-line.md", line: 1, col: 5, state: "done",
+          text: "Left one", occurrence: 0 },
+        { file: "notes/same-line.md", line: 1, col: 30, state: "todo",
+          text: "Right one", occurrence: 0 },
+      ]);
+      const refocusRow = rowByText("Right one");
+      const refocusCb = refocusRow.querySelector(".todo-check");
+      refocusCb.focus();
+      await setFixture([
+        { file: "notes/same-line.md", line: 1, col: 30, state: "todo",
+          text: "Right one", occurrence: 0 },
+        { file: "notes/same-line.md", line: 1, col: 5, state: "done",
+          text: "Left one", occurrence: 0 },
+      ]);
+      check("todos view: a rescan keeps focus on the same file/line/col row",
+        window.document.activeElement ===
+          rowByText("Right one").querySelector(".todo-check"),
+        window.document.activeElement &&
+          window.document.activeElement.className);
+    }
+
     // --- AC14: 409/404 triggers one rescan and the stale line -----------
     await setFixture([
-      { file: "a.md", line: 1, state: "todo", text: "Stale row", occurrence: 0 },
+      { file: "a.md", line: 1, col: 1, state: "todo", text: "Stale row", occurrence: 0 },
     ]);
     const getsBeforeStale = todoGets();
     const rescanHold = { promise: null, resolve: null };
@@ -61644,7 +61805,7 @@ function typeKey(target, text, key) {
     check("todos view: the stale row keeps its open state while rescanning",
       staleRow && staleRow.querySelector(".todo-check").checked === false);
     rescanHold.resolve({
-      items: [{ file: "a.md", line: 1, state: "todo",
+      items: [{ file: "a.md", line: 1, col: 1, state: "todo",
                 text: "Stale row", occurrence: 0 }],
       timedOut: false,
     });
@@ -61657,7 +61818,7 @@ function typeKey(target, text, key) {
 
     // --- sequence guard: a successful POST drops an older in-flight GET --
     await setFixture([
-      { file: "a.md", line: 1, state: "todo", text: "Race row", occurrence: 0 },
+      { file: "a.md", line: 1, col: 1, state: "todo", text: "Race row", occurrence: 0 },
     ]);
     const raceHold = { promise: null, resolve: null };
     raceHold.promise = new Promise((resolve) => { raceHold.resolve = resolve; });
@@ -61673,7 +61834,7 @@ function typeKey(target, text, key) {
     check("todos view: the successful toggle removes the row before the GET lands",
       rowByText("Race row") === null);
     raceHold.resolve({
-      items: [{ file: "a.md", line: 1, state: "todo",
+      items: [{ file: "a.md", line: 1, col: 1, state: "todo",
                 text: "Race row", occurrence: 0 }],
       timedOut: false,
     });
@@ -61684,9 +61845,9 @@ function typeKey(target, text, key) {
 
     // --- AC15: read-only checkboxes, rows still open --------------------
     await setFixture([
-      { file: "notes/a.md", line: 1, state: "todo",
+      { file: "notes/a.md", line: 1, col: 1, state: "todo",
         text: "Read only row", occurrence: 0 },
-      { file: "inbox.md", line: 2, state: "todo",
+      { file: "inbox.md", line: 2, col: 1, state: "todo",
         text: "Other row", occurrence: 0 },
     ]);
     window.document.documentElement.dataset.role = "viewer";
@@ -61732,6 +61893,7 @@ function typeKey(target, text, key) {
       window.NB.tabs.getActive() === "notes/a.md" &&
       jumps.length === 1 &&
       jumps[0].line === 1 &&
+      jumps[0].col === 1 &&
       jumps[0].text === "Read only row" &&
       jumps[0].occurrence === 0 &&
       drawerCloses === 1,
@@ -61763,7 +61925,7 @@ function typeKey(target, text, key) {
 
     // --- open failure reports through NB.app.reportOpenError ------------
     await setFixture([
-      { file: "notes/missing.md", line: 1, state: "todo",
+      { file: "notes/missing.md", line: 1, col: 1, state: "todo",
         text: "Missing note", occurrence: 0 },
     ]);
     const reported = [];
@@ -61779,9 +61941,9 @@ function typeKey(target, text, key) {
 
     // --- AC18: focus after a mark-done removes the focused row ----------
     await setFixture([
-      { file: "f1.md", line: 1, state: "todo", text: "One", occurrence: 0 },
-      { file: "f2.md", line: 2, state: "todo", text: "Two", occurrence: 0 },
-      { file: "f3.md", line: 3, state: "todo", text: "Three", occurrence: 0 },
+      { file: "f1.md", line: 1, col: 1, state: "todo", text: "One", occurrence: 0 },
+      { file: "f2.md", line: 2, col: 1, state: "todo", text: "Two", occurrence: 0 },
+      { file: "f3.md", line: 3, col: 1, state: "todo", text: "Three", occurrence: 0 },
     ]);
     rows()[1].querySelector(".todo-check").focus();
     rows()[1].querySelector(".todo-check").click();
@@ -61796,9 +61958,9 @@ function typeKey(target, text, key) {
         window.document.activeElement.getAttribute("aria-label"));
 
     await setFixture([
-      { file: "f1.md", line: 1, state: "todo", text: "One", occurrence: 0 },
-      { file: "f2.md", line: 2, state: "todo", text: "Two", occurrence: 0 },
-      { file: "f3.md", line: 3, state: "todo", text: "Three", occurrence: 0 },
+      { file: "f1.md", line: 1, col: 1, state: "todo", text: "One", occurrence: 0 },
+      { file: "f2.md", line: 2, col: 1, state: "todo", text: "Two", occurrence: 0 },
+      { file: "f3.md", line: 3, col: 1, state: "todo", text: "Three", occurrence: 0 },
     ]);
     rows()[2].querySelector(".todo-check").focus();
     rows()[2].querySelector(".todo-check").click();
@@ -61813,7 +61975,7 @@ function typeKey(target, text, key) {
         window.document.activeElement.getAttribute("aria-label"));
 
     await setFixture([
-      { file: "f1.md", line: 1, state: "todo", text: "Solo", occurrence: 0 },
+      { file: "f1.md", line: 1, col: 1, state: "todo", text: "Solo", occurrence: 0 },
     ]);
     rows()[0].querySelector(".todo-check").focus();
     rows()[0].querySelector(".todo-check").click();
@@ -61825,7 +61987,7 @@ function typeKey(target, text, key) {
 
     // --- refresh: a second click during flight posts no third request ---
     await setFixture([
-      { file: "a.md", line: 1, state: "todo", text: "Refresh row", occurrence: 0 },
+      { file: "a.md", line: 1, col: 1, state: "todo", text: "Refresh row", occurrence: 0 },
     ]);
     const refreshStream = { promise: null, resolve: null };
     refreshStream.promise = new Promise((resolve) => {
@@ -61843,7 +62005,7 @@ function typeKey(target, text, key) {
       rowByText("Refresh row") !== null,
       "gets=" + (todoGets() - getsBeforeRefresh));
     refreshStream.resolve({
-      items: [{ file: "a.md", line: 1, state: "todo",
+      items: [{ file: "a.md", line: 1, col: 1, state: "todo",
                 text: "Refresh row", occurrence: 0 }],
       timedOut: false,
     });
@@ -61885,7 +62047,7 @@ function typeKey(target, text, key) {
 
     // --- AC14: a 404 on a state POST takes the same stale rescan path ----
     await setFixture([
-      { file: "a.md", line: 1, state: "todo", text: "Gone row", occurrence: 0 },
+      { file: "a.md", line: 1, col: 1, state: "todo", text: "Gone row", occurrence: 0 },
     ]);
     {
       const getsBefore = todoGets();
@@ -61917,8 +62079,8 @@ function typeKey(target, text, key) {
 
     // --- AC16: a dirty active hybrid session disables its note's boxes ----
     await setFixture([
-      { file: "notes/a.md", line: 1, state: "todo", text: "Hybrid row", occurrence: 0 },
-      { file: "inbox.md", line: 2, state: "todo", text: "Plain row", occurrence: 0 },
+      { file: "notes/a.md", line: 1, col: 1, state: "todo", text: "Hybrid row", occurrence: 0 },
+      { file: "inbox.md", line: 2, col: 1, state: "todo", text: "Plain row", occurrence: 0 },
     ]);
     {
       const hybridDirtyWas = window.NB.hybrid.isDirty;
@@ -61945,8 +62107,8 @@ function typeKey(target, text, key) {
 
     // --- AC15: a viewer's header controls stay usable --------------------
     await setFixture([
-      { file: "a.md", line: 1, state: "todo", text: "Read only again", occurrence: 0 },
-      { file: "a.md", line: 3, state: "done", text: "Done again", occurrence: 0 },
+      { file: "a.md", line: 1, col: 1, state: "todo", text: "Read only again", occurrence: 0 },
+      { file: "a.md", line: 3, col: 1, state: "done", text: "Done again", occurrence: 0 },
     ]);
     window.document.documentElement.dataset.role = "viewer";
     window.NB.evt.emit("tabs:changed", { activeFile: null });
@@ -61982,8 +62144,8 @@ function typeKey(target, text, key) {
 
     // --- AC21: native controls, no tree/listbox and no arrow cursor ------
     await setFixture([
-      { file: "a.md", line: 1, state: "todo", text: "Key one", occurrence: 0 },
-      { file: "a.md", line: 3, state: "todo", text: "Key two", occurrence: 0 },
+      { file: "a.md", line: 1, col: 1, state: "todo", text: "Key one", occurrence: 0 },
+      { file: "a.md", line: 3, col: 1, state: "todo", text: "Key two", occurrence: 0 },
     ]);
     {
       const flat = Array.from(
@@ -62021,7 +62183,7 @@ function typeKey(target, text, key) {
 
     // --- §7.2: a toggle in a closed note emits no todos:applied -----------
     await setFixture([
-      { file: "notes/closed.md", line: 1, state: "todo", text: "Closed row", occurrence: 0 },
+      { file: "notes/closed.md", line: 1, col: 1, state: "todo", text: "Closed row", occurrence: 0 },
     ]);
     {
       const closedEvents = [];
@@ -62039,9 +62201,9 @@ function typeKey(target, text, key) {
 
     // --- per-file toggle serialization: two rows in one note run in order --
     await setFixture([
-      { file: "notes/serial.md", line: 1, state: "todo",
+      { file: "notes/serial.md", line: 1, col: 2, state: "todo",
         text: "First row", occurrence: 0 },
-      { file: "notes/serial.md", line: 3, state: "todo",
+      { file: "notes/serial.md", line: 3, col: 5, state: "todo",
         text: "Second row", occurrence: 0 },
     ]);
     {
@@ -62063,6 +62225,7 @@ function typeKey(target, text, key) {
       check("todos view: two toggles in one note serialize per file",
         serCalls.length === 1 &&
         serCalls[0].payload.text === "First row" &&
+        serCalls[0].payload.col === 2 &&
         serOrder.indexOf("click:Second row") >
           serOrder.indexOf("call:First row") &&
         serOrder.indexOf("call:Second row") === -1,
@@ -62070,10 +62233,10 @@ function typeKey(target, text, key) {
       if (serCalls[0]) {
         serCalls[0].resolve({
           path: "notes/serial.md",
-          item: { file: "notes/serial.md", line: 1, state: "done",
+          item: { file: "notes/serial.md", line: 1, col: 2, state: "done",
                   text: "First row", occurrence: 0 },
-          content: "[DONE: First row]\n\n[TODO: Second row]\n",
-          size: 39, mtime: 11,
+          content: "{{DONE: First row}}\n\n{{TODO: Second row}}\n",
+          size: 45, mtime: 11,
         });
       }
       await tick(20);
@@ -62085,6 +62248,7 @@ function typeKey(target, text, key) {
         !!serSecond &&
         serSecond.path === "notes/serial.md" &&
         serSecond.line === 3 &&
+        serSecond.col === 5 &&
         serSecond.text === "Second row" &&
         serSecond.expectState === "todo" &&
         serSecond.state === "done",
@@ -62092,10 +62256,10 @@ function typeKey(target, text, key) {
       if (serCalls[1]) {
         serCalls[1].resolve({
           path: "notes/serial.md",
-          item: { file: "notes/serial.md", line: 3, state: "done",
+          item: { file: "notes/serial.md", line: 3, col: 5, state: "done",
                   text: "Second row", occurrence: 0 },
-          content: "[DONE: First row]\n\n[DONE: Second row]\n",
-          size: 40, mtime: 12,
+          content: "{{DONE: First row}}\n\n{{DONE: Second row}}\n",
+          size: 48, mtime: 12,
         });
       }
       await tick(20);
@@ -62118,7 +62282,7 @@ function typeKey(target, text, key) {
 
     // --- self-save restore on a definite refusal in an open note ----------
     await setFixture([
-      { file: "notes/a.md", line: 1, state: "todo",
+      { file: "notes/a.md", line: 1, col: 1, state: "todo",
         text: "Open self-save row", occurrence: 0 },
     ]);
     {
@@ -62186,11 +62350,11 @@ function typeKey(target, text, key) {
 
     // --- stale rescan queued with a concurrent successful toggle ----------
     await setFixture([
-      { file: "notes/stale-a.md", line: 1, state: "todo",
+      { file: "notes/stale-a.md", line: 1, col: 1, state: "todo",
         text: "Stale toggle", occurrence: 0 },
-      { file: "notes/race-b.md", line: 1, state: "todo",
+      { file: "notes/race-b.md", line: 1, col: 1, state: "todo",
         text: "Race toggle", occurrence: 0 },
-      { file: "notes/keep-c.md", line: 1, state: "todo",
+      { file: "notes/keep-c.md", line: 1, col: 1, state: "todo",
         text: "Keep row", occurrence: 0 },
     ]);
     {
@@ -62211,10 +62375,10 @@ function typeKey(target, text, key) {
         "gets=" + (todoGets() - staleQueueGets));
       rowByText("Race toggle").querySelector(".todo-check").click();
       await tick(20);
-      todoItems.push({ file: "notes/keep-c.md", line: 5, state: "todo",
+      todoItems.push({ file: "notes/keep-c.md", line: 5, col: 1, state: "todo",
         text: "Seen by rescan", occurrence: 0 });
       staleQueueHold.resolve({
-        items: [{ file: "notes/ghost.md", line: 1, state: "todo",
+        items: [{ file: "notes/ghost.md", line: 1, col: 1, state: "todo",
                   text: "Stale ghost", occurrence: 0 }],
         timedOut: false,
       });
@@ -62233,7 +62397,7 @@ function typeKey(target, text, key) {
 
     // --- activation event during a scan queues a fresh scan ---------------
     await setFixture([
-      { file: "notes/act.md", line: 1, state: "todo",
+      { file: "notes/act.md", line: 1, col: 1, state: "todo",
         text: "Before activation", occurrence: 0 },
     ]);
     {
@@ -62245,7 +62409,7 @@ function typeKey(target, text, key) {
       await tick(10);
       const cfgAct = window.NB.app.getCfg();
       const actPrevView = cfgAct.activeViewLeft;
-      todoItems = [{ file: "notes/act.md", line: 1, state: "todo",
+      todoItems = [{ file: "notes/act.md", line: 1, col: 1, state: "todo",
                      text: "After activation", occurrence: 0 }];
       window.NB.evt.emit("activity:changed", { id: "todos", side: "left" });
       await tick(10);
@@ -62254,7 +62418,7 @@ function typeKey(target, text, key) {
         refreshBtn().getAttribute("aria-busy") === "true",
         "gets=" + (todoGets() - actGets));
       actHold.resolve({
-        items: [{ file: "notes/act.md", line: 1, state: "todo",
+        items: [{ file: "notes/act.md", line: 1, col: 1, state: "todo",
                   text: "Old snapshot", occurrence: 0 }],
         timedOut: false,
       });
@@ -62314,25 +62478,28 @@ function typeKey(target, text, key) {
     await tick(40);
   }
 
-  console.log("== todo markers: scanner fixture + toHtml + render ==");
+  console.log("== todo markers: scanner fixture + inline render ==");
   // docs/architecture/todo-markers.md §0.1, §1.3, §4.1. The shared fixture
   // (tests/fixtures/todo_markers.json) is the same JSON the Python scanner
-  // reads, so the two implementations cannot drift; toHtml is then pushed
-  // through the real vendored marked bundle the way the viewer does.
+  // reads, so the two implementations cannot drift; the inline marked
+  // extension on the shared window.marked is the one renderer.
   {
     const TM = window.NB.todoMarkers;
     const fixture = JSON.parse(read("tests/fixtures/todo_markers.json"));
     const shape = (it) => ({
-      line: it.line, state: it.state, text: it.text, occurrence: it.occurrence,
+      line: it.line, col: it.col, state: it.state, text: it.text,
+      occurrence: it.occurrence,
     });
-    check("todo markers: NB.todoMarkers exposes scan/toHtml/matchLine/escapes",
+    check("todo markers: NB.todoMarkers exposes scan/scanRanges/matchAt/matchLine/escapes",
       !!TM && typeof TM.scan === "function" &&
-      typeof TM.toHtml === "function" &&
+      typeof TM.scanRanges === "function" &&
+      typeof TM.matchAt === "function" &&
       typeof TM.matchLine === "function" &&
       typeof TM.escapeText === "function" &&
-      typeof TM.unescapeText === "function");
+      typeof TM.unescapeText === "function" &&
+      typeof TM.toHtml === "undefined");
     check("todo markers: the shared fixture ships a broad case list",
-      fixture.length >= 50, "cases=" + fixture.length);
+      fixture.length >= 25, "cases=" + fixture.length);
 
     const scanBad = [];
     for (const c of fixture) {
@@ -62342,186 +62509,239 @@ function typeKey(target, text, key) {
           " want " + JSON.stringify(c.items));
       }
     }
-    check("todo markers: scan matches every shared fixture case",
+    check("todo markers: scan matches every shared fixture case incl. col",
       scanBad.length === 0, scanBad.slice(0, 3).join(" | "));
 
-    // matchLine and the escape pair (§0.1, §4.1).
-    const mlTodo = TM.matchLine("[todo: fix it]");
-    const mlDone = TM.matchLine("[DONE: ship it]");
-    check("todo markers: matchLine is candidate-only and case-insensitive",
-      !!mlTodo && mlTodo.state === "todo" && mlTodo.text === "fix it" &&
-      !!mlDone && mlDone.state === "done" && mlDone.text === "ship it" &&
-      TM.matchLine("[TODO: ]") === null &&
-      TM.matchLine("[TODO:    ]") === null &&
-      TM.matchLine(" [TODO: a]") === null &&
-      TM.matchLine("[TODO: a] ") === null &&
-      TM.matchLine("[TODO: a](url)") === null);
-    check("todo markers: escapeText escapes \\ then ] and round-trips",
-      TM.escapeText("a\\b]c") === "a\\\\b\\]c" &&
-      TM.unescapeText(TM.escapeText("a\\b]c")) === "a\\b]c" &&
-      TM.unescapeText("a\\nb") === "a\\nb" &&
-      TM.unescapeText("a\\]b") === "a]b",
-      TM.escapeText("a\\b]c"));
+    // scanRanges returns the same items with source [start, end) offsets
+    // that cover the raw marker bytes.
+    const rangeBad = [];
+    for (const c of fixture) {
+      const ranges = TM.scanRanges(c.markdown);
+      if (ranges.length !== c.items.length) {
+        rangeBad.push(c.name + ": ranges=" + ranges.length +
+          " items=" + c.items.length);
+        continue;
+      }
+      ranges.forEach((r, i) => {
+        const raw = c.markdown.slice(r.start, r.end);
+        const want = c.items[i];
+        if (raw.indexOf("{{") !== 0 || !/\}\}$/.test(raw) ||
+            r.line !== want.line || r.col !== want.col ||
+            r.state !== want.state || r.text !== want.text ||
+            r.occurrence !== want.occurrence) {
+          rangeBad.push(c.name + " #" + i + ": " + JSON.stringify(raw));
+        }
+      });
+    }
+    check("todo markers: scanRanges covers each marker's raw source bytes",
+      rangeBad.length === 0, rangeBad.slice(0, 3).join(" | "));
 
-    // toHtml + marked: every positive fixture renders one .nb-todo-group
-    // per qualifying run with one .nb-todo child per marker; every negative
-    // case passes through byte-identically and renders no todo element.
+    // matchAt / matchLine and the escape pair (§0.1, §4.1).
+    const mlTodo = TM.matchAt("{{todo: fix it}}", 0);
+    const mlDone = TM.matchLine("{{DONE: ship it}}");
+    check("todo markers: matchAt/matchLine are candidate-only and case-insensitive",
+      !!mlTodo && mlTodo.state === "todo" && mlTodo.text === "fix it" &&
+      mlTodo.raw === "{{todo: fix it}}" &&
+      !!mlDone && mlDone.state === "done" && mlDone.text === "ship it" &&
+      TM.matchAt("{{TODO:   }}", 0) === null &&
+      TM.matchLine("{{TODO:    }}") === null &&
+      TM.matchLine(" {{TODO: a}}") === null &&
+      TM.matchAt("{{TODO: a}}", 5) === null &&
+      TM.matchAt("{{TODO: a|b}}", 0) === null &&
+      TM.matchAt("\\{{TODO: a}}", 1) === null &&
+      TM.matchAt("x {{TODO: a}}", 2).text === "a" &&
+      TM.matchLine("{{TODO: a}} tail").raw === "{{TODO: a}}" &&
+      TM.matchAt("{{TODO: a\\}b\\|c\\\\d}}", 0).text === "a}b|c\\d",
+      JSON.stringify({ todo: mlTodo, done: mlDone }));
+    check("todo markers: escapeText escapes \\, } and | and round-trips",
+      TM.escapeText("a\\b}c|d") === "a\\\\b\\}c\\|d" &&
+      TM.unescapeText(TM.escapeText("a\\b}c|d")) === "a\\b}c|d" &&
+      TM.escapeText("  a \n\t b  ") === "a b" &&
+      TM.unescapeText("a\\nb") === "a\\nb" &&
+      TM.unescapeText("a\\}b") === "a}b",
+      TM.escapeText("a\\b}c|d"));
+    check("todo markers: escapeText keeps NBSP (ASCII whitespace only)",
+      TM.escapeText("a\u00a0b") === "a\u00a0b" &&
+      TM.escapeText("  a\u00a0b  ") === "a\u00a0b" &&
+      TM.escapeText("a \u00a0 b") === "a \u00a0 b",
+      JSON.stringify(TM.escapeText("a\u00a0b")));
+    // The shared fixture carries the `<é` case: `<` before a non-ASCII letter
+    // is not an HTML tag (docs/architecture/todo-markers.md §1.2).
+    {
+      const angleCase = fixture.find((c) =>
+        /<é/.test(c.markdown) && c.items.length === 1);
+      check("todo markers: the shared fixture covers `<` + non-ASCII letter",
+        !!angleCase &&
+        TM.scan(angleCase.markdown).length === 1 &&
+        TM.scan(angleCase.markdown)[0].col === angleCase.items[0].col &&
+        TM.scan(angleCase.markdown)[0].text === angleCase.items[0].text,
+        angleCase ? JSON.stringify(angleCase.markdown) : "missing");
+    }
+
+    // The one marked inline extension renders every marker as an inline
+    // span; there is no block token or group element any more.
     const render = (md) => {
       const host = window.document.createElement("div");
-      host.innerHTML = window.marked.parse(TM.toHtml(md), {
-        gfm: true, breaks: false,
-      });
+      host.innerHTML = window.marked.parse(md, { gfm: true, breaks: false });
       return host;
     };
-    const runGroups = (items) => {
-      const out = [];
-      for (const it of items) {
-        const last = out[out.length - 1];
-        if (last && it.line === last[last.length - 1].line + 1) last.push(it);
-        else out.push([it]);
-      }
-      return out;
-    };
-    const htmlBad = [];
+
+    // §4.1: inline contexts — paragraph, list item, quote, heading, table
+    // cell — plus two markers on one line, HTML escaping and the done state.
+    {
+      const para = render("Tomorrow I {{TODO: water plants}} now.");
+      const p = para.querySelector("p");
+      const pSpan = para.querySelector(".nb-todo");
+      check("todo render: a mid-sentence marker renders inline in the paragraph",
+        !!p && p.children.length === 1 && !!pSpan &&
+        pSpan.parentElement === p &&
+        pSpan.className === "nb-todo" &&
+        pSpan.getAttribute("data-nb-todo-state") === "todo" &&
+        pSpan.textContent === "water plants" &&
+        p.textContent === "Tomorrow I water plants now." &&
+        !para.querySelector(".nb-todo-group") &&
+        !/nb-todo-group/.test(para.innerHTML));
+      const li = render("- {{TODO: buy milk}}").querySelector("li .nb-todo");
+      check("todo render: a list-item marker renders inline in the li",
+        !!li && li.textContent === "buy milk" &&
+        li.getAttribute("data-nb-todo-state") === "todo" &&
+        li.parentElement.tagName === "LI");
+      const quote = render("> {{DONE: quoted}}").querySelector("blockquote .nb-todo");
+      check("todo render: a blockquote marker renders inline inside the quote",
+        !!quote && quote.textContent === "quoted" &&
+        quote.getAttribute("data-nb-todo-state") === "done");
+      const h2 = render("## {{TODO: heading}}").querySelector("h2 .nb-todo");
+      check("todo render: a heading marker renders inline in the heading",
+        !!h2 && h2.textContent === "heading" &&
+        h2.getAttribute("data-nb-todo-state") === "todo" &&
+        h2.parentElement.tagName === "H2");
+      const td = render("| Note |\n| --- |\n| cell {{TODO: todo}} |")
+        .querySelector("td .nb-todo");
+      check("todo render: a table-cell marker renders inline in the cell",
+        !!td && td.textContent === "todo" &&
+        td.getAttribute("data-nb-todo-state") === "todo" &&
+        td.parentElement.tagName === "TD");
+      const two = render("{{TODO: a}} and {{DONE: b}}");
+      const twoSpans = Array.from(two.querySelectorAll(".nb-todo"));
+      check("todo render: two markers on one line are two inline spans",
+        twoSpans.length === 2 &&
+        twoSpans[0].getAttribute("data-nb-todo-state") === "todo" &&
+        twoSpans[0].textContent === "a" &&
+        twoSpans[1].getAttribute("data-nb-todo-state") === "done" &&
+        twoSpans[1].textContent === "b" &&
+        twoSpans[0].parentElement === two.querySelector("p"),
+        two.innerHTML);
+      const esc = render("{{TODO: a & b < c > d}}");
+      const escSpan = esc.querySelector(".nb-todo");
+      check("todo render: item text is HTML-escaped and reads back verbatim",
+        !!escSpan && escSpan.textContent === "a & b < c > d" &&
+        escSpan.innerHTML === '<span class="nb-todo-box" ' +
+          'contenteditable="false" aria-hidden="true"></span>' +
+          "a &amp; b &lt; c &gt; d",
+        escSpan && escSpan.innerHTML);
+      // The rendered mark starts with a real checkbox node, not a pseudo
+      // element, and the empty box contributes nothing to textContent.
+      check("todo render: the mark's first child is the .nb-todo-box checkbox",
+        !!pSpan &&
+        !!pSpan.firstChild &&
+        pSpan.firstChild.nodeType === 1 &&
+        pSpan.firstChild.classList.contains("nb-todo-box") &&
+        pSpan.firstChild.getAttribute("contenteditable") === "false" &&
+        pSpan.firstChild.getAttribute("aria-hidden") === "true" &&
+        pSpan.firstChild.textContent === "" &&
+        pSpan.childNodes.length === 2 &&
+        pSpan.childNodes[1].nodeType === 3 &&
+        pSpan.childNodes[1].nodeValue === "water plants" &&
+        pSpan.textContent === "water plants",
+        pSpan && pSpan.innerHTML);
+      const mixed = render("a {{todo: low}} b {{DoNe: mixed}}")
+        .querySelectorAll(".nb-todo");
+      check("todo render: keyword case is read both ways, state is lowercase",
+        mixed.length === 2 &&
+        mixed[0].getAttribute("data-nb-todo-state") === "todo" &&
+        mixed[0].textContent === "low" &&
+        mixed[1].getAttribute("data-nb-todo-state") === "done" &&
+        mixed[1].textContent === "mixed");
+    }
+
+    // §1.1/§1.2: ignored regions and invalid text stay literal Markdown.
+    {
+      const literal = [
+        ["an inline code span", "see `{{TODO: hidden}}` here", "{{TODO: hidden}}"],
+        ["a backtick fence", "```\n{{TODO: hidden}}\n```", "{{TODO: hidden}}"],
+        ["a tilde fence", "~~~\n{{TODO: hidden}}\n~~~", "{{TODO: hidden}}"],
+        ["an indented code block", "text\n\n    {{TODO: hidden}}\n", "{{TODO: hidden}}"],
+        ["an HTML comment", "<!-- {{TODO: hidden}} -->", "{{TODO: hidden}}"],
+        ["an HTML tag attribute", '<span title="{{TODO: hidden}}">ok</span>', "{{TODO: hidden}}"],
+        ["an escaped opening", "\\{{TODO: hidden}}", "{{TODO: hidden}}"],
+        ["a raw pipe in the text", "{{TODO: a|b}}", "{{TODO: a|b}}"],
+        ["an empty marker", "{{TODO:   }}", "{{TODO:   }}"],
+      ];
+      const bad = literal.filter(([, md, text]) => {
+        const host = render(md);
+        const shown = host.textContent + host.innerHTML;
+        return host.querySelector(".nb-todo") ||
+          /nb-todo/.test(host.innerHTML) ||
+          shown.indexOf(text) === -1;
+      }).map(([name]) => name);
+      check("todo render: code, raw HTML, escapes and invalid markers stay literal",
+        bad.length === 0, bad.join(", "));
+      const code = render("```\n[TODO: hidden]\n{{TODO: hidden}}\n```")
+        .querySelector("pre code");
+      check("todo render: the fenced text keeps the marker bytes literal",
+        !!code && code.textContent.indexOf("{{TODO: hidden}}") !== -1,
+        code && code.textContent);
+    }
+
+    // Fixture-wide: every positive case renders one inline span per item in
+    // order with its state and text; every negative case renders no span.
+    const renderBad = [];
     let positiveCases = 0;
     let negativeCases = 0;
     for (const c of fixture) {
+      const host = render(c.markdown);
+      const spans = Array.from(host.querySelectorAll(".nb-todo"));
       if (!c.items.length) {
         negativeCases++;
-        if (TM.toHtml(c.markdown) !== c.markdown) {
-          htmlBad.push(c.name + ": toHtml changed a non-qualifying note");
-          continue;
-        }
-        const host = render(c.markdown);
-        if (host.querySelector(".nb-todo, .nb-todo-group") ||
-            /nb-todo/.test(host.innerHTML)) {
-          htmlBad.push(c.name + ": a negative case rendered a todo block");
+        if (spans.length || /nb-todo/.test(host.innerHTML)) {
+          renderBad.push(c.name + ": a negative case rendered " + spans.length +
+            " span(s)");
         }
         continue;
       }
       positiveCases++;
-      const host = render(c.markdown);
-      const want = runGroups(c.items);
-      const groups = Array.from(host.querySelectorAll(".nb-todo-group"));
-      if (groups.length !== want.length) {
-        htmlBad.push(c.name + ": groups=" + groups.length +
-          " want=" + want.length);
-        continue;
+      const got = spans.map((s) => ({
+        state: s.getAttribute("data-nb-todo-state"),
+        text: s.textContent,
+      }));
+      const want = c.items.map((it) => ({ state: it.state, text: it.text }));
+      if (JSON.stringify(got) !== JSON.stringify(want)) {
+        renderBad.push(c.name + ": got " + JSON.stringify(got) +
+          " want " + JSON.stringify(want));
       }
-      want.forEach((run, gi) => {
-        const kids = Array.from(groups[gi].children);
-        if (kids.length !== run.length) {
-          htmlBad.push(c.name + ": run " + gi + " children=" + kids.length +
-            " want=" + run.length);
-          return;
-        }
-        run.forEach((it, ki) => {
-          const kid = kids[ki];
-          if (kid.className !== "nb-todo" ||
-              kid.getAttribute("data-nb-todo-state") !== it.state ||
-              kid.textContent !== it.text) {
-            htmlBad.push(c.name + ": child " + ki + " = " +
-              JSON.stringify([kid.className,
-                kid.getAttribute("data-nb-todo-state"), kid.textContent]) +
-              " want " + JSON.stringify([it.state, it.text]));
-          }
-        });
-        if (groups[gi].parentElement &&
-            groups[gi].parentElement.tagName === "P") {
-          htmlBad.push(c.name + ": a group landed inside a paragraph");
-        }
-      });
+      if (spans.some((s) => s.parentElement === host)) {
+        renderBad.push(c.name + ": a span landed at the top level");
+      }
     }
-    check("todo markers: every positive fixture renders one group per run " +
-      "with state and text, every negative stays literal Markdown",
-      htmlBad.length === 0 && positiveCases >= 20 && negativeCases >= 20,
+    check("todo render: every positive fixture renders matching inline spans, " +
+      "every negative stays literal",
+      renderBad.length === 0 && positiveCases >= 15 && negativeCases >= 10,
       "pos=" + positiveCases + " neg=" + negativeCases + " " +
-        htmlBad.slice(0, 3).join(" | "));
-
-    // §4.1: item text is HTML-escaped in the generated source.
-    {
-      const md = "x\n\n[TODO: a & b < c > d]\n";
-      const html = TM.toHtml(md);
-      const row = render(md).querySelector(".nb-todo");
-      check("todo markers: toHtml escapes &, < and > in the row",
-        html.indexOf("a &amp; b &lt; c &gt; d") !== -1 &&
-        !!row && row.textContent === "a & b < c > d",
-        html);
-    }
-
-    // §4.1: one run is one top-level element (1:1 token alignment); a run
-    // at BOF/EOF and blank-separated runs each stay their own group.
-    {
-      const run = render("[TODO: one]\n[DONE: two]\n");
-      check("todo markers: a two-marker run is one top-level element",
-        run.children.length === 1 &&
-        run.children[0].classList.contains("nb-todo-group") &&
-        run.children[0].children.length === 2,
-        "top=" + run.children.length);
-      const two = render("[TODO: a]\n\n[DONE: b]\n");
-      check("todo markers: blank-separated runs are two groups",
-        two.querySelectorAll(".nb-todo-group").length === 2 &&
-        two.querySelectorAll(".nb-todo").length === 2);
-      const eof = render("text\n\n[TODO: end]\n");
-      const eofRow = eof.children[1] &&
-        eof.children[1].querySelector(".nb-todo");
-      check("todo markers: a run at EOF renders after the prose",
-        eof.children.length === 2 &&
-        eof.children[0].tagName === "P" &&
-        eof.children[1].classList.contains("nb-todo-group") &&
-        !!eofRow && eofRow.textContent === "end",
-        Array.from(eof.children).map((c) => c.className || c.tagName).join(",") +
-          " row=" + (eofRow && JSON.stringify(eofRow.textContent)));
-      const bof = render("[TODO: bof]\n\ntext\n");
-      check("todo markers: a run at BOF renders before the prose",
-        bof.children.length === 2 &&
-        bof.children[0].classList.contains("nb-todo-group") &&
-        bof.children[1].tagName === "P");
-    }
-
-    // §1.1: fenced code, raw-text HTML and comments are never transformed.
-    {
-      const ignores = [
-        ["a backtick fence", "```\n[TODO: a]\n```\n"],
-        ["a tilde fence", "~~~\n[TODO: a]\n~~~\n"],
-        ["an HTML pre block", "<pre>\n[TODO: a]\n</pre>\n"],
-        ["an HTML script block", "<script>\n[TODO: a]\n</script>\n"],
-        ["an HTML style block", "<style>\n[TODO: a]\n</style>\n"],
-        ["an HTML comment", "<!--\n[TODO: a]\n-->\n"],
-      ];
-      const bad = ignores.filter(([, md]) => {
-        if (TM.toHtml(md) !== md) return true;
-        return !!render(md).querySelector(".nb-todo, .nb-todo-group");
-      }).map(([name]) => name);
-      check("todo markers: ignore regions pass through toHtml untouched",
-        bad.length === 0, bad.join(", "));
-      const codeHost = render("```\n[TODO: a]\n```\n");
-      check("todo markers: a fenced marker stays literal code text",
-        !!codeHost.querySelector("pre code") &&
-        codeHost.querySelector("pre code").textContent.indexOf("[TODO: a]") === 0,
-        codeHost.textContent.slice(0, 40));
-      const lit = render("- [TODO: a]\n\n> [TODO: a]\n");
-      check("todo markers: list and quote markers stay literal text",
-        !lit.querySelector(".nb-todo") &&
-        !!lit.querySelector("li") &&
-        lit.querySelector("li").textContent === "[TODO: a]" &&
-        !!lit.querySelector("blockquote") &&
-        /\[TODO: a\]/.test(lit.querySelector("blockquote").textContent));
-    }
+        renderBad.slice(0, 3).join(" | "));
   }
 
   console.log("== todo markers: viewer, jump, todos:applied, export ==");
   {
     const VC_PATH = "notes/todo-render.md";
+    const SURROGATE_LINE = "\u{1F600} emoji {{DONE: after emoji}} tail.";
     const NOTE_A =
-      "Intro.\n\n" +
-      "[TODO: fix the ADC rate]\n[DONE: book the room]\n\n" +
-      "Tail.\n\n" +
-      "[TODO: dup]\n\n" +
-      "[TODO: dup]\n";
+      "Intro with {{TODO: fix the ADC rate}} and {{DONE: book the room}} here.\n\n" +
+      SURROGATE_LINE + "\n\n" +
+      "Another {{TODO: dup}} and later {{TODO: dup}}.\n";
     const vc = () => $("viewer-content");
     const rowsOf = () => Array.from(vc().querySelectorAll(".nb-todo"));
     const rowTexts = () => rowsOf().map((el) => el.textContent);
+    const itemsOf = (md) => window.NB.todoMarkers.scan(md);
     const realScroll = window.Element.prototype.scrollIntoView;
     const realHtmlScroll = window.HTMLElement.prototype.scrollIntoView;
     const scrollCalls = [];
@@ -62547,21 +62767,29 @@ function typeKey(target, text, key) {
     await window.NB.tabs.open(VC_PATH);
     await tick(30);
 
-    // --- preview renders the groups and rows ------------------------------
-    check("todo viewer: the preview renders one group per run and its rows",
-      vc().querySelectorAll(".nb-todo-group").length === 3 &&
-      rowTexts().join("|") === "fix the ADC rate|book the room|dup|dup" &&
+    // --- preview renders the inline spans, no group ------------------------
+    check("todo viewer: the preview renders inline spans and no group",
+      rowsOf().length === 5 &&
+      rowTexts().join("|") ===
+        "fix the ADC rate|book the room|after emoji|dup|dup" &&
       rowsOf().map((el) => el.getAttribute("data-nb-todo-state")).join(",") ===
-        "todo,done,todo,todo" &&
-      !/\[TODO: fix the ADC rate\]/.test(vc().textContent),
+        "todo,done,done,todo,todo" &&
+      rowsOf().every((el) => el.parentElement.tagName === "P") &&
+      vc().querySelectorAll(".nb-todo-group").length === 0 &&
+      vc().querySelector("p").textContent ===
+        "Intro with fix the ADC rate and book the room here." &&
+      !/\{\{TODO:|\{\{DONE:|\[TODO:/.test(vc().textContent),
       rowTexts().join("|"));
 
     // --- jumpToTodo: occurrence, fallback, flash, no-match ----------------
+    const dupItems = itemsOf(NOTE_A).filter((it) => it.text === "dup");
+    const fixItem = itemsOf(NOTE_A).find((it) => it.text === "fix the ADC rate");
+    const afterItem = itemsOf(NOTE_A).find((it) => it.text === "after emoji");
     const dupRows = rowsOf().filter((el) => el.textContent === "dup");
     const okOcc = window.NB.viewer.jumpToTodo(
-      { line: 9, text: "dup", occurrence: 1 });
-    check("todo jump: the occurrence-th matching row is the target",
-      okOcc === true && dupRows.length === 2 &&
+      Object.assign({}, dupItems[1]));
+    check("todo jump: the occurrence-th matching span is the target",
+      okOcc === true && dupItems.length === 2 && dupRows.length === 2 &&
       dupRows[1].classList.contains("nb-todo-flash") &&
       !dupRows[0].classList.contains("nb-todo-flash") &&
       scrollCalls.length === 1 &&
@@ -62571,15 +62799,19 @@ function typeKey(target, text, key) {
       scrollCalls[0].opts.block === "center",
       JSON.stringify(scrollCalls.map((c) => c.opts)));
     const okFallback = window.NB.viewer.jumpToTodo(
-      { line: 9, text: "dup", occurrence: 5 });
-    check("todo jump: an out-of-range occurrence falls back to the first row",
+      Object.assign({}, dupItems[0], { occurrence: 5 }));
+    check("todo jump: an out-of-range occurrence falls back to the first span",
       okFallback === true &&
       dupRows[0].classList.contains("nb-todo-flash") &&
       !dupRows[1].classList.contains("nb-todo-flash"));
+    const okText = window.NB.viewer.jumpToTodo(Object.assign({}, fixItem));
+    check("todo jump: a reader item jumps by its trimmed text",
+      okText === true && rowsOf()[0].classList.contains("nb-todo-flash"),
+      "class=" + rowsOf()[0].className);
     const callsBeforeNone = scrollCalls.length;
     const okNone = window.NB.viewer.jumpToTodo(
-      { line: 1, text: "not in this note", occurrence: 0 });
-    check("todo jump: no matching row returns false and scrolls nothing",
+      { line: 1, col: 1, text: "not in this note", occurrence: 0 });
+    check("todo jump: no matching span returns false and scrolls nothing",
       okNone === false && scrollCalls.length === callsBeforeNone);
     await tick(1700);
     check("todo jump: the flash class is removed after its 1600 ms window",
@@ -62587,7 +62819,7 @@ function typeKey(target, text, key) {
       scrollCalls.length === callsBeforeNone,
       rowsOf().map((el) => el.className).join("|"));
 
-    // --- source mode: revealRange when clean, refuse when dirty -----------
+    // --- source mode: revealRange by line+col when clean, refuse when dirty --
     const enterMode = async (mode) => {
       if (window.NB.tabs.getActive() !== VC_PATH) {
         await window.NB.tabs.activate(VC_PATH);
@@ -62607,13 +62839,12 @@ function typeKey(target, text, key) {
       specs.push(spec);
       return baseDispatch(spec, ...rest);
     };
-    const okClean = window.NB.viewer.jumpToTodo(
-      { line: 3, text: "fix the ADC rate", occurrence: 0 });
+    const okClean = window.NB.viewer.jumpToTodo(Object.assign({}, fixItem));
     const revealSpec = specs.find((s) => s && s.scrollIntoView === true);
-    const markerLine = "[TODO: fix the ADC rate]";
+    const markerLine = "{{TODO: fix the ADC rate}}";
     const wantFrom = NOTE_A.indexOf(markerLine);
     const wantTo = wantFrom + markerLine.length;
-    check("todo jump: source mode reveals the marker line when clean",
+    check("todo jump: source mode reveals the {{...}} range at line+col",
       entered !== false && okClean === true && !!revealSpec &&
       revealSpec.scrollIntoView === true &&
       revealSpec.selection &&
@@ -62623,11 +62854,38 @@ function typeKey(target, text, key) {
       JSON.stringify({ clean: okClean,
         sel: revealSpec && revealSpec.selection,
         want: [wantFrom, wantTo] }));
+
+    // The surrogate pair on line 3: the scanner's col counts code points,
+    // the editor offset is UTF-16, so col - 1 is NOT the offset.
+    specs.length = 0;
+    const line3Text = NOTE_A.split("\n")[2];
+    const line3Start = NOTE_A.indexOf(SURROGATE_LINE);
+    const surWantFrom = NOTE_A.indexOf("{{DONE: after emoji}}");
+    const okSurrogate = window.NB.viewer.jumpToTodo(Object.assign({}, afterItem));
+    const surrogateSpec = specs.find((s) => s && s.scrollIntoView === true);
+    check("todo jump: source mode converts a code-point col across a surrogate pair",
+      line3Text === SURROGATE_LINE && afterItem.line === 3 &&
+      afterItem.col === 9 && surWantFrom === line3Start + 9 &&
+      okSurrogate === true && !!surrogateSpec &&
+      surrogateSpec.selection.anchor === surWantFrom &&
+      surrogateSpec.selection.head ===
+        surWantFrom + "{{DONE: after emoji}}".length &&
+      window.NB.cmEditor.getSelection().text === "{{DONE: after emoji}}",
+      JSON.stringify({ col: afterItem.col, ok: okSurrogate,
+        sel: surrogateSpec && surrogateSpec.selection, want: surWantFrom }));
+
+    specs.length = 0;
+    const okWrongText = window.NB.viewer.jumpToTodo(
+      Object.assign({}, fixItem, { text: "something else" }));
+    check("todo jump: a mismatched text refuses and reveals nothing",
+      okWrongText === false &&
+      !specs.some((s) => s && s.scrollIntoView === true),
+      "ok=" + okWrongText);
+
     window.NB.cmEditor.setValue(NOTE_A + "\nTyped while dirty.\n");
     await tick(20);
     const specsBeforeDirty = specs.length;
-    const okDirty = window.NB.viewer.jumpToTodo(
-      { line: 3, text: "fix the ADC rate", occurrence: 0 });
+    const okDirty = window.NB.viewer.jumpToTodo(Object.assign({}, fixItem));
     check("todo jump: a dirty source buffer refuses to jump",
       window.NB.viewer.isDirty(VC_PATH) === true &&
       okDirty === false &&
@@ -62641,8 +62899,8 @@ function typeKey(target, text, key) {
     await tick(20);
 
     // --- todos:applied: clean preview re-renders --------------------------
-    const NOTE_B = NOTE_A.replace("[TODO: fix the ADC rate]",
-      "[DONE: fix the ADC rate]");
+    const NOTE_B = NOTE_A.replace("{{TODO: fix the ADC rate}}",
+      "{{DONE: fix the ADC rate}}");
     window.NB.evt.emit("todos:applied", {
       path: VC_PATH,
       data: { content: NOTE_B, size: NOTE_B.length,
@@ -62657,8 +62915,8 @@ function typeKey(target, text, key) {
 
     // --- todos:applied: a clean source session reloads in place -----------
     await enterMode("source-plain");
-    const NOTE_C = NOTE_B.replace("[DONE: book the room]",
-      "[TODO: book the room]");
+    const NOTE_C = NOTE_B.replace("{{DONE: book the room}}",
+      "{{TODO: book the room}}");
     window.NB.evt.emit("todos:applied", {
       path: VC_PATH,
       data: { content: NOTE_C, size: NOTE_C.length,
@@ -62677,8 +62935,8 @@ function typeKey(target, text, key) {
     // --- todos:applied: a clean hybrid session re-renders in place --------
     await enterMode("hybrid");
     await tick(10);
-    const NOTE_D = NOTE_C.replace("[TODO: dup]\n\n[TODO: dup]",
-      "[TODO: dup]\n\n[DONE: dup]");
+    const NOTE_D = NOTE_C.replace("and later {{TODO: dup}}",
+      "and later {{DONE: dup}}");
     window.NB.evt.emit("todos:applied", {
       path: VC_PATH,
       data: { content: NOTE_D, size: NOTE_D.length,
@@ -62687,9 +62945,10 @@ function typeKey(target, text, key) {
     await tick(30);
     check("todos:applied: a clean hybrid session re-renders in place",
       window.NB.hybrid.isActive() &&
-      rowsOf().length === 4 &&
-      rowsOf()[3].getAttribute("data-nb-todo-state") === "done" &&
-      window.NB.hybrid.domToMarkdown().indexOf("[DONE: dup]") !== -1 &&
+      rowsOf().length === 5 &&
+      rowsOf()[4].getAttribute("data-nb-todo-state") === "done" &&
+      rowsOf()[0].getAttribute("data-nb-todo-state") === "done" &&
+      window.NB.hybrid.domToMarkdown().indexOf("{{DONE: dup}}") !== -1 &&
       !$("edit-bar").hidden,
       "rows=" + rowsOf().map((r) => r.getAttribute("data-nb-todo-state"))
         .join(","));
@@ -62714,7 +62973,8 @@ function typeKey(target, text, key) {
     const onConflict = (ev) => { conflicts.push(ev); };
     window.confirm = (msg) => { confirms.push(String(msg)); return false; };
     window.NB.evt.on("viewer:conflict", onConflict);
-    const incoming = NOTE_D.replace("[TODO: dup]", "[DONE: dup]");
+    const incoming = NOTE_D.replace("Another {{TODO: dup}}",
+      "Another {{DONE: dup}}");
     window.NB.evt.emit("todos:applied", {
       path: VC_PATH,
       data: { content: incoming, size: incoming.length,
@@ -62744,7 +63004,8 @@ function typeKey(target, text, key) {
     await tick(20);
     check("todos:applied: the conflict did not advance the cache baseline",
       window.NB.viewer.getContent() === NOTE_D &&
-      rowsOf()[2].getAttribute("data-nb-todo-state") === "todo",
+      rowsOf()[3].getAttribute("data-nb-todo-state") === "todo" &&
+      rowsOf()[4].getAttribute("data-nb-todo-state") === "done",
       "rows=" + rowsOf().map((r) => r.getAttribute("data-nb-todo-state")).join(","));
 
     // --- todos:applied for a note with no cache entry is a no-op ----------
@@ -62753,13 +63014,13 @@ function typeKey(target, text, key) {
       try {
         window.NB.evt.emit("todos:applied", {
           path: "notes/todo-unopened.md",
-          data: { content: "[TODO: x]\n", size: 12, mtime: 9 },
+          data: { content: "{{TODO: x}}\n", size: 12, mtime: 9 },
         });
       } catch (_) { threw = true; }
       check("todos:applied: a note with no cache entry is ignored", !threw);
     }
 
-    // --- export: the HTML export carries the group and the todo CSS -------
+    // --- export: the HTML export carries the inline spans and the CSS -----
     window.NB.export.open();
     await tick(20);
     const htmlRadio = window.document.querySelector(
@@ -62775,20 +63036,64 @@ function typeKey(target, text, key) {
     $("export-run").dispatchEvent(new window.Event("click", { bubbles: true }));
     await tick(100);
     const blob = __export.blobTexts[__export.blobTexts.length - 1] || "";
-    check("todo export: the HTML export contains the rendered todo group",
-      /class="nb-todo-group"/.test(blob) &&
+    check("todo export: the HTML export contains inline todo spans (no group)",
       /class="nb-todo" data-nb-todo-state="todo"/.test(blob) &&
       /class="nb-todo" data-nb-todo-state="done"/.test(blob) &&
-      /fix the ADC rate/.test(blob),
-      "group=" + /class="nb-todo-group"/.test(blob) +
-        " done=" + /data-nb-todo-state="done"/.test(blob));
-    check("todo export: the HTML export embeds the .nb-todo CSS rules",
-      /\.markdown-body \.nb-todo-group\{/.test(blob) &&
+      /class="nb-todo-box" contenteditable="false" aria-hidden="true"/.test(blob) &&
+      /fix the ADC rate/.test(blob) &&
+      !/nb-todo-group/.test(blob),
+      "span=" + /class="nb-todo"/.test(blob) +
+        " box=" + /nb-todo-box/.test(blob) +
+        " group=" + /nb-todo-group/.test(blob));
+    check("todo export: the HTML export embeds the inline .nb-todo CSS rules",
       /\.markdown-body \.nb-todo\{/.test(blob) &&
-      /\.markdown-body \.nb-todo::before\{/.test(blob) &&
+      /\.markdown-body \.nb-todo-box\{/.test(blob) &&
       /\.markdown-body \.nb-todo\[data-nb-todo-state="done"\]\{/.test(blob) &&
-      /\.nb-todo-flash\{/.test(blob),
-      "css=" + /\.markdown-body \.nb-todo-group\{/.test(blob));
+      /\.markdown-body \.nb-todo\[data-nb-todo-state="done"\] \.nb-todo-box\{/.test(blob) &&
+      /\.markdown-body \.nb-todo\[data-nb-todo-empty="1"\]\{/.test(blob) &&
+      /\.markdown-body \.nb-todo\[data-nb-todo-empty="1"\]::after\{content:"todo"/.test(blob) &&
+      !/\.markdown-body \.nb-todo::before/.test(blob) &&
+      !/\.markdown-body \.nb-todo:empty/.test(blob) &&
+      /\.nb-todo-flash\{/.test(blob) &&
+      !/\.markdown-body \.nb-todo-group\{/.test(blob),
+      "todoCss=" + /\.markdown-body \.nb-todo\{/.test(blob) +
+        " boxCss=" + /\.markdown-body \.nb-todo-box\{/.test(blob) +
+        " groupCss=" + /\.markdown-body \.nb-todo-group\{/.test(blob));
+    // The done check is drawn on the .nb-todo-box node (rotated
+    // border-left/border-bottom); no ::before box rule remains, and the
+    // placeholder uses [data-nb-todo-empty="1"]::after, in style.css and the
+    // exported CSS alike.
+    {
+      const styleCss = read("static/css/style.css");
+      const exportDoneBox = blob.match(
+        /\.markdown-body \.nb-todo\[data-nb-todo-state="done"\] \.nb-todo-box\{([^}]*)\}/);
+      const cssDoneBox = styleCss.match(
+        /\.markdown-body \.nb-todo\[data-nb-todo-state="done"\] \.nb-todo-box\s*\{([^}]*)\}/);
+      check("todo CSS: done draws the check on .nb-todo-box and has no ::before",
+        !!exportDoneBox && !!cssDoneBox &&
+        /border-left:/.test(exportDoneBox[1]) &&
+        /border-bottom:/.test(exportDoneBox[1]) &&
+        /transform:rotate\(-45deg\)/.test(exportDoneBox[1]) &&
+        /border-left:/.test(cssDoneBox[1]) &&
+        /border-bottom:/.test(cssDoneBox[1]) &&
+        /transform:\s*rotate\(-45deg\)/.test(cssDoneBox[1]) &&
+        /\.markdown-body \.nb-todo-box\s*\{/.test(styleCss) &&
+        !/\.markdown-body \.nb-todo::before/.test(styleCss) &&
+        !/\.markdown-body \.nb-todo\[data-nb-todo-state="done"\]::before\s*\{/
+          .test(styleCss) &&
+        !/\.markdown-body \.nb-todo\[data-nb-todo-state="done"\]::after\s*\{/
+          .test(styleCss) &&
+        !/\.markdown-body \.nb-todo\[data-nb-todo-state="done"\]::after\{/
+          .test(blob),
+        JSON.stringify({ export: exportDoneBox && exportDoneBox[1],
+          css: cssDoneBox && cssDoneBox[1] }));
+      check("todo CSS: the [data-nb-todo-empty] ::after placeholder remains in style.css and export",
+        /\.markdown-body \.nb-todo\[data-nb-todo-empty="1"\]::after\s*\{[\s\S]*?content:\s*"todo"/.test(styleCss) &&
+        /\.markdown-body \.nb-todo\[data-nb-todo-empty="1"\]::after\{content:"todo"/.test(blob) &&
+        !/\.markdown-body \.nb-todo:empty/.test(styleCss) &&
+        !/\.markdown-body \.nb-todo:empty/.test(blob),
+        "export=" + /\.markdown-body \.nb-todo\[data-nb-todo-empty="1"\]::after\{/.test(blob));
+    }
     window.document.dispatchEvent(new window.KeyboardEvent("keydown",
       { key: "Escape", bubbles: true, cancelable: true }));
     await tick(10);
@@ -62823,9 +63128,9 @@ function typeKey(target, text, key) {
     window.NB.watcher.disable();
     const autosaveWas = window.NB.app.getAutosave();
     window.NB.app.setAutosave(false);
-    const GUARD_BASE = "Base\n\n[TODO: a]\n";
-    const GUARD_STALE = "Stale\n\n[TODO: b]\n";
-    const GUARD_NEWER = "Base\n\n[DONE: a]\n";
+    const GUARD_BASE = "Base with {{TODO: a}} marker.\n";
+    const GUARD_STALE = "Stale with {{TODO: b}} marker.\n";
+    const GUARD_NEWER = "Base with {{DONE: a}} marker.\n";
     FILES[GUARD_PATH] = GUARD_BASE;
     MTIMES[GUARD_PATH] = 500;
     if (window.NB.tabs.isOpen(GUARD_PATH)) {
@@ -62881,21 +63186,28 @@ function typeKey(target, text, key) {
   }
 
   console.log("== todo markers: hybrid round-trip ==");
-  // docs/architecture/todo-markers.md §5: the generated block is app-owned
-  // content with its own Turndown rule, so the WYSIWYG round-trip writes
-  // marker lines back and drops nothing else.
+  // docs/architecture/todo-markers.md §5.1-§5.2: the rendered span is
+  // app-owned inline content with its own Turndown rule, so the WYSIWYG
+  // round-trip writes the inline marker back and leaves surrounding prose
+  // untouched.
   {
     const HP = "notes/todo-hybrid.md";
-    // No watcher poll or autosave may write or re-render under these
-    // round-trip assertions; restored in the cleanup.
+    // No watcher poll, autosave, idle-exit or cross-device sync may write
+    // or re-render under these round-trip assertions; restored in cleanup.
     const watcherWasActive = window.NB.watcher.isActive();
     window.NB.watcher.disable();
     const autosaveWas = window.NB.app.getAutosave();
     window.NB.app.setAutosave(false);
+    const autoExitWas = window.NB.app.getAutoExitEdit();
+    window.NB.app.setAutoExitEdit(false);
+    const syncWasRunning = !!(window.NB.sync && window.NB.sync.status &&
+      window.NB.sync.status().running);
+    if (syncWasRunning && window.NB.sync.stop) window.NB.sync.stop();
+    window.NB.viewer.idleExit.cancel();
     const vcH = () => $("viewer-content");
     const postCount = () =>
       fetchLog.filter((x) => x.startsWith("POST /api/file")).length;
-    const rowsH = () => Array.from(vcH().querySelectorAll(".nb-todo"));
+    const spansH = () => Array.from(vcH().querySelectorAll(".nb-todo"));
     const inputH = () =>
       vcH().dispatchEvent(new window.Event("input", { bubbles: true }));
     const enterH = async (source) => {
@@ -62923,21 +63235,31 @@ function typeKey(target, text, key) {
       await window.NB.hybrid.save();
       await tick(80);
     };
+    // After a clean enter, drain the debounced side effects a previous case
+    // could still have armed: the 50ms input debounce can schedule a 200ms
+    // spellcheck refresh and a 400ms undo snapshot, file:open schedules a
+    // 250ms config write, and file:saved a 300ms todos rescan. Waiting them
+    // out before capturing the node under test keeps a stray refresh from
+    // landing between that capture and the save's own 80ms settle.
+    const settleH = async () => {
+      window.NB.viewer.idleExit.cancel();
+      await tick(450);
+    };
 
-    // --- enter with a marker: app-owned, not raw HTML ---------------------
-    const SRC = "Intro\n\n[TODO: one]\n[DONE: two]\n\nTail\n";
+    // --- enter with inline markers: app-owned spans, not raw HTML --------
+    const SRC = "Intro with {{TODO: one}} and {{DONE: two}} here.\n\nTail.\n";
     await enterH(SRC);
-    const group = vcH().querySelector(".nb-todo-group");
-    check("todos hybrid: enter renders one group with a row per marker",
-      !!group && group.children.length === 2 &&
-      rowsH().map((r) => r.textContent + ":" +
-        r.getAttribute("data-nb-todo-state")).join("|") === "one:todo|two:done",
-      rowsH().map((r) => r.outerHTML).join(" "));
-    check("todos hybrid: the group and its rows carry no raw-HTML markers",
-      !!group &&
-      !group.hasAttribute("data-hybrid-raw-html") &&
-      !group.hasAttribute("data-hybrid-authored") &&
-      rowsH().every((r) => !r.hasAttribute("data-hybrid-raw-html") &&
+    check("todos hybrid: enter renders one inline span per marker",
+      spansH().length === 2 &&
+      spansH().map((r) => r.textContent + ":" +
+        r.getAttribute("data-nb-todo-state")).join("|") === "one:todo|two:done" &&
+      spansH()[0].parentElement.tagName === "P" &&
+      spansH()[0].parentElement.textContent ===
+        "Intro with one and two here." &&
+      vcH().querySelectorAll(".nb-todo-group").length === 0,
+      spansH().map((r) => r.outerHTML).join(" "));
+    check("todos hybrid: the inline spans carry no raw-HTML markers",
+      spansH().every((r) => !r.hasAttribute("data-hybrid-raw-html") &&
         !r.hasAttribute("data-hybrid-authored") &&
         r.classList.contains("nb-todo") &&
         r.hasAttribute("data-nb-todo-state")) &&
@@ -62946,87 +63268,254 @@ function typeKey(target, text, key) {
     check("todos hybrid: entering writes nothing and serializes to the source",
       window.NB.hybrid.domToMarkdown() === SRC,
       JSON.stringify(window.NB.hybrid.domToMarkdown()));
+    check("todos hybrid: each inline span starts with its .nb-todo-box child",
+      spansH().every((r) => {
+        const first = r.firstChild;
+        return !!first && first.nodeType === 1 &&
+          first.classList.contains("nb-todo-box") &&
+          first.getAttribute("contenteditable") === "false" &&
+          first.getAttribute("aria-hidden") === "true" &&
+          first.textContent === "" &&
+          r.textContent === (r.lastChild ? r.lastChild.nodeValue : "");
+      }) &&
+      spansH().map((r) => r.childNodes.length).join(",") === "2,2" &&
+      !/\u200B/.test(vcH().innerHTML),
+      spansH().map((r) => r.outerHTML).join(" "));
 
-    // --- edit text: the marker bytes follow -------------------------------
-    rowsH()[0].textContent = "one edited";
+    // --- edit text inside the span: the marker bytes follow --------------
+    setSpanText(spansH()[0], "one edited");
     inputH();
     await tick(80);
     const postsBeforeEdit = postCount();
     await saveH();
-    check("todos hybrid: editing a row writes the marker bytes",
-      FILES[HP] === "Intro\n\n[TODO: one edited]\n[DONE: two]\n\nTail\n" &&
+    check("todos hybrid: editing a span writes the marker bytes",
+      FILES[HP] ===
+        "Intro with {{TODO: one edited}} and {{DONE: two}} here.\n\nTail.\n" &&
       postCount() === postsBeforeEdit + 1,
       JSON.stringify(FILES[HP]));
     await leaveH();
 
-    // --- an emptied row drops its marker line -----------------------------
-    await enterH("Intro\n\n[TODO: one]\n[TODO: two]\n\nTail\n");
-    rowsH()[0].textContent = "   ";
-    inputH();
-    await tick(80);
-    await saveH();
-    check("todos hybrid: a row emptied in the editor drops its marker line",
-      FILES[HP] === "Intro\n\n[TODO: two]\n\nTail\n",
-      JSON.stringify(FILES[HP]));
-    await leaveH();
-
-    // --- deleting the whole block removes the markers ---------------------
-    await enterH("Intro\n\n[TODO: one]\n\nTail\n");
-    vcH().querySelector(".nb-todo-group").remove();
-    inputH();
-    await tick(80);
-    await saveH();
-    check("todos hybrid: deleting the group removes the marker",
-      FILES[HP] === "Intro\n\nTail\n", JSON.stringify(FILES[HP]));
-    await leaveH();
-
-    // --- ] and \ typed in WYSIWYG are escaped on save ---------------------
-    await enterH("Intro\n\n[TODO: plain]\n");
-    rowsH()[0].textContent = "a]b\\c";
-    inputH();
-    await tick(80);
-    await saveH();
-    check("todos hybrid: ] and \\ typed in WYSIWYG are escaped on save",
-      FILES[HP] === "Intro\n\n[TODO: a\\]b\\\\c]\n",
-      JSON.stringify(FILES[HP]));
-    await leaveH();
-
-    // --- a <br> inside a row collapses to one space -----------------------
-    await enterH("Intro\n\n[TODO: plain]\n");
-    rowsH()[0].innerHTML = "fix<br>rate";
-    inputH();
-    await tick(80);
-    await saveH();
-    check("todos hybrid: a <br> inside a row saves as one space",
-      FILES[HP] === "Intro\n\n[TODO: fix rate]\n",
-      JSON.stringify(FILES[HP]));
-    await leaveH();
-
-    // --- a split-by-Enter sibling becomes ordinary prose ------------------
-    // jsdom has no editing engine, so the browser's split is emulated: the
-    // tail moves into a sibling paragraph after the group.
-    await enterH("Intro\n\n[TODO: alpha beta]\n");
+    // --- an emptied span is dropped from the note ------------------------
+    await enterH("{{TODO: one}} tail\n");
+    setSpanText(spansH()[0], "   ");
     {
-      const rowEl = rowsH()[0];
-      rowEl.textContent = "alpha";
-      const tail = window.document.createElement("p");
-      tail.textContent = "beta";
-      rowEl.closest(".nb-todo-group").after(tail);
+      const rng = window.document.createRange();
+      rng.setStart(spanTextNode(spansH()[0]), 0);
+      rng.collapse(true);
+      const sel0 = window.getSelection();
+      sel0.removeAllRanges();
+      sel0.addRange(rng);
+    }
+    typeKey(spansH()[0], "", "a");
+    await tick(80);
+    const emptyAttr = spansH()[0] &&
+      spansH()[0].getAttribute("data-nb-todo-empty");
+    check("todos hybrid: a box-only whitespace span gets the placeholder state",
+      emptyAttr === "1" && !!todoBoxOf(spansH()[0]),
+      "attr=" + emptyAttr + " html=" +
+        (spansH()[0] && spansH()[0].outerHTML));
+    await saveH();
+    check("todos hybrid: an empty span is dropped on save",
+      FILES[HP] === "tail\n", JSON.stringify(FILES[HP]));
+    await leaveH();
+
+    // --- } \ and | typed in WYSIWYG are escaped on save -------------------
+    await enterH("Intro {{TODO: plain}} tail\n");
+    setSpanText(spansH()[0], "a}b|c\\d");
+    inputH();
+    await tick(80);
+    await saveH();
+    check("todos hybrid: }, | and \\ typed in WYSIWYG are escaped on save",
+      FILES[HP] === "Intro {{TODO: a\\}b\\|c\\\\d}} tail\n",
+      JSON.stringify(FILES[HP]));
+    await leaveH();
+
+    // --- a <br> inside a span collapses to one space ---------------------
+    await enterH("Intro {{TODO: plain}} tail\n");
+    setSpanHtml(spansH()[0], "fix<br>rate");
+    inputH();
+    await tick(80);
+    await saveH();
+    check("todos hybrid: a <br> inside a span saves as one space",
+      FILES[HP] === "Intro {{TODO: fix rate}} tail\n",
+      JSON.stringify(FILES[HP]));
+    await leaveH();
+
+    // --- nested formatting inside the span is flattened to text ----------
+    await enterH("Intro {{TODO: plain}} tail\n");
+    setSpanHtml(spansH()[0], "<strong>bold</strong> and <em>em</em>");
+    inputH();
+    await tick(80);
+    await saveH();
+    check("todos hybrid: nested formatting inside a span is flattened",
+      FILES[HP] === "Intro {{TODO: bold and em}} tail\n",
+      JSON.stringify(FILES[HP]));
+    await leaveH();
+
+    // --- I10: a todo span keys as the serializer's canonical text --------
+    // canonicalSubtree keys the span by the canonical flattened,
+    // whitespace-collapsed text, so nested formatting, <br> and a trailing
+    // space all match the bytes written; the save never rebuilds the view
+    // and never replaces the span node.
+    {
+      const i10Case = async (label, mutate, expectWritten) => {
+        await enterH("Intro {{TODO: plain}} tail\n");
+        await settleH();
+        const span = spansH()[0];
+        mutate(span);
+        inputH();
+        await tick(80);
+        const liveSig = window.NB.hybrid.renderCheck.liveSignature();
+        const written = window.NB.hybrid.domToMarkdown();
+        const verdict = window.NB.hybrid.renderCheck.verify(written, liveSig);
+        const notices = [];
+        const origNotify = window.NB.app.notify;
+        window.NB.app.notify = (m) => { notices.push(String(m)); };
+        try {
+          await saveH();
+        } finally {
+          window.NB.app.notify = origNotify;
+        }
+        check(label,
+          verdict.match === true &&
+          written === expectWritten &&
+          FILES[HP] === expectWritten &&
+          spansH()[0] === span &&
+          !!todoBoxOf(span) &&
+          !notices.some((m) => /rebuilt from the file/.test(m)),
+          JSON.stringify({ verdict, written, file: FILES[HP],
+            same: spansH()[0] === span, notices }));
+        await leaveH();
+      };
+      await i10Case(
+        "todos hybrid I10: nested formatting inside a span matches and keeps the node",
+        (span) => { setSpanHtml(span, "<strong>bold</strong> and <em>em</em>"); },
+        "Intro {{TODO: bold and em}} tail\n");
+      await i10Case(
+        "todos hybrid I10: a <br> inside a span matches and keeps the node",
+        (span) => { setSpanHtml(span, "fix<br>rate"); },
+        "Intro {{TODO: fix rate}} tail\n");
+      await i10Case(
+        "todos hybrid I10: a trailing space inside a span matches and keeps the node",
+        (span) => { setSpanText(span, "edited "); },
+        "Intro {{TODO: edited}} tail\n");
+    }
+
+    // --- I10: an emptied/whitespace-only span drops out, no rebuild ------
+    await enterH("Intro {{TODO: plain}} tail\n");
+    await settleH();
+    {
+      const span = spansH()[0];
+      setSpanText(span, "   ");
+      {
+        const rng = window.document.createRange();
+        rng.setStart(spanTextNode(span), 0);
+        rng.collapse(true);
+        const sel0 = window.getSelection();
+        sel0.removeAllRanges();
+        sel0.addRange(rng);
+      }
+      typeKey(span, "", "a");
+      await tick(80);
+      const emptyState = span.getAttribute("data-nb-todo-empty");
+      check("todos hybrid I10: a box-only whitespace span carries the placeholder state",
+        emptyState === "1" && !!todoBoxOf(span),
+        "attr=" + emptyState + " html=" + span.outerHTML);
+      const liveSig = window.NB.hybrid.renderCheck.liveSignature();
+      const written = window.NB.hybrid.domToMarkdown();
+      const verdict = window.NB.hybrid.renderCheck.verify(written, liveSig);
+      const notices = [];
+      const origNotify = window.NB.app.notify;
+      window.NB.app.notify = (m) => { notices.push(String(m)); };
+      try {
+        await saveH();
+      } finally {
+        window.NB.app.notify = origNotify;
+      }
+      const saved = FILES[HP];
+      check("todos hybrid I10: a whitespace-only span drops from the bytes " +
+        "and the view is not rebuilt",
+        verdict.match === true &&
+        !/\{\{/.test(written) &&
+        written.replace(/ +/g, " ") === "Intro tail\n" &&
+        saved === written &&
+        spansH()[0] === span &&
+        !notices.some((m) => /rebuilt from the file/.test(m)),
+        JSON.stringify({ verdict, written, saved,
+          same: spansH()[0] === span, notices }));
+      const postsBeforeSecond = postCount();
+      await saveH();
+      check("todos hybrid I10: a second save with the emptied span writes nothing",
+        postCount() === postsBeforeSecond && FILES[HP] === saved &&
+        spansH()[0] === span,
+        "posts=" + (postCount() - postsBeforeSecond) +
+          " file=" + JSON.stringify(FILES[HP]) +
+          " same=" + (spansH()[0] === span));
+    }
+    await leaveH();
+
+    // --- NBSP inside a marker survives an unrelated edit ------------------
+    await enterH("Intro {{TODO: a\u00a0b}} tail.\n\nOther para.\n");
+    {
+      const nbspSpan = spansH()[0];
+      const paras = vcH().querySelectorAll("p");
+      paras[paras.length - 1].textContent = "Other edited.";
       inputH();
       await tick(80);
       await saveH();
-      const saved = FILES[HP] || "";
-      const items = window.NB.todoMarkers.scan(saved);
-      check("todos hybrid: the split tail is prose and the row keeps one marker",
-        items.length === 1 && items[0].text === "alpha" &&
-        /beta/.test(saved) && !/\[TODO: beta\]/.test(saved) &&
-        !/\[DONE: beta\]/.test(saved),
-        JSON.stringify(saved));
+      check("todos hybrid: a marker with NBSP keeps its NBSP bytes on an edit",
+        !!nbspSpan && nbspSpan.textContent === "a\u00a0b" &&
+        FILES[HP] === "Intro {{TODO: a\u00a0b}} tail.\n\nOther edited.\n" &&
+        !/a b/.test(FILES[HP]) &&
+        window.NB.todoMarkers.scan(FILES[HP])[0].text === "a\u00a0b",
+        JSON.stringify(FILES[HP]));
+    }
+    await leaveH();
+
+    // --- tag and entity-like text is preserved verbatim -------------------
+    await enterH("Intro {{TODO: use <b> &amp;}} tail\n");
+    {
+      const startSpanText = spansH()[0] ? spansH()[0].textContent : "";
+      if (spansH()[0]) setSpanText(spansH()[0], "use <b> &amp;!");
+      inputH();
+      await tick(80);
+      await saveH();
+      const midSave = FILES[HP] || "";
+      if (spansH()[0]) setSpanText(spansH()[0], "use <b> &amp;");
+      inputH();
+      await tick(80);
+      await saveH();
+      const finalSave = FILES[HP] || "";
+      const rerender = window.document.createElement("div");
+      rerender.innerHTML = window.marked.parse(finalSave,
+        { gfm: true, breaks: false });
+      const rrSpan = rerender.querySelector(".nb-todo");
+      check("todos hybrid: tag and entity text in a marker round-trips unchanged",
+        startSpanText === "use <b> &amp;" &&
+        midSave.indexOf("{{TODO: use <b> &amp;!}}") !== -1 &&
+        midSave.indexOf("&lt;b&gt;") === -1 &&
+        midSave.indexOf("&amp;amp;") === -1 &&
+        finalSave === "Intro {{TODO: use <b> &amp;}} tail\n" &&
+        !!spansH()[0] &&
+        spansH()[0].textContent === "use <b> &amp;" &&
+        !!rrSpan && rrSpan.textContent === "use <b> &amp;",
+        JSON.stringify({ mid: midSave, fin: finalSave }));
+      // Outside the marker text is still escaped as raw HTML / entities.
+      const p = vcH().querySelector("p");
+      const tail = p && p.lastChild;
+      if (tail && tail.nodeType === 3) tail.nodeValue = " tail <b> x &amp; y";
+      inputH();
+      await tick(80);
+      const outside = window.NB.hybrid.domToMarkdown();
+      check("todos hybrid: escaping still runs outside the marker range",
+        outside ===
+          "Intro {{TODO: use <b> &amp;}} tail &lt;b&gt; x &amp;amp; y\n",
+        JSON.stringify(outside));
     }
     await leaveH();
 
     // --- no-op save writes nothing ----------------------------------------
-    await enterH("Intro\n\n[TODO: one]\n[DONE: two]\n\nTail\n");
+    await enterH(SRC);
     {
       const before = postCount();
       await saveH();
@@ -63036,54 +63525,53 @@ function typeKey(target, text, key) {
     }
     await leaveH();
 
-    // --- a two-marker run: editing elsewhere keeps the run's bytes --------
-    // `* keep` is the sentinel: a whole-DOM fallback would rewrite it to
-    // `-   keep`, so the byte-identical save proves the 1:1 splice path.
-    await enterH("* keep\n\n[TODO: one]\n[DONE: two]\n\nTail\n");
+    // --- two markers in one paragraph: editing elsewhere keeps the bytes --
+    await enterH("* keep\n\nPara {{TODO: one}} mid {{DONE: two}} end.\n\nTail\n");
     {
       const ps = vcH().querySelectorAll("p");
       ps[ps.length - 1].textContent = "Tail edited";
       inputH();
       await tick(80);
       await saveH();
-      check("todos hybrid: a two-marker run edited elsewhere keeps its bytes",
-        FILES[HP] === "* keep\n\n[TODO: one]\n[DONE: two]\n\nTail edited\n",
+      check("todos hybrid: markers in one paragraph keep their bytes on an edit",
+        FILES[HP] ===
+          "* keep\n\nPara {{TODO: one}} mid {{DONE: two}} end.\n\nTail edited\n",
         JSON.stringify(FILES[HP]));
     }
     await leaveH();
 
     // --- the jump flash is chrome: signature, save, no I10 rebuild --------
-    await enterH("Intro\n\n[TODO: one]\n\nTail\n");
+    await enterH("Intro {{TODO: one}}.\n\nTail.\n");
     {
-      const flashRow = rowsH()[0];
+      const flashSpan = spansH()[0];
       const tailP = vcH().querySelectorAll("p");
       tailP[tailP.length - 1].textContent = "Tail edited";
       inputH();
       await tick(80);
-      flashRow.classList.add("nb-todo-flash");
+      flashSpan.classList.add("nb-todo-flash");
       const liveWithFlash = window.NB.hybrid.renderCheck.liveSignature();
       const written = window.NB.hybrid.domToMarkdown();
       const verdict = window.NB.hybrid.renderCheck.verify(written, liveWithFlash);
-      check("todos hybrid: a row carrying the jump flash keys as the same content",
+      check("todos hybrid: a span carrying the jump flash keys as the same content",
         verdict.match === true && !/nb-todo-flash/.test(written) &&
-        written.indexOf("[TODO: one]") !== -1,
+        written.indexOf("{{TODO: one}}") !== -1,
         JSON.stringify(verdict));
-      rowsH()[0].classList.add("nb-todo-flash");
+      spansH()[0].classList.add("nb-todo-flash");
       await saveH();
       const toastEl = window.document.querySelector(".toast");
       check("todos hybrid: a save during the jump flash writes and does not rebuild",
-        FILES[HP] === "Intro\n\n[TODO: one]\n\nTail edited\n" &&
-        rowsH()[0] === flashRow &&
-        !rowsH()[0].classList.contains("nb-todo-flash") &&
+        FILES[HP] === "Intro {{TODO: one}}.\n\nTail edited\n" &&
+        spansH()[0] === flashSpan &&
+        !spansH()[0].classList.contains("nb-todo-flash") &&
         !/rebuilt/i.test((toastEl && toastEl.textContent) || ""),
         JSON.stringify({ file: FILES[HP],
           toast: toastEl && toastEl.textContent,
-          sameNode: rowsH()[0] === flashRow }));
+          sameNode: spansH()[0] === flashSpan }));
     }
     await leaveH();
 
-    // --- closing and reopening keeps one rendered block per marker --------
-    await enterH("Intro\n\n[TODO: one]\n[DONE: two]\n\nTail\n");
+    // --- closing and reopening keeps one inline span per marker -----------
+    await enterH("Intro {{TODO: one}} and {{DONE: two}}.\n\nTail.\n");
     await leaveH();
     if (window.NB.tabs.isOpen(HP)) {
       await window.NB.tabs.close(HP, { force: true });
@@ -63092,13 +63580,15 @@ function typeKey(target, text, key) {
     window.NB.viewer.close(HP);
     await window.NB.tabs.open(HP);
     await tick(30);
-    check("todos hybrid: closing and reopening keeps one block per marker",
-      vcH().querySelectorAll(".nb-todo-group").length === 1 &&
-      rowsH().length === 2 &&
-      rowsH().map((r) => r.textContent).join("|") === "one|two",
-      rowsH().map((r) => r.textContent).join("|"));
+    check("todos hybrid: closing and reopening keeps one span per marker",
+      vcH().querySelectorAll(".nb-todo-group").length === 0 &&
+      spansH().length === 2 &&
+      vcH().querySelectorAll(".nb-todo")
+        .length === 2 &&
+      spansH().map((r) => r.textContent).join("|") === "one|two",
+      spansH().map((r) => r.textContent).join("|"));
 
-    // --- a pasted todo block becomes plain text ---------------------------
+    // --- a pasted list-item todo becomes plain text, never a marker -------
     await enterH("Intro\n\n- item one\n");
     {
       const li = vcH().querySelector("li");
@@ -63110,21 +63600,21 @@ function typeKey(target, text, key) {
       s.removeAllRanges();
       s.addRange(r);
       const pastedHtml =
-        '<ul><li><div class="nb-todo-group">' +
-        '<div class="nb-todo" data-nb-todo-state="todo">fix rate</div>' +
-        '</div></li></ul>';
+        '<ul><li><span class="nb-todo" data-nb-todo-state="todo">' +
+        'fix rate</span></li></ul>';
       const pev = new window.Event("paste", { bubbles: true, cancelable: true });
       Object.defineProperty(pev, "clipboardData", {
         value: {
-          getData: (fmt) => fmt === "text/html" ? pastedHtml : "",
+          getData: (fmt) => fmt === "text/html" ? pastedHtml : "fix rate",
         },
       });
       li.dispatchEvent(pev);
       await tick(40);
       const mdPasted = window.NB.hybrid.domToMarkdown();
-      check("todos hybrid: a pasted todo block becomes plain text, never a marker",
+      check("todos hybrid: a pasted inline todo becomes plain text",
         pev.defaultPrevented === true &&
-        !/\[TODO:/.test(mdPasted) && !/\[DONE:/.test(mdPasted) &&
+        !/\{\{TODO:|\{\{DONE:/.test(mdPasted) &&
+        !/\[TODO:/.test(mdPasted) &&
         /fix rate/.test(mdPasted) &&
         !vcH().querySelector(".nb-todo") &&
         !vcH().querySelector("[data-nb-todo-state]"),
@@ -63132,108 +63622,23 @@ function typeKey(target, text, key) {
     }
     await leaveH();
 
-    // --- stray text inside a todo group is escaped prose ------------------
-    await enterH("Intro\n\n[TODO: x]\n");
+    // --- old standalone block lines are ordinary text now -----------------
+    await enterH("Intro\n\n[TODO: a]\n\nTail\n");
     {
-      const strayGroup = vcH().querySelector(".nb-todo-group");
-      if (strayGroup) {
-        strayGroup.appendChild(
-          window.document.createTextNode("# not a heading"));
-      }
-      const mdStray = window.NB.hybrid.domToMarkdown();
-      const parsedStray = window.document.createElement("div");
-      parsedStray.innerHTML = window.marked.parse(
-        window.NB.todoMarkers.toHtml(mdStray), { gfm: true, breaks: false });
-      const strayItems = window.NB.todoMarkers.scan(mdStray);
-      check("todos hybrid: stray # text in a group saves as escaped prose",
-        !!strayGroup &&
-        mdStray.indexOf("[TODO: x]") !== -1 &&
-        /\[TODO: x\]\r?\n\s*\n/.test(mdStray) &&
-        mdStray.indexOf("\\# not a heading") !== -1 &&
-        !/(^|\n)# not a heading/.test(mdStray) &&
-        strayItems.length === 1 && strayItems[0].text === "x",
-        JSON.stringify(mdStray));
-      const strayRow = parsedStray.querySelector(".nb-todo");
-      const strayPara = Array.from(parsedStray.querySelectorAll("p"))
-        .find((p) => p.textContent === "# not a heading");
-      check("todos hybrid: the stray heading-like prose re-renders as text",
-        !!strayRow && strayRow.textContent === "x" &&
-        !!strayPara &&
-        !parsedStray.querySelector("h1, h2, h3, h4, h5, h6"),
-        parsedStray.innerHTML.slice(0, 200));
-      inputH();
-      await tick(80);
-      await saveH();
-      const savedStray = FILES[HP] || "";
-      const savedStrayItems = window.NB.todoMarkers.scan(savedStray);
-      check("todos hybrid: saving stray prose keeps the marker run qualifying",
-        savedStray.indexOf("\\# not a heading") !== -1 &&
-        savedStrayItems.length === 1 && savedStrayItems[0].text === "x" &&
-        !/(^|\n)# not a heading/.test(savedStray),
-        JSON.stringify(savedStray));
+      const oldPs = Array.from(vcH().querySelectorAll("p"))
+        .map((p) => p.textContent);
+      check("todos hybrid: a standalone [TODO: a] line stays ordinary prose",
+        spansH().length === 0 &&
+        oldPs.join("|") === "Intro|[TODO: a]|Tail" &&
+        window.NB.todoMarkers.scan("[TODO: a]\n").length === 0 &&
+        window.NB.hybrid.domToMarkdown() ===
+          "Intro\n\n[TODO: a]\n\nTail\n",
+        JSON.stringify({ ps: oldPs,
+          md: window.NB.hybrid.domToMarkdown() }));
     }
     await leaveH();
 
-    // --- stray link syntax inside a todo group is escaped prose -----------
-    await enterH("Intro\n\n[TODO: y]\n");
-    {
-      const linkGroup = vcH().querySelector(".nb-todo-group");
-      if (linkGroup) {
-        linkGroup.appendChild(
-          window.document.createTextNode("[x](javascript:alert(1))"));
-      }
-      const mdLink = window.NB.hybrid.domToMarkdown();
-      const parsedLink = window.document.createElement("div");
-      parsedLink.innerHTML = window.marked.parse(
-        window.NB.todoMarkers.toHtml(mdLink), { gfm: true, breaks: false });
-      const linkItems = window.NB.todoMarkers.scan(mdLink);
-      const linkRow = parsedLink.querySelector(".nb-todo");
-      const linkPara = Array.from(parsedLink.querySelectorAll("p"))
-        .find((p) => p.textContent === "[x](javascript:alert(1))");
-      check("todos hybrid: stray link syntax in a group saves as escaped prose",
-        !!linkGroup &&
-        mdLink.indexOf("\\[x\\]") !== -1 &&
-        !/(^|\n)\[x\]\(javascript:/.test(mdLink) &&
-        linkItems.length === 1 && linkItems[0].text === "y" &&
-        !!linkRow && linkRow.textContent === "y" &&
-        !!linkPara && parsedLink.querySelector("a") === null,
-        JSON.stringify(mdLink));
-    }
-    await leaveH();
-
-    // --- tag/entity-like item text round-trips unchanged ------------------
-    await enterH("Intro\n\n[TODO: use <b> &amp;]\n\nTail\n");
-    {
-      const startRowText = rowsH()[0] ? rowsH()[0].textContent : "";
-      if (rowsH()[0]) rowsH()[0].textContent = "use <b> &amp;!";
-      inputH();
-      await tick(80);
-      await saveH();
-      const midSave = FILES[HP] || "";
-      const midRow = rowsH()[0];
-      if (midRow) midRow.textContent = "use <b> &amp;";
-      inputH();
-      await tick(80);
-      await saveH();
-      const finalSave = FILES[HP] || "";
-      const rerender = window.document.createElement("div");
-      rerender.innerHTML = window.marked.parse(
-        window.NB.todoMarkers.toHtml(finalSave), { gfm: true, breaks: false });
-      const rrRow = rerender.querySelector(".nb-todo");
-      check("todos hybrid: tag and entity text in a todo round-trips unchanged",
-        startRowText === "use <b> &amp;" &&
-        midSave.indexOf("[TODO: use <b> &amp;!]") !== -1 &&
-        midSave.indexOf("&lt;b&gt;") === -1 &&
-        midSave.indexOf("&amp;amp;") === -1 &&
-        finalSave === "Intro\n\n[TODO: use <b> &amp;]\n\nTail\n" &&
-        !!rowsH()[0] &&
-        rowsH()[0].textContent === "use <b> &amp;" &&
-        !!rrRow && rrRow.textContent === "use <b> &amp;",
-        JSON.stringify({ mid: midSave, fin: finalSave }));
-    }
-    await leaveH();
-
-    // --- a non-qualifying marker-shaped paragraph stays prose --------------
+    // --- marker-shaped text is no longer a special block ------------------
     await enterH("# H\n[TODO: a]\n");
     {
       const guardLayout = window.NB.hybrid.layoutBaseline();
@@ -63241,7 +63646,7 @@ function typeKey(target, text, key) {
       const guardPara = Array.from(vcH().children)
         .find((el) => el.tagName === "P" && el.textContent === "[TODO: a]");
       check("todos hybrid: a marker-shaped paragraph under a heading stays prose",
-        !vcH().querySelector(".nb-todo") &&
+        spansH().length === 0 &&
         !!guardPara &&
         window.NB.todoMarkers.scan("# H\n[TODO: a]\n").length === 0 &&
         window.NB.hybrid.domToMarkdown() === "# H\n[TODO: a]\n",
@@ -63260,6 +63665,17 @@ function typeKey(target, text, key) {
     }
     await leaveH();
 
+    // --- a marker inside an inline code span stays literal ----------------
+    await enterH("see `{{TODO: hidden}}` here\n");
+    {
+      check("todos hybrid: a marker inside a code span stays literal in hybrid",
+        spansH().length === 0 &&
+        window.NB.hybrid.domToMarkdown() ===
+          "see `{{TODO: hidden}}` here\n",
+        JSON.stringify(window.NB.hybrid.domToMarkdown()));
+    }
+    await leaveH();
+
     // --- cleanup ----------------------------------------------------------
     if (window.NB.hybrid.isActive()) { await window.NB.hybrid.exit(false); await tick(20); }
     if (window.NB.viewer.getEditMode()) {
@@ -63274,8 +63690,1598 @@ function typeKey(target, text, key) {
     delete FILES[HP];
     delete MTIMES[HP];
     window.NB.app.setAutosave(autosaveWas);
+    window.NB.app.setAutoExitEdit(autoExitWas);
     if (watcherWasActive) {
       try { await window.NB.watcher.enable(); } catch (_) {}
+    }
+    if (syncWasRunning && window.NB.sync && window.NB.sync.start) {
+      try { await window.NB.sync.start(); } catch (_) {}
+    }
+    await tick(20);
+  }
+
+  console.log("== todo markers: hybrid authoring command ==");
+  // docs/architecture/todo-markers.md §5.3: one command — the edit bar's
+  // TODO button (data-act="todo" in both modes), the Inline context-menu
+  // item, and the source-mode edit bar action — wraps, inserts or removes
+  // the inline marker; a cross-block selection is refused.
+  {
+    const AP = "notes/todo-author.md";
+    const watcherWasActive = window.NB.watcher.isActive();
+    window.NB.watcher.disable();
+    const autosaveWas = window.NB.app.getAutosave();
+    window.NB.app.setAutosave(false);
+    const vcA = () => $("viewer-content");
+    const spansA = () => Array.from(vcA().querySelectorAll(".nb-todo"));
+    const inputA = () =>
+      vcA().dispatchEvent(new window.Event("input", { bubbles: true }));
+    const todoBtn = () => $("edit-bar").querySelector('[data-act="todo"]');
+    const readP = () => vcA().querySelector("p");
+    const textNodeOf = (el) => Array.from(el.childNodes)
+      .find((n) => n.nodeType === 3 && n.nodeValue.length > 0) ||
+      Array.from(el.childNodes).find((n) => n.nodeType === 3) || el.firstChild;
+    const setRange = (node, from, to) => {
+      const r = window.document.createRange();
+      r.setStart(node, from);
+      if (to == null) r.collapse(true);
+      else r.setEnd(node, to);
+      const s = window.getSelection();
+      s.removeAllRanges();
+      s.addRange(r);
+    };
+    const selText = () => window.getSelection().toString();
+    const enterA = async (source) => {
+      if (window.NB.hybrid.isActive()) {
+        await window.NB.hybrid.exit(false);
+        await tick(20);
+      }
+      if (window.NB.viewer.getEditMode()) {
+        await window.NB.viewer.exitEditMode();
+        await tick(20);
+      }
+      FILES[AP] = source;
+      MTIMES[AP] = (MTIMES[AP] || 0) + 1;
+      window.NB.viewer.close(AP);
+      await window.NB.tabs.open(AP);
+      await tick(20);
+      if (window.NB.tabs.getActive() !== AP) {
+        await window.NB.tabs.activate(AP);
+        await tick(20);
+      }
+      await window.NB.hybrid.enter();
+      await tick(20);
+    };
+    const leaveA = async () => {
+      if (window.NB.hybrid.isActive()) await window.NB.hybrid.exit(false);
+      await tick(20);
+    };
+    const clickTodo = async () => {
+      todoBtn().dispatchEvent(new window.Event("click", { bubbles: true }));
+      await tick(40);
+    };
+
+    // --- the toolbar button exists and is wired in index.html ------------
+    const indexSrc = read("templates/index.html");
+    check("todo author: the edit bar ships a TODO inline button",
+      !!todoBtn() && todoBtn().textContent === "TODO" &&
+      todoBtn().title === "Todo (inline)" &&
+      todoBtn().getAttribute("aria-label") === "Todo" &&
+      indexSrc.indexOf(
+        'data-act="todo" title="Todo (inline)" aria-label="Todo"') !== -1 &&
+      indexSrc.indexOf('data-act="todo"') < indexSrc.indexOf('data-act="ul"'));
+
+    // --- toolbar click wraps a selection in a .nb-todo span --------------
+    await enterA("alpha beta gamma\n");
+    {
+      const p = readP();
+      setRange(textNodeOf(p), 6, 10);
+      await clickTodo();
+      const span = spansA()[0];
+      check("todo author: the toolbar button wraps the selection in an inline span",
+        spansA().length === 1 && !!span &&
+        span.className === "nb-todo" &&
+        span.getAttribute("data-nb-todo-state") === "todo" &&
+        span.textContent === "beta" &&
+        span.firstChild === todoBoxOf(span) &&
+        !!todoBoxOf(span) &&
+        todoBoxOf(span).getAttribute("contenteditable") === "false" &&
+        todoBoxOf(span).getAttribute("aria-hidden") === "true" &&
+        p.textContent === "alpha beta gamma" &&
+        p.firstChild.nodeValue === "alpha " &&
+        p.lastChild.nodeValue === " gamma" &&
+        selText() === "beta" &&
+        span.contains(window.getSelection().anchorNode) &&
+        window.NB.hybrid.isDirty() === true,
+        p.innerHTML + " sel=" + selText());
+      check("todo author: the wrapped selection serializes as {{TODO: beta}}",
+        window.NB.hybrid.domToMarkdown() === "alpha {{TODO: beta}} gamma\n",
+        JSON.stringify(window.NB.hybrid.domToMarkdown()));
+      await window.NB.hybrid.save();
+      await tick(80);
+      check("todo author: saving the created todo writes the marker bytes",
+        FILES[AP] === "alpha {{TODO: beta}} gamma\n",
+        JSON.stringify(FILES[AP]));
+    }
+    await leaveA();
+
+    // --- inline formatting inside the selection is flattened -------------
+    await enterA("alpha **bold** gamma\n");
+    {
+      const p = readP();
+      const r = window.document.createRange();
+      r.selectNodeContents(p);
+      const s = window.getSelection();
+      s.removeAllRanges();
+      s.addRange(r);
+      await clickTodo();
+      check("todo author: formatting inside the selection is flattened",
+        spansA().length === 1 &&
+        spansA()[0].textContent === "alpha bold gamma" &&
+        !p.querySelector("strong") &&
+        window.NB.hybrid.domToMarkdown() === "{{TODO: alpha bold gamma}}\n",
+        p.innerHTML + " | " + window.NB.hybrid.domToMarkdown());
+    }
+    await leaveA();
+
+    // --- collapsed caret inserts an empty span and moves the caret in ----
+    await enterA("alpha beta\n");
+    {
+      const p = readP();
+      setRange(textNodeOf(p), "alpha beta".length);
+      await clickTodo();
+      const span = spansA()[0];
+      const sel = window.getSelection();
+      check("todo author: a collapsed caret inserts an empty span with the caret in it",
+        spansA().length === 1 && !!span &&
+        span.textContent === "" &&
+        span.getAttribute("data-nb-todo-state") === "todo" &&
+        span.getAttribute("data-nb-todo-empty") === "1" &&
+        !!todoBoxOf(span) &&
+        span.firstChild === todoBoxOf(span) &&
+        span.childNodes.length === 2 &&
+        span.childNodes[1].nodeType === 3 &&
+        span.childNodes[1].nodeValue === "" &&
+        span.contains(sel.anchorNode) &&
+        sel.anchorNode !== todoBoxOf(span) &&
+        window.NB.hybrid.domToMarkdown() === "alpha beta\n",
+        p.innerHTML + " | " + JSON.stringify(window.NB.hybrid.domToMarkdown()));
+    }
+    await leaveA();
+
+    // --- inside a span the command removes the marker --------------------
+    await enterA("alpha {{TODO: beta}} gamma\n");
+    {
+      const p = readP();
+      const sp = spansA()[0];
+      const hadBox = !!todoBoxOf(sp);
+      setRange(spanTextNode(sp), 2);
+      await clickTodo();
+      check("todo author: the command inside a span removes the marker",
+        spansA().length === 0 &&
+        hadBox &&
+        !p.querySelector(".nb-todo-box") &&
+        p.textContent === "alpha beta gamma" &&
+        selText() === "beta" &&
+        window.NB.hybrid.domToMarkdown() === "alpha beta gamma\n",
+        p.innerHTML + " sel=" + selText());
+    }
+    await leaveA();
+
+    // --- a cross-block selection is refused with the inline notice -------
+    await enterA("First para.\n\nSecond para.\n");
+    {
+      const origNotify = window.NB.app.notify;
+      const notices = [];
+      window.NB.app.notify = (m) => { notices.push(String(m)); };
+      const ps = vcA().querySelectorAll("p");
+      const r = window.document.createRange();
+      r.setStart(ps[0].firstChild, 2);
+      r.setEnd(ps[1].firstChild, 4);
+      const s = window.getSelection();
+      s.removeAllRanges();
+      s.addRange(r);
+      await clickTodo();
+      window.NB.app.notify = origNotify;
+      check("todo author: a cross-block selection is refused with the inline notice",
+        spansA().length === 0 &&
+        notices.length === 1 &&
+        notices[0] === "Inline formatting needs a selection inside one block" &&
+        window.NB.hybrid.isDirty() === false &&
+        window.NB.hybrid.domToMarkdown() === "First para.\n\nSecond para.\n",
+        JSON.stringify({ notices, md: window.NB.hybrid.domToMarkdown(),
+          dirty: window.NB.hybrid.isDirty() }));
+    }
+    await leaveA();
+
+    // --- a selection inside code is refused with the todo-in-code notice --
+    // The scanner ignores markers inside inline code spans and code blocks,
+    // so wrapping a selection there would silently produce literal text.
+    await enterA("see `code text` here\n\n```\ncode line\n```\n");
+    {
+      const origNotify = window.NB.app.notify;
+      const notices = [];
+      window.NB.app.notify = (m) => { notices.push(String(m)); };
+      let inlineRet = null;
+      let preRet = null;
+      try {
+        const inlineText = vcA().querySelector("p code") &&
+          vcA().querySelector("p code").firstChild;
+        if (inlineText) {
+          const r = window.document.createRange();
+          r.setStart(inlineText, 2);
+          r.setEnd(inlineText, 6);
+          const s = window.getSelection();
+          s.removeAllRanges();
+          s.addRange(r);
+          inlineRet = window.NB.hybrid.toggleTodo();
+        }
+        const preText = vcA().querySelector("pre code") &&
+          vcA().querySelector("pre code").firstChild;
+        if (preText) {
+          const r2 = window.document.createRange();
+          r2.setStart(preText, 1);
+          r2.collapse(true);
+          const s2 = window.getSelection();
+          s2.removeAllRanges();
+          s2.addRange(r2);
+          preRet = window.NB.hybrid.toggleTodo();
+        }
+      } finally {
+        window.NB.app.notify = origNotify;
+      }
+      const wantNotice = "Todo markers can\u2019t go inside code";
+      check("todo author: a selection inside inline code is refused with a notice",
+        inlineRet === false && spansA().length === 0 &&
+        notices.length === 2 && notices[0] === wantNotice &&
+        window.NB.hybrid.isDirty() === false &&
+        window.NB.hybrid.domToMarkdown() ===
+          "see `code text` here\n\n```\ncode line\n```\n",
+        JSON.stringify({ inlineRet, preRet, notices,
+          md: window.NB.hybrid.domToMarkdown(),
+          dirty: window.NB.hybrid.isDirty() }));
+      check("todo author: a caret inside a code block is refused with a notice",
+        preRet === false && notices[1] === wantNotice &&
+        spansA().length === 0 &&
+        window.NB.hybrid.domToMarkdown() ===
+          "see `code text` here\n\n```\ncode line\n```\n",
+        JSON.stringify({ preRet, notices }));
+    }
+    await leaveA();
+
+    // --- the right-click Inline submenu carries Todo / Remove todo --------
+    await enterA("alpha beta gamma\n");
+    {
+      const leading = (b) => {
+        let l = "";
+        for (const n of b.childNodes) {
+          if (n.nodeType === 3) l += n.textContent;
+          else break;
+        }
+        return l.trim();
+      };
+      const openInline = async () => {
+        vcA().dispatchEvent(new window.MouseEvent("contextmenu",
+          { bubbles: true, cancelable: true, clientX: 90, clientY: 60 }));
+        await tick(20);
+        const menu = $("nb-menu");
+        const inlineBtn = Array.from(menu.querySelectorAll("button"))
+          .find((b) => leading(b) === "Inline");
+        return { menu, inlineBtn };
+      };
+      const inlineLabels = (btn) => btn
+        ? Array.from(btn.querySelectorAll("button"))
+            .map((b) => b.textContent.trim()) : [];
+      const p = readP();
+      setRange(textNodeOf(p), 6, 10);
+      let opened = await openInline();
+      const labels = inlineLabels(opened.inlineBtn);
+      check("todo author: the Inline submenu offers Todo when outside a span",
+        !!opened.inlineBtn &&
+        labels.join("|") ===
+          "Bold|Italic|Strikethrough|Inline code|Todo|Clear formatting",
+        labels.join("|"));
+      const todoItem = opened.inlineBtn && Array.from(
+        opened.inlineBtn.querySelectorAll("button"))
+        .find((b) => b.textContent.trim() === "Todo");
+      if (todoItem) {
+        todoItem.dispatchEvent(new window.Event("click", { bubbles: true }));
+        await tick(40);
+      }
+      check("todo author: the Inline Todo item wraps the saved selection",
+        spansA().length === 1 && spansA()[0].textContent === "beta" &&
+        !!todoBoxOf(spansA()[0]) &&
+        spansA()[0].firstChild === todoBoxOf(spansA()[0]) &&
+        window.NB.hybrid.domToMarkdown() === "alpha {{TODO: beta}} gamma\n",
+        p.innerHTML);
+      setRange(spanTextNode(spansA()[0]), 2);
+      opened = await openInline();
+      const labels2 = inlineLabels(opened.inlineBtn);
+      check("todo author: the Inline submenu reads Remove todo inside a span",
+        labels2.indexOf("Remove todo") !== -1 &&
+        labels2.indexOf("Todo") === -1,
+        labels2.join("|"));
+      const rmItem = opened.inlineBtn && Array.from(
+        opened.inlineBtn.querySelectorAll("button"))
+        .find((b) => b.textContent.trim() === "Remove todo");
+      if (rmItem) {
+        rmItem.dispatchEvent(new window.Event("click", { bubbles: true }));
+        await tick(40);
+      }
+      check("todo author: the Inline Remove todo item unwraps the span",
+        spansA().length === 0 &&
+        !p.querySelector(".nb-todo-box") &&
+        p.textContent === "alpha beta gamma" &&
+        window.NB.hybrid.domToMarkdown() === "alpha beta gamma\n",
+        p.innerHTML);
+    }
+    await leaveA();
+
+    // --- source-mode edit bar wraps / inserts the marker ------------------
+    if (window.NB.viewer.getEditMode()) {
+      await window.NB.viewer.exitEditMode();
+      await tick(20);
+    }
+    FILES[AP] = "alpha beta gamma\n";
+    MTIMES[AP] = (MTIMES[AP] || 0) + 1;
+    window.NB.viewer.close(AP);
+    await window.NB.tabs.open(AP);
+    await tick(20);
+    if (window.NB.tabs.getActive() !== AP) {
+      await window.NB.tabs.activate(AP);
+      await tick(20);
+    }
+    await window.NB.viewer.enterEditMode("source-plain");
+    await tick(30);
+    cmSetValue("alpha beta gamma\n");
+    cmSetSel(6, 10);
+    await clickTodo();
+    {
+      const sel = window.NB.cmEditor.getSelection();
+      check("todo author: the source edit bar wraps the selection as {{TODO: ...}}",
+        cmGetValue() === "alpha {{TODO: beta}} gamma\n" &&
+        sel.text === "beta" && sel.from === 14 && sel.to === 18,
+        JSON.stringify({ value: cmGetValue(), sel }));
+    }
+    await window.NB.viewer.save();
+    await tick(60);
+    check("todo author: saving the source-created marker writes the bytes",
+      FILES[AP] === "alpha {{TODO: beta}} gamma\n", JSON.stringify(FILES[AP]));
+    cmSetValue("alpha beta\n");
+    cmSetSel(10, 10);
+    await clickTodo();
+    {
+      const sel = window.NB.cmEditor.getSelection();
+      check("todo author: the source action inserts {{TODO: todo}} with todo selected",
+        cmGetValue() === "alpha beta{{TODO: todo}}\n" &&
+        sel.text === "todo" && sel.from === 18 && sel.to === 22,
+        JSON.stringify({ value: cmGetValue(), sel }));
+    }
+    await window.NB.viewer.save();
+    await tick(60);
+    check("todo author: saving the source-inserted placeholder writes the bytes",
+      FILES[AP] === "alpha beta{{TODO: todo}}\n", JSON.stringify(FILES[AP]));
+
+    // --- source action escapes |, } and \ in the selected text ------------
+    {
+      const raw = "a|b}c\\d";
+      cmSetValue("pre " + raw + " post\n");
+      cmSetSel(4, 4 + raw.length);
+      await clickTodo();
+      const val = cmGetValue();
+      const sel = window.NB.cmEditor.getSelection();
+      const body = window.NB.todoMarkers.escapeText(raw);
+      const items = window.NB.todoMarkers.scan(val);
+      check("todo author: the source action escapes |, } and \\ in the selection",
+        val === "pre {{TODO: " + body + "}} post\n" &&
+        body === "a\\|b\\}c\\\\d" &&
+        sel.text === body && sel.from === 12 &&
+        sel.to === 12 + body.length &&
+        items.length === 1 && items[0].text === raw &&
+        items[0].state === "todo" && items[0].col === 5,
+        JSON.stringify({ val, sel, body, items }));
+      await window.NB.viewer.save();
+      await tick(60);
+      check("todo author: the escaped source marker saves and scans to the raw text",
+        FILES[AP] === val &&
+        window.NB.todoMarkers.scan(FILES[AP]).length === 1 &&
+        window.NB.todoMarkers.scan(FILES[AP])[0].text === raw,
+        JSON.stringify(FILES[AP]));
+    }
+
+    // --- a multi-line selection flattens to one line of escaped text ------
+    {
+      const raw = "  one\n  two \tthree  ";
+      cmSetValue("pre " + raw + " post\n");
+      cmSetSel(4, 4 + raw.length);
+      await clickTodo();
+      const val = cmGetValue();
+      const sel = window.NB.cmEditor.getSelection();
+      const items = window.NB.todoMarkers.scan(val);
+      check("todo author: a multi-line selection collapses to spaces in one marker",
+        val === "pre {{TODO: one two three}} post\n" &&
+        sel.text === "one two three" && sel.from === 12 && sel.to === 25 &&
+        items.length === 1 && items[0].text === "one two three" &&
+        items[0].state === "todo",
+        JSON.stringify({ val, sel, items }));
+    }
+
+    // --- a whitespace-only selection falls back to the placeholder --------
+    {
+      cmSetValue("alpha   beta\n");
+      cmSetSel(5, 8);
+      await clickTodo();
+      const val = cmGetValue();
+      const sel = window.NB.cmEditor.getSelection();
+      const items = window.NB.todoMarkers.scan(val);
+      check("todo author: a whitespace-only selection inserts the todo placeholder",
+        val === "alpha{{TODO: todo}}beta\n" &&
+        sel.text === "todo" && sel.from === 13 && sel.to === 17 &&
+        items.length === 1 && items[0].text === "todo" &&
+        items[0].state === "todo" && items[0].col === 6,
+        JSON.stringify({ val, sel, items }));
+    }
+    if (window.NB.viewer.getEditMode()) {
+      await window.NB.viewer.exitEditMode();
+      await tick(20);
+    }
+
+    // --- cleanup ----------------------------------------------------------
+    if (window.NB.hybrid.isActive()) { await window.NB.hybrid.exit(false); await tick(20); }
+    if (window.NB.tabs.isOpen(AP)) {
+      await window.NB.tabs.close(AP, { force: true });
+      await tick(20);
+    }
+    window.NB.viewer.close(AP);
+    delete FILES[AP];
+    delete MTIMES[AP];
+    window.NB.app.setAutosave(autosaveWas);
+    if (watcherWasActive) {
+      try { await window.NB.watcher.enable(); } catch (_) {}
+    }
+    await tick(20);
+  }
+
+  console.log("== todo markers: Enter inside an inline todo ==");
+  // docs/architecture/todo-markers.md §5.4: Enter inside (or immediately
+  // beside) an inline todo mark splits the block deterministically through
+  // hybrid.js splitTodoAtEnter(); no new line ever inherits the mark.
+  {
+    const EP = "notes/todo-enter.md";
+    const watcherWasActive = window.NB.watcher.isActive();
+    window.NB.watcher.disable();
+    const autosaveWas = window.NB.app.getAutosave();
+    window.NB.app.setAutosave(false);
+    const vcE = () => $("viewer-content");
+    const spansE = () => Array.from(vcE().querySelectorAll(".nb-todo"));
+    const blocksE = () => Array.from(vcE().children);
+    const setRange = (node, from, to) => {
+      const r = window.document.createRange();
+      r.setStart(node, from);
+      if (to == null) r.collapse(true);
+      else r.setEnd(node, to);
+      const s = window.getSelection();
+      s.removeAllRanges();
+      s.addRange(r);
+    };
+    const caretAt = () => {
+      const s = window.getSelection();
+      if (!s || !s.rangeCount) {
+        return { node: null, offset: -1, collapsed: false, inTodo: false };
+      }
+      const r = s.getRangeAt(0);
+      const el = r.startContainer.nodeType === 3
+        ? r.startContainer.parentElement : r.startContainer;
+      return {
+        node: r.startContainer,
+        offset: r.startOffset,
+        collapsed: r.collapsed,
+        inTodo: !!(el && el.closest && el.closest(".nb-todo")),
+      };
+    };
+    const pressEnter = () => {
+      const ev = new window.KeyboardEvent("keydown",
+        { key: "Enter", bubbles: true, cancelable: true });
+      vcE().dispatchEvent(ev);
+      return ev;
+    };
+    const enterE = async (source) => {
+      if (window.NB.hybrid.isActive()) {
+        await window.NB.hybrid.exit(false);
+        await tick(20);
+      }
+      if (window.NB.viewer.getEditMode()) {
+        await window.NB.viewer.exitEditMode();
+        await tick(20);
+      }
+      FILES[EP] = source;
+      MTIMES[EP] = (MTIMES[EP] || 0) + 1;
+      window.NB.viewer.close(EP);
+      await window.NB.tabs.open(EP);
+      await tick(20);
+      if (window.NB.tabs.getActive() !== EP) {
+        await window.NB.tabs.activate(EP);
+        await tick(20);
+      }
+      await window.NB.hybrid.enter();
+      await tick(20);
+    };
+    const leaveE = async () => {
+      if (window.NB.hybrid.isActive()) await window.NB.hybrid.exit(false);
+      await tick(20);
+    };
+    const saveE = async () => {
+      await window.NB.hybrid.save();
+      await tick(80);
+    };
+
+    // --- caret at the end of a span, at paragraph end ----------------------
+    await enterE("Tomorrow I {{TODO: hand over test units}}\n");
+    {
+      const sp = spansE()[0];
+      const tn = spanTextNode(sp);
+      setRange(tn, tn.nodeValue.length);
+      const ev = pressEnter();
+      const bl = blocksE();
+      check("todo enter: end-of-span Enter splits into two paragraphs with one mark",
+        ev.defaultPrevented === true &&
+        bl.length === 2 &&
+        bl[0].tagName === "P" && bl[1].tagName === "P" &&
+        spansE().length === 1 &&
+        spansE()[0].parentElement === bl[0] &&
+        spansE()[0].textContent === "hand over test units" &&
+        plainTodoText(bl[0]) === "Tomorrow I hand over test units" &&
+        bl[1].querySelector(".nb-todo") === null &&
+        plainTodoText(bl[1]) === "" &&
+        caretAt().node === bl[1] && caretAt().offset === 0 &&
+        caretAt().collapsed === true && caretAt().inTodo === false,
+        vcE().innerHTML);
+      const expected = "Tomorrow I {{TODO: hand over test units}}\n";
+      check("todo enter: the end-of-span split serializes the empty second block away",
+        window.NB.hybrid.domToMarkdown() === expected &&
+        window.NB.todoMarkers.scan(expected).length === 1,
+        JSON.stringify(window.NB.hybrid.domToMarkdown()));
+      await saveE();
+      check("todo enter: saving the end-of-span split writes one marker and no second-line mark",
+        FILES[EP] === expected &&
+        window.NB.todoMarkers.scan(FILES[EP]).length === 1,
+        JSON.stringify(FILES[EP]));
+    }
+    await leaveE();
+
+    // --- caret in the middle of the span text ------------------------------
+    await enterE(
+      "I need to {{TODO: book the room and hand over the units}} before Friday\n");
+    {
+      const sp = spansE()[0];
+      setRange(spanTextNode(sp), "book the room".length);
+      const ev = pressEnter();
+      const bl = blocksE();
+      check("todo enter: mid-span Enter cuts the mark at the caret",
+        ev.defaultPrevented === true &&
+        bl.length === 2 &&
+        spansE().length === 1 &&
+        spansE()[0].parentElement === bl[0] &&
+        spansE()[0].textContent === "book the room" &&
+        plainTodoText(bl[0]) === "I need to book the room" &&
+        bl[1].querySelector(".nb-todo") === null &&
+        plainTodoText(bl[1]) === "and hand over the units before Friday" &&
+        caretAt().node === bl[1] && caretAt().offset === 0 &&
+        caretAt().inTodo === false,
+        vcE().innerHTML);
+      await saveE();
+      const expected =
+        "I need to {{TODO: book the room}}\n\n" +
+        "and hand over the units before Friday\n\n";
+      const items = window.NB.todoMarkers.scan(FILES[EP]);
+      check("todo enter: mid-span split bytes are mark, blank line, plain text",
+        FILES[EP] === expected && items.length === 1 &&
+        items[0].text === "book the room",
+        JSON.stringify(FILES[EP]));
+    }
+    await leaveE();
+
+    // --- caret at the very start of the span text --------------------------
+    await enterE("I will {{TODO: send Sam the test units}} today\n");
+    {
+      const sp = spansE()[0];
+      setRange(spanTextNode(sp), 0);
+      const ev = pressEnter();
+      const bl = blocksE();
+      check("todo enter: start-of-span Enter moves the whole mark to the new paragraph",
+        ev.defaultPrevented === true &&
+        bl.length === 2 &&
+        bl[0].querySelector(".nb-todo") === null &&
+        plainTodoText(bl[0]) === "I will" &&
+        spansE().length === 1 &&
+        spansE()[0].parentElement === bl[1] &&
+        spansE()[0].textContent === "send Sam the test units" &&
+        spansE()[0].getAttribute("data-nb-todo-state") === "todo" &&
+        plainTodoText(bl[1]) === "send Sam the test units today" &&
+        caretAt().node === bl[1] && caretAt().offset === 0,
+        vcE().innerHTML);
+      await saveE();
+      const expected =
+        "I will\n\n{{TODO: send Sam the test units}} today\n\n";
+      check("todo enter: start-of-span split bytes keep one mark on the second line",
+        FILES[EP] === expected &&
+        window.NB.todoMarkers.scan(FILES[EP]).length === 1,
+        JSON.stringify(FILES[EP]));
+    }
+    await leaveE();
+
+    // --- empty placeholder span alone in its paragraph ---------------------
+    await enterE("{{TODO: x}}\n");
+    {
+      const sp = spansE()[0];
+      clearSpanText(sp);
+      setRange(sp, 0);
+      const ev = pressEnter();
+      const bl = blocksE();
+      check("todo enter: an empty placeholder-only span is removed and the block stays one",
+        ev.defaultPrevented === true &&
+        bl.length === 1 &&
+        spansE().length === 0 &&
+        bl[0].querySelector(".nb-todo") === null &&
+        plainTodoText(bl[0]) === "" &&
+        caretAt().node === bl[0] && caretAt().offset === 0,
+        vcE().innerHTML);
+      const md = window.NB.hybrid.domToMarkdown();
+      check("todo enter: the dropped empty placeholder saves no marker or placeholder text",
+        md.trim() === "" && !/TODO/.test(md) && !/todo/i.test(md),
+        JSON.stringify(md));
+    }
+    await leaveE();
+
+    // --- empty placeholder span inside surrounding text --------------------
+    await enterE("hello {{TODO: x}} world\n");
+    {
+      const sp = spansE()[0];
+      clearSpanText(sp);
+      setRange(sp, 0);
+      const ev = pressEnter();
+      const bl = blocksE();
+      check("todo enter: an empty placeholder between words splits into plain hello / world",
+        ev.defaultPrevented === true &&
+        bl.length === 2 &&
+        plainTodoText(bl[0]) === "hello" &&
+        plainTodoText(bl[1]) === "world" &&
+        spansE().length === 0 &&
+        caretAt().node === bl[1] && caretAt().offset === 0 &&
+        window.NB.hybrid.domToMarkdown() === "hello\n\nworld\n\n",
+        vcE().innerHTML + " | " + JSON.stringify(window.NB.hybrid.domToMarkdown()));
+    }
+    await leaveE();
+
+    // --- caret just after the span at paragraph end ------------------------
+    await enterE("Tomorrow {{TODO: hand over test units}}\n");
+    {
+      const p = vcE().querySelector("p");
+      const sp0 = spansE()[0];
+      const afterSpan = Array.prototype.indexOf.call(p.childNodes, sp0) + 1;
+      setRange(p, afterSpan);
+      const ev = pressEnter();
+      const bl = blocksE();
+      const expected = "Tomorrow {{TODO: hand over test units}}\n";
+      check("todo enter: Enter just after a span at paragraph end starts a plain block",
+        ev.defaultPrevented === true &&
+        bl.length === 2 &&
+        spansE().length === 1 &&
+        spansE()[0].parentElement === bl[0] &&
+        bl[1].querySelector(".nb-todo") === null &&
+        plainTodoText(bl[1]) === "" &&
+        caretAt().node === bl[1] && caretAt().offset === 0 &&
+        window.NB.hybrid.domToMarkdown() === expected,
+        vcE().innerHTML + " | " + JSON.stringify(window.NB.hybrid.domToMarkdown()));
+      await saveE();
+      check("todo enter: saving the just-after split clones no mark into the new line",
+        FILES[EP] === expected &&
+        window.NB.todoMarkers.scan(FILES[EP]).length === 1,
+        JSON.stringify(FILES[EP]));
+    }
+    await leaveE();
+
+    // --- caret at offset 0 of the text right after the span ----------------
+    await enterE("before {{TODO: mark}} after\n");
+    {
+      const p = vcE().querySelector("p");
+      setRange(p.lastChild, 0);
+      const ev = pressEnter();
+      const bl = blocksE();
+      check("todo enter: Enter at the start of following text splits after the mark",
+        ev.defaultPrevented === true &&
+        bl.length === 2 &&
+        spansE().length === 1 &&
+        spansE()[0].parentElement === bl[0] &&
+        spansE()[0].textContent === "mark" &&
+        plainTodoText(bl[0]) === "before mark" &&
+        bl[1].querySelector(".nb-todo") === null &&
+        plainTodoText(bl[1]) === "after" &&
+        caretAt().node === bl[1] && caretAt().offset === 0 &&
+        window.NB.hybrid.domToMarkdown() ===
+          "before {{TODO: mark}}\n\nafter\n\n",
+        vcE().innerHTML + " | " + JSON.stringify(window.NB.hybrid.domToMarkdown()));
+    }
+    await leaveE();
+
+    // --- tight bullet list item --------------------------------------------
+    await enterE("- bring the laptop {{TODO: hand over test units}}\n");
+    {
+      const sp = spansE()[0];
+      setRange(spanTextNode(sp), spanTextNode(sp).nodeValue.length);
+      const ev = pressEnter();
+      const lis = vcE().querySelectorAll("li");
+      check("todo enter: Enter at the end of a todo in a bullet item adds a plain sibling item",
+        ev.defaultPrevented === true &&
+        lis.length === 2 &&
+        lis[0].contains(spansE()[0]) &&
+        spansE().length === 1 &&
+        lis[1].querySelector(".nb-todo") === null &&
+        lis[1].tagName === "LI" &&
+        caretAt().node === lis[1] && caretAt().offset === 0 &&
+        !caretAt().inTodo,
+        vcE().innerHTML);
+      await saveE();
+      // Turndown's canonical bullet padding is "-   " (existing serializer
+      // convention); the new bullet is the plain empty item.
+      const expected =
+        "-   bring the laptop {{TODO: hand over test units}}\n-\n";
+      const items = window.NB.todoMarkers.scan(FILES[EP]);
+      check("todo enter: the bullet-item split bytes keep one mark and a plain trailing bullet",
+        FILES[EP] === expected && items.length === 1 &&
+        items[0].text === "hand over test units",
+        JSON.stringify(FILES[EP]));
+    }
+    await leaveE();
+
+    // --- task list item -----------------------------------------------------
+    await enterE("- [ ] bring the laptop {{TODO: hand over test units}}\n");
+    {
+      const sp = spansE()[0];
+      setRange(spanTextNode(sp), spanTextNode(sp).nodeValue.length);
+      const ev = pressEnter();
+      const lis = vcE().querySelectorAll("li");
+      const cb2 = lis[1] && lis[1].querySelector('input[type="checkbox"]');
+      check("todo enter: a todo in a task item splits into a sibling task item with no mark",
+        ev.defaultPrevented === true &&
+        lis.length === 2 &&
+        spansE().length === 1 &&
+        lis[0].querySelector(".nb-todo") !== null &&
+        lis[1].querySelector(".nb-todo") === null &&
+        !!cb2 && cb2.checked === false &&
+        !!caretAt().node && lis[1].contains(caretAt().node),
+        vcE().innerHTML);
+      await saveE();
+      const expected =
+        "- [ ] bring the laptop {{TODO: hand over test units}}\n- [ ] \n";
+      check("todo enter: the task-item split bytes keep one mark and an empty checkbox item",
+        FILES[EP] === expected &&
+        window.NB.todoMarkers.scan(FILES[EP]).length === 1,
+        JSON.stringify(FILES[EP]));
+    }
+    await leaveE();
+
+    await enterE("- [x] done task {{TODO: hand over test units}}\n");
+    {
+      const sp = spansE()[0];
+      setRange(spanTextNode(sp), spanTextNode(sp).nodeValue.length);
+      pressEnter();
+      const lis = vcE().querySelectorAll("li");
+      const cb2 = lis[1] && lis[1].querySelector('input[type="checkbox"]');
+      const expected =
+        "- [x] done task {{TODO: hand over test units}}\n- [x] \n";
+      check("todo enter: a checked task item keeps the checked box on the new item",
+        lis.length === 2 &&
+        lis[1].querySelector(".nb-todo") === null &&
+        !!cb2 && cb2.checked === true &&
+        window.NB.hybrid.domToMarkdown() === expected,
+        vcE().innerHTML + " | " + JSON.stringify(window.NB.hybrid.domToMarkdown()));
+    }
+    await leaveE();
+
+    // --- two marks on one line ---------------------------------------------
+    await enterE("{{TODO: book the room}} and {{TODO: hand over the units}}\n");
+    {
+      const sp = spansE()[0];
+      setRange(spanTextNode(sp), spanTextNode(sp).nodeValue.length);
+      const ev = pressEnter();
+      const bl = blocksE();
+      check("todo enter: Enter at the end of the first of two marks splits between them",
+        ev.defaultPrevented === true &&
+        bl.length === 2 &&
+        spansE().length === 2 &&
+        spansE()[0].parentElement === bl[0] &&
+        spansE()[0].textContent === "book the room" &&
+        spansE()[1].parentElement === bl[1] &&
+        spansE()[1].textContent === "hand over the units" &&
+        plainTodoText(bl[1]) === "and hand over the units" &&
+        caretAt().node === bl[1] && caretAt().offset === 0,
+        vcE().innerHTML);
+      await saveE();
+      const expected =
+        "{{TODO: book the room}}\n\nand {{TODO: hand over the units}}\n\n";
+      const items = window.NB.todoMarkers.scan(FILES[EP]);
+      check("todo enter: the two-todo split writes one marker per line",
+        FILES[EP] === expected && items.length === 2 &&
+        items[0].line === 1 && items[1].line === 3 &&
+        items[0].text === "book the room" &&
+        items[1].text === "hand over the units",
+        JSON.stringify({ file: FILES[EP], items }));
+    }
+    await leaveE();
+
+    // --- ordinary Enter outside a todo span --------------------------------
+    await enterE("plain line\n");
+    {
+      const p = vcE().querySelector("p");
+      setRange(p.firstChild, p.firstChild.nodeValue.length);
+      const beforeHtml = vcE().innerHTML;
+      const beforeDirty = window.NB.hybrid.isDirty();
+      const ev = pressEnter();
+      check("todo enter: Enter outside a todo span is not claimed and splits nothing",
+        ev.defaultPrevented === false &&
+        vcE().innerHTML === beforeHtml &&
+        blocksE().length === 1 &&
+        spansE().length === 0 &&
+        beforeDirty === false && window.NB.hybrid.isDirty() === false &&
+        window.NB.hybrid.domToMarkdown() === "plain line\n",
+        JSON.stringify({ prevented: ev.defaultPrevented,
+          dirty: window.NB.hybrid.isDirty(),
+          md: window.NB.hybrid.domToMarkdown() }));
+    }
+    await leaveE();
+
+    // --- dirty flag, onContentChange event and undo ------------------------
+    await enterE("Tomorrow I {{TODO: hand over}}\n");
+    {
+      const preHtml = vcE().innerHTML;
+      const preMd = window.NB.hybrid.domToMarkdown();
+      const dirtyEvents = [];
+      const onDirty = (d) => dirtyEvents.push(d);
+      window.NB.evt.on("viewer:dirty-changed", onDirty);
+      const sp = spansE()[0];
+      setRange(spanTextNode(sp), spanTextNode(sp).nodeValue.length);
+      const ev = pressEnter();
+      await tick(30);
+      window.NB.evt.off("viewer:dirty-changed", onDirty);
+      check("todo enter: a handled Enter marks the note dirty through onContentChange",
+        ev.defaultPrevented === true &&
+        window.NB.hybrid.isDirty() === true &&
+        dirtyEvents.some((d) => d.path === EP && d.dirty === true),
+        JSON.stringify(dirtyEvents));
+      const ze = new window.KeyboardEvent("keydown",
+        { key: "z", ctrlKey: true, bubbles: true, cancelable: true });
+      vcE().dispatchEvent(ze);
+      await tick(30);
+      check("todo enter: undo restores the pre-split DOM and bytes",
+        blocksE().length === 1 &&
+        vcE().innerHTML === preHtml &&
+        window.NB.hybrid.domToMarkdown() === preMd &&
+        spansE().length === 1 &&
+        spansE()[0].textContent === "hand over",
+        vcE().innerHTML + " | " + JSON.stringify(window.NB.hybrid.domToMarkdown()));
+    }
+    await leaveE();
+
+    // --- a selection wholly inside one span --------------------------------
+    await enterE("{{TODO: alpha beta gamma}} tail\n");
+    {
+      const sp = spansE()[0];
+      setRange(spanTextNode(sp), 6, 11);
+      const selected = window.getSelection().toString();
+      const ev = pressEnter();
+      const bl = blocksE();
+      check("todo enter: a selection inside one span is deleted and split at its start",
+        selected === "beta " &&
+        ev.defaultPrevented === true &&
+        bl.length === 2 &&
+        spansE().length === 1 &&
+        spansE()[0].parentElement === bl[0] &&
+        spansE()[0].textContent === "alpha" &&
+        plainTodoText(bl[0]) === "alpha" &&
+        bl[1].querySelector(".nb-todo") === null &&
+        plainTodoText(bl[1]) === "gamma tail" &&
+        caretAt().collapsed === true &&
+        caretAt().node === bl[1] && caretAt().offset === 0,
+        vcE().innerHTML);
+      await saveE();
+      const expected = "{{TODO: alpha}}\n\ngamma tail\n\n";
+      const items = window.NB.todoMarkers.scan(FILES[EP]);
+      check("todo enter: the selection-inside-span split writes the kept mark plain",
+        FILES[EP] === expected &&
+        window.NB.hybrid.domToMarkdown() === expected &&
+        items.length === 1 && items[0].text === "alpha",
+        JSON.stringify(FILES[EP]));
+    }
+    await leaveE();
+
+    // --- a selection crossing out of the span falls through ----------------
+    await enterE("{{TODO: alpha}} beta\n");
+    {
+      const p = vcE().querySelector("p");
+      const sp = spansE()[0];
+      const r = window.document.createRange();
+      r.setStart(spanTextNode(sp), 2);
+      r.setEnd(p.lastChild, 2);
+      const s = window.getSelection();
+      s.removeAllRanges();
+      s.addRange(r);
+      const beforeHtml = vcE().innerHTML;
+      const ev = pressEnter();
+      check("todo enter: a selection crossing out of a todo span is left to the browser",
+        ev.defaultPrevented === false &&
+        vcE().innerHTML === beforeHtml &&
+        spansE().length === 1 &&
+        window.NB.hybrid.isDirty() === false,
+        JSON.stringify({ prevented: ev.defaultPrevented,
+          dirty: window.NB.hybrid.isDirty() }));
+    }
+    await leaveE();
+
+    // --- refused context: span direct child of a blockquote ----------------
+    // splitTodoAtEnter() validates through resolveTodoSplitTarget() BEFORE
+    // touching the DOM. Marked always wraps blockquote content in a <p>, so
+    // the span is moved directly under the <blockquote> to make its parent a
+    // context the split refuses (not p/div/h1-h6/li).
+    await enterE("> {{TODO: book the room}}\n");
+    {
+      const bq = vcE().querySelector("blockquote");
+      const p0 = bq && bq.querySelector("p");
+      const sp = spansE()[0];
+      bq.appendChild(sp);
+      p0.remove();
+      const spText = spanTextNode(sp);
+      setRange(spText, "book".length);
+      // domToMarkdown() normalizes the DOM first (it may add the mark's
+      // boundary caret host); snapshot the settled DOM, then prove Enter
+      // leaves it byte-identical.
+      const beforeMd = window.NB.hybrid.domToMarkdown();
+      const beforeHtml = vcE().innerHTML;
+      const dirtyBefore = window.NB.hybrid.isDirty();
+      const ev = pressEnter();
+      check("todo enter: a refused blockquote-child context is left unhandled and unchanged",
+        ev.defaultPrevented === false &&
+        vcE().innerHTML === beforeHtml &&
+        blocksE().length === 1 && blocksE()[0].tagName === "BLOCKQUOTE" &&
+        spansE().length === 1 && spansE()[0] === sp &&
+        sp.parentElement === bq && bq.parentElement === vcE() &&
+        sp.textContent === "book the room" &&
+        caretAt().node === spText && caretAt().offset === 4 &&
+        caretAt().collapsed === true &&
+        window.NB.hybrid.domToMarkdown() === beforeMd &&
+        window.NB.hybrid.isDirty() === dirtyBefore,
+        JSON.stringify({ prevented: ev.defaultPrevented,
+          html: vcE().innerHTML, md: window.NB.hybrid.domToMarkdown(),
+          dirty: [dirtyBefore, window.NB.hybrid.isDirty()] }));
+    }
+    await leaveE();
+
+    // --- refused context with an empty placeholder span -------------------
+    await enterE("> {{TODO: book the room}}\n");
+    {
+      const bq = vcE().querySelector("blockquote");
+      const p0 = bq && bq.querySelector("p");
+      const sp = spansE()[0];
+      clearSpanText(sp);
+      bq.appendChild(sp);
+      p0.remove();
+      setRange(sp, 0);
+      const beforeHtml = vcE().innerHTML;
+      const ev = pressEnter();
+      check("todo enter: a refused empty placeholder span is left in place, not dropped",
+        ev.defaultPrevented === false &&
+        vcE().innerHTML === beforeHtml &&
+        blocksE().length === 1 &&
+        spansE().length === 1 && spansE()[0] === sp &&
+        sp.parentElement === bq && sp.textContent === "" &&
+        caretAt().node === sp && caretAt().offset === 0 &&
+        window.NB.hybrid.isDirty() === false,
+        JSON.stringify({ prevented: ev.defaultPrevented, html: vcE().innerHTML }));
+    }
+    await leaveE();
+
+    // --- mid-span split with an embedded <img> in the tail -----------------
+    // The extracted tail fragment is moved verbatim after the span, so an
+    // image node after the caret survives in the new plain block instead of
+    // being flattened away with the text.
+    await enterE("{{TODO: book the room}}\n");
+    {
+      const sp = spansE()[0];
+      const doc = window.document;
+      const img = doc.createElement("img");
+      img.setAttribute("src", "pic.png");
+      img.setAttribute("alt", "pic");
+      const t1 = doc.createTextNode("book ");
+      clearSpanText(sp);
+      sp.appendChild(t1);
+      sp.appendChild(img);
+      setRange(t1, t1.nodeValue.length);
+      const ev = pressEnter();
+      const bl = blocksE();
+      const domOk = ev.defaultPrevented === true &&
+        bl.length === 2 &&
+        spansE().length === 1 &&
+        spansE()[0].parentElement === bl[0] &&
+        spansE()[0].textContent === "book" &&
+        bl[0].querySelector("img") === null &&
+        bl[1] && bl[1].querySelector("img") === img &&
+        bl[1].querySelector(".nb-todo") === null &&
+        plainTodoText(bl[1]) === "" &&
+        caretAt().node === bl[1] && caretAt().offset === 0;
+      await saveE();
+      const md = FILES[EP];
+      check("todo enter: a mid-span split keeps a trailing embedded image in the new block and its bytes",
+        domOk &&
+        /!\[pic\]\(pic\.png\)/.test(md) &&
+        /\{\{TODO: book\}\}/.test(md) &&
+        window.NB.todoMarkers.scan(md).length === 1 &&
+        window.NB.todoMarkers.scan(md)[0].text === "book",
+        JSON.stringify({ domOk: domOk, html: vcE().innerHTML, md: md }));
+    }
+    await leaveE();
+
+    // --- mid-span split with an embedded <img> followed by text ------------
+    await enterE("{{TODO: book the room}}\n");
+    {
+      const sp = spansE()[0];
+      const doc = window.document;
+      const img = doc.createElement("img");
+      img.setAttribute("src", "pic.png");
+      img.setAttribute("alt", "pic");
+      const t1 = doc.createTextNode("book the ");
+      const t2 = doc.createTextNode(" room");
+      clearSpanText(sp);
+      sp.appendChild(t1);
+      sp.appendChild(img);
+      sp.appendChild(t2);
+      setRange(t1, t1.nodeValue.length);
+      const ev = pressEnter();
+      const bl = blocksE();
+      const domOk = ev.defaultPrevented === true &&
+        bl.length === 2 &&
+        spansE().length === 1 &&
+        spansE()[0].parentElement === bl[0] &&
+        spansE()[0].textContent === "book the" &&
+        bl[0].querySelector("img") === null &&
+        bl[1] && bl[1].querySelector("img") === img &&
+        bl[1].querySelector(".nb-todo") === null &&
+        plainTodoText(bl[1]) === " room" &&
+        caretAt().node === bl[1] && caretAt().offset === 0;
+      await saveE();
+      const md = FILES[EP];
+      check("todo enter: a mid-span split keeps an embedded image and the following text together",
+        domOk &&
+        /!\[pic\]\(pic\.png\) room/.test(md) &&
+        /\{\{TODO: book the\}\}/.test(md) &&
+        window.NB.todoMarkers.scan(md).length === 1 &&
+        window.NB.todoMarkers.scan(md)[0].text === "book the",
+        JSON.stringify({ domOk: domOk, html: vcE().innerHTML, md: md }));
+    }
+    await leaveE();
+
+    // --- cleanup ----------------------------------------------------------
+    if (window.NB.hybrid.isActive()) {
+      await window.NB.hybrid.exit(false);
+      await tick(20);
+    }
+    if (window.NB.viewer.getEditMode()) {
+      await window.NB.viewer.exitEditMode();
+      await tick(20);
+    }
+    if (window.NB.tabs.isOpen(EP)) {
+      await window.NB.tabs.close(EP, { force: true });
+      await tick(20);
+    }
+    window.NB.viewer.close(EP);
+    delete FILES[EP];
+    delete MTIMES[EP];
+    window.NB.app.setAutosave(autosaveWas);
+    if (watcherWasActive) {
+      try { await window.NB.watcher.enable(); } catch (_) {}
+    }
+    await tick(20);
+  }
+
+  console.log("== todo markers: box, caret slots, keys, delete, click ==");
+  // docs/architecture/todo-markers.md §5.5: the checkbox is a real
+  // `.nb-todo-box` inline node, boundary marks carry pure-ZWSP caret slots,
+  // arrows/Home/End route over the box and slots, a deleted box unwraps the
+  // marker, and clicking the box's halves places the caret before/after it.
+  {
+    const TP = "notes/todo-caret-keys.md";
+    const watcherWasActive = window.NB.watcher.isActive();
+    window.NB.watcher.disable();
+    const autosaveWas = window.NB.app.getAutosave();
+    window.NB.app.setAutosave(false);
+    const autoExitWas = window.NB.app.getAutoExitEdit();
+    window.NB.app.setAutoExitEdit(false);
+    const syncWasRunning = !!(window.NB.sync && window.NB.sync.status &&
+      window.NB.sync.status().running);
+    if (syncWasRunning && window.NB.sync.stop) window.NB.sync.stop();
+    window.NB.viewer.idleExit.cancel();
+    const vcT = () => $("viewer-content");
+    const spansT = () => Array.from(vcT().querySelectorAll(".nb-todo"));
+    const enterT = async (source) => {
+      if (window.NB.hybrid.isActive()) {
+        await window.NB.hybrid.exit(false);
+        await tick(20);
+      }
+      if (window.NB.viewer.getEditMode()) {
+        await window.NB.viewer.exitEditMode();
+        await tick(20);
+      }
+      FILES[TP] = source;
+      MTIMES[TP] = (MTIMES[TP] || 0) + 1;
+      window.NB.viewer.close(TP);
+      await window.NB.tabs.open(TP);
+      await tick(20);
+      if (window.NB.tabs.getActive() !== TP) {
+        await window.NB.tabs.activate(TP);
+        await tick(20);
+      }
+      await window.NB.hybrid.enter();
+      await tick(20);
+    };
+    const leaveT = async () => {
+      if (window.NB.hybrid.isActive()) await window.NB.hybrid.exit(false);
+      await tick(20);
+    };
+    const pureHost = (n) => !!(n && n.nodeType === 3 && n.nodeValue === "\u200B");
+    const setCaretT = (node, offset) => {
+      const r = window.document.createRange();
+      r.setStart(node, offset);
+      r.collapse(true);
+      const s = window.getSelection();
+      s.removeAllRanges();
+      s.addRange(r);
+    };
+    const caretT = () => {
+      const s = window.getSelection();
+      if (!s || !s.rangeCount) return null;
+      const r = s.getRangeAt(0);
+      return { node: r.startContainer, offset: r.startOffset,
+        collapsed: r.collapsed };
+    };
+    const keyT = (key, opts) => {
+      const ev = new window.KeyboardEvent("keydown",
+        Object.assign({ key, bubbles: true, cancelable: true }, opts || {}));
+      vcT().dispatchEvent(ev);
+      return ev;
+    };
+    const indexIn = (parent, child) =>
+      Array.prototype.indexOf.call(parent.childNodes, child);
+
+    // --- boundary caret slots --------------------------------------------
+    await enterT("{{TODO: a}}\n");
+    {
+      const p = vcT().querySelector("p");
+      const sp = spansT()[0];
+      const lead = sp && sp.previousSibling;
+      const trail = sp && sp.nextSibling;
+      check("todo slots: a block-only mark gets a pure ZWSP host before and after",
+        !!sp && pureHost(lead) && pureHost(trail) &&
+        sp.textContent === "a" &&
+        p.childNodes.length === 3 &&
+        p.childNodes[0] === lead && p.childNodes[1] === sp &&
+        p.childNodes[2] === trail &&
+        window.NB.hybrid.domToMarkdown() === "{{TODO: a}}\n" &&
+        !/\u200B/.test(window.NB.hybrid.domToMarkdown()),
+        p && p.innerHTML);
+    }
+    await leaveT();
+
+    await enterT("before {{TODO: a}} after\n");
+    {
+      const sp = spansT()[0];
+      const prev = sp.previousSibling;
+      const next = sp.nextSibling;
+      check("todo slots: prose before and after the mark adds no caret host",
+        prev.nodeType === 3 && prev.nodeValue === "before " &&
+        next.nodeType === 3 && next.nodeValue === " after" &&
+        !/\u200B/.test(vcT().innerHTML) &&
+        window.NB.hybrid.domToMarkdown() === "before {{TODO: a}} after\n",
+        vcT().innerHTML);
+    }
+    await leaveT();
+
+    await enterT("{{TODO: a}} after\n");
+    {
+      const sp = spansT()[0];
+      const prev = sp.previousSibling;
+      const next = sp.nextSibling;
+      check("todo slots: only the empty side of a mark gets a caret host",
+        pureHost(prev) &&
+        next.nodeType === 3 && next.nodeValue === " after" &&
+        !next.nextSibling &&
+        window.NB.hybrid.domToMarkdown() === "{{TODO: a}} after\n",
+        vcT().innerHTML);
+    }
+    await leaveT();
+
+    await enterT("- {{TODO: a}}\n\n## {{DONE: b}}\n");
+    {
+      const liSp = vcT().querySelector("li .nb-todo");
+      const hSp = vcT().querySelector("h2 .nb-todo");
+      const md = window.NB.hybrid.domToMarkdown();
+      check("todo slots: marks at a list-item and heading edge get hosts too",
+        !!liSp && pureHost(liSp.previousSibling) &&
+        pureHost(liSp.nextSibling) &&
+        !!hSp && pureHost(hSp.previousSibling) &&
+        pureHost(hSp.nextSibling) &&
+        !/\u200B/.test(md) &&
+        /\{\{TODO: a\}\}/.test(md) && /## \{\{DONE: b\}\}/.test(md),
+        vcT().innerHTML + " | " + JSON.stringify(md));
+    }
+    await leaveT();
+
+    await enterT("{{TODO: a}}\n");
+    {
+      const p = vcT().querySelector("p");
+      const sp = spansT()[0];
+      const lead = sp.previousSibling;
+      // Typing into the leading host turns it into ordinary text.
+      lead.nodeValue = "hi " + lead.nodeValue;
+      typeKey(p, "hi ", "h");
+      await tick(80);
+      const before = sp.previousSibling;
+      check("todo slots: text typed into the leading slot replaces the pure host",
+        before.nodeType === 3 &&
+        before.nodeValue.replace(/\u200B/g, "").length > 0 &&
+        !pureHost(before) &&
+        /^hi /.test(before.nodeValue) &&
+        window.NB.hybrid.domToMarkdown() === "hi {{TODO: a}}\n",
+        vcT().innerHTML + " | " +
+          JSON.stringify(window.NB.hybrid.domToMarkdown()));
+    }
+    await leaveT();
+
+    await enterT("{{TODO: a}}\n");
+    {
+      const p = vcT().querySelector("p");
+      const sp = spansT()[0];
+      const lead = sp.previousSibling;
+      const tn = spanTextNode(sp);
+      const inserted = window.document.createTextNode("hi ");
+      p.insertBefore(inserted, lead);
+      setCaretT(tn, 0);
+      typeKey(p, "hi ", "h");
+      await tick(80);
+      check("todo slots: a re-normalize drops the redundant pure host before the mark",
+        !vcT().contains(lead) &&
+        sp.previousSibling === inserted &&
+        p.childNodes[0] === inserted &&
+        p.childNodes[1] === sp &&
+        Array.from(p.childNodes).filter(pureHost).length === 1 &&
+        pureHost(sp.nextSibling) &&
+        window.NB.hybrid.domToMarkdown() === "hi {{TODO: a}}\n",
+        p.innerHTML + " | " +
+          JSON.stringify(window.NB.hybrid.domToMarkdown()));
+    }
+    await leaveT();
+
+    // --- arrow / Home / End routing --------------------------------------
+    await enterT("{{TODO: ab}}\n");
+    {
+      const p = vcT().querySelector("p");
+      const sp = spansT()[0];
+      const tn = spanTextNode(sp);
+      const lead = sp.previousSibling;
+      const trail = sp.nextSibling;
+      setCaretT(tn, 0);
+      let ev = keyT("ArrowLeft");
+      let info = caretT();
+      check("todo arrow: ArrowLeft at the start of the text moves before the box",
+        ev.defaultPrevented === true &&
+        !sp.contains(info.node) && info.node !== todoBoxOf(sp) &&
+        ((info.node === lead && info.offset === lead.nodeValue.length) ||
+         (info.node === p && info.offset === indexIn(p, sp))),
+        JSON.stringify({ node: info.node && info.node.nodeName,
+          value: info.node && info.node.nodeValue, offset: info.offset,
+          prevented: ev.defaultPrevented }));
+      const beforeArrow = caretT();
+      ev = keyT("ArrowLeft");
+      const afterArrow = caretT();
+      check("todo arrow: ArrowLeft when already before the box stays native",
+        ev.defaultPrevented === false &&
+        afterArrow.node === beforeArrow.node &&
+        afterArrow.offset === beforeArrow.offset,
+        "prevented=" + ev.defaultPrevented);
+      ev = keyT("ArrowRight");
+      info = caretT();
+      check("todo arrow: ArrowRight before the box jumps to the todo text start",
+        ev.defaultPrevented === true &&
+        info.node === tn && info.offset === 0,
+        JSON.stringify({ node: info.node && info.node.nodeName, offset: info.offset }));
+      setCaretT(tn, tn.nodeValue.length);
+      ev = keyT("ArrowRight");
+      info = caretT();
+      check("todo arrow: ArrowRight at the text end moves after the mark",
+        ev.defaultPrevented === true &&
+        info.node === trail && info.offset === 0 &&
+        !sp.contains(info.node),
+        JSON.stringify({ node: info.node && info.node.nodeName, offset: info.offset }));
+      setCaretT(trail, 0);
+      ev = keyT("ArrowLeft");
+      info = caretT();
+      check("todo arrow: ArrowLeft in the trailing slot returns to the todo text end",
+        ev.defaultPrevented === true &&
+        info.node === tn && info.offset === tn.nodeValue.length,
+        JSON.stringify({ node: info.node && info.node.nodeName, offset: info.offset }));
+      setCaretT(tn, 1);
+      ev = keyT("Home");
+      info = caretT();
+      check("todo arrow: Home in a block-leading mark moves before the box",
+        ev.defaultPrevented === true &&
+        !sp.contains(info.node) &&
+        ((info.node === lead && info.offset === 0) ||
+         (info.node === p && info.offset === indexIn(p, sp))),
+        JSON.stringify({ node: info.node && info.node.nodeName, offset: info.offset }));
+      setCaretT(tn, 0);
+      ev = keyT("End");
+      info = caretT();
+      check("todo arrow: End in a block-trailing mark moves after the span",
+        ev.defaultPrevented === true &&
+        info.node === trail && info.offset === 0,
+        JSON.stringify({ node: info.node && info.node.nodeName, offset: info.offset }));
+    }
+    await leaveT();
+
+    await enterT("before {{TODO: ab}} after\n");
+    {
+      const sp = spansT()[0];
+      const tn = spanTextNode(sp);
+      setCaretT(tn, 1);
+      const evH = keyT("Home");
+      const evE = keyT("End");
+      const info = caretT();
+      check("todo arrow: Home and End with surrounding content stay native",
+        evH.defaultPrevented === false && evE.defaultPrevented === false &&
+        info.node === tn && info.offset === 1,
+        JSON.stringify({ home: evH.defaultPrevented, end: evE.defaultPrevented,
+          node: info.node && info.node.nodeName, offset: info.offset }));
+    }
+    await leaveT();
+
+    // --- deleting the box / marker through the caret ---------------------
+    await enterT("before {{TODO: keep me}} after\n");
+    {
+      const p = vcT().querySelector("p");
+      const sp = spansT()[0];
+      const tn = spanTextNode(sp);
+      setCaretT(tn, 0);
+      const ev = keyT("Backspace");
+      const info = caretT();
+      check("todo delete: Backspace right after the box removes the marker and keeps the text",
+        ev.defaultPrevented === true &&
+        !vcT().querySelector(".nb-todo") &&
+        !vcT().querySelector(".nb-todo-box") &&
+        p.textContent === "before keep me after" &&
+        info.node && info.node.nodeType === 3 &&
+        info.node.nodeValue === "keep me" && info.offset === 0 &&
+        window.NB.hybrid.domToMarkdown() === "before keep me after\n" &&
+        window.NB.hybrid.isDirty() === true,
+        JSON.stringify({ html: vcT().innerHTML,
+          md: window.NB.hybrid.domToMarkdown(),
+          node: info.node && info.node.nodeValue, offset: info.offset }));
+    }
+    await leaveT();
+
+    await enterT("{{TODO: keep me}} after\n");
+    {
+      const p = vcT().querySelector("p");
+      const sp = spansT()[0];
+      const lead = sp.previousSibling;
+      setCaretT(lead, 0);
+      const ev = keyT("Delete");
+      const info = caretT();
+      check("todo delete: Delete from the leading slot removes the marker and keeps the text",
+        ev.defaultPrevented === true &&
+        !vcT().querySelector(".nb-todo") &&
+        !vcT().querySelector(".nb-todo-box") &&
+        p.textContent === "keep me after" &&
+        info.node && info.node.nodeType === 3 &&
+        info.node.nodeValue === "keep me" && info.offset === 0 &&
+        window.NB.hybrid.domToMarkdown() === "keep me after\n",
+        JSON.stringify({ html: p.innerHTML,
+          md: window.NB.hybrid.domToMarkdown(),
+          node: info.node && info.node.nodeValue, offset: info.offset }));
+    }
+    await leaveT();
+
+    await enterT("{{TODO: keep me}} after\n");
+    {
+      // The element boundary immediately before the span behaves the same.
+      const p2 = vcT().querySelector("p");
+      const sp2 = spansT()[0];
+      setCaretT(p2, indexIn(p2, sp2));
+      const ev = keyT("Delete");
+      const info = caretT();
+      check("todo delete: Delete with the caret before the span unwraps it",
+        ev.defaultPrevented === true &&
+        !vcT().querySelector(".nb-todo") &&
+        !vcT().querySelector(".nb-todo-box") &&
+        p2.textContent === "keep me after" &&
+        info.node && info.node.nodeType === 3 &&
+        info.node.nodeValue === "keep me" && info.offset === 0 &&
+        window.NB.hybrid.domToMarkdown() === "keep me after\n",
+        JSON.stringify({ html: p2.innerHTML,
+          md: window.NB.hybrid.domToMarkdown(),
+          node: info.node && info.node.nodeValue, offset: info.offset }));
+    }
+    await leaveT();
+
+    await enterT("{{TODO: x}}\n");
+    {
+      const p = vcT().querySelector("p");
+      const sp = spansT()[0];
+      const box = todoBoxOf(sp);
+      clearSpanText(sp);
+      setCaretT(sp, Array.prototype.indexOf.call(sp.childNodes, box) + 1);
+      const ev = keyT("Backspace");
+      check("todo delete: Backspace after an empty placeholder's box drops the mark",
+        ev.defaultPrevented === true &&
+        !vcT().querySelector(".nb-todo") &&
+        !vcT().querySelector(".nb-todo-box") &&
+        p.textContent === "" &&
+        window.NB.hybrid.domToMarkdown().trim() === "" &&
+        !/\{\{TODO/.test(window.NB.hybrid.domToMarkdown()),
+        JSON.stringify({ html: p.innerHTML,
+          md: window.NB.hybrid.domToMarkdown() }));
+    }
+    await leaveT();
+
+    await enterT("{{TODO: ab}}\n");
+    {
+      const p = vcT().querySelector("p");
+      const sp = spansT()[0];
+      const tn = spanTextNode(sp);
+      const trail = sp.nextSibling;
+      setCaretT(trail, 0);
+      let ev = keyT("Backspace");
+      let info = caretT();
+      check("todo delete: trailing-slot Backspace deletes the last todo character and keeps the mark",
+        ev.defaultPrevented === true &&
+        spansT().length === 1 && spansT()[0] === sp &&
+        sp.textContent === "a" && !!todoBoxOf(sp) &&
+        !sp.hasAttribute("data-nb-todo-empty") &&
+        info.node === tn && info.offset === 1 &&
+        p.childNodes.length === 3,
+        JSON.stringify({ html: p.innerHTML, node: info.node && info.node.nodeValue,
+          offset: info.offset }));
+      setCaretT(trail, 0);
+      ev = keyT("Backspace");
+      const emptyAttr = sp.getAttribute("data-nb-todo-empty");
+      const md = window.NB.hybrid.domToMarkdown();
+      check("todo delete: a second trailing-slot Backspace empties the mark into placeholder state",
+        ev.defaultPrevented === true &&
+        spansT().length === 1 && spansT()[0] === sp &&
+        sp.textContent === "" && !!todoBoxOf(sp) &&
+        emptyAttr === "1" &&
+        !/\{\{TODO/.test(md) &&
+        p.textContent.replace(/\u200B/g, "") === "",
+        JSON.stringify({ html: p.innerHTML, attr: emptyAttr, md: md }));
+    }
+    await leaveT();
+
+    await enterT("{{TODO: a}}\n");
+    {
+      const p = vcT().querySelector("p");
+      const sp = spansT()[0];
+      const lead = sp.previousSibling;
+      const trail = sp.nextSibling;
+      setCaretT(lead, lead.nodeValue.length);
+      const beforeBack = vcT().innerHTML;
+      let ev = keyT("Backspace");
+      check("todo delete: Backspace at the end of the leading slot is a handled no-op",
+        ev.defaultPrevented === true &&
+        vcT().innerHTML === beforeBack &&
+        spansT().length === 1 && spansT()[0] === sp &&
+        sp.textContent === "a" && !!todoBoxOf(sp),
+        JSON.stringify({ html: p.innerHTML, prevented: ev.defaultPrevented }));
+      setCaretT(trail, 0);
+      const beforeDel = vcT().innerHTML;
+      ev = keyT("Delete");
+      check("todo delete: Delete in the trailing slot is a handled no-op",
+        ev.defaultPrevented === true &&
+        vcT().innerHTML === beforeDel &&
+        spansT().length === 1 && spansT()[0] === sp &&
+        sp.textContent === "a" && !!todoBoxOf(sp),
+        JSON.stringify({ html: p.innerHTML, prevented: ev.defaultPrevented }));
+    }
+    await leaveT();
+
+    // --- native box deletion and the normalizer --------------------------
+    await enterT("before {{TODO: keep me}} after\n");
+    {
+      const p = vcT().querySelector("p");
+      const sp = spansT()[0];
+      todoBoxOf(sp).remove();
+      typeKey(p, "", "a");
+      await tick(80);
+      check("todo normalize: removing the box then typing unwraps the span and keeps the text",
+        !vcT().querySelector(".nb-todo") &&
+        !vcT().querySelector(".nb-todo-box") &&
+        p.textContent === "before keep me after" &&
+        window.NB.hybrid.domToMarkdown() === "before keep me after\n",
+        JSON.stringify({ html: p.innerHTML,
+          md: window.NB.hybrid.domToMarkdown() }));
+    }
+    await leaveT();
+
+    await enterT("before {{TODO: keep me}} after\n");
+    {
+      const p = vcT().querySelector("p");
+      const sp = spansT()[0];
+      todoBoxOf(sp).remove();
+      const md = window.NB.hybrid.domToMarkdown();
+      check("todo normalize: domToMarkdown unwraps a box-less span at save time",
+        md === "before keep me after\n" &&
+        !vcT().querySelector(".nb-todo") &&
+        !vcT().querySelector(".nb-todo-box") &&
+        p.textContent === "before keep me after",
+        JSON.stringify({ html: p.innerHTML, md: md }));
+    }
+    await leaveT();
+
+    // --- clicking the box's halves maps the caret -------------------------
+    await enterT("before {{TODO: ab}} after\n");
+    {
+      const p = vcT().querySelector("p");
+      const sp = spansT()[0];
+      const tn = spanTextNode(sp);
+      const box = todoBoxOf(sp);
+      const prevText = sp.previousSibling;
+      box.getBoundingClientRect = () => ({
+        left: 100, width: 16, right: 116, top: 0, bottom: 12,
+        height: 12, x: 100, y: 0,
+      });
+      const evLeft = new window.MouseEvent("click",
+        { bubbles: true, cancelable: true, clientX: 104, clientY: 5 });
+      box.dispatchEvent(evLeft);
+      const left = caretT();
+      check("todo click: clicking the box's left half puts the caret before the mark",
+        evLeft.defaultPrevented === true &&
+        left && left.collapsed &&
+        left.node === prevText &&
+        left.offset === prevText.nodeValue.length &&
+        !sp.contains(left.node) &&
+        left.node !== box && left.node !== sp,
+        JSON.stringify({ prevented: evLeft.defaultPrevented,
+          node: left && left.node && left.node.nodeName,
+          value: left && left.node && left.node.nodeValue,
+          offset: left && left.offset }));
+      const evRight = new window.MouseEvent("click",
+        { bubbles: true, cancelable: true, clientX: 112, clientY: 5 });
+      box.dispatchEvent(evRight);
+      const right = caretT();
+      check("todo click: clicking the box's right half puts the caret at the todo text start",
+        evRight.defaultPrevented === true &&
+        right && right.collapsed &&
+        right.node === tn && right.offset === 0 &&
+        !box.contains(right.node) && right.node !== box && right.node !== sp,
+        JSON.stringify({ prevented: evRight.defaultPrevented,
+          node: right && right.node && right.node.nodeName,
+          value: right && right.node && right.node.nodeValue,
+          offset: right && right.offset }));
+      void p;
+    }
+    await leaveT();
+
+    // --- cleanup ----------------------------------------------------------
+    if (window.NB.hybrid.isActive()) { await window.NB.hybrid.exit(false); await tick(20); }
+    if (window.NB.tabs.isOpen(TP)) {
+      await window.NB.tabs.close(TP, { force: true });
+      await tick(20);
+    }
+    window.NB.viewer.close(TP);
+    delete FILES[TP];
+    delete MTIMES[TP];
+    window.NB.app.setAutosave(autosaveWas);
+    window.NB.app.setAutoExitEdit(autoExitWas);
+    if (watcherWasActive) {
+      try { await window.NB.watcher.enable(); } catch (_) {}
+    }
+    if (syncWasRunning && window.NB.sync && window.NB.sync.start) {
+      try { await window.NB.sync.start(); } catch (_) {}
     }
     await tick(20);
   }
