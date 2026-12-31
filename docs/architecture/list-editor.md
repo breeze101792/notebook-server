@@ -478,6 +478,13 @@ plan at Apply (§5).
   done rows, each side stable, subtrees and relative order kept;
   `done === null` (non-task) counts as open. Quoted/in-cell lists keep their
   own order (their items are not rows).
+- **Done → very bottom** (`doneToVeryBottom`, `#le-sort-done-all`, `Alt+Shift+E`)
+  — **one end for the whole container**: every done row and its subtree
+  leaves its level and any category section, shifts to depth 0 and lands at
+  the end of the list, in document order; every open row and category row
+  keeps its place and order. Refused with `No done items to move.` when no
+  row is done; an already-ordered model is a silent no-op; one history step;
+  status `Moved N done items to the very bottom`.
 - **Mark done / open** — the target set is the roots plus their locked
   descendants; **only task rows in it change** (`done !== null`); non-task
   rows are ignored. The UI's strings are normative: `Marked 4 items done`,

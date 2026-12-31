@@ -1687,7 +1687,7 @@ async function main() {
         catRows.count === 5 && catRows.r0Category && catRows.r0Mark &&
         !catRows.r0Done && catRows.r0Text === "Bug" && catRows.r1Done &&
         catRows.badge === "Bulleted list" &&
-        /^3 items · 0 selected · 0 done/.test(catRows.status),
+        /^3 items · 0 selected · 1 done/.test(catRows.status),
         JSON.stringify(catRows));
 
       // Category picker: child of the modal, measured under the trigger.
@@ -1755,6 +1755,13 @@ async function main() {
       check("real browser list categories AC13: sort keeps category rows in place",
         sorted[0] === "Bug" && sorted[3] === "Done",
         JSON.stringify(sorted));
+      await page.click("#le-sort-done-all");
+      await page.waitForTimeout(80);
+      const veryBottom = await gridTexts(page);
+      check("real browser list categories: done-to-very-bottom passes every category",
+        JSON.stringify(veryBottom) ===
+          '["Bug","one","Done","three","two"]',
+        JSON.stringify(veryBottom));
       await page.click("#list-editor-cancel");
       await page.waitForFunction(
         () => document.getElementById("list-editor-overlay").hidden,

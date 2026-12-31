@@ -451,7 +451,7 @@ full run is **one crawl plus 771 rows**.
 | `reader` | `reader`, `source`, `hybrid`, `hybrid-empty-note` | 17, 0, 2, 1 |
 | `edit-bar` | `source`, `hybrid`, `hybrid-dirty` | 69, 69, 69 |
 | `table-editor` | `empty`, `one-cell`, `ragged`, `max-columns` | 27, 27, 27, 27 |
-| `list-editor` | `flat`, `nested`, `mixed-tasks`, `long` | 20, 21, 22, 20 |
+| `list-editor` | `flat`, `nested`, `mixed-tasks`, `long` | 21, 22, 23, 21 |
 | `designers` | `mermaid`, `sequence`, `pie`, `visimer` | 44, 27, 24, 30 |
 | `designers` | `dot`, `wavedrom`, `compact` | 37, 28, 37 |
 | `ai-panel` | `no-agent`, `stub-agent`, `streaming` | 15, 15, 15 |

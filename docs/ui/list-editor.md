@@ -2095,3 +2095,31 @@ This window gains:
   `le-category-field`, `le-category-hint`; sprite adds `nb-icon-category`.
 - **Raw HTML:** `open()` refuses a container inside `[data-hybrid-raw-html]` and the
   hybrid **Edit list…** entry hides for such an item.
+
+---
+
+## Amendment — Done to very bottom (2026-12-29)
+
+The Sort group gains one tool, after `le-sort-done`:
+
+| # | Group | Control | id | Accessible name | Chord |
+|---|---|---|---|---|---|
+| 10 | Sort | Done → very bottom | `le-sort-done-all` | `Done to very bottom` | `Alt+Shift+E` |
+
+- **Button and counts (§4.1–§4.3):** sixteen `.le-tool` buttons; `Alt+Shift+E` follows
+  the `Alt+Shift+letter` rule (§4.2); disabled with `No done items to move.` when no
+  row is done (same reason as Done → bottom); activating it while disabled writes that
+  sentence.
+- **Behaviour (§4.7):** `doneToVeryBottom()` moves **every** done row to the very end
+  of the container, past every category row: open rows and category rows keep their
+  order; each done row (and its subtree) leaves its level and lands at depth 0, its
+  subtree depths shifted by its old depth; relative order among the moved rows is kept.
+  A no-op (every done row is already the last root rows) writes nothing and adds no
+  history step. One history step; status `Moved 5 done items to the very bottom`.
+  Done → bottom (`le-sort-done`, `Alt+Shift+B`) is unchanged: it still moves done items
+  to the end of each section at every level.
+- **Keyboard (§8.2):** `Alt+Shift+E` in the grid, after `Alt+Shift+B`.
+- **Tests:** `tests/dom/test_dom.js` (nested rows to depth 0 with subtrees, categories
+  crossed, no-op, refusal and disabled button) and `tests/browser/test_list_editor_browser.js`
+  (the button click on the category fixture: `["Bug","one","Done","three","two"]`);
+  control matrix row `list-editor.le-sort-done-all`.

@@ -209,16 +209,16 @@
    },
    "edit-bar": {
     "source": {
-     "min": 72,
-     "max": 72
+     "min": 73,
+     "max": 73
     },
     "hybrid": {
-     "min": 72,
-     "max": 72
+     "min": 73,
+     "max": 73
     },
     "hybrid-dirty": {
-     "min": 72,
-     "max": 72
+     "min": 73,
+     "max": 73
     }
    },
    "table-editor": {
@@ -241,20 +241,20 @@
    },
    "list-editor": {
     "flat": {
-     "min": 20,
-     "max": 20
-    },
-    "nested": {
      "min": 21,
      "max": 21
     },
-    "mixed-tasks": {
+    "nested": {
      "min": 22,
      "max": 22
     },
+    "mixed-tasks": {
+     "min": 23,
+     "max": 23
+    },
     "long": {
-     "min": 20,
-     "max": 20
+     "min": 21,
+     "max": 21
     }
    },
    "layout-editor": {
@@ -7202,6 +7202,20 @@
    "behaviour": "C3"
   },
   {
+   "id": "edit-bar.edit-bar-todo",
+   "surface": "edit-bar",
+   "state": "source",
+   "key": "act:#edit-bar:todo",
+   "kind": "action",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C3"
+  },
+  {
    "id": "edit-bar.edit-bar-ul",
    "surface": "edit-bar",
    "state": "source",
@@ -8050,6 +8064,20 @@
    "surface": "list-editor",
    "state": "flat",
    "key": "id:le-sort-done",
+   "kind": "action",
+   "action": {
+    "gesture": "click"
+   },
+   "expect": null,
+   "destructive": false,
+   "reversible": false,
+   "behaviour": "C5"
+  },
+  {
+   "id": "list-editor.le-sort-done-all",
+   "surface": "list-editor",
+   "state": "flat",
+   "key": "id:le-sort-done-all",
    "kind": "action",
    "action": {
     "gesture": "click"

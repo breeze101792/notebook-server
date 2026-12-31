@@ -129,6 +129,7 @@
     { id: "le-sort-asc", name: "Sort A to Z", chord: "Alt+Shift+A" },
     { id: "le-sort-desc", name: "Sort Z to A", chord: "Alt+Shift+Z" },
     { id: "le-sort-done", name: "Done to bottom", chord: "Alt+Shift+B" },
+    { id: "le-sort-done-all", name: "Done to very bottom", chord: "Alt+Shift+E" },
     { id: "le-select-all", name: "Select all", chord: "Ctrl/Cmd+A" },
     { id: "le-select-none", name: "Select none", chord: "Ctrl/Cmd+Shift+A" },
     { id: "le-category", name: "Category", chord: null },
@@ -1566,6 +1567,7 @@
 
     if (!rows.some((row) => row.done === true)) {
       reasons["le-sort-done"] = REASON.noDone;
+      reasons["le-sort-done-all"] = REASON.noDone;
     }
 
     if (!rows.length) reasons["le-select-all"] = REASON.nothingToSelect;
@@ -1653,6 +1655,7 @@
       case "le-sort-asc": sortRows("asc"); break;
       case "le-sort-desc": sortRows("desc"); break;
       case "le-sort-done": doneToBottom(); break;
+      case "le-sort-done-all": doneToVeryBottom(); break;
       case "le-select-all": selectAll(); break;
       case "le-select-none": selectNone(); break;
       case "le-category": openCategoryPicker(); break;
@@ -2261,6 +2264,43 @@
     return true;
   }
 
+  /* Done -> very bottom: every done row leaves its level and the container's
+   * category sections and lands at the end of the whole list as a root-level
+   * row, subtree attached. Open rows and category rows keep their order. */
+  function doneToVeryBottom() {
+    if (stale || !state) return false;
+    const startRows = state.rows.slice();
+    const doneCount = startRows.filter((row) => row.done === true).length;
+    if (!doneCount) { showStatus(REASON.noDone); return false; }
+    const kept = [];
+    const blocks = [];
+    let i = 0;
+    while (i < startRows.length) {
+      const row = startRows[i];
+      if (row.done === true) {
+        const end = blockEnd(i);
+        blocks.push({ rows: startRows.slice(i, end), base: row.depth });
+        i = end;
+        continue;
+      }
+      kept.push(row);
+      i += 1;
+    }
+    const moved = [];
+    blocks.forEach((block) => moved.push(...block.rows));
+    const ordered = kept.concat(moved);
+    const unchanged = ordered.length === startRows.length &&
+      ordered.every((row, index) => row === startRows[index]);
+    if (unchanged) return false;
+    blocks.forEach((block) => {
+      block.rows.forEach((row) => { row.depth -= block.base; });
+    });
+    state.rows = ordered;
+    deriveRows();
+    afterChange("Moved " + count(doneCount, "done item") + " to the very bottom", true);
+    return true;
+  }
+
   /* --- state verbs --------------------------------------------------- */
 
   function markDone(done) {
@@ -2464,6 +2504,7 @@
       if (letter === "a") { e.preventDefault(); e.stopPropagation(); sortRows("asc"); return; }
       if (letter === "z") { e.preventDefault(); e.stopPropagation(); sortRows("desc"); return; }
       if (letter === "b") { e.preventDefault(); e.stopPropagation(); doneToBottom(); return; }
+      if (letter === "e") { e.preventDefault(); e.stopPropagation(); doneToVeryBottom(); return; }
       if (letter === "d") { e.preventDefault(); e.stopPropagation(); markDone(true); return; }
       if (letter === "o") { e.preventDefault(); e.stopPropagation(); markDone(false); return; }
       return;
@@ -3668,6 +3709,7 @@
     outdentRows,
     sortRows,
     doneToBottom,
+    doneToVeryBottom,
     markDone,
     setCategory,
     clearCategory,
